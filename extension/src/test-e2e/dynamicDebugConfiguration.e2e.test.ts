@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { ChildProcess, spawn } from 'child_process';
 import { getDebugConsoleOutputCount, isSamePath, readStateFile, waitForExtensionState, waitForNoDebugSessions } from './helpers/assertions';
 import { executeE2eControlCommand, getRunningAppHostPid, restoreWorkspaceFoldersForE2E, runE2eTeardown, setWorkspaceFoldersForE2E, stopAppHostIfRunning, waitForKnownProcessExit, waitForRunningAppHostPid } from './helpers/fixtures';
 import { getRunRoot } from './helpers/paths';
@@ -26,6 +27,18 @@ suite('Aspire dynamic debug configuration E2E', function () {
     let ambiguousSecondAppHostPath = '';
     let fixtureAppHostPaths: string[] = [];
     let appHostPidsBeforeStop: number[];
+
+    const diagBurners: ChildProcess[] = [];
+    suiteSetup(() => {
+        for (let i = 0; i < 8; i++) {
+            diagBurners.push(spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }));
+        }
+    });
+    suiteTeardown(() => {
+        for (const burner of diagBurners) {
+            burner.kill();
+        }
+    });
 
     setup(() => {
         fixtureRoot = path.join(runRoot, `.e2e-dynamic-debug-${++fixtureIndex}`);

@@ -614,6 +614,1046 @@ jobs:
             archivePattern: aspire-cli-win-x64*.zip
             cliBinary: aspire.exe
             useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r61
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r62
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r63
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r64
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r65
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r66
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r67
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r68
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r69
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r70
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r71
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r72
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r73
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r74
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r75
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r76
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r77
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r78
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r79
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r80
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r81
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r82
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r83
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r84
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r85
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r86
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r87
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r88
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r89
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r90
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r91
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r92
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r93
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r94
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r95
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r96
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r97
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r98
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r99
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r100
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r101
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r102
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r103
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r104
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r105
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r106
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r107
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r108
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r109
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r110
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r111
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r112
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r113
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r114
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r115
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r116
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r117
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r118
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r119
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r120
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r121
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r122
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r123
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r124
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r125
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r126
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r127
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r128
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r129
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r130
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r131
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r132
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r133
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r134
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r135
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r136
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r137
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r138
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r139
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r140
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r141
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r142
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r143
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r144
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r145
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r146
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r147
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r148
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r149
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r150
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r151
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r152
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r153
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r154
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r155
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r156
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r157
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r158
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r159
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r160
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r161
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r162
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r163
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r164
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r165
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r166
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r167
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r168
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r169
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r170
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r171
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r172
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r173
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r174
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r175
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r176
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r177
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r178
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r179
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r180
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r181
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r182
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r183
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r184
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r185
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r186
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r187
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r188
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r189
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+          - name: Windows
+            shardName: dynamic-debug-configuration-r190
+            spec: out/test-e2e/test-e2e/dynamicDebugConfiguration.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
     defaults:
       run:
         shell: pwsh
