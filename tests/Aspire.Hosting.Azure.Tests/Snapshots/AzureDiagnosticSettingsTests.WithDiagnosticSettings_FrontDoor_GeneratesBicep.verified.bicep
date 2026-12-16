@@ -33,3 +33,5 @@ resource frontdoor_logs_diagnostics 'Microsoft.Insights/diagnosticSettings@2021-
   }
   scope: frontdoor
 }
+
+output id string = frontdoor.id
