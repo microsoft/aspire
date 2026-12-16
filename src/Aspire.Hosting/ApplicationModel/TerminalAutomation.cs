@@ -41,8 +41,8 @@ internal static class TerminalAutomation
         // sequence returns. A sequence reuses the same key encoding as the automator; its failures, including
         // cancellation with the caller's token, surface unwrapped rather than as Hex1bAutomationException.
         //
-        // ApplyAsync always captures a snapshot after sending. The snapshot retains pooled buffers and tracked
-        // OSC 8 hyperlinks until it is disposed, so release it as soon as the input has been sent.
+        // ApplyAsync always captures a snapshot after sending. The snapshot holds a reference to every tracked
+        // OSC 8 hyperlink it captured until it is disposed, so release it as soon as the input has been sent.
         using var snapshot = await input.Build().ApplyAsync(terminal, cancellationToken).ConfigureAwait(false);
     }
 
