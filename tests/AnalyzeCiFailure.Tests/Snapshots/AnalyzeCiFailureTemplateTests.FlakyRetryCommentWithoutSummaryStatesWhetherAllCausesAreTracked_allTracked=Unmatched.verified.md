@@ -1,6 +1,6 @@
 ﻿🔁 **CI Failure Analysis: Retrying Failed Jobs (retry 1 of 2)**
 
-At least one suspected flaky-test cause did not match a tracked cause.
+At least one suspected test failure cause did not match a tracked cause.
 
 <details>
 <summary><b>Failure details</b></summary>
@@ -17,7 +17,7 @@ At least one suspected flaky-test cause did not match a tracked cause.
 <details>
 <summary>Failed job (1)</summary>
 
-- **Flaky**: Test timed out
+- **Test failure**: Test timed out
   - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -25,7 +25,7 @@ At least one suspected flaky-test cause did not match a tracked cause.
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Test timed out
+- **Test failure**: Test timed out
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>

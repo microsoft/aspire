@@ -43,8 +43,8 @@ internal sealed record PrCommentDetails
 /// <summary>Renders validated failure decisions as pull-request retry and final-report comments.</summary>
 /// <remarks>
 /// Rendered bodies exclude the marker and history lines, which <see cref="PullRequestEffects"/> adds. Agent-authored
-/// prose (summaries and reasons) is rendered with <see cref="MarkdownFormatting.PlainText"/> so it cannot add links,
-/// mention users, or reference issues. Names from the run, such as jobs and tests, are rendered as code spans.
+/// prose (summaries and reasons) is rendered with <see cref="MarkdownFormatting.PlainText"/>, which preserves inline
+/// code but prevents links, mentions, and issue references. Names from the run, such as jobs and tests, are rendered as code spans.
 /// <para>
 /// The heading, summary, outcome, and run links stay visible. Error messages, failed jobs, failed tests, and tracked
 /// causes are placed in <c>&lt;details&gt;</c> sections nested in one collapsed "Failure details" block so a comment
@@ -75,7 +75,7 @@ internal static class PrCommentRenderer
     /// <remarks>
     /// Validation runs before tracking-issue links and occurrences are resolved, so every cause is treated as linked.
     /// Lists can be shed to a single "Showing N of M" line, so these details only affect reports that fit with every
-    /// entry listed. A flaky-test report uses the unmatched-cause template, which is longer than the all-tracked one.
+    /// entry listed. A flaky-test report uses the unmatched-cause wording, which is longer than the all-tracked wording.
     /// </remarks>
     internal static string RenderMinimalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl)
         => RenderFinal(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails
@@ -117,8 +117,8 @@ internal static class PrCommentRenderer
         => MarkdownTemplate.Render("CommentAnalysisUnavailable", ("OUTCOME", outcome)) + "\n";
 
     private static string DescribeFlakyCauseMatches(bool allTracked) => allTracked
-        ? "All suspected flaky-test causes match previously tracked causes."
-        : "At least one suspected flaky-test cause did not match a tracked cause.";
+        ? "All suspected test failure causes match previously tracked causes."
+        : "At least one suspected test failure cause did not match a tracked cause.";
 
     private static string RenderFitting(Func<DetailLevel, string> render)
     {
@@ -136,8 +136,7 @@ internal static class PrCommentRenderer
         {
             AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", [.. values, ("RUN_URL", runUrl)]),
             AnalysisVerdict.FlakyTest => RenderReport(
-                analysis, jobs, runUrl, details, level,
-                details.AllFlakyTestCausesTracked ? "CommentTrackedFlakyTestCauses" : "CommentUnmatchedFlakyTestCauses",
+                analysis, jobs, runUrl, details, level, "CommentTestFailures",
                 [.. values, ("RUN_URL", runUrl), ("CAUSE_MATCH_SUMMARY", DescribeFlakyCauseMatches(details.AllFlakyTestCausesTracked))]),
             AnalysisVerdict.CodeIssue => RenderReport(analysis, jobs, runUrl, details, level, "CommentCodeIssue", [.. values, ("OUTCOME", details.Outcome)]),
             _ => RenderReport(analysis, jobs, runUrl, details, level, "CommentMixedFailures", values),
@@ -285,7 +284,7 @@ internal static class PrCommentRenderer
     /// Entries arrive ordered by group, and <paramref name="count"/> counts entries rather than groups so the
     /// "Showing N of M" line matches the section's count:
     /// <code>
-    /// - **Flaky**: The test timed out waiting for the resource to become healthy.
+    /// - **Test failure**: The test timed out waiting for the resource to become healthy.
     ///   - [`Tests / Hosting (ubuntu)`](…/job/1) · failed step `Run tests`
     ///   - [`Tests / Hosting (windows)`](…/job/2) · failed step `Run tests`
     /// - **Caused by this PR**: The project does not compile.
@@ -336,7 +335,7 @@ internal static class PrCommentRenderer
     private static string ClassificationLabel(JobClassification? classification) => classification switch
     {
         JobClassification.TransientInfrastructure => "Transient",
-        JobClassification.FlakyTest => "Flaky",
+        JobClassification.FlakyTest => "Test failure",
         JobClassification.CodeIssue => "Caused by this PR",
         JobClassification.MainRepositoryBreakage => "Broken on main",
         _ => "Unclassified",
@@ -344,7 +343,7 @@ internal static class PrCommentRenderer
 
     private static string ClassificationLabel(TestClassification? classification) => classification switch
     {
-        TestClassification.Flaky => "Flaky",
+        TestClassification.Flaky => "Test failure",
         TestClassification.CodeIssue => "Caused by this PR",
         TestClassification.TransientInfrastructure => "Transient",
         _ => "Unclassified",

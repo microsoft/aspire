@@ -1140,6 +1140,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             """);
 
         var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        proposal = proposal with { Summary = "`Tests.Other` timed out waiting for the debug adapter." };
         var trackedCause = Assert.IsType<ExistingCauseProposal>(Assert.Single(proposal.Causes));
         if (hasUnmatchedCause)
         {

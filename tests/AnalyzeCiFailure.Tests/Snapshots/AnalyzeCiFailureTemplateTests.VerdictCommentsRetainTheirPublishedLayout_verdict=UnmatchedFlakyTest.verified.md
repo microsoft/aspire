@@ -1,6 +1,6 @@
-﻿⚠️ **CI Failure Analysis: Unmatched Suspected Flaky-Test Causes**
+﻿⚠️ **CI Failure Analysis: Test Failures**
 
-At least one suspected flaky-test cause did not match a tracked cause.
+At least one suspected test failure cause did not match a tracked cause.
 
 **Summary**: Tests failed after a classified failure\.
 
@@ -28,7 +28,7 @@ At least one suspected flaky-test cause did not match a tracked cause.
 <details>
 <summary>Failed job (1)</summary>
 
-- **Flaky**: Classified failure
+- **Test failure**: Classified failure
   - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -36,7 +36,7 @@ At least one suspected flaky-test cause did not match a tracked cause.
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Classified test failure
+- **Test failure**: Classified test failure
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -44,10 +44,6 @@ At least one suspected flaky-test cause did not match a tracked cause.
 🤖 *This analysis is AI-generated and may be inaccurate.*
 
 </details>
-
-**Suggested actions:**
-- Check whether this PR added or changed the failing tests, or code they depend on
-- Search [existing issues](https://github.com/microsoft/aspire/issues?q=is%3Aissue+label%3Atest-failure) to see if these tests are already known to be flaky
 
 You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
 

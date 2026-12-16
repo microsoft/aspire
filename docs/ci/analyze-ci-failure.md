@@ -598,12 +598,12 @@ shows the agent's summary, and a final report gives the summary when the
 failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
 
-A `flaky-test` final report says whether all suspected flaky-test causes match
-tracked causes or at least one did not match. The catalogue tracks causes, not
-individual tests, so a match does not establish that a particular test is flaky.
-When at least one cause is unmatched, the report asks the author to check
-whether the PR added or changed the failing tests. Tracked causes still appear
-in the details. A retry without an agent summary uses the same cause wording.
+A `flaky-test` verdict is published under the neutral **Test Failures** heading.
+The report says whether all suspected causes match tracked causes or at least
+one did not match. The catalogue tracks causes, not individual tests, so a
+match does not establish that a particular test is flaky. Tracked causes still
+appear in the details. A retry without an agent summary uses the same cause
+wording.
 
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry
@@ -631,7 +631,7 @@ job's log in the failed attempt:
   error message is listed with "no error message" when it has a stack trace or
   output to show.
 - **Failed jobs**: each job and its failed step, listed under its
-  classification (for example "Flaky" or "Caused by this PR") and reason.
+  classification (for example "Test failure" or "Caused by this PR") and reason.
 - **Failed tests**: each test and its job, listed under its classification and
   reason. The job is matched by ID because job names are not unique.
 - **Tracked causes**: for each previously tracked cause, a link to its issue
@@ -640,9 +640,10 @@ job's log in the failed attempt:
 
 Jobs or tests that share a classification and reason are listed together under
 one reason line, because a single cause often fails many jobs or tests. The
-agent's summary and reasons are rendered as escaped plain text: Markdown
-punctuation is backslash-escaped, paired backticks stay code, and a zero-width
-space breaks `@` mentions, `#` references and autolinks.
+agent's summary can use inline code for identifiers such as
+`TestClass.TestMethod`. In summaries and reasons, paired backticks stay code,
+other Markdown punctuation is escaped, and `@` mentions, `#` references and
+autolinks are neutralized.
 
 Each section lists at most 10 entries, followed by a "Showing 10 of N …" line,
 because a broken build can fail every test job with the same error. A comment

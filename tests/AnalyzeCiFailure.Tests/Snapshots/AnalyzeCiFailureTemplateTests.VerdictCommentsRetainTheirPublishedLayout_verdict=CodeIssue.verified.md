@@ -38,7 +38,7 @@ The CI build failed due to issue(s) caused by changes in this PR.
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Classified test failure
+- **Test failure**: Classified test failure
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>

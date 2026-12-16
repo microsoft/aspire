@@ -61,7 +61,7 @@ public sealed class AnalyzeCiFailureTemplateTests
     }
 
     [Theory]
-    [InlineData("Network timeout while restoring packages.")]
+    [InlineData("Network timeout while running `dotnet restore`.")]
     [InlineData(null)]
     public async Task RetryCommentRetainsItsPublishedLayout(string? summary)
     {

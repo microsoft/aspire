@@ -1,6 +1,8 @@
-﻿⚠️ **CI Failure Analysis: All Suspected Flaky-Test Causes Matched**
+﻿⚠️ **CI Failure Analysis: Test Failures**
 
-All suspected flaky-test causes match previously tracked causes.
+All suspected test failure causes match previously tracked causes.
+
+**Summary**: ` Tests.Other ` timed out waiting for the debug adapter\.
 
 <details>
 <summary><b>Failure details</b></summary>
@@ -17,7 +19,7 @@ All suspected flaky-test causes match previously tracked causes.
 <details>
 <summary>Failed job (1)</summary>
 
-- **Flaky**
+- **Test failure**
   - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -25,7 +27,7 @@ All suspected flaky-test causes match previously tracked causes.
 <details>
 <summary>Failed tests (2)</summary>
 
-- **Flaky**: Timeout
+- **Test failure**: Timeout
   - ` Tests.Method(value: 1/2) ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
   - ` Tests.Other ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 

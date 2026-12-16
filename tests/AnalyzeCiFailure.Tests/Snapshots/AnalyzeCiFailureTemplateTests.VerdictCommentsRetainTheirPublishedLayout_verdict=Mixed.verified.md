@@ -28,7 +28,7 @@ The CI build contains both transient and non-transient failures.
 <details>
 <summary>Failed job (1)</summary>
 
-- **Flaky**: Classified failure
+- **Test failure**: Classified failure
   - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -36,7 +36,7 @@ The CI build contains both transient and non-transient failures.
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Classified test failure
+- **Test failure**: Classified test failure
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>

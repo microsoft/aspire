@@ -1,6 +1,6 @@
-﻿⚠️ **CI Failure Analysis: All Suspected Flaky-Test Causes Matched**
+﻿⚠️ **CI Failure Analysis: Test Failures**
 
-All suspected flaky-test causes match previously tracked causes.
+All suspected test failure causes match previously tracked causes.
 
 **Summary**: Tests failed after a classified failure\.
 
@@ -28,7 +28,7 @@ All suspected flaky-test causes match previously tracked causes.
 <details>
 <summary>Failed job (1)</summary>
 
-- **Flaky**: Classified failure
+- **Test failure**: Classified failure
   - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -36,7 +36,7 @@ All suspected flaky-test causes match previously tracked causes.
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Classified test failure
+- **Test failure**: Classified test failure
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
