@@ -218,13 +218,15 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     [InlineData("closed")]
     [InlineData("code-issue")]
     [InlineData("tracked")]
+    [InlineData("tracked-closed")]
     [InlineData("title-unavailable")]
+    [InlineData("title-timeout")]
     [RequiresTools(["git"])]
     public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
         const string marker = "<!-- analyze-ci-failure run:123 -->";
-        var tracked = scenario is "tracked" or "title-unavailable";
+        var tracked = scenario is "tracked" or "tracked-closed" or "title-unavailable" or "title-timeout";
         if (tracked)
         {
             var paths = new EvidencePaths(EvidenceDirectory);
@@ -236,6 +238,10 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             if (scenario == "title-unavailable")
             {
                 await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-lookup-failure"), "");
+            }
+            else if (scenario == "title-timeout")
+            {
+                await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-lookup-stalls"), "");
             }
             else
             {
@@ -249,7 +255,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 Path.Combine(_workspace.Path, "comments.json"),
                 $$$"""[[{"id":1,"body":"{{{marker}}}\nHuman copy","user":{"login":"maintainer"}},{"id":99,"body":"{{{marker}}}\nPrior analysis","user":{"login":"github-actions[bot]"}}]]""");
         }
-        if (scenario == "closed")
+        if (scenario is "closed" or "tracked-closed")
         {
             await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "pr-closed"), "");
         }
@@ -278,14 +284,15 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             "GET /repos/microsoft/aspire/actions/runs/123",
         ];
         const string commentLookup = "GET /repos/microsoft/aspire/issues/42/comments?per_page=100";
+        const string titleLookup = "GET /repos/microsoft/aspire/issues/456";
         const string rerun = "POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs";
         const string createComment = "POST /repos/microsoft/aspire/issues/42/comments";
         string[] expected = scenario switch
         {
             "shadow" => [],
-            "closed" => [lookups[0]],
+            "closed" or "tracked-closed" => [lookups[0]],
             "retry" => [.. lookups, rerun, commentLookup, createComment],
-            "tracked" or "title-unavailable" => ["GET /repos/microsoft/aspire/issues/456", .. lookups, rerun, commentLookup, createComment],
+            "tracked" or "title-unavailable" or "title-timeout" => [.. lookups, rerun, titleLookup, commentLookup, createComment],
             "existing" => [.. lookups, rerun, commentLookup, "PATCH /repos/microsoft/aspire/issues/comments/99"],
             _ => [.. lookups, commentLookup, createComment],
         };
@@ -293,7 +300,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         var comment = scenario switch
         {
             "existing" => Assert.Single(PublicationMutations, request => request["method"]!.GetValue<string>() == "PATCH")["body"]!["body"]!.GetValue<string>(),
-            "retry" or "code-issue" or "tracked" or "title-unavailable" => await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
+            "retry" or "code-issue" or "tracked" or "title-unavailable" or "title-timeout"
+                => await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
             _ => null,
         };
         if (comment is not null)
@@ -313,6 +321,10 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 if (scenario == "title-unavailable")
                 {
                     Assert.Contains("::warning::Unable to read the title for cause issue #456:", result.Output, StringComparison.Ordinal);
+                }
+                else if (scenario == "title-timeout")
+                {
+                    Assert.Contains("::warning::Timed out reading the title for cause issue #456.", result.Output, StringComparison.Ordinal);
                 }
             }
         }

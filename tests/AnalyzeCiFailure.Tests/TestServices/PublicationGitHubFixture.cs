@@ -39,6 +39,12 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
                 }
             }
 
+            if (IsNumberAfter(endpoint, "issues/") && Exists("issue-lookup-stalls"))
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                throw new InvalidOperationException("The stalled issue lookup did not observe cancellation.");
+            }
+
             return endpoint switch
             {
                 "labels/main-ci-break" => Exists("existing-main-label")

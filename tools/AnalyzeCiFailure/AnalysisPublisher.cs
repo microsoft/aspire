@@ -175,11 +175,6 @@ internal sealed partial class AnalysisPublisher
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
         var effects = new PullRequestEffects(_github, _diagnostics);
-        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
-        {
-            TrackedCauses = await new AnalysisPublicationQueries(_github).WithCauseIssueTitlesAsync(
-                _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses)),
-        };
         if (await effects.GetStaleReasonAsync(run) is { } stale)
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
@@ -189,22 +184,19 @@ internal sealed partial class AnalysisPublisher
         cancellationToken.ThrowIfCancellationRequested();
         if (decision.Retry)
         {
-            // Rerun before commenting so a "retrying" comment is only posted once GitHub accepted the rerun.
+            // Confirm the rerun before spending time on optional comment metadata.
             await effects.RerunFailedJobsAsync(run);
-            await effects.UpsertCommentAsync(
-                run,
-                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber),
-                AttemptOutcome.Retried,
-                report.Verdict);
         }
-        else
+
+        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
         {
-            await effects.UpsertCommentAsync(
-                run,
-                PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details),
-                AttemptOutcome.Reported,
-                report.Verdict);
-        }
+            TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
+                _githubApi, _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses), cancellationToken),
+        };
+        var body = decision.Retry
+            ? PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber)
+            : PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details);
+        await effects.UpsertCommentAsync(run, body, decision.Retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, report.Verdict);
     }
 
     private List<PreparedCause> PrepareCauses(ValidatedAnalysis analysis, JsonNode runId, CauseHistoryStore store)
