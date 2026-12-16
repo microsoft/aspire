@@ -55,6 +55,12 @@
     vector-effect: non-scaling-stroke;
 }
 
+.resource-slice-boundary-selected {
+    stroke-opacity: 1;
+    stroke-width: 2.5;
+    stroke-dasharray: none;
+}
+
 .resource-node-tag-tint {
     fill: var(--resource-node-tag-tint, none);
     pointer-events: none;

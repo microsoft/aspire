@@ -943,6 +943,30 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.AppHostShutDown, errorWriter.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("", CliExitCodes.InvalidCommand)]
+    [InlineData("--follow", CliExitCodes.Success)]
+    public async Task DescribeCommand_WhenBackchannelClosesDuringInitialLoad_WritesStatusToStderr(string arguments, int expectedExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        using var provider = CreateDescribeTestServices(workspace, outputWriter, [], configureConnection: connection =>
+        {
+            connection.AppHostInfo = CreateAppHostInfo(workspace, Environment.ProcessId);
+            connection.GetResourceSnapshotsHandler = _ => Task.FromException<List<ResourceSnapshot>>(new StreamJsonRpc.ConnectionLostException());
+        }, errorTextWriter: errorWriter);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"describe --format json {arguments}");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(expectedExitCode, exitCode);
+        Assert.Empty(outputWriter.Logs);
+        Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().Split(Environment.NewLine));
+    }
+
     [Fact]
     public async Task DescribeCommand_Follow_WhenCanceledAndBackchannelIsDisposed_DoesNotWriteStatusToStderr()
     {

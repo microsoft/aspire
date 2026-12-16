@@ -13,7 +13,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies cause occurrence merging, replay identity and preservation of operator-owned content.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     private const string StoredOccurrenceRow = "| 2026-10-20 | [122](https://github.com/microsoft/aspire/actions/runs/122) | ` Original job ` | #42 |";
     private const string CurrentOccurrenceRow = "| 2026-10-21 | [123](https://github.com/microsoft/aspire/actions/runs/123) | ` Tests ` | #42 |";

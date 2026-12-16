@@ -196,7 +196,16 @@ internal sealed class LogsCommand : BaseCommand
         var connection = result.Connection!;
         var effectiveIncludeHidden = includeHidden || resourceName is not null;
         using var resourceWatcher = new ResourceSnapshotWatcher(connection, _resourceSnapshotWatcherLogger, effectiveIncludeHidden);
-        await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
+            return CommandResult.FromExitCode(follow ? CliExitCodes.Success : CliExitCodes.InvalidCommand);
+        }
 
         // Pre-resolve colors for all resource names so that assignment is
         // deterministic regardless of which resources are displayed.
@@ -263,9 +272,19 @@ internal sealed class LogsCommand : BaseCommand
         string? search,
         CancellationToken cancellationToken)
     {
-        var entries = await InteractionService.ShowStatusAsync(
-            LogsCommandStrings.GettingLogs,
-            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head, tail, search, cancellationToken).ConfigureAwait(false));
+        IList<LogEntry> entries;
+        try
+        {
+            entries = await InteractionService.ShowStatusAsync(
+                LogsCommandStrings.GettingLogs,
+                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head, tail, search, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "reading logs");
+            return CliExitCodes.InvalidCommand;
+        }
 
         // Output the logs
         if (format == OutputFormat.Json)

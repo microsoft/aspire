@@ -202,10 +202,21 @@ internal sealed class DescribeCommand : BaseCommand
             _resourceSnapshotWatcherLogger,
             effectiveIncludeHidden,
             bufferUpdates: follow);
-        await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
 
         // DashboardUrls lists the main dashboard URL first, followed by the Codespaces URL when there is one.
-        var dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
+        GetDashboardInfoResponse? dashboardInfo;
+        try
+        {
+            await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+            dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
+            return CommandResult.FromExitCode(follow ? CliExitCodes.Success : CliExitCodes.InvalidCommand);
+        }
+
         var dashboardBaseUrl = TelemetryCommandHelpers.ExtractDashboardBaseUrl(dashboardInfo?.DashboardUrls?.FirstOrDefault());
 
         // Pre-resolve colors for all resource names so that assignment is

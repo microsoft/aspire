@@ -375,7 +375,8 @@ class ResourceGraph {
         const slices2 = r2.slices ?? [];
         if (slices1.length !== slices2.length ||
             slices1.some((slice, index) => slice.id !== slices2[index].id ||
-                slice.label !== slices2[index].label || slice.color !== slices2[index].color)) {
+                slice.label !== slices2[index].label || slice.color !== slices2[index].color ||
+                slice.isSelected !== slices2[index].isSelected)) {
             return false;
         }
 
@@ -474,16 +475,16 @@ class ResourceGraph {
         for (const node of this.nodes) {
             node.tagKeys = new Set();
             for (const tag of node.tags) {
-                addMembership(tag.name.toUpperCase(), tag.name, tag.color, false);
+                addMembership(tag.name.toUpperCase(), tag.name, tag.color, false, false);
             }
             for (const slice of node.slices ?? []) {
                 // The lowercase prefix keeps slice keys separate from uppercase tag keys.
-                addMembership(`slice:${slice.id}`, slice.label, slice.color, true);
+                addMembership(`slice:${slice.id}`, slice.label, slice.color, true, slice.isSelected);
             }
 
-            function addMembership(key, label, color, isSlice) {
+            function addMembership(key, label, color, isSlice, isSelectedSlice) {
                 if (!groups.has(key)) {
-                    groups.set(key, { key, label, color, isSlice, nodes: [] });
+                    groups.set(key, { key, label, color, isSlice, isSelectedSlice, nodes: [] });
                 }
                 if (!node.tagKeys.has(key)) {
                     node.tagKeys.add(key);
@@ -572,6 +573,7 @@ class ResourceGraph {
             .data(paintOrder, group => group.key)
             .join("path")
             .classed("resource-tag-boundary", true)
+            .classed("resource-slice-boundary-selected", group => group.isSelectedSlice)
             .style("--tag-color", group => group.color);
         this.tagControls = this.tagControlsG.selectAll(".resource-tag-controls")
             .data(paintOrder, group => group.key)
