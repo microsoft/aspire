@@ -144,12 +144,12 @@
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
         <source>For more information, see: {0}</source>
-        <target state="needs-review-translation">Pour plus d’informations, consultez : {0}</target>
+        <target state="translated">Si vous souhaitez obtenir plus d’informations, consultez : {0}</target>
         <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
         <source>A new version of Aspire is available: {0}</source>
-        <target state="needs-review-translation">Une nouvelle version d'Aspire est disponible : {0}</target>
+        <target state="translated">Une nouvelle version de Aspire est disponible : {0}</target>
         <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
@@ -338,7 +338,7 @@ Utilisez {1} ou réexécutez dans un terminal interactif avec prise en charge d�
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
         <source>To update, run: {0}</source>
-        <target state="needs-review-translation">Pour mettre à jour, exécutez : {0}</target>
+        <target state="translated">Pour effectuer la mise à jour, exécutez : {0}</target>
         <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">

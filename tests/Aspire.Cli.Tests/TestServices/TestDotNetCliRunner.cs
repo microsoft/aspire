@@ -26,6 +26,7 @@ internal sealed class TestDotNetCliRunner : IDotNetCliRunner
     public Func<FileInfo, string[], string[], string[], ProcessInvocationOptions, CancellationToken, (int ExitCode, JsonDocument? Output)>? GetProjectItemsAndPropertiesAsyncCallbackWithTargets { get; set; }
     public Func<FileInfo, string[], string[], ProcessInvocationOptions, CancellationToken, Task<(int ExitCode, JsonDocument? Output)>>? GetProjectItemsAndPropertiesAsyncCallbackAsync { get; set; }
     public Func<FileInfo, string[], string[], ProcessInvocationOptions, CancellationToken, (int ExitCode, JsonDocument? Output)>? GetProjectItemsAndPropertiesAsyncCallback { get; set; }
+    public string? ProjectEvaluationFailureStandardError { get; set; }
     public Func<string, string, FileInfo?, string?, bool, ProcessInvocationOptions, CancellationToken, (int ExitCode, string? TemplateVersion)>? InstallTemplateAsyncCallback { get; set; }
     public Func<string, string, string, ProcessInvocationOptions, CancellationToken, int>? NewProjectAsyncCallback { get; set; }
     public string[]? LastNewProjectExtraArgs { get; private set; }
@@ -105,7 +106,16 @@ internal sealed class TestDotNetCliRunner : IDotNetCliRunner
             _ => [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "NuGet", "NuGet.Config")],
         };
 
-    public Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
+    public async Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
+    {
+        var (exitCode, output) = await GetProjectItemsAndPropertiesCoreAsync(projectFile, items, properties, targets, options, cancellationToken);
+        return new(exitCode, output)
+        {
+            FailureStandardError = exitCode != 0 && !options.SuppressLogging ? ProjectEvaluationFailureStandardError : null
+        };
+    }
+
+    private Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesCoreAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
     {
         // Prefer the targets-aware callbacks when tests need to assert on the targets argument.
         if (GetProjectItemsAndPropertiesAsyncCallbackWithTargetsAsync != null)

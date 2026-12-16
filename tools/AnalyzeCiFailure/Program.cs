@@ -12,11 +12,24 @@ public static class Program
 {
     public static Task<int> Main(string[] args) => RunAsync(args, GitHubApiClient.CreateDefault);
 
-    internal static async Task<int> RunAsync(string[] args, Func<GitHubApiClient> createGitHubClient)
+    internal static Task<int> RunAsync(string[] args, Func<GitHubApiClient> createGitHubClient)
+        => RunAsync(args, createGitHubClient, context: null, CancellationToken.None);
+
+    internal static async Task<int> RunAsync(
+        string[] args,
+        Func<GitHubApiClient> createGitHubClient,
+        AnalysisCommandContext? context,
+        CancellationToken cancellationToken)
     {
+        AnalysisCommandContext.Current = context;
         // Preserve literal option values and reject @file arguments without reading response files.
         var result = AnalysisCommands.CreateRootCommand(createGitHubClient).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
-        var exitCode = await result.InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
+        var exitCode = await result.InvokeAsync(new InvocationConfiguration
+        {
+            EnableDefaultExceptionHandler = false,
+            Output = AnalysisCommandContext.Output,
+            Error = AnalysisCommandContext.Error,
+        }, cancellationToken);
 
         return result.Action is ParseErrorAction ? 2 : exitCode;
     }

@@ -1900,6 +1900,67 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunAsyncCancelsBackchannelWithoutErrorWhenRunIsCanceledDuringHandshake()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        var sink = new TestSink();
+        var handshakeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            {
+                CreateExecutionCallback = (args, env, _, invocationOptions) => new TestProcessExecution("dotnet", args, env, invocationOptions, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                {
+                    WaitForExitAsyncCallback = async (_, ct) =>
+                    {
+                        await Task.Delay(Timeout.Infinite, ct);
+                        return 0;
+                    }
+                }
+            };
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                // Simulates the socket connect / capabilities RPC observing the run token mid-handshake.
+                ConnectAsyncCallback = async (_, ct) =>
+                {
+                    handshakeStarted.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+            };
+        });
+        services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(sink)));
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+        var backchannelCompletionSource = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+
+        var runTask = runner.RunAsync(
+            projectFile: projectFile,
+            watch: false,
+            noBuild: false,
+            noRestore: false,
+            args: [],
+            env: new Dictionary<string, string>
+            {
+                [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
+            },
+            backchannelCompletionSource,
+            new ProcessInvocationOptions(),
+            cts.Token);
+
+        await handshakeStarted.Task.DefaultTimeout();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runTask).DefaultTimeout();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backchannelCompletionSource.Task).DefaultTimeout();
+        Assert.True(backchannelCompletionSource.Task.IsCanceled);
+        Assert.All(sink.Writes, write => Assert.True(write.LogLevel < LogLevel.Error, $"Unexpected {write.LogLevel} log: {write.Message}"));
+    }
+
+    [Fact]
     public async Task AddPackageAsyncUseFilesSwitchForSingleFileAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -2769,13 +2830,14 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             exitCode: 1,
             logger: logger);
 
-        var (exitCode, output) = await runner.GetProjectItemsAndPropertiesAsync(
+        var result = await runner.GetProjectItemsAndPropertiesAsync(
             projectFile, items: [], properties: ["RestoreSources"], targets: [],
             new ProcessInvocationOptions { SuppressLogging = suppressLogging },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, exitCode);
-        Assert.Null(output);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Null(result.Output);
+        Assert.Equal(suppressLogging ? null : stderr + Environment.NewLine, result.FailureStandardError);
         var error = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
         Assert.Equal(
             $"Failed to get items and properties from project. Exit code was: 1. See debug logs for more details. Stderr: {(suppressLogging ? string.Empty : stderr + Environment.NewLine)}, Stdout: {(suppressLogging ? string.Empty : stdout + Environment.NewLine)}",
