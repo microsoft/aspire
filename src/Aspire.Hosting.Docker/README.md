@@ -43,12 +43,12 @@ Generated input names include a stable suffix for hyphenated endpoint names so d
 
 After `aspire deploy`, the deployment summary shows the dashboard's mapped host URL and a login entry based on the dashboard's configured frontend authentication:
 
-- **Browser token** (the default): a Compose command, scoped to the deployed project and dashboard service, to run from the output directory. It follows the logs while the dashboard starts. When a login URL such as `http://localhost:18888/login?t=<token>` appears, copy the `t` query value into the login page at the mapped URL, then press Ctrl+C to stop following logs. The URL printed inside the container logs uses the container port, which can differ from the host port. If token output or container logging is disabled, configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token and redeploy instead.
+- **Browser token** (the default): if the runtime exposes the dashboard logs and token output is enabled, run the Compose command from the output directory. It follows logs for the deployed dashboard service. When a login URL such as `http://localhost:18888/login?t=<token>` appears, copy the `t` query value into the login page at the mapped URL, then press Ctrl+C to stop following logs. The URL in the logs uses the container port, which can differ from the host port. If Compose doesn't specify a logging driver, the runtime's default decides whether logs are readable. If token output or container logging is disabled, configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token and redeploy instead.
 - **OpenID Connect**: sign in with your identity provider at the mapped URL.
 - **Unsecured or anonymous access**: open the mapped URL; no token is needed.
 - **Unknown** (for example, values interpolated by Compose, dashboard config files, or env files): open the mapped URL and use the configured authentication method. The Compose command can retrieve a token if browser-token authentication, token output, and container logging are enabled.
 
-Login entries appear only when the dashboard's browser container port is published, including through Compose customization, not for telemetry-only endpoints. Links use the published host binding; wildcard bindings use `localhost`. Authentication guidance reflects the final serialized Compose settings. The deployment summary does not print the token or change dashboard authentication.
+Login entries appear only when the dashboard's browser container port is published over TCP, including through Compose customization, not for UDP bindings or telemetry-only endpoints. Links use the published host binding; wildcard bindings use `localhost`. Authentication guidance reflects the final serialized Compose settings. The deployment summary does not print the token or change dashboard authentication.
 
 ### Volumes
 

@@ -425,13 +425,14 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             return new(DashboardLoginMode.Unknown, false);
         }
 
+        // Without a driver, the service inherits the runtime's default. Remote drivers can
+        // also depend on runtime settings, such as whether the dual-logging cache is enabled.
+        // https://docs.docker.com/engine/logging/configure/
+        // https://docs.docker.com/engine/logging/dual-logging/
         bool? loggingAvailable = service.Logging?.Driver switch
         {
             "none" => false,
-            null or "" or "json-file" or "local" or "journald" => true,
-            // Remote drivers rely on daemon support or dual-logging cache settings such as
-            // "cache-disabled=true"; Compose alone cannot guarantee readable logs.
-            // https://docs.docker.com/engine/logging/dual-logging/
+            "json-file" or "local" or "journald" => true,
             _ => null
         };
         bool? suppressToken = TryGetSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, out var suppress)
@@ -575,6 +576,12 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                 }
 
                 var scheme = endpointMapping.Scheme ?? "http";
+                // A port number match alone does not make a UDP publisher a dashboard HTTP(S) endpoint.
+                if (TargetResource is DockerComposeAspireDashboardResource && scheme is ("http" or "https") &&
+                    !string.IsNullOrEmpty(publisher.Protocol) && !string.Equals(publisher.Protocol, "tcp", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
                 if (endpointMapping.IsExternal || scheme is "http" or "https")
                 {

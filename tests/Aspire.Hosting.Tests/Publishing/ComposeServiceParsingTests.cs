@@ -15,7 +15,7 @@ public class ComposeServiceParsingTests
         var lines = new List<string>
         {
             """{"Service":"web","Publishers":[{"URL":"127.0.0.2","TargetPort":80,"PublishedPort":8080,"Protocol":"tcp"}]}""",
-            """{"Service":"cache","Publishers":[{"URL":"","TargetPort":6379,"PublishedPort":6379,"Protocol":"tcp"}]}"""
+            """{"Service":"dns","Publishers":[{"URL":"","TargetPort":53,"PublishedPort":5353,"Protocol":"udp"}]}"""
         };
 
         var results = ContainerRuntimeBase<DockerContainerRuntime>.ParseComposeServiceEntries(lines);
@@ -25,7 +25,9 @@ public class ComposeServiceParsingTests
         Assert.Equal(80, results[0].Publishers?[0].TargetPort);
         Assert.Equal(8080, results[0].Publishers?[0].PublishedPort);
         Assert.Equal("127.0.0.2", results[0].Publishers?[0].HostAddress);
-        Assert.Equal("cache", results[1].Service);
+        Assert.Equal("tcp", results[0].Publishers?[0].Protocol);
+        Assert.Equal("dns", results[1].Service);
+        Assert.Equal("udp", results[1].Publishers?[0].Protocol);
     }
 
     [Fact]
@@ -71,7 +73,7 @@ public class ComposeServiceParsingTests
     {
         var lines = new List<string>
         {
-            """[{"Labels":{"com.docker.compose.service":"web"},"Ports":[{"host_ip":"::1","container_port":80,"host_port":8080,"range":1,"protocol":"tcp"}]},{"Labels":{"com.docker.compose.service":"cache"},"Ports":[{"host_ip":"","container_port":6379,"host_port":6379,"range":1,"protocol":"tcp"}]}]"""
+            """[{"Labels":{"com.docker.compose.service":"web"},"Ports":[{"host_ip":"::1","container_port":80,"host_port":8080,"range":1,"protocol":"tcp"}]},{"Labels":{"com.docker.compose.service":"dns"},"Ports":[{"host_ip":"","container_port":53,"host_port":5353,"range":1,"protocol":"udp"}]}]"""
         };
 
         var results = PodmanContainerRuntime.ParsePodmanPsOutput(lines);
@@ -81,8 +83,10 @@ public class ComposeServiceParsingTests
         Assert.Equal(80, results[0].Publishers?[0].TargetPort);
         Assert.Equal(8080, results[0].Publishers?[0].PublishedPort);
         Assert.Equal("::1", results[0].Publishers?[0].HostAddress);
-        Assert.Equal("cache", results[1].Service);
-        Assert.Equal(6379, results[1].Publishers?[0].TargetPort);
+        Assert.Equal("tcp", results[0].Publishers?[0].Protocol);
+        Assert.Equal("dns", results[1].Service);
+        Assert.Equal(53, results[1].Publishers?[0].TargetPort);
+        Assert.Equal("udp", results[1].Publishers?[0].Protocol);
     }
 
     [Fact]

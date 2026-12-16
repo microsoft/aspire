@@ -430,7 +430,8 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
                     [
                         new() { TargetPort = 18889, PublishedPort = 51325 },
                         new() { TargetPort = 18890, PublishedPort = 51326 },
-                        new() { TargetPort = 18888, PublishedPort = publishedPort }
+                        new() { TargetPort = 18888, PublishedPort = 51327, Protocol = "udp" },
+                        new() { TargetPort = 18888, PublishedPort = publishedPort, Protocol = "TCP" }
                     ]
                 },
                 new() { Service = "api", Publishers = [new() { TargetPort = 80, PublishedPort = 23457 }] }
@@ -528,7 +529,8 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
                 {
                     dashboard.WithEnvironment(name, value);
                 }
-            });
+            })
+            .ConfigureComposeFile(file => file.Services["env-dashboard"].Logging = new Logging { Driver = "json-file" });
 
         using var app = builder.Build();
         await app.RunAsync();
@@ -572,7 +574,7 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     public void DashboardLoginSettingsResolveAuthenticationBeforeTokenOutput(
         string authMode, string? anonymous, string? legacyAnonymous, string? suppressToken, string expectedMode)
     {
-        var service = new Service { Name = "dashboard" };
+        var service = new Service { Name = "dashboard", Logging = new Logging { Driver = "json-file" } };
         service.Environment["DASHBOARD__FRONTEND__AUTHMODE"] = authMode;
         if (anonymous is not null)
         {
@@ -640,18 +642,20 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
     [InlineData("fluentd", null)]
     [InlineData("syslog", null)]
     [InlineData("${LOGGING_DRIVER}", null)]
     [InlineData("json-file", true)]
     [InlineData("local", true)]
     [InlineData("none", false)]
-    public void DashboardLoginSettingsAccountForLoggingDriverReadSupport(string driver, bool? expectedAvailability)
+    public void DashboardLoginSettingsAccountForLoggingDriverReadSupport(string? driver, bool? expectedAvailability)
     {
         var service = new Service
         {
             Name = "dashboard",
-            Logging = new Logging { Driver = driver, Options = { ["cache-disabled"] = "true" } }
+            Logging = driver is null ? null : new Logging { Driver = driver, Options = { ["cache-disabled"] = "true" } }
         };
 
         var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
@@ -748,7 +752,11 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
                     dashboard.WithHostPort(null);
                 }
             })
-            .ConfigureComposeFile(file => file.Services["env-dashboard"].Ports = ["51324:18888"]);
+            .ConfigureComposeFile(file =>
+            {
+                file.Services["env-dashboard"].Ports = ["51324:18888"];
+                file.Services["env-dashboard"].Logging = new Logging { Driver = "json-file" };
+            });
 
         using var app = builder.Build();
         await app.RunAsync();
@@ -796,11 +804,20 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
     [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
     [InlineData(true, true, true)]
     public async Task DeployWithoutExposedDashboard_OmitsLoginInstructions(bool dashboardEnabled, bool dashboardExposed, bool telemetryExposed)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var reporter = new TestPipelineActivityReporter(outputHelper);
+        List<ComposeServicePort> dashboardPublishers = telemetryExposed
+            ? [new() { TargetPort = 18889, PublishedPort = 51325 }, new() { TargetPort = 18890, PublishedPort = 51326 }]
+            : [];
+        if (dashboardExposed)
+        {
+            dashboardPublishers.Add(new() { TargetPort = 18888, PublishedPort = 51324, Protocol = "udp" });
+        }
+
         var runtime = new FakeContainerRuntime(name: "Docker")
         {
             ComposeServices =
@@ -808,9 +825,7 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
                 new()
                 {
                     Service = "env-dashboard",
-                    Publishers = telemetryExposed
-                        ? [new() { TargetPort = 18889, PublishedPort = 51325 }, new() { TargetPort = 18890, PublishedPort = 51326 }]
-                        : []
+                    Publishers = dashboardPublishers
                 },
                 new() { Service = "api", Publishers = [new() { TargetPort = 80, PublishedPort = 23457 }] }
             ]

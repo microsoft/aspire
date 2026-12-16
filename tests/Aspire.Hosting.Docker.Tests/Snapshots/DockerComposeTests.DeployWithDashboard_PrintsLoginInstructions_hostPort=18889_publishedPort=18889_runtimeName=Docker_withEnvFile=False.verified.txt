@@ -12,12 +12,12 @@
     },
     {
       Key: Env-dashboard login,
-      Value: The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs --follow env-dashboard` from `<compose-output>`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at [http://localhost:18889](http://localhost:18889). The URL in the logs uses the container port. Press Ctrl+C to stop following logs.,
+      Value: The dashboard uses browser-token authentication. If token output and container logging are enabled at runtime, run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs --follow env-dashboard` from `<compose-output>` and wait for its login URL. Copy the token (the `t` query value) into the login page at [http://localhost:18889](http://localhost:18889); the URL in the container logs uses the container port. Press Ctrl+C to stop following logs.,
       EnableMarkdown: true
     }
   ],
   DashboardLogs: [
     Successfully deployed **Env-dashboard** to [http://localhost:51325](http://localhost:51325), [http://localhost:51326](http://localhost:51326), [http://localhost:18889](http://localhost:18889).,
-    The dashboard uses browser-token authentication. Run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs --follow env-dashboard` from `<compose-output>`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at [http://localhost:18889](http://localhost:18889). The URL in the logs uses the container port. Press Ctrl+C to stop following logs.
+    The dashboard uses browser-token authentication. If token output and container logging are enabled at runtime, run `docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs --follow env-dashboard` from `<compose-output>` and wait for its login URL. Copy the token (the `t` query value) into the login page at [http://localhost:18889](http://localhost:18889); the URL in the container logs uses the container port. Press Ctrl+C to stop following logs.
   ]
 }
