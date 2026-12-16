@@ -39,20 +39,15 @@ jobs:
             -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text" \
             "${version_args[@]}"
 
-      # The build above already compiles nearly every src project, so the hardcoded C# text report (ASPIRELOC001)
-      # reuses its SARIF logs instead of paying for a second full build. SkipBundleDeps leaves out the CLI,
-      # Dashboard and TerminalHost (the native CLI archive jobs build them), so compile only those three here.
-      # This job still finishes before the native archive jobs that the test jobs also wait for. It's report-only
-      # for now: findings and report errors never fail the job. See "Report hardcoded C# text" in
-      # docs/contributing.md.
+      # The build above compiles every src project in report mode, so the hardcoded C# text report (ASPIRELOC001)
+      # reads its SARIF logs instead of paying for a second build. With AspireHardcodedTextReportDir set,
+      # eng/Build.props keeps the CLI, Dashboard and TerminalHost in that build without packing them, even with
+      # SkipBundleDeps. It's report-only for now: findings and report errors never fail the job. See
+      # "Report hardcoded C# text" in docs/contributing.md.
       - name: Report hardcoded C# text
         continue-on-error: true
         shell: bash
         run: |
-          for project in Aspire.Cli Aspire.Dashboard Aspire.TerminalHost; do
-            ./dotnet.sh build "src/$project/$project.csproj" \
-              -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text"
-          done
           # Exit code 2 means the report couldn't run. Capture it so the summary says so instead of staying empty.
           status=0
           ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \

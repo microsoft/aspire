@@ -72,6 +72,13 @@
     <ErrorLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).sarif,version=2.1</ErrorLog>
   </PropertyGroup>
 
+  <!-- eng/Build.props adds the CLI, Dashboard and TerminalHost back to a SkipBundleDeps build in report mode so they're
+       analyzed. Their packages come from the native CLI and bundle builds, so don't pack them here. This is a normal
+       property rather than a global one, which would flow to every referenced project and build them twice. -->
+  <PropertyGroup Condition="'$(SkipBundleDeps)' == 'true' And '$(AspireHardcodedTextReportDir)' != '' And ('$(MSBuildProjectName)' == 'Aspire.Cli' Or '$(MSBuildProjectName)' == 'Aspire.Dashboard' Or '$(MSBuildProjectName)' == 'Aspire.TerminalHost')">
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
   <!-- CoreCompile is skipped when outputs are up to date, and then no SARIF log is written. Touching a
        per-project stamp and adding it as a compile input forces a recompile, but only when the project's log is
        missing. Otherwise a second report build (like CI's CLI, Dashboard and TerminalHost step) would recompile
