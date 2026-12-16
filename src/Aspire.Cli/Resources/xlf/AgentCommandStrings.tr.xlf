@@ -53,9 +53,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
-        <source>Run 'aspire agent init' interactively, select the affected agent (GitHub Copilot for VS Code or Copilot CLI), and enable MCP configuration</source>
-        <target state="needs-review-translation">Yapılandırmayı güncellemek için 'aspire agent init' komutunu çalıştırın.</target>
-        <note />
+        <source>Run '{0}' interactively, select {1}, and enable MCP configuration</source>
+        <target state="new">Run '{0}' interactively, select {1}, and enable MCP configuration</target>
+        <note>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigManualFix">
         <source>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</source>

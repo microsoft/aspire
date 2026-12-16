@@ -42,10 +42,10 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(".mcp.json", "mcpServers", """{"command":"aspire","args":["mcp","start"],"env":{"CUSTOM":"keep"}}""")]
-    [InlineData("opencode.jsonc", "mcp", """{"type":"local","command":["aspire","mcp","start"],"enabled":false}""")]
+    [InlineData(".mcp.json", "mcpServers", """{"command":"aspire","args":["mcp","start"],"env":{"CUSTOM":"keep"}}""", "Claude Code")]
+    [InlineData("opencode.jsonc", "mcp", """{"type":"local","command":["aspire","mcp","start"],"enabled":false}""", "OpenCode")]
     public async Task CheckAsync_ExactDeprecatedCommand_OffersWorkingAutomaticRepair(
-        string relativePath, string serversKey, string server)
+        string relativePath, string serversKey, string server, string agentName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var path = Path.Combine(workspace.WorkspaceRoot.FullName, relativePath);
@@ -55,7 +55,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
 
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(AgentCommandStrings.DeprecatedConfigFix, result.Fix);
+        Assert.Equal($"Run 'aspire agent init' interactively, select {agentName}, and enable MCP configuration", result.Fix);
         var config = JsonNode.Parse(original)!.AsObject();
         Assert.True(McpConfigFileHelper.UpdateDeprecatedCommand(config, serversKey));
         var updated = config[serversKey]!["aspire"]!;
@@ -230,7 +230,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
         var repair = await context.ConfigureMcpAsync(context.OpenCode, AgentConfigurationScope.Project);
 
-        Assert.Equal(AgentCommandStrings.DeprecatedConfigFix, result.Fix);
+        Assert.Equal("Run 'aspire agent init' interactively, select OpenCode, and enable MCP configuration", result.Fix);
         Assert.True(repair.Repaired);
         Assert.Equal(path, repair.Path);
         Assert.Empty(await check.CheckAsync(TestContext.Current.CancellationToken));
@@ -279,7 +279,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(DeprecatedAgentConfigCheck.GetCheckName("VS Code"), result.Name);
-        Assert.Equal(AgentCommandStrings.DeprecatedConfigFix, result.Fix);
+        Assert.Equal("Run 'aspire agent init' interactively, select VS Code, and enable MCP configuration", result.Fix);
     }
 
     private static DeprecatedAgentConfigCheck CreateCheck(DirectoryInfo workingDirectory, DirectoryInfo? gitRoot = null)

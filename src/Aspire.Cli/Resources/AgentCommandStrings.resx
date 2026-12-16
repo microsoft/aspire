@@ -76,7 +76,8 @@
     <value>{0} config uses deprecated 'mcp start' command</value>
   </data>
   <data name="DeprecatedConfigFix" xml:space="preserve">
-    <value>Run 'aspire agent init' interactively, select the affected agent (GitHub Copilot for VS Code or Copilot CLI), and enable MCP configuration</value>
+    <value>Run '{0}' interactively, select {1}, and enable MCP configuration</value>
+    <comment>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</comment>
   </data>
   <data name="DeprecatedConfigManualFix" xml:space="preserve">
     <value>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</value>

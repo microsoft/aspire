@@ -90,7 +90,7 @@ internal sealed class DeprecatedAgentConfigCheck(
                         Status = EnvironmentCheckStatus.Warning,
                         Message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigWarning, location.AgentName),
                         Fix = canRepair
-                            ? AgentCommandStrings.DeprecatedConfigFix
+                            ? string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigFix, "aspire agent init", location.AgentName)
                             : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, location.RelativePath)
                     });
                 }
