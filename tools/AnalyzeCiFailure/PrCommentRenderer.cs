@@ -79,7 +79,7 @@ internal static class PrCommentRenderer
     /// Validation runs before tracking-issue links and occurrences are resolved, so every cause is given a distinct
     /// maximum-length issue number and the listed issues get titles made of characters that need the most Markdown escaping.
     /// Lists can be shed to a single "Showing N of M" line, so these details only affect reports that fit with every
-    /// entry listed. A flaky-test report uses the unmatched-cause wording, which is longer than the all-tracked wording.
+    /// entry listed. A flaky-test report uses the longer wording and cause label for a partial match.
     /// </remarks>
     internal static string RenderMinimalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl)
     {
@@ -144,7 +144,10 @@ internal static class PrCommentRenderer
     private static string RenderCauseSection(AnalysisReport analysis, PrCommentDetails details, string separator)
     {
         var references = string.Join(", ", ListedCauseIssues(analysis, details.TrackedCauses).Select(RenderCauseIssueLink));
-        return references.Length == 0 ? "" : separator + "**Cause:** " + references;
+        var label = analysis.Verdict == AnalysisVerdict.FlakyTest && !details.AllTestFailureCausesTracked
+            ? "**Partial cause:** "
+            : "**Cause:** ";
+        return references.Length == 0 ? "" : separator + label + references;
     }
 
     private static string RenderCauseIssueLink(CauseIssueReference issue)

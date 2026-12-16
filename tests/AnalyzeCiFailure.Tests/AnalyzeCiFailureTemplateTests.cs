@@ -89,8 +89,10 @@ public sealed class AnalyzeCiFailureTemplateTests
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(summary is null ? "NoSummary" : "Summary");
     }
 
-    [Fact]
-    public void RetryCommentListsUniqueLinkedCauseNumbersBelowSummary()
+    [Theory]
+    [InlineData(true, "Cause")]
+    [InlineData(false, "Partial cause")]
+    public void RetryCommentListsUniqueLinkedCauseNumbersBelowSummary(bool allTracked, string label)
     {
         var report = new AnalysisReport
         {
@@ -100,6 +102,7 @@ public sealed class AnalyzeCiFailureTemplateTests
         var details = new PrCommentDetails
         {
             Summary = "`Tests.Connect` timed out",
+            AllTestFailureCausesTracked = allTracked,
             TrackedCauses = new Dictionary<string, TrackedCauseDetails>
             {
                 ["debugger-timeout"] = new(new("https://github.com/microsoft/aspire/issues/456", "[CI Failure] Debugger timeout"), null),
@@ -113,9 +116,9 @@ public sealed class AnalyzeCiFailureTemplateTests
             report, [], "https://github.com/microsoft/aspire/actions/runs/123", details, retryNumber: 1);
 
         Assert.Equal(
-            """
+            $$"""
             **Summary**: ` Tests.Connect ` timed out\
-            **Cause:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456), [Socket timeout (#789)](https://github.com/microsoft/aspire/issues/789)
+            **{{label}}:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456), [Socket timeout (#789)](https://github.com/microsoft/aspire/issues/789)
             """.ReplaceLineEndings("\n"),
             body.Split("\n\n")[1]);
     }

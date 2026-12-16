@@ -3,7 +3,7 @@
 At least one suspected test failure cause did not match a tracked cause.
 
 **Summary**: ` Tests.Other ` timed out waiting for the debug adapter\.\
-**Cause:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456)
+**Partial cause:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456)
 
 <details>
 <summary><b>Failure details</b></summary>

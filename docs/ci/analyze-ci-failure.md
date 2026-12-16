@@ -608,6 +608,8 @@ match does not establish that a particular test is flaky. Tracked causes still
 appear in the details. A retry without an agent summary uses the same cause
 wording. If validated causes have tracking issues, a **Cause:** line appears
 below the summary or fallback text with links to up to 10 distinct issues.
+For a test-failure report or retry with at least one unmatched test-failure
+cause, the line is labeled **Partial cause:** instead.
 The links in this line and in **Tracked causes** show the current GitHub issue
 title and number, or just the number if the title couldn't be fetched.
 
