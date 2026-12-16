@@ -269,7 +269,9 @@ The snapshot contains public GitHub Actions data, not Azure DevOps data.
 
 Changes to retention or workflow lanes keep compatible dates and results.
 The collector fills gaps and backfills changed lanes without starting over
-on the others. An unreadable or unsupported snapshot stops the refresh;
+on the others. A weekly recheck keeps the oldest covered day when the
+recheck window would otherwise span the entire retention period.
+An unreadable or unsupported snapshot stops the refresh;
 the scheduled job will not rebuild all history on an existing branch.
 To rebuild deliberately, enable **rebuild** when running the workflow manually.
 
@@ -284,7 +286,8 @@ the resulting report to `rolling_pages.py` for rendering.
 A timed-out artifact inspection can be retried on a later refresh, even
 for an older run. Changing report labels or health thresholds does not
 discard cached observations. Local cache writes are serialized, and a
-stopped writer cannot leave the cache permanently locked.
+stopped writer cannot leave the cache permanently locked. Fallback reads
+verify the same snapshot checksum as reads using the current cache key.
 
 With `gh` authenticated to GitHub.com, run this from the repository root to
 collect a snapshot without pushing anything:

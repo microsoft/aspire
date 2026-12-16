@@ -61,7 +61,10 @@ class SharedJsonStore:
         return self.root / dataset / (_digest(identity) + ".json")
 
     def read(self, dataset, identity):
-        path = self.path(dataset, identity)
+        return self.read_snapshot(dataset, self.path(dataset, identity))
+
+    def read_snapshot(self, dataset, path):
+        """Read a snapshot using the dataset and identity encoded in its original path."""
         try:
             raw = path.read_bytes()
         except FileNotFoundError:
@@ -74,7 +77,7 @@ class SharedJsonStore:
                 or type(envelope.get("schema_version")) is not int
                 or envelope["schema_version"] != SCHEMA_VERSION):
             raise StoreIncompatible(f"incompatible shared JSON schema: {path}")
-        if envelope.get("dataset") != dataset or envelope.get("identity") != identity:
+        if envelope.get("dataset") != dataset or self.path(dataset, envelope.get("identity")) != path:
             raise StoreIncompatible(f"incompatible shared JSON identity: {path}")
         if set(envelope) != {"schema_version", "dataset", "identity", "payload", "sha256"}:
             raise ValueError(f"invalid shared JSON envelope: {path}")

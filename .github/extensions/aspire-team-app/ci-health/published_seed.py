@@ -296,9 +296,13 @@ def _download(url):
     # type fails on this binary gzip body ("transform: short source buffer").
     request = urllib.request.Request(url, headers={"User-Agent": "aspire-team-app-ci-health"})
     with urllib.request.urlopen(request, timeout=15) as response:
+        content_length = response.headers.get("Content-Length")
         data = response.read(MAX_COMPRESSED_BYTES + 1)
     if len(data) > MAX_COMPRESSED_BYTES:
         raise ValueError("published seed exceeds the compressed size limit")
+    # A bounded HTTP read can return early without raising IncompleteRead.
+    if content_length is not None and len(data) < int(content_length):
+        raise OSError(f"incomplete seed response: read {len(data)} of {content_length} bytes")
     return data
 
 

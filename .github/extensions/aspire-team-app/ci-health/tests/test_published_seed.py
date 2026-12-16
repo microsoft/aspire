@@ -158,6 +158,44 @@ class PublishedSeedTests(unittest.TestCase):
 
         self.assertEqual((result["kind"], result["failed_test_cases"]), ("test", 1))
 
+    def test_artifact_evidence_reuse_follows_renamed_lane(self):
+        record = self.state["records"][0]
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("results.trx", '<TestRun><UnitTestResult outcome="Failed" '
+                             f'startTime="{record["created_at"]}" /></TestRun>')
+        artifact = {"id": 10, "name": "logs-linux", "created_at": record["created_at"],
+                    "size_in_bytes": len(archive.getvalue())}
+        _, cached = health.build_rolling_test_evidence(
+            [record], self.config, self.NOW, None, lambda _: [artifact], lambda *_: archive.getvalue())
+        lane = "renamed-ci"
+        config = {**self.config, "diagnostics_lane": lane, "primary_lane": lane,
+                  "lanes": [{**item, "id": lane} if item["id"] == self.github else item
+                            for item in self.config["lanes"]]}
+
+        def unexpected_download(*_):
+            self.fail("unchanged artifact should not be downloaded again")
+
+        _, refreshed = health.build_rolling_test_evidence(
+            [{**record, "lane_id": lane}], config, self.NOW, cached,
+            lambda _: [artifact], unexpected_download)
+        self.assertEqual(refreshed["attempts"]["github:1:1"]["lane_id"], lane)
+
+    def test_weekly_recheck_reuses_history_at_minimum_retention(self):
+        config = sources.compile_config(
+            publish_seed.github_config({**self.raw_config, "history_retention_days": 30}))
+        days = self.dates[-30:]
+        state = {**self.state, "records": [], "pr_ci_records": [],
+                 "evidence": health._rolling_test_evidence_cache({}),
+                 "complete_dates": days, "pr_ci_complete_dates": days,
+                 "date_observed_at": {day: self.OLDER for day in days},
+                 "last_full_reconciliation": days[-10]}
+        published = seed.decode(seed.encode(config, self.NOW, state), config, self.now)
+        merged = seed.merge(None, published, config, self.now)
+        refresh = health.select_rolling_refresh(config, self.NOW, merged)
+        self.assertEqual(refresh["pr_dates"], days[1:])
+        self.assertEqual(refresh["lane_dates"][self.github], days[1:])
+
     def test_newer_github_seed_keeps_azure_records_and_refreshes_incrementally(self):
         local = {"now": self.OLDER, "state": self.state}
         new_state = copy.deepcopy(self.state)
@@ -265,15 +303,29 @@ class PublishedSeedTests(unittest.TestCase):
                     self.assertEqual(stderr.write.call_args_list[0].args[0], warning)
 
     def test_fetch_reads_one_raw_file_from_configured_branch(self):
-        response = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
+        response = io.BytesIO(gzip.compress(seed.encode(self.config, self.OLDER, self.state)))
+        response.headers = {}
         env = {"ASPIRE_CI_SEED_REPOSITORY": "radical/aspire", "ASPIRE_CI_SEED_BRANCH": "test/seed"}
         with patch.dict(os.environ, env, clear=True), patch(
-                "urllib.request.urlopen", return_value=io.BytesIO(response)) as urlopen:
+                "urllib.request.urlopen", return_value=response) as urlopen:
             timestamp, _ = seed.get(self.config, self.now)
         self.assertEqual(timestamp, health._parse(self.OLDER))
         urlopen.assert_called_once()
         self.assertEqual(urlopen.call_args.args[0].full_url,
                          "https://raw.githubusercontent.com/radical/aspire/refs/heads/test/seed/ci-health-seed.json.gz")
+
+    def test_short_http_body_retries_before_decoding(self):
+        data = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
+        short = io.BytesIO(data[:-8])
+        short.headers = {"Content-Length": str(len(data))}
+        complete = io.BytesIO(data)
+        complete.headers = short.headers
+        with patch.dict(os.environ, {}, clear=True), patch(
+                "urllib.request.urlopen", side_effect=[short, complete]) as urlopen, patch("sys.stderr"):
+            state, source = publish_seed._load_prior_state(self.config, self.now, "microsoft/aspire", False)
+        self.assertIn("published", source)
+        self.assertEqual(state["records"][0]["id"], 1)
+        self.assertEqual(urlopen.call_count, 2)
 
     def test_oversized_download_and_file_are_rejected(self):
         with TemporaryDirectory(dir=".") as directory, patch.object(seed, "MAX_COMPRESSED_BYTES", 64):
@@ -282,8 +334,10 @@ class PublishedSeedTests(unittest.TestCase):
             with patch.dict(os.environ, {"ASPIRE_CI_SEED_FILE": str(path)}):
                 with self.assertRaisesRegex(ValueError, "compressed size"):
                     seed.get(self.config, self.now)
+            response = io.BytesIO(b"x" * 65536)
+            response.headers = {}
             with patch.dict(os.environ, {}, clear=True), patch(
-                    "urllib.request.urlopen", return_value=io.BytesIO(b"x" * 65536)):
+                    "urllib.request.urlopen", return_value=response):
                 with self.assertRaisesRegex(ValueError, "compressed size"):
                     seed.get(self.config, self.now)
 
@@ -531,6 +585,37 @@ PausedStore(sys.argv[1]).write("ci-health", {"repository": "example/repo"}, {"ge
             changed_workflow = {**edited, "pr_ci": {**edited["pr_ci"], "workflow": "different.yml"}}
             self.assertIsNone(run._seed(store, changed_workflow, self.now)[0])
 
+    def test_fallback_cache_skips_payload_changed_without_updating_digest(self):
+        payload = {"now": self.OLDER, "state": self.state,
+                   "public": {"config": self.config, "collection": {"complete": True}}}
+        with TemporaryDirectory() as directory:
+            store = SharedJsonStore(directory)
+            identity = {**run._identity(self.config), "previous_key": True}
+            store.write(run.DATASET, identity, payload)
+            path = store.path(run.DATASET, identity)
+            envelope = json.loads(path.read_bytes())
+            envelope["payload"]["state"]["records"][0]["final_conclusion"] = "success"
+            path.write_text(json.dumps(envelope), encoding="utf-8")
+
+            _, _, source = run._seed(store, self.config, self.now)
+            self.assertEqual(source, "cold")
+
+    def test_source_state_round_trips_with_windows_default_newlines(self):
+        open_temp = health.tempfile.NamedTemporaryFile
+
+        def windows_temp(*args, **kwargs):
+            if "b" not in args[0]:
+                kwargs.setdefault("newline", "\r\n")
+            return open_temp(*args, **kwargs)
+
+        with TemporaryDirectory() as directory, \
+                patch.object(health.tempfile, "NamedTemporaryFile", side_effect=windows_temp):
+            path = Path(directory) / "rolling-source-state.json"
+            health.write_rolling_source_state(path, self.state)
+            restored = health.load_rolling_source_state(path)
+            self.assertCountEqual(restored["records"], self.state["records"])
+            self.assertEqual(restored["evidence"], self.state["evidence"])
+
     def test_success_cleanup_preserves_report_and_shared_seed(self):
         with TemporaryDirectory(dir=".") as directory:
             root = Path(directory).resolve()
@@ -565,5 +650,5 @@ PausedStore(sys.argv[1]).write("ci-health", {"repository": "example/repo"}, {"ge
             fresh.unlink()
             payload, digest, source = run._seed(store, self.config, self.now)
             self.assertEqual((payload, digest, source), (stored["payload"], stored["sha256"], "canvas_cache"))
-            found, _ = run._scan_seed(store.root / run.DATASET, self.config, self.now)
+            found, _ = run._scan_seed(store, run.DATASET, self.config, self.now)
             self.assertEqual(found, payload)

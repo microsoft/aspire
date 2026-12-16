@@ -284,6 +284,7 @@ def _write_json_atomic(path, value, *, compact=False):
     with tempfile.NamedTemporaryFile(
         "w",
         encoding="utf-8",
+        newline="\n",
         dir=path.parent,
         prefix=f".{path.name}.",
         delete=False,
@@ -2806,7 +2807,9 @@ def build_rolling_test_evidence(
             and cached.get("initial_completed_at") == run.get("initial_completed_at")
             and not _rolling_evidence_needs_retry(cached, run, now, force_full)
         ):
-            attempts[key] = {**cached, "artifact_identity": artifact_identity}
+            # The cache key and artifact check identify the same run attempt,
+            # even if its diagnostics lane has been renamed.
+            attempts[key] = {**cached, "artifact_identity": artifact_identity, "lane_id": run["lane_id"]}
             if collection_checkpoint is not None:
                 progress["complete"] = attempts[key]
                 collection_checkpoint.save(progress_name, progress)
@@ -5501,7 +5504,9 @@ ROLLING_RECHECK_DAYS = 30
 
 
 def _rolling_recheck_dates(full_dates):
-    return set(full_dates[-ROLLING_RECHECK_DAYS:])
+    # At short retention, preserve the oldest covered day rather than turning
+    # a weekly recheck into a rebuild. The refresh plan still fills missing days.
+    return set(full_dates[1:][-ROLLING_RECHECK_DAYS:])
 
 
 def _rolling_reconciliation_age(last_full, newest):

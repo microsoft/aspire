@@ -114,18 +114,20 @@ def _usable(payload, config, now):
         return False
 
 
-def _scan_seed(directory, config, now):
+def _scan_seed(store, dataset, config, now):
     """The newest usable snapshot in a dataset directory, for example one written before
     the cache identity stopped including lanes, or by the standalone workflow."""
+    directory = store.root / dataset
     if not directory.is_dir():
         return None
     snapshots = sorted(directory.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
     for path in snapshots[:SCAN_LIMIT]:
         try:
-            envelope = json.loads(path.read_bytes())
-        except (OSError, ValueError):
+            envelope = store.read_snapshot(dataset, path)
+        except (OSError, ValueError, StoreIncompatible) as exc:
+            print(f"Skipping unreadable CI cache snapshot: {exc}", file=sys.stderr)
             continue
-        payload = envelope.get("payload") if isinstance(envelope, dict) else None
+        payload = envelope["payload"] if envelope is not None else None
         if _usable(payload, config, now):
             return payload, str(path)
     return None
@@ -142,10 +144,11 @@ def _seed(store, config, now):
     if envelope is not None and _usable(envelope["payload"], config, now):
         return envelope["payload"], envelope["sha256"], "canvas_cache"
     expected = envelope["sha256"] if envelope is not None else None
-    for directory, label in ((store.root / dataset, "canvas_cache"),
-                             (store.root / LEGACY_DATASET if dataset == DATASET else None,
-                              "rolling_ci_health_cache")):
-        found = _scan_seed(directory, config, now) if directory is not None else None
+    candidates = [(dataset, "canvas_cache")]
+    if dataset == DATASET:
+        candidates.append((LEGACY_DATASET, "rolling_ci_health_cache"))
+    for candidate, label in candidates:
+        found = _scan_seed(store, candidate, config, now)
         if found is not None:
             return found[0], expected, label + ":" + found[1]
     return None, expected, "cold"
