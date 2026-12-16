@@ -24,6 +24,12 @@ steps:
       $manifestRoot = '${{ parameters.manifestArtifactPath }}'
       $packageId = '${{ parameters.packageIdentifier }}'
 
+      # Check the release artifact even in dry runs, which never invoke the sync script.
+      $syncScript = Join-Path $manifestRoot 'tools/sync-winget-fork.ps1'
+      if (-not (Test-Path -LiteralPath $syncScript -PathType Leaf)) {
+        throw "The prepared WinGet artifact is missing the fork sync script: $syncScript"
+      }
+
       Write-Host "=== WinGet Manifests ==="
       Get-ChildItem -Path $manifestRoot -Recurse | Format-Table FullName
       Write-Host "========================"
@@ -206,7 +212,7 @@ steps:
     # This is side-effect free; the Submit step below retains the production gate.
     condition: succeeded()
 
-  - powershell: |
+  - pwsh: |
       $ErrorActionPreference = 'Stop'
       $manifestDir = '$(WinGetManifestDir)'
       $version = '$(WinGetVersion)'
@@ -244,9 +250,12 @@ steps:
         exit 1
       }
 
+      & '${{ parameters.manifestArtifactPath }}/tools/sync-winget-fork.ps1'
+
       Write-Host "Submitting clean manifest directory to wingetcreate: $manifestDir"
       $output = & "$(Build.StagingDirectory)/wingetcreate.exe" submit $manifestDir `
         --token $token `
+        --no-open `
         --prtitle "Update $packageId to version $version" 2>&1
 
       $exitCode = $LASTEXITCODE
@@ -254,6 +263,9 @@ steps:
       Write-Host $outputText
 
       if ($exitCode -ne 0) {
+        if ($outputText -match 'forked repository could not be synced|unable to create a reference to the forked repository') {
+          Write-Host 'The WinGet fork may have fallen behind during submission. Check aspire-winget-bot/winget-pkgs:master against microsoft/winget-pkgs:master before retrying. See docs/release-process.md for fork recovery.'
+        }
         Write-Error "wingetcreate submit failed with exit code $exitCode"
         exit $exitCode
       }

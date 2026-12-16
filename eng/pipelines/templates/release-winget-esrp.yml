@@ -108,7 +108,9 @@ steps:
         clientid: '$(EsrpClientId)'
         domaintenantid: '$(EsrpDomainTenantId)'
         intent: 'filedownloadlinkgeneration'
-        contenttype: 'binaries'
+        # EsrpRelease@14 lists WingetExternal and defaults to Maven; "binaries" is not a valid option.
+        # https://github.com/Azure/azure-dev/blob/8b64fb6b95177d4050704e781c41df8eed9498ab/eng/pipelines/templates/steps/publish-cli-winget.yml
+        contenttype: 'WingetExternal'
         contentsource: 'Folder'
         folderlocation: '${{ parameters.releaseRoot }}/installers'
         waitforreleasecompletion: true

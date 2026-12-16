@@ -198,7 +198,8 @@ which requires installers hosted on an ESRP-approved CDN:
    source build's `BlobArtifacts` against the manifest hashes, then stages
    `installers/`, `winget/manifests/...`, and `tools/` as the
    `winget-esrp-release` artifact.
-2. A file download link generation release hosts the installers on the ESRP CDN.
+2. A `filedownloadlinkgeneration` release with content type `WingetExternal`
+   hosts the installers on the ESRP CDN.
 3. `eng/winget/set-esrp-installer-urls.ps1` reads `ESRP_RELEASE_DETAILS` and
    points each `InstallerUrl` at its ESRP download link; hashes are unchanged.
 4. A `Winget` manifest release submits the manifest to `microsoft/winget-pkgs`.
@@ -222,6 +223,26 @@ manifest; it never invokes ESRP or wingetcreate, so dry runs do not exercise
 authentication, ESRP scanning, CDN hosting, or upstream submission.
 The wingetcreate route installs the .NET 10 runtime and runs the
 `wingetcreate info` startup probe with `DOTNET_ROLL_FORWARD=Major`.
+Its dry run checks that the fork sync script is staged with the manifests
+without executing the script or making authenticated GitHub calls.
+
+Before a live wingetcreate submission, the release job checks that
+`aspire-winget-bot-pat` authenticates as `aspire-winget-bot`. If
+[`aspire-winget-bot/winget-pkgs:master`](https://github.com/aspire-winget-bot/winget-pkgs/tree/master)
+is behind `microsoft/winget-pkgs:master`, it asks GitHub to sync the fork and
+checks that the fork contains the upstream head before continuing.
+wingetcreate then branches from upstream `master`, not from the fork's tip.
+
+If sync fails, use the logged HTTP status and GitHub error to diagnose it.
+Use **Sync fork** on the bot's fork, or ask the fork owner to resolve any
+conflicts. The release job does not force-reset the fork. If GitHub rejects
+the token's permissions, verify fork write access for `aspire-winget-bot-pat`
+in `Aspire-Secrets`. If GitHub specifically rejects workflow file updates,
+the credential owner should check for the `workflow` scope on a classic PAT
+or **Workflows: Read and write** on `aspire-winget-bot/winget-pkgs` for a
+fine-grained PAT. Check for an existing submission before re-running the release.
+If the sync request times out or loses its response, compare the fork with
+upstream first: GitHub may have completed the sync.
 
 To diagnose a failed ESRP run from its first attempt, the release job logs:
 

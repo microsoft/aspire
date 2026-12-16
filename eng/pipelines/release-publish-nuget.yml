@@ -258,7 +258,10 @@ extends:
                     targetPath: '$(Pipeline.Workspace)/vscode/aspire-vscode-extension'
                     artifactName: 'aspire-vscode-extension'
             steps:
-              - checkout: none
+              - ${{ if and(eq(parameters.WinGetPublishRoute, 'wingetcreate'), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false)) }}:
+                - checkout: self
+              - ${{ else }}:
+                - checkout: none
 
               - powershell: |
                   Write-Host "=== Prepare Artifacts Stage ==="
@@ -692,6 +695,15 @@ extends:
 
                   Write-Host "✓ Installer artifacts prepared"
                 displayName: 'Prepare Installer Artifacts'
+
+              # Production release jobs cannot check out source. Ship the tested
+              # sync script with the prepared manifests, like the ESRP release tools.
+              - ${{ if and(eq(parameters.WinGetPublishRoute, 'wingetcreate'), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false)) }}:
+                - pwsh: |
+                    $ErrorActionPreference = 'Stop'
+                    $tools = New-Item -ItemType Directory -Path "$(Pipeline.Workspace)/installers/winget-manifests-stable/tools" -Force
+                    Copy-Item -LiteralPath "$(Build.SourcesDirectory)/eng/pipelines/scripts/sync-winget-fork.ps1" -Destination $tools.FullName -Force
+                  displayName: 'Stage WinGet fork sync script'
 
               - ${{ if eq(parameters.SkipVSCodeExtensionPublish, false) }}:
                 - pwsh: |
@@ -1814,6 +1826,7 @@ extends:
                   artifactName: winget-manifests-stable
                   targetPath: '$(Pipeline.Workspace)/winget/winget-manifests-stable'
             steps:
+              - checkout: none
               - template: /eng/pipelines/templates/publish-winget.yml@self
                 parameters:
                   manifestArtifactPath: $(Pipeline.Workspace)/winget/winget-manifests-stable
