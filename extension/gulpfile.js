@@ -233,6 +233,49 @@ function keepMatchingPlaceholders(englishMessages, localizedMessages, onDropped)
 	return result;
 }
 
+// Manifest strings cannot interpolate schema values. Translating an input name or enum value
+// (for example 'run' -> 'uruchom') can make the described configuration or tool input invalid.
+// Check each handback and use English for just the affected description without blocking the handback.
+const requiredSchemaLiterals = {
+	'extension.debug.step': { do: 1 },
+	'languageModelTool.aspireAppHostStart.modelDescription': {
+		run: 1, debug: 1, isolated: 2, launchProfile: 1, true: 1, false: 1, 'launchSettings.json': 1,
+	},
+	'languageModelTool.aspireAppHostStart.mode.description': { run: 1, debug: 1 },
+};
+const valueLiterals = new Set(['do', 'run', 'debug', 'isolated', 'launchProfile']);
+
+function keepSchemaLiterals(messages, onDropped) {
+	const result = { ...messages };
+	for (const [key, literals] of Object.entries(requiredSchemaLiterals)) {
+		const translation = result[key];
+		if (translation === undefined) {
+			continue;
+		}
+		// Locales can use different quote characters, or no quotes at all (for example Czech).
+		// If the translation uses quotes, require value references to be quoted, so an incidental
+		// "debug" in prose cannot hide a translated 'debug' enum value.
+		const quotes = `['"“”„‘’«»「」『』]`;
+		const usesQuotedValues = /'[^'\n]{1,80}'|"[^"\n]{1,80}"|„[^“”\n]{1,80}[“”]|“[^”\n]{1,80}”|‘[^’\n]{1,80}’|«[^»\n]{1,80}»|「[^」\n]{1,80}」|『[^』\n]{1,80}』/u.test(translation);
+		const missing = Object.entries(literals).filter(([literal, count]) => {
+			const escaped = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			// Unquoted "do" can also be a Portuguese preposition. Only accept it at the
+			// end of the step description, as in the existing Czech and Russian translations.
+			const pattern = key === 'extension.debug.step' && !usesQuotedValues
+				? /(?<![A-Za-z0-9_.$/:+\-])do[.!?]?\s*$/gu
+				: usesQuotedValues && valueLiterals.has(literal)
+					? new RegExp(`${quotes}\\s*${escaped}\\s*${quotes}`, 'gu')
+					: new RegExp(`(?<![A-Za-z0-9_.$/:+\\-])${escaped}(?![A-Za-z0-9_$/:+\\-]|\\.[A-Za-z0-9_])`, 'gu');
+			return [...translation.matchAll(pattern)].length < count;
+		}).map(([literal]) => literal);
+		if (missing.length > 0) {
+			delete result[key];
+			onDropped(key, missing);
+		}
+	}
+	return result;
+}
+
 /**
  * Turns one locale XLF into the package.nls and bundle.l10n contents VS Code reads. Nothing is written;
  * writeLocaleFiles does that. Problems that only affect one string drop that string with a warning, so a
@@ -250,8 +293,10 @@ async function importLocale({ packageNls, bundle, xml, fileName, language, warn 
 	// Translators can localize command IDs and URLs inside Markdown links, which breaks them.
 	const repaired = restoreCatalogLinkTargets(packageNls, messagesByName.get('package') ?? {}, key =>
 		warn(`Using English for ${key}: its translated links don't match the source.`));
-	const packageMessages = keepMatchingPlaceholders(packageNls, repaired, key =>
+	const matchingPlaceholders = keepMatchingPlaceholders(packageNls, repaired, key =>
 		warn(`Using English for ${key}: its translated placeholders don't match the source.`));
+	const packageMessages = keepSchemaLiterals(matchingPlaceholders, (key, missing) =>
+		warn(`Using English for ${key}: its translation changes required schema values (${missing.join(', ')}).`));
 	const current = filterBundleMessages(bundle, messagesByName.get('bundle') ?? {}, key =>
 		warn(`Skipping runtime translation with no matching vscode.l10n.t call: ${JSON.stringify(key)}`));
 	const bundleMessages = keepMatchingPlaceholders(bundle, current, key =>

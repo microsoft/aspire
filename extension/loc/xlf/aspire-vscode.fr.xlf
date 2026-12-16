@@ -551,10 +551,6 @@
         <source xml:lang="en">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</source>
         <target state="translated">Le profil de lancement '{0}' n’a pas pu être résolu de manière unique à partir des paramètres de lancement du projet.</target>
       </trans-unit>
-      <trans-unit id="++CODE++72dd20cb9d12786591b713c04e8a5ffde5d8a2cfb7008cb6d71032d63ab77910">
-        <source xml:lang="en">Launch profiles are only supported for the run command.</source>
-        <target state="translated">Les profils de lancement sont pris en charge uniquement pour la commande run.</target>
-      </trans-unit>
       <trans-unit id="++CODE++a5fa20c38a0c4bf15e9273a916830f2034652ea552c5ec2995d42b91281197e1">
         <source xml:lang="en">Launching Aspire debug session for AppHost {0}...</source>
         <target state="translated">Lancement de la session de débogage Aspire pour l’AppHost {0}...</target>
@@ -844,10 +840,6 @@
         <source xml:lang="en">Set up {0} debugging support before debugging this AppHost. You can run it without debugging instead.</source>
         <target state="translated">Configurez la prise en charge du débogage {0} avant de déboguer cet AppHost. Vous pouvez aussi l’exécuter sans débogage.</target>
       </trans-unit>
-      <trans-unit id="++CODE++8841d744c47ccc4042078462fe7573e95cdfa49fe92f1048fad45d36945654b2">
-        <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
-        <target state="translated">Configurez la prise en charge du débogage {0} pour déboguer les ressources dans cette application.</target>
-      </trans-unit>
       <trans-unit id="++CODE++7ebf66788f4f46709b4b9f61d5587c099b7ceee1c667490de7346693c2ba933e">
         <source xml:lang="en">Show a notification</source>
         <target state="translated">Afficher une notification</target>
@@ -995,10 +987,6 @@
       <trans-unit id="++CODE++3012007debb2cd82efc2017f5efa49f902b6cf860d38d68ca930937bc3feddd0">
         <source xml:lang="en">The dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
         <target state="translated">L’URL du tableau de bord est toujours affichée dans le terminal et reste disponible depuis le panneau Aspire.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++07dd64a4a62922733f5a68781ffdbe5728a216863f19ac7dff77a71f98ef2de9">
-        <source xml:lang="en">The default launch profile '{0}' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.</source>
-        <target state="translated">Le profil de lancement par défaut « {0} » est un profil exécutable. Par conséquent, dotnet run-api ne retourne pas l’application basée sur un fichier {1} ; lancez-la avec dotnet run sans attacher le débogueur. Les points d’arrêt ne seront pas atteints pour cette ressource.</target>
       </trans-unit>
       <trans-unit id="++CODE++94fd40aa30600eb6aefa17491d9c96bac0f1bd578d3823e414c1a33db0825ede">
         <source xml:lang="en">The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.</source>
@@ -1411,6 +1399,18 @@
         <source xml:lang="en">Settings</source>
         <note>Button on a notification that opens the related settings or launch configuration.</note>
       </trans-unit>
+      <trans-unit id="++CODE++d4f9f0998b907c40ca96994943a7704f31466002294009542ef99b8f204a7ac8">
+        <source xml:lang="en">Launch profiles are only supported for the {0} command.</source>
+        <note>Error when launching an AppHost with a profile. {0} is the Aspire CLI command name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++bbc849f74e60e58da554a1cb852dc6f861605836998cadbe8f97e407ab07e06b">
+        <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
+        <note>Notification and CodeLens tooltip prompting the user to install debugging support. {0} is a language or platform name, for example Go, Python, or Azure Functions.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++95f6beae473ac9fea37aaa1d68e077ad4b08467d07477fca8c7aec940478f878">
+        <source xml:lang="en">The default launch profile '{0}' is an {2} profile, so {3} does not return the file-based app {1}; launching it with {4} without debugger attach. Breakpoints will not be hit for this resource.</source>
+        <note>{0} is the launch profile name; {1} is the project path; {2} is a launch profile type; {3} and {4} are commands.</note>
+      </trans-unit>
     </body>
   </file>
   <file original="package" source-language="en" datatype="plaintext" target-language="fr">
@@ -1514,11 +1514,6 @@
         <target state="translated">Attacher le débogueur</target>
         <note>Action on a running resource in the Aspire panel's AppHosts tree. Attaches the VS Code debugger to its process.</note>
       </trans-unit>
-      <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription">
-        <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</source>
-        <target state="translated">Attachez le débogueur de VS Code à une ressource Aspire en cours d’exécution que l’extension a déjà découverte. Cette opération nécessite le chemin relatif à l’espace de travail de l’AppHost et le nom de la ressource. La stratégie automatique par défaut attache actuellement le débogueur à la ressource ; le démarrage et le redémarrage en mode débogage ne sont pas pris en charge.</target>
-        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. auto and attach are input values and stay in English.</note>
-      </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
         <source xml:lang="en">Attach the debugger to a running Aspire resource.</source>
         <target state="translated">Attachez le débogueur à une ressource Aspire en cours d’exécution.</target>
@@ -1598,11 +1593,6 @@
         <source xml:lang="en">Debug pipeline step</source>
         <target state="translated">Déboguer l’étape de pipeline</target>
         <note>Action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline with the debugger attached.</note>
-      </trans-unit>
-      <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description">
-        <source xml:lang="en">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</source>
-        <target state="translated">Stratégie de débogage. « auto » sélectionne automatiquement l’action sûre disponible, qui est actuellement l’attachement. « attach » attache uniquement un débogueur ; le démarrage et le redémarrage des ressources ne sont pas pris en charge.</target>
-        <note>Description of the "strategy" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. auto and attach are input values and must stay in English.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.description">
         <source xml:lang="en">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</source>
@@ -1712,7 +1702,7 @@
       <trans-unit id="languageModelTool.aspireAppHostStart.mode.description">
         <source xml:lang="en">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</source>
         <target state="translated">Comment démarrer l’AppHost : « run » le démarre sans attacher le débogueur ; « debug » le démarre avec le débogueur attaché.</target>
-        <note>Description of the "mode" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. 'run' and 'debug' are input values and must stay in English.</note>
+        <note>Description of the mode input to a GitHub Copilot Chat tool. 'run' and 'debug' are exact input values, not verbs to translate; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableDebugConfigEnvironmentLogging">
         <source xml:lang="en">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</source>
@@ -1902,7 +1892,7 @@
       <trans-unit id="languageModelTool.aspireAppHostStart.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</source>
         <target state="translated">Préférez cet outil à l’appel des commandes de cycle de vie de l’AppHost Aspire dans un terminal lorsque VS Code est actif. Démarrez un AppHost Aspire qu’Aspire a déjà découvert dans l’espace de travail actuel, en utilisant le cycle de débogage de l’éditeur. Cette opération nécessite le chemin relatif à l’espace de travail de l’un des AppHosts découverts. Les chemins absolus sont rejetés. Vous devez également indiquer s’il doit être démarré en mode « run » (sans débogueur attaché) ou en mode « debug » (avec débogueur attaché). L’option facultative « isolated » démarre l’AppHost avec des ports aléatoires et des secrets utilisateur isolés ; si vous ne la spécifiez pas, les arborescences de travail Git liées démarrent automatiquement en mode isolé afin d’éviter tout conflit avec le répertoire de travail principal. La valeur explicite true ou false remplace cette déduction. L’option facultative « launchProfile » sélectionne un profil du fichier launchSettings.json de l’AppHost en fonction de son nom exact. Cette opération ne crée pas, ne sélectionne pas et ne devine pas d’AppHost : si le chemin ne désigne pas un AppHost découvert ou en désigne plusieurs, l’appel échoue et le résultat répertorie les AppHosts que vous pouvez transmettre. Si l’AppHost est déjà en cours de démarrage ou d’exécution, aucun second processus n’est démarré. Un nouveau lancement réussi inclut la valeur effective vérifiée de « isolated » ; les résultats idempotents ou incertains l’omettent.</target>
-        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep these in English: 'run', 'debug', 'isolated', 'launchProfile', true, false, launchSettings.json, and git.</note>
+        <note>Description read by GitHub Copilot Chat when calling a tool. 'run' and 'debug' are exact mode values; 'isolated' and 'launchProfile' are input and output property names; true and false are JSON boolean values. Keep those names, launchSettings.json, and git unchanged.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</source>
@@ -2049,11 +2039,6 @@
         <target state="translated">Arrêter un AppHost Aspire en cours d’exécution dans cet espace de travail.</target>
         <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
-      <trans-unit id="extension.debug.command">
-        <source xml:lang="en">The Aspire CLI command to execute (run, deploy, publish, or do)</source>
-        <target state="translated">Commande CLI d’Aspire à exécuter (run, deploy, publish ou do)</target>
-        <note>Hover help for the "command" property of an Aspire configuration in launch.json. run, deploy, publish, and do are Aspire CLI command names and must stay in English.</note>
-      </trans-unit>
       <trans-unit id="extension.debug.launchProfile">
         <source xml:lang="en">The launch profile to use when running the Aspire AppHost.</source>
         <target state="translated">Profil de lancement à utiliser lors de l’exécution de l’AppHost Aspire.</target>
@@ -2067,7 +2052,7 @@
       <trans-unit id="extension.debug.step">
         <source xml:lang="en">The pipeline step name to execute when command is 'do'</source>
         <target state="translated">Nom de l’étape du pipeline à exécuter lorsque la commande est « do »</target>
-        <note>Hover help for the "step" property of an Aspire configuration in launch.json. 'do' is an Aspire CLI command name and must stay in English.</note>
+        <note>Hover help for the step property of an Aspire configuration in launch.json. 'do' is the exact Aspire CLI command value and must not be translated.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval.deprecated">
         <source xml:lang="en">This setting has been renamed to aspire.appHostsPollingInterval.</source>
@@ -2118,16 +2103,6 @@
         <source xml:lang="en">View source</source>
         <target state="translated">Afficher la source</target>
         <note>Action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor.</note>
-      </trans-unit>
-      <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description">
-        <source xml:lang="en">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</source>
-        <target state="translated">Lorsque la valeur est true, démarrez avec des ports aléatoires et des secrets utilisateur isolés. Lorsque la valeur est false, n’isolez rien. Si la valeur est omise, les arborescences de travail Git liées démarrent automatiquement en mode isolé.</target>
-        <note>Description of the "isolated" input that GitHub Copilot Chat passes to this tool. true and false are JSON values and stay in English.</note>
-      </trans-unit>
-      <trans-unit id="configuration.aspire.registerMcpServerInWorkspace">
-        <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</source>
-        <target state="translated">Indiquez s’il faut inscrire le serveur MCP Aspire lorsqu’un espace de travail est ouvert. Cette option est activée par défaut ; définissez-la sur false pour vous désinscrire.</target>
-        <note>Description of an Aspire setting in the VS Code Settings editor. MCP (Model Context Protocol) is a protocol name; false is a setting value and must stay in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHost.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</source>
@@ -2226,6 +2201,26 @@
 [Mettre à jour Aspire CLI](command:aspire-vscode.updateSelf)
 [Actualiser](command:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description.v2">
+        <source xml:lang="en">Enable to start with randomized ports and isolated user secrets; disable to start without isolation. When omitted, linked git worktrees start isolated automatically.</source>
+        <note>Description of the boolean isolated input to a GitHub Copilot Chat tool. git is a product name.</note>
+      </trans-unit>
+      <trans-unit id="extension.debug.command.v2">
+        <source xml:lang="en">The Aspire CLI command to execute</source>
+        <note>Hover help for the command property of an Aspire configuration in launch.json. The available command values are listed separately.</note>
+      </trans-unit>
+      <trans-unit id="configuration.aspire.registerMcpServerInWorkspace.v2">
+        <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Disable this setting to opt out.</source>
+        <note>Description of an Aspire setting in the VS Code Settings editor. MCP stands for Model Context Protocol.</note>
+      </trans-unit>
+      <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription.v2">
+        <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. This tool currently attaches to the resource; starting and restarting under debug are not supported.</source>
+        <note>Description read by GitHub Copilot Chat to decide when to call this tool; users rarely see it.</note>
+      </trans-unit>
+      <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description.v2">
+        <source xml:lang="en">Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.</source>
+        <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
       </trans-unit>
     </body>
   </file>

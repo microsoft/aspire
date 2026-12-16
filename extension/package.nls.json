@@ -18,10 +18,10 @@
       "Hover help for the \"debuggers\" property of an Aspire configuration in launch.json. Its keys are launch configuration types such as project or node, which stay in English."
     ]
   },
-  "extension.debug.command": {
-    "message": "The Aspire CLI command to execute (run, deploy, publish, or do)",
+  "extension.debug.command.v2": {
+    "message": "The Aspire CLI command to execute",
     "comment": [
-      "Hover help for the \"command\" property of an Aspire configuration in launch.json. run, deploy, publish, and do are Aspire CLI command names and must stay in English."
+      "Hover help for the command property of an Aspire configuration in launch.json. The available command values are listed separately."
     ]
   },
   "extension.debug.launchProfile": {
@@ -33,7 +33,7 @@
   "extension.debug.step": {
     "message": "The pipeline step name to execute when command is 'do'",
     "comment": [
-      "Hover help for the \"step\" property of an Aspire configuration in launch.json. 'do' is an Aspire CLI command name and must stay in English."
+      "Hover help for the step property of an Aspire configuration in launch.json. 'do' is the exact Aspire CLI command value and must not be translated."
     ]
   },
   "extension.debug.args": {
@@ -270,10 +270,10 @@
       "Description of an Aspire setting in the VS Code Settings editor."
     ]
   },
-  "configuration.aspire.registerMcpServerInWorkspace": {
-    "message": "Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.",
+  "configuration.aspire.registerMcpServerInWorkspace.v2": {
+    "message": "Whether to register the Aspire MCP server when a workspace is open. Disable this setting to opt out.",
     "comment": [
-      "Description of an Aspire setting in the VS Code Settings editor. MCP (Model Context Protocol) is a protocol name; false is a setting value and must stay in English."
+      "Description of an Aspire setting in the VS Code Settings editor. MCP stands for Model Context Protocol."
     ]
   },
   "configuration.aspire.appHostsPollingInterval": {
@@ -705,7 +705,7 @@
   "languageModelTool.aspireAppHostStart.modelDescription": {
     "message": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.",
     "comment": [
-      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep these in English: 'run', 'debug', 'isolated', 'launchProfile', true, false, launchSettings.json, and git."
+      "Description read by GitHub Copilot Chat when calling a tool. 'run' and 'debug' are exact mode values; 'isolated' and 'launchProfile' are input and output property names; true and false are JSON boolean values. Keep those names, launchSettings.json, and git unchanged."
     ]
   },
   "languageModelTool.aspireAppHostStart.userDescription": {
@@ -717,13 +717,13 @@
   "languageModelTool.aspireAppHostStart.mode.description": {
     "message": "How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.",
     "comment": [
-      "Description of the \"mode\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. 'run' and 'debug' are input values and must stay in English."
+      "Description of the mode input to a GitHub Copilot Chat tool. 'run' and 'debug' are exact input values, not verbs to translate; keep them unchanged."
     ]
   },
-  "languageModelTool.aspireAppHostStart.isolated.description": {
-    "message": "When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.",
+  "languageModelTool.aspireAppHostStart.isolated.description.v2": {
+    "message": "Enable to start with randomized ports and isolated user secrets; disable to start without isolation. When omitted, linked git worktrees start isolated automatically.",
     "comment": [
-      "Description of the \"isolated\" input that GitHub Copilot Chat passes to this tool. true and false are JSON values and stay in English."
+      "Description of the boolean isolated input to a GitHub Copilot Chat tool. git is a product name."
     ]
   },
   "languageModelTool.aspireAppHostStart.launchProfile.description": {
@@ -762,10 +762,10 @@
       "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
     ]
   },
-  "languageModelTool.aspireResourceDebug.modelDescription": {
-    "message": "Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.",
+  "languageModelTool.aspireResourceDebug.modelDescription.v2": {
+    "message": "Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. This tool currently attaches to the resource; starting and restarting under debug are not supported.",
     "comment": [
-      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. auto and attach are input values and stay in English."
+      "Description read by GitHub Copilot Chat to decide when to call this tool; users rarely see it."
     ]
   },
   "languageModelTool.aspireResourceDebug.userDescription": {
@@ -786,10 +786,10 @@
       "Description of the \"resourceName\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
     ]
   },
-  "languageModelTool.aspireResourceDebug.strategy.description": {
-    "message": "Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.",
+  "languageModelTool.aspireResourceDebug.strategy.description.v2": {
+    "message": "Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.",
     "comment": [
-      "Description of the \"strategy\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. auto and attach are input values and must stay in English."
+      "Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema."
     ]
   },
   "languageModelTool.aspireDebugSessionStatus.displayName": {

@@ -27,6 +27,18 @@ suite('utils/strings tests', () => {
         }
     });
 
+    test('launch profile guidance keeps command names and profile type intact', () => {
+        assert.strictEqual(
+            locStrings.dotNetRunFileBasedExecutableProfileFallback('local', 'app.cs'),
+            "The default launch profile 'local' is an Executable profile, so dotnet run-api does not return the file-based app app.cs; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.");
+        assert.strictEqual(
+            locStrings.appHostLifecycleLaunchProfileRequiresRun,
+            'Launch profiles are only supported for the run command.');
+        assert.strictEqual(
+            locStrings.debuggerSetupNotification('Go'),
+            'Set up Go debugging support to debug resources in this app.');
+    });
+
 	test('formatText formats correctly ', () => {
         const input = 'This is a test :ice: :rocket: :bug: :microscope: :linked_paperclips: :chart_increasing: :chart_decreasing: :locked_with_key: :play_button: :check_mark: :cross_mark: :hammer_and_wrench:';
         const expectedOutput = 'This is a test 🧊 🚀 🐛 🔬 🔗 📈 📉 🔒 ▶️ ✅ ❌ 🛠️';

@@ -174,7 +174,7 @@ suite('Aspire resource debug language model tool', () => {
                         type: 'string',
                         enum: ['auto', 'attach'],
                         default: 'auto',
-                        description: '%languageModelTool.aspireResourceDebug.strategy.description%',
+                        description: '%languageModelTool.aspireResourceDebug.strategy.description.v2%',
                     },
                 },
                 required: ['appHostPath', 'resourceName'],
@@ -201,11 +201,11 @@ suite('Aspire resource debug language model tool', () => {
                     invocation: locStrings.resourceDebugToolInvocationMessage('{0}'),
                     unresolvedInvocation: locStrings.resourceDebugToolUnavailableInvocationMessage,
                     display: packageNls['languageModelTool.aspireResourceDebug.displayName'],
-                    model: packageNls['languageModelTool.aspireResourceDebug.modelDescription'],
+                    model: packageNls['languageModelTool.aspireResourceDebug.modelDescription.v2'],
                     user: packageNls['languageModelTool.aspireResourceDebug.userDescription'],
                     appHostPath: packageNls['languageModelTool.aspireResourceDebug.appHostPath.description'],
                     resourceName: packageNls['languageModelTool.aspireResourceDebug.resourceName.description'],
-                    strategy: packageNls['languageModelTool.aspireResourceDebug.strategy.description'],
+                    strategy: packageNls['languageModelTool.aspireResourceDebug.strategy.description.v2'],
                 },
                 {
                     title: 'Attach debugger to Aspire resource',
@@ -213,11 +213,11 @@ suite('Aspire resource debug language model tool', () => {
                     invocation: 'Attaching debugger to Aspire resource {0}...',
                     unresolvedInvocation: 'Attaching debugger to the requested Aspire resource...',
                     display: 'Debug Aspire resource',
-                    model: 'Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.',
+                    model: 'Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. This tool currently attaches to the resource; starting and restarting under debug are not supported.',
                     user: 'Attach the debugger to a running Aspire resource.',
                     appHostPath: 'Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.',
                     resourceName: 'Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.',
-                    strategy: 'Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.',
+                    strategy: 'Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.',
                 });
         });
     });

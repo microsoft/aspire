@@ -48,6 +48,131 @@ function englishCatalog(messages: Record<string, string>): string {
 }
 
 suite('VS Code localization catalogs', () => {
+    test('falls back only for tool descriptions with translated schema values', async () => {
+        const modelKey = 'languageModelTool.aspireAppHostStart.modelDescription';
+        const modeKey = 'languageModelTool.aspireAppHostStart.mode.description';
+        const packageNls = {
+            [modelKey]: "'run' 'debug' 'isolated' 'isolated' 'launchProfile' true false launchSettings.json",
+            [modeKey]: "'run' 'debug'",
+            other: 'Other',
+        };
+        const xml = localeCatalog(`
+      <trans-unit id="${modelKey}">
+        <source xml:lang="en">${packageNls[modelKey]}</source>
+        <target state="translated">'run' 'debug' 'isolated' 'izolowane' 'launchProfile' true false launchSettings.json</target>
+      </trans-unit>
+      <trans-unit id="${modeKey}">
+        <source xml:lang="en">${packageNls[modeKey]}</source>
+        <target state="translated">Tryby 'run' i 'debug'</target>
+      </trans-unit>
+      <trans-unit id="other">
+        <source xml:lang="en">Other</source>
+        <target state="translated">Inne</target>
+      </trans-unit>
+    `);
+        const warnings: string[] = [];
+        const options = { packageNls, bundle: {}, fileName: 'aspire-vscode.fr.xlf', language: 'fr', warn: (message: string) => warnings.push(message) };
+        const imported = await importLocale({ ...options, xml });
+        assert.deepStrictEqual(imported.packageMessages, { [modeKey]: "Tryby 'run' i 'debug'", other: 'Inne' });
+        assert.deepStrictEqual(warnings, [
+            `Using English for ${modelKey}: its translation changes required schema values (isolated).`,
+        ]);
+
+        warnings.length = 0;
+        const corrected = await importLocale({ ...options, xml: xml.replace("'izolowane'", "'isolated'").replace("Tryby 'run' i 'debug'", "Tryby 'uruchom' i 'debuguj'") });
+        assert.deepStrictEqual(corrected.packageMessages, {
+            [modelKey]: "'run' 'debug' 'isolated' 'isolated' 'launchProfile' true false launchSettings.json",
+            other: 'Inne',
+        });
+        assert.deepStrictEqual(warnings, [
+            `Using English for ${modeKey}: its translation changes required schema values (run, debug).`,
+        ]);
+
+        warnings.length = 0;
+        const misleading = await importLocale({ ...options, xml: xml
+            .replace("'izolowane'", "'isolated'")
+            .replace('launchSettings.json</target>', 'launchSettings.json.bak</target>')
+            .replace("Tryby 'run' i 'debug'", "Tryby '--run' i 'debuguj', także debug")
+        });
+        assert.deepStrictEqual(misleading.packageMessages, { other: 'Inne' });
+        assert.deepStrictEqual(warnings, [
+            `Using English for ${modelKey}: its translation changes required schema values (launchSettings.json).`,
+            `Using English for ${modeKey}: its translation changes required schema values (run, debug).`,
+        ]);
+
+        for (const badMode of ["Tryby '--run' i '--debug'", "Tryby 'run' i 'debugga', także debug"]) {
+            warnings.length = 0;
+            const result = await importLocale({ ...options, xml: xml
+                .replace("'izolowane'", "'isolated'")
+                .replace("Tryby 'run' i 'debug'", badMode) });
+            assert.deepStrictEqual(result.packageMessages, {
+                [modelKey]: "'run' 'debug' 'isolated' 'isolated' 'launchProfile' true false launchSettings.json",
+                other: 'Inne',
+            });
+            assert.deepStrictEqual(warnings, [
+                `Using English for ${modeKey}: its translation changes required schema values (${badMode.includes('--run') ? 'run, debug' : 'debug'}).`,
+            ]);
+        }
+
+        for (const validMode of ['Režim run nebo debug', 'Modi „run“ und „debug“', 'Modes « run » et « debug »']) {
+            warnings.length = 0;
+            const result = await importLocale({ ...options, xml: xml
+                .replace("'izolowane'", "'isolated'")
+                .replace("Tryby 'run' i 'debug'", validMode) });
+            assert.equal(result.packageMessages[modeKey], validMode);
+            assert.deepStrictEqual(warnings, []);
+        }
+    });
+
+    test('preserves the do command in localized pipeline-step guidance', async () => {
+        const key = 'extension.debug.step';
+        const packageNls = { [key]: "The pipeline step name to execute when command is 'do'" };
+        const xml = localeCatalog(`
+      <trans-unit id="${key}">
+        <source xml:lang="en">${packageNls[key]}</source>
+        <target state="translated">Nazwa kroku, gdy polecenie to „wykonaj”</target>
+      </trans-unit>
+    `);
+        const warnings: string[] = [];
+        const options = { packageNls, bundle: {}, fileName: 'aspire-vscode.fr.xlf', language: 'fr', warn: (message: string) => warnings.push(message) };
+        const imported = await importLocale({ ...options, xml });
+        assert.deepStrictEqual(imported.packageMessages, {});
+        assert.deepStrictEqual(warnings, [
+            `Using English for ${key}: its translation changes required schema values (do).`,
+        ]);
+
+        warnings.length = 0;
+        const corrected = await importLocale({ ...options, xml: xml.replace('wykonaj', 'do') });
+        assert.deepStrictEqual(corrected.packageMessages, { [key]: 'Nazwa kroku, gdy polecenie to „do”' });
+        assert.deepStrictEqual(warnings, []);
+
+        const cases = [
+            { translation: 'Název kroku, pokud je příkaz do.', accepted: true },
+            { translation: 'Имя шага, если выбрана команда do.', accepted: true },
+            { translation: 'O nome da etapa do pipeline quando o comando for executar.', accepted: false },
+            { translation: 'Název kroku, pokud je příkaz do.extra', accepted: false },
+        ];
+        for (const { translation, accepted } of cases) {
+            warnings.length = 0;
+            const result = await importLocale({ ...options, xml: xml.replace('Nazwa kroku, gdy polecenie to „wykonaj”', translation) });
+            assert.deepStrictEqual(result.packageMessages, accepted ? { [key]: translation } : {});
+            assert.equal(warnings.length, accepted ? 0 : 1);
+        }
+    });
+
+    test('extracts literal command names as arguments rather than translatable text', () => {
+        const bundle: Record<string, unknown> = JSON.parse(readFileSync(join(extensionRoot, 'l10n', 'bundle.l10n.json'), 'utf8'));
+        const expected = [
+            "The default launch profile '{0}' is an {2} profile, so {3} does not return the file-based app {1}; launching it with {4} without debugger attach. Breakpoints will not be hit for this resource.",
+            'Launch profiles are only supported for the {0} command.',
+        ];
+        for (const message of expected) {
+            const match = Object.values(bundle).find(value =>
+                typeof value === 'object' && value !== null && 'message' in value && value.message === message);
+            assert.ok(match, `Expected extracted runtime message: ${message}`);
+        }
+    });
+
     test('syncs changed and new sources without shipping empty translations', async () => {
         const reference = englishCatalog({ changed: 'New <label>\n{0}', same: 'A & B', added: 'Brand new' });
         const locale = localeCatalog(`
