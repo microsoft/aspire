@@ -12,8 +12,10 @@
 #   E: Failed to fetch <index url>  Hash Sum mismatch
 #
 # The state is consistent again after the sync finishes, so the whole update-and-install sequence
-# is retried from a clean index. Only failures to fetch from a mirror are retried: a mistyped or
-# unavailable package ("E: Unable to locate package") fails immediately.
+# is retried from a clean index. Only these sync symptoms are retried: a size or hash mismatch, or
+# a 404 for a package that the index lists. Any other fetch error (for example "403  Forbidden"),
+# even next to a sync symptom, and a mistyped or unavailable package ("E: Unable to locate
+# package") fail immediately.
 set -uo pipefail
 
 max_attempts="${APT_INSTALL_MAX_ATTEMPTS:-3}"
@@ -29,7 +31,29 @@ fi
 log_file="$(mktemp)"
 trap 'rm -f "$log_file"' EXIT
 
-mirror_fetch_failure='Failed to fetch|Mirror sync in progress|Hash Sum mismatch|Some index files failed to download'
+# Every "E:" line of the failed attempt has to be explained by a mirror sync symptom, otherwise a
+# retry cannot help (for example "E: Failed to fetch ... 403  Forbidden", or an unrelated hook
+# failure printed next to a sync error):
+#
+#   E: Failed to fetch <url>  File has unexpected size (1915025 != 1915045). Mirror sync in progress?
+#   E: Failed to fetch <url>  Hash Sum mismatch
+#   E: Failed to fetch <package>.deb  404  Not Found [IP: 91.189.91.82 80]
+#   E: Some index files failed to download. They have been ignored, or old ones used instead.
+#   E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?
+#
+# The two summary lines only restate the failed fetches above them. Only a 404 for a .deb counts (a
+# missing index or repository is not a stale package list), and it is matched by status code
+# because the reason phrase after it is chosen by the mirror ("Not Found", "File not found", ...).
+mirror_sync_fetch_failure='^E: Failed to fetch .*(Mirror sync in progress|File has unexpected size|Hash Sum mismatch|\.deb[[:space:]]+404[[:space:]])'
+fetch_failure_summary='^E: (Some index files failed to download|Unable to fetch some archives)'
+
+is_mirror_sync_failure()
+{
+    local errors
+    errors="$(grep '^E: ' "$log_file")" || return 1
+    grep -Eq "$mirror_sync_fetch_failure" <<< "$errors" || return 1
+    ! grep -Evq "$mirror_sync_fetch_failure|$fetch_failure_summary" <<< "$errors"
+}
 
 attempt=1
 while true; do
@@ -44,12 +68,12 @@ while true; do
         exit 0
     fi
 
-    if [ "$attempt" -ge "$max_attempts" ] || ! grep -Eq "$mirror_fetch_failure" "$log_file"; then
+    if [ "$attempt" -ge "$max_attempts" ] || ! is_mirror_sync_failure; then
         echo "apt-install: giving up after attempt $attempt of $max_attempts (apt-get exit code $status)." >&2
         exit "$status"
     fi
 
-    echo "apt-install: attempt $attempt of $max_attempts failed to fetch from the package mirror; retrying in ${retry_delay_seconds}s." >&2
+    echo "apt-install: attempt $attempt of $max_attempts failed with a mirror sync error; retrying in ${retry_delay_seconds}s." >&2
     # A failed update can leave partially downloaded or inconsistent indexes behind.
     rm -rf "${lists_dir:?}"/* || exit 1
     sleep "$retry_delay_seconds"

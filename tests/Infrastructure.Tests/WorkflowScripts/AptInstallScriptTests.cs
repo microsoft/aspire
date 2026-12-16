@@ -10,6 +10,13 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
 {
     private const string SizeMismatch = "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble-updates/main/binary-amd64/Packages.gz  File has unexpected size (1915025 != 1915045). Mirror sync in progress?";
     private const string PackageNotFound = "Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/libh/libheif/libheif1_1.17.6-1ubuntu4.11_amd64.deb  404  Not Found";
+    private const string HashMismatch = "Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/main/binary-amd64/Packages.gz  Hash Sum mismatch";
+    private const string Forbidden = "Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/libh/libheif/libheif1_1.17.6-1ubuntu4.11_amd64.deb  403  Forbidden";
+    private const string PackageNotFoundOtherWording = "Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/libh/libheif/libheif1_1.17.6-1ubuntu4.11_amd64.deb  404  File not found";
+    private const string ForbiddenWithHashMismatch = Forbidden + "\nE: " + HashMismatch;
+    private const string IndexNotFound = "Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/main/binary-amd64/Packages.gz  404  Not Found";
+    private const string HashMismatchWithHookFailure = HashMismatch + "\nE: Problem executing scripts APT::Update::Post-Invoke 'exit 1'";
+    private const string HashMismatchWithSummary = HashMismatch + "\nE: Some index files failed to download. They have been ignored, or old ones used instead.";
     private const string UnknownPackage = "Unable to locate package no-such-package";
 
     private static readonly string s_scriptPath = Path.Combine(
@@ -24,10 +31,17 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
     [InlineData(1, 0, "", 0, 2, 1, new[] { 15 })]
     [InlineData(2, 0, "", 0, 3, 1, new[] { 15, 15 })]
     [InlineData(1, 1, PackageNotFound, 0, 3, 2, new[] { 15, 15 })]
+    [InlineData(0, 1, HashMismatch, 0, 2, 2, new[] { 15 })]
+    [InlineData(0, 3, Forbidden, 100, 1, 1, new int[0])]
+    [InlineData(0, 1, PackageNotFoundOtherWording, 0, 2, 2, new[] { 15 })]
+    [InlineData(0, 3, ForbiddenWithHashMismatch, 100, 1, 1, new int[0])]
+    [InlineData(0, 3, IndexNotFound, 100, 1, 1, new int[0])]
+    [InlineData(0, 3, HashMismatchWithHookFailure, 100, 1, 1, new int[0])]
+    [InlineData(0, 1, HashMismatchWithSummary, 0, 2, 2, new[] { 15 })]
     [InlineData(3, 0, "", 100, 3, 0, new[] { 15, 15 })]
     [InlineData(0, 3, UnknownPackage, 100, 1, 1, new int[0])]
     [RequiresTools(["bash"])]
-    public async Task AptInstallRetriesOnlyMirrorFetchFailures(
+    public async Task AptInstallRetriesOnlyMirrorSyncFailures(
         int updateFailures,
         int installFailures,
         string installError,
