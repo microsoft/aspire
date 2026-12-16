@@ -1,0 +1,37 @@
+name: Validate Windows MAUI restore
+
+on:
+  pull_request:
+    paths:
+      - restore.cmd
+      - eng/build.ps1
+      - eng/common/build.ps1
+      - eng/restore-toolset.ps1
+      - tests/Infrastructure.Tests/Pipelines/MauiRestoreWrapperTests.cs
+      - .github/workflows/validate-windows-maui-restore.yml
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Windows MAUI restore wrapper
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore and run wrapper regression tests
+        shell: pwsh
+        env:
+          MSBUILDTERMINALLOGGER: 'false'
+        run: |
+          ./restore.cmd -projects tests/Infrastructure.Tests/Infrastructure.Tests.csproj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./.dotnet/dotnet.exe test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj --no-restore --no-launch-profile -- --filter-class '*.MauiRestoreWrapperTests' --filter-not-trait 'quarantined=true' --filter-not-trait 'outerloop=true' --results-directory artifacts/maui-restore --report-trx --report-trx-filename restore.trx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $trx = [xml](Get-Content artifacts/maui-restore/restore.trx -Raw)
+          if ($trx.TestRun.ResultSummary.Counters.passed -ne 2) {
+            throw 'Expected both MAUI restore wrapper cases to pass on Windows.'
+          }
