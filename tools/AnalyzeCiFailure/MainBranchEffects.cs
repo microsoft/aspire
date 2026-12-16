@@ -33,12 +33,7 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
     {
         var decision = CiRetryPolicy.Decide(RunScope.Main, verdict, run.Attempt);
         diagnostics.Record("publication", "main-retry", new { verdict, attempt = run.Attempt, retry = decision.Retry, reason = decision.Reason });
-        if (!decision.Retry)
-        {
-            AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
-            return new(false, false, true, $"not retried: {decision.Reason}");
-        }
-        if (await GetStaleReasonAsync(run) is { } stale)
+        if (await GetStaleReasonAsync(run, checkRetryEligibility: decision.Retry) is { } stale)
         {
             var reason = stale.Reason;
             diagnostics.Receipt("main-retry", "skipped", new
@@ -48,8 +43,14 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
                 superseded = reason.Superseded,
                 recordCauses = stale.RecordCauses,
             });
-            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(reason.Description)}.");
-            return new(false, reason.Superseded, stale.RecordCauses, $"retry skipped: {reason.Description}");
+            var action = decision.Retry ? "retry" : "publication";
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping {action} for {run.Url} attempt={run.Attempt}: {Display(reason.Description)}.");
+            return new(false, reason.Superseded, stale.RecordCauses, $"{action} skipped: {reason.Description}");
+        }
+        if (!decision.Retry)
+        {
+            AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
+            return new(false, false, true, $"not retried: {decision.Reason}");
         }
         cancellationToken.ThrowIfCancellationRequested();
         await WorkflowRunEffects.RerunFailedJobsAsync(github, diagnostics, run.Repository, run.Id, run.Attempt, run.Url);
@@ -57,20 +58,23 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
     }
 
     /// <summary>
-    /// Returns why retrying <paramref name="run"/> would be stale, or <see langword="null"/> when the run attempt is
-    /// the latest completed failed CI attempt of a push to main and main still points at the run's commit.
+    /// Detects superseded attempts before retry or publication, and checks retry eligibility only when a rerun is planned.
     /// </summary>
     /// <remarks>
     /// Main analyses are serialized, so a retry can start well after the run failed. Once main moves, the newer push
     /// starts its own CI run, which makes retrying the older commit redundant. Comparing the branch ref with the run's
     /// commit detects that without listing and paging recent workflow runs.
     /// </remarks>
-    internal async Task<MainStaleReason?> GetStaleReasonAsync(CollectedWorkflowRun run)
+    internal async Task<MainStaleReason?> GetStaleReasonAsync(CollectedWorkflowRun run, bool checkRetryEligibility)
     {
         var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.Id, run.Attempt, run.Url);
-        if (current.Stale is { } stale)
+        if (current.Stale is { } stale && (stale.Superseded || checkRetryEligibility))
         {
             return new(stale, RecordCauses: false);
+        }
+        if (!checkRetryEligibility)
+        {
+            return null;
         }
         if (Text(current.Json["event"]) != "push" || Text(current.Json["head_branch"]) != Branch)
         {

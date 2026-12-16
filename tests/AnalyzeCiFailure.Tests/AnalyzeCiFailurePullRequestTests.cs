@@ -106,7 +106,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
     {
         var github = CreateMainGitHub(scenario);
 
-        var reason = await github.CreateMainEffects().GetStaleReasonAsync(MainRun);
+        var reason = await github.CreateMainEffects().GetStaleReasonAsync(MainRun, checkRetryEligibility: true);
 
         if (expected is null)
         {
@@ -144,7 +144,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
         if (!rerun && result.Description.StartsWith("not retried", StringComparison.Ordinal))
         {
-            Assert.Empty(github.Requests);
+            Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], github.Requests);
         }
     }
 

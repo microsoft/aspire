@@ -580,16 +580,17 @@ A retried `main` run writes no history or cause issues, so a failure that a
 retry fixes is never recorded. The next attempt is analyzed again, and once the
 retries are exhausted, or the verdict is not retryable, that attempt's causes
 are recorded. The `collect-data` job analyzes `main` attempts up to
-`CiRetryPolicy.MaxMainRetries` + 1 so the final attempt is always recorded.
+`CiRetryPolicy.MaxMainRetries` + 1 so the final automatic attempt can be recorded.
 
 When `main` has moved past the failed commit, the newer push already runs CI, so
 the retry is skipped and the run's causes are recorded immediately. When a newer
 attempt of the same run has started, for example a manual rerun, the retry is
 skipped and nothing is recorded, not even a check run, because that attempt's
-own analysis records the outcome. If the staleness checks or the rerun request
-fail, the rerun may not have started, so the run's history and issues are
-recorded, the check run reports that the retry didn't complete, and the publish
-job fails so the failure stays visible.
+own analysis records the outcome. This check also applies when the verdict
+isn't retryable or the retry budget is exhausted. If the staleness checks or
+the rerun request fail, the rerun may not have started, so the run's history
+and issues are recorded, the check run reports that the retry didn't complete,
+and the publish job fails so the failure stays visible.
 
 [`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
 transient failure patterns. It is included in the evidence for the agent to

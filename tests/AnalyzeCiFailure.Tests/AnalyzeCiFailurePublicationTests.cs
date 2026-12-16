@@ -425,19 +425,32 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         Assert.Equal(retried ? 1 : 0, branch.ExitCode);
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(true, CiRetryPolicy.MaxMainRetries + 1)]
+    [InlineData(false, 1)]
     [RequiresTools(["git"])]
-    public async Task MainInfrastructurePublicationDoesNotRecordCausesForASupersededAttempt()
+    public async Task MainPublicationDoesNotRecordCausesForASupersededAttempt(bool infrastructure, int attempt)
     {
-        await WriteMainInfrastructureFixtureAsync(attempt: 1);
-        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), "2");
+        if (infrastructure)
+        {
+            await WriteMainInfrastructureFixtureAsync(attempt);
+        }
+        else
+        {
+            await WriteGroupedFixtureAsync();
+        }
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.Path, "main-run-attempt"),
+            (attempt + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.All(PublicationCalls, call => Assert.StartsWith("GET ", call, StringComparison.Ordinal));
+        Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], PublicationCalls);
+        var decision = infrastructure && attempt <= CiRetryPolicy.MaxMainRetries ? "retry skipped" : "publication skipped";
         Assert.Contains(
-            "- Decision: retry skipped: run attempt advanced from 1 to 2\n- Causes: not recorded because the run attempt is superseded\n",
+            $"- Decision: {decision}: run attempt advanced from {attempt} to {attempt + 1}\n- Causes: not recorded because the run attempt is superseded\n",
             await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary")),
             StringComparison.Ordinal);
         var branch = await RunProcessAsync(
