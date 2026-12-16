@@ -504,6 +504,9 @@ when none failed or is `unknown` but at least one timed out.
 
 ### `aspire logs`
 
+Text output displays resource names and log messages literally. For example,
+`[warning]` and `:rocket:` in a log message are not interpreted as console markup.
+
 `aspire logs --format json` emits a snapshot wrapper:
 
 ```json
