@@ -338,7 +338,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     [InlineData(false)]
     [InlineData(true)]
     [RequiresTools(["git"])]
-    public async Task FinalPullRequestReportRechecksActionabilityAfterIssueTitleLookup(bool pushDuringLookup)
+    public async Task FinalPullRequestReportChecksActionabilityAfterIssueTitleLookup(bool pushDuringLookup)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
         await WriteTrackedDebuggerCauseAsync();
@@ -360,7 +360,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         Assert.Equal(0, result.ExitCode);
         const string pull = "GET /repos/microsoft/aspire/pulls/42";
         const string run = "GET /repos/microsoft/aspire/actions/runs/123";
-        string[] checks = [pull, run, "GET /repos/microsoft/aspire/issues/456", pull, run];
+        string[] checks = ["GET /repos/microsoft/aspire/issues/456", pull, run];
         if (pushDuringLookup)
         {
             Assert.Empty(PublicationMutations);

@@ -175,33 +175,29 @@ internal sealed partial class AnalysisPublisher
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
         var effects = new PullRequestEffects(_github, _diagnostics);
-        if (await SkipStaleAttemptAsync())
-        {
-            return;
-        }
-        cancellationToken.ThrowIfCancellationRequested();
         if (decision.Retry)
         {
+            if (await SkipStaleAttemptAsync())
+            {
+                return;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Confirm the rerun before spending time on optional comment metadata.
             await effects.RerunFailedJobsAsync(run);
         }
 
-        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason);
-        var listedIssues = PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses).ToArray();
-        if (listedIssues.Length > 0)
+        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
         {
-            details = details with
-            {
-                TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
-                    _githubApi, _repository, analysis.TrackedCauses, listedIssues, cancellationToken),
-            };
-        }
+            TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
+                _githubApi, _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses), cancellationToken),
+        };
         var body = decision.Retry
             ? PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber)
             : PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details);
 
-        // The title lookup can outlast the first check. An accepted rerun, however, advances the attempt by design.
-        if (!decision.Retry && listedIssues.Length > 0 && await SkipStaleAttemptAsync())
+        // An accepted rerun advances the attempt by design, so check here only for final reports.
+        if (!decision.Retry && await SkipStaleAttemptAsync())
         {
             return;
         }
