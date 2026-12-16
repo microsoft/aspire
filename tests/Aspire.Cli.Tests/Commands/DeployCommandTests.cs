@@ -18,7 +18,6 @@ using Aspire.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
-using Microsoft.Extensions.Time.Testing;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -645,18 +644,30 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Fact]
-    public async Task DeployCommand_WhenAppHostKeepsRunningAfterConnectionIsLost_RecordsErrorTelemetry()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task DeployCommand_WhenAppHostKeepsRunningAfterConnectionIsLost_RecordsErrorTelemetry(bool debug, bool cancelAfterClassification)
     {
+        const int appHostExitCode = 137;
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var timeProvider = new FakeTimeProvider();
+        var classificationWindow = TimeSpan.FromSeconds(5);
+        var timeProvider = new SignalingFakeTimeProvider(classificationWindow);
         var errorDisplayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var appHostStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorRecorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var interactionService = new TestInteractionService
         {
             DisplayErrorCallback = _ => errorDisplayed.TrySetResult()
         };
-        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>(message =>
+        {
+            if (message.Contains("Connection to AppHost was lost unexpectedly.", StringComparison.Ordinal))
+            {
+                errorRecorded.TrySetResult();
+            }
+        });
         using var telemetry = new TelemetryFixture(logger: telemetryLogger);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
@@ -676,7 +687,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                         GetPublishingActivitiesAsyncCallback = LoseConnectionAsync
                     });
                     await appHostStopped.Task.WaitAsync(cancellationToken);
-                    return CliExitCodes.Success;
+                    return appHostExitCode;
                 }
             };
             options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
@@ -686,29 +697,41 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var command = provider.GetRequiredService<RootCommand>();
         var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
 
-        var invokeTask = command.Parse("deploy").InvokeAsync();
-        await errorDisplayed.Task.DefaultTimeout();
-
-        // The exit-timeout timer is created after the error is displayed, so keep advancing fake time
-        // until the command gives up waiting for the AppHost.
-        var exitCode = await AdvanceUntilCompletedAsync(invokeTask, timeProvider).DefaultTimeout();
-        appHostStopped.SetResult();
-
-        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
-        Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
-            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
-            StringComparison.Ordinal));
-        Assert.Contains(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
-
-        static async Task<int> AdvanceUntilCompletedAsync(Task<int> task, FakeTimeProvider timeProvider)
+        using var cts = new CancellationTokenSource();
+        var invokeTask = command.Parse(debug ? "deploy --debug" : "deploy").InvokeAsync(cancellationToken: cts.Token);
+        try
         {
-            while (!task.IsCompleted)
+            await errorDisplayed.Task.DefaultTimeout();
+            await timeProvider.TimerCreated.Task.DefaultTimeout();
+            timeProvider.Advance(classificationWindow - TimeSpan.FromMilliseconds(1));
+            Assert.False(errorRecorded.Task.IsCompleted);
+
+            timeProvider.Advance(TimeSpan.FromMilliseconds(1));
+            await errorRecorded.Task.DefaultTimeout();
+
+            if (debug)
             {
-                timeProvider.Advance(TimeSpan.FromSeconds(1));
-                await Task.Delay(10);
+                Assert.False(invokeTask.IsCompleted);
+                if (cancelAfterClassification)
+                {
+                    await cts.CancelAsync();
+                }
+                else
+                {
+                    appHostStopped.SetResult();
+                }
             }
 
-            return await task;
+            var exitCode = await invokeTask.DefaultTimeout();
+            Assert.Equal(debug && !cancelAfterClassification ? appHostExitCode : CliExitCodes.FailedToBuildArtifacts, exitCode);
+            Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
+                InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+                StringComparison.Ordinal));
+            Assert.Single(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+        }
+        finally
+        {
+            appHostStopped.TrySetResult();
         }
 
         static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync([EnumeratorCancellation] CancellationToken cancellationToken)

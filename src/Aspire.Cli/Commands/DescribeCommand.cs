@@ -210,12 +210,11 @@ internal sealed class DescribeCommand : BaseCommand
             await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
             dashboardInfo = await dashboardInfoTask.ConfigureAwait(false);
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            // The AppHost stopped between connection resolution and the initial load. Report it the same
-            // way as an AppHost that isn't running.
+            cancellationToken.ThrowIfCancellationRequested();
             AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
-            return CommandResult.Success();
+            return CommandResult.FromExitCode(follow ? CliExitCodes.Success : CliExitCodes.InvalidCommand);
         }
 
         var dashboardBaseUrl = TelemetryCommandHelpers.ExtractDashboardBaseUrl(dashboardInfo?.DashboardUrls?.FirstOrDefault());

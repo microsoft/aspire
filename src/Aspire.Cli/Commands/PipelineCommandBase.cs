@@ -476,7 +476,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, GetAppHostStartupErrorMessage(ex));
         }
-        catch (ConnectionLostException ex)
+        catch (Exception ex) when (ex is ConnectionLostException ||
+            (cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex)))
         {
             StopTerminalProgressBar();
 
@@ -491,31 +492,45 @@ internal abstract class PipelineCommandBase : BaseCommand
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.AppHostConnectionLost, ex.Message);
             InteractionService.DisplayError(errorMessage);
 
-            // The AppHost always reports completion over the backchannel before it stops, so losing the
-            // connection mid-pipeline means the pipeline was interrupted. Usually the AppHost process died
-            // (crash, OOM kill, external stop), which is a failure of the user's app rather than the CLI.
-            // Give the process a short window to exit so its exit code and output can be reported, and only
-            // record CLI telemetry when the AppHost is still running without a connection or its state is
-            // unknown. With --debug the command waits for the AppHost and returns its exit code as-is.
-            var exitTimeout = debugMode ? Timeout.InfiniteTimeSpan : s_connectionLostAppHostExitTimeout;
-            var appHostExitCode = await TryGetExitedAppHostExitCodeAsync(pendingRun, exitTimeout, cancellationToken).ConfigureAwait(false);
-            if (cancellationToken.IsCancellationRequested)
+            int? appHostExitCode;
+            var observedExit = ObserveAppHostExitAsync(pendingRun);
+            try
+            {
+                try
+                {
+                    appHostExitCode = await observedExit.WaitAsync(s_connectionLostAppHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    appHostExitCode = null;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // An extension-owned launch can return success without observing the AppHost process exit.
+                var appHostExited = appHostExitCode is { } exitCode
+                    && !(exitCode == CliExitCodes.Success && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _));
+                if (appHostExited)
+                {
+                    _logger.LogDebug(ex, "AppHost connection closed because the AppHost exited with code {ExitCode}.", appHostExitCode);
+                }
+                else
+                {
+                    Telemetry.RecordError("Connection to AppHost was lost unexpectedly.", ex);
+                }
+
+                // Debugging can keep the AppHost alive long after the pipeline was interrupted. Classify
+                // the disconnect first, then keep waiting for the actual process exit without a timeout.
+                if (debugMode && appHostExitCode is null)
+                {
+                    appHostExitCode = await observedExit.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 _logger.LogDebug(ex, "Cancellation was requested while waiting for the AppHost to exit after the connection was lost.");
                 return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
-            }
-
-            // An extension-owned launch can return success without observing the AppHost process exit.
-            // If the CLI launched the process itself, a nonzero exit code still proves the process exited.
-            var appHostExited = appHostExitCode is { } exitCode
-                && !(exitCode == CliExitCodes.Success && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _));
-            if (appHostExited)
-            {
-                _logger.LogDebug(ex, "AppHost connection closed because the AppHost exited with code {ExitCode}.", appHostExitCode);
-            }
-            else
-            {
-                Telemetry.RecordError("Connection to AppHost was lost unexpectedly.", ex);
             }
 
             if (publishContext?.OutputCollector is { } outputCollector)
@@ -600,10 +615,9 @@ internal abstract class PipelineCommandBase : BaseCommand
     }
 
     /// <summary>
-    /// Returns the AppHost exit code if the process exits within <paramref name="timeout"/>, or
-    /// <see langword="null"/> if it is still running, was never started, its run task faulted, or the wait was cancelled.
+    /// Observes the AppHost run task once, even if the bounded classification wait times out.
     /// </summary>
-    private async Task<int?> TryGetExitedAppHostExitCodeAsync(Task<int>? pendingRun, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<int?> ObserveAppHostExitAsync(Task<int>? pendingRun)
     {
         if (pendingRun is null)
         {
@@ -612,15 +626,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         try
         {
-            return await pendingRun.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            return null;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return null;
+            return await pendingRun.ConfigureAwait(false);
         }
         catch (Exception ex)
         {

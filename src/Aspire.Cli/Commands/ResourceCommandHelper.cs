@@ -59,8 +59,9 @@ internal static class ResourceCommandHelper
                     },
                     cancellationToken));
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return HandleDisconnect(ex, connection, interactionService, logger, resourceName, commandName);
         }
 
@@ -96,8 +97,9 @@ internal static class ResourceCommandHelper
                     },
                     cancellationToken));
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return HandleDisconnect(ex, connection, interactionService, logger, resourceName, commandName);
         }
 

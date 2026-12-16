@@ -146,8 +146,9 @@ internal sealed class ResourceCommand : BaseCommand
         {
             command = await GetCommandMetadataAsync(connection, resourceName, commandName, includeHidden, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return HandleDisconnectBeforeCommand(ex, connection, resourceName, commandName);
         }
 
@@ -165,8 +166,9 @@ internal sealed class ResourceCommand : BaseCommand
             {
                 return await LoadCommandArgumentsAsync(parseResult, connection, resourceName, commandName, commandArguments, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 return HandleDisconnectBeforeCommand(ex, connection, resourceName, commandName);
             }
         }
@@ -673,8 +675,13 @@ internal sealed class ResourceCommand : BaseCommand
             {
                 resourceCommand = await GetCommandMetadataAsync(result.Connection!, request.ResourceName, request.CommandName, includeHidden, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return CliExitCodes.Cancelled;
+                }
+
                 // An AppHost that stops while help is being built is treated like one that isn't running.
                 command._logger.LogDebug(ex, "AppHost connection closed while reading help for command '{CommandName}' on resource '{ResourceName}'.", request.CommandName, request.ResourceName);
                 return _defaultHelpAction.Invoke(parseResult);

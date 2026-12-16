@@ -200,11 +200,11 @@ internal sealed class LogsCommand : BaseCommand
         {
             await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            // The AppHost stopped before logs were read. Report it the same way as an AppHost that isn't running.
+            cancellationToken.ThrowIfCancellationRequested();
             AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
-            return CommandResult.Success();
+            return CommandResult.FromExitCode(follow ? CliExitCodes.Success : CliExitCodes.InvalidCommand);
         }
 
         // Pre-resolve colors for all resource names so that assignment is
@@ -279,11 +279,11 @@ internal sealed class LogsCommand : BaseCommand
                 LogsCommandStrings.GettingLogs,
                 async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head, tail, search, cancellationToken).ConfigureAwait(false));
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            // The AppHost stopped while logs were being read. Report it the same way as an AppHost that isn't running.
+            cancellationToken.ThrowIfCancellationRequested();
             AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "reading logs");
-            return CliExitCodes.Success;
+            return CliExitCodes.InvalidCommand;
         }
 
         // Output the logs

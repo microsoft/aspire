@@ -979,10 +979,32 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("", CliExitCodes.InvalidCommand)]
+    [InlineData("--follow", CliExitCodes.Success)]
+    public async Task LogsCommand_WhenBackchannelClosesDuringInitialLoad_WritesStatusToStderr(string arguments, int expectedExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        using var provider = CreateLogsTestServices(workspace, outputWriter, configureConnection: connection =>
+        {
+            connection.AppHostInfo = CreateAppHostInfo(workspace, Environment.ProcessId);
+            connection.GetResourceSnapshotsHandler = _ => Task.FromException<List<ResourceSnapshot>>(new StreamJsonRpc.ConnectionLostException());
+        }, errorTextWriter: errorWriter);
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse($"logs --format json {arguments}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(expectedExitCode, exitCode);
+        Assert.Empty(outputWriter.Logs);
+        Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().Split(Environment.NewLine));
+    }
+
+    [Theory]
     [InlineData("", null)]
     [InlineData("--head 2", "Head")]
     [InlineData("--tail 2", "Tail")]
-    public async Task LogsCommand_WhenBackchannelClosesWhileReadingLogs_WritesStatusToStderrAndSucceeds(
+    public async Task LogsCommand_WhenBackchannelClosesWhileReadingLogs_WritesStatusToStderrAndFails(
         string arguments, string? expectedDirection)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1015,9 +1037,9 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         Assert.Empty(outputWriter.Logs);
-        Assert.Equal(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().TrimEnd().Split(Environment.NewLine)[^1]);
+        Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().Split(Environment.NewLine));
 
         static ResourceLogLine CreateLogLine() =>
             new() { ResourceName = "redis", LineNumber = 1, Content = "Ready to accept connections", IsError = false };
@@ -1031,29 +1053,28 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         }
     }
 
-    [Fact]
-    public async Task LogsCommand_Follow_WhenCanceledAndBackchannelIsDisposed_DoesNotWriteStatusToStderr()
+    [Theory]
+    [InlineData("", CliExitCodes.Cancelled)]
+    [InlineData("--follow", CliExitCodes.Success)]
+    public async Task LogsCommand_WhenCanceledAndBackchannelIsDisposed_ReportsCancellation(
+        string arguments, int expectedExitCode)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
         using var errorWriter = new StringWriter();
+        using var cts = new CancellationTokenSource();
         using var provider = CreateLogsTestServices(workspace, outputWriter, configureConnection: connection =>
         {
             connection.AppHostInfo = CreateAppHostInfo(workspace, Environment.ProcessId);
-            connection.GetResourceLogsHandler = static (_, _, cancellationToken) => ThrowObjectDisposedAfterCancellationAsync(cancellationToken);
+            connection.GetResourceLogsHandler = (_, _, _) => ThrowObjectDisposedAfterCancellationAsync(cts);
         }, errorTextWriter: errorWriter);
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("logs --follow --format json");
+        var result = command.Parse($"logs --format json {arguments}");
 
-        using var cts = new CancellationTokenSource();
-        var pendingRun = result.InvokeAsync(cancellationToken: cts.Token);
-        await Task.Yield();
-        cts.Cancel();
+        var exitCode = await result.InvokeAsync(cancellationToken: cts.Token).DefaultTimeout();
 
-        var exitCode = await pendingRun.DefaultTimeout();
-
-        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(expectedExitCode, exitCode);
         Assert.DoesNotContain(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(InteractionServiceStrings.AppHostShutDown, errorWriter.ToString(), StringComparison.Ordinal);
     }
@@ -2259,7 +2280,7 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         throw new ObjectDisposedException("StreamJsonRpc.JsonRpc");
     }
 
-    private static async IAsyncEnumerable<ResourceLogLine> ThrowObjectDisposedAfterCancellationAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    private static async IAsyncEnumerable<ResourceLogLine> ThrowObjectDisposedAfterCancellationAsync(CancellationTokenSource cts)
     {
         yield return new ResourceLogLine
         {
@@ -2269,10 +2290,7 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
             IsError = false
         };
 
-        var waitForCancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = cancellationToken.Register(() => waitForCancellation.TrySetResult());
-        await waitForCancellation.Task;
-
+        await cts.CancelAsync();
         throw new ObjectDisposedException("StreamJsonRpc.JsonRpc");
     }
 }

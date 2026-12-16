@@ -928,8 +928,10 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.AppHostShutDown, errorWriter.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task DescribeCommand_WhenBackchannelClosesDuringInitialLoad_WritesStatusToStderrAndSucceeds()
+    [Theory]
+    [InlineData("", CliExitCodes.InvalidCommand)]
+    [InlineData("--follow", CliExitCodes.Success)]
+    public async Task DescribeCommand_WhenBackchannelClosesDuringInitialLoad_WritesStatusToStderr(string arguments, int expectedExitCode)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -941,13 +943,13 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         }, errorTextWriter: errorWriter);
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("describe --format json");
+        var result = command.Parse($"describe --format json {arguments}");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(expectedExitCode, exitCode);
         Assert.Empty(outputWriter.Logs);
-        Assert.Equal(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().TrimEnd().Split(Environment.NewLine)[^1]);
+        Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().Split(Environment.NewLine));
     }
 
     [Fact]

@@ -199,10 +199,16 @@ internal sealed class WaitCommand : BaseCommand
 
             return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
         }
-        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // The AppHost stopping during a wait ends every resource's wait at once, so it is reported
             // once for the whole command rather than as a failure of each resource.
+            if (format == OutputFormat.Json)
+            {
+                DisplayJsonOutput("failure", status, []);
+            }
+
             return CommandResult.Failure(
                 CliExitCodes.WaitResourceFailed,
                 AppHostFollowDisconnectHelpers.LogAndGetStatusMessage(_logger, ex, connection, "waiting for resources"));
@@ -340,20 +346,15 @@ internal sealed class WaitCommand : BaseCommand
 
         if (format == OutputFormat.Json)
         {
-            var output = new WaitOutput
-            {
-                Outcome = exitCode switch
+            DisplayJsonOutput(
+                exitCode switch
                 {
                     CliExitCodes.Success => "success",
                     CliExitCodes.WaitTimeout => "timeout",
                     _ => "failure"
                 },
-                Status = status,
-                Resources = reports.Select(ToJson).ToArray()
-            };
-            InteractionService.DisplayRawText(
-                JsonSerializer.Serialize(output, WaitCommandJsonContext.RelaxedEscaping.WaitOutput),
-                ConsoleOutput.Standard);
+                status,
+                reports.Select(ToJson).ToArray());
             return exitCode;
         }
 
@@ -662,20 +663,20 @@ internal sealed class WaitCommand : BaseCommand
     {
         if (format == OutputFormat.Json)
         {
-            var output = new WaitOutput
-            {
-                Outcome = "timeout",
-                Status = status,
-                Resources = []
-            };
-            InteractionService.DisplayRawText(
-                JsonSerializer.Serialize(output, WaitCommandJsonContext.RelaxedEscaping.WaitOutput),
-                ConsoleOutput.Standard);
+            DisplayJsonOutput("timeout", status, []);
             return CliExitCodes.WaitTimeout;
         }
 
         InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceInventoryTimedOut, timeoutSeconds));
         return CliExitCodes.WaitTimeout;
+    }
+
+    private void DisplayJsonOutput(string outcome, string status, WaitResourceJson[] resources)
+    {
+        var output = new WaitOutput { Outcome = outcome, Status = status, Resources = resources };
+        InteractionService.DisplayRawText(
+            JsonSerializer.Serialize(output, WaitCommandJsonContext.RelaxedEscaping.WaitOutput),
+            ConsoleOutput.Standard);
     }
 
     private static bool ShouldSkip(ResourceSnapshot snapshot, bool reportsExplicitStart)
