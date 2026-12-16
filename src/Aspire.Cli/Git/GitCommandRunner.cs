@@ -36,7 +36,7 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
     [
         "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_SHALLOW_FILE",
         .. Acquisition.IdentityResolver.IdentityEnvVarNames,
-        .. ProcessExecutionFactory.InvocationScopedEnvVarNames
+        .. CliChildProcessFactory.InvocationScopedEnvVarNames
     ], StringComparer.OrdinalIgnoreCase);
 
     public async Task<string> RunAsync(DirectoryInfo workingDirectory, string[] arguments, GitCommandMode mode, CancellationToken cancellationToken)
