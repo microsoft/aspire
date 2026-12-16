@@ -1472,8 +1472,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-                var environment = new Dictionary<string, object>(comparer);
+                var environment = new Dictionary<string, object>(StringComparers.CurrentOSEnvironmentVariableName);
                 foreach (var callback in Callbacks)
                 {
                     var callbackContext = new EnvironmentCallbackContext(
@@ -1487,7 +1486,7 @@ internal static partial class DotnetProjectBuildCoordinator
                     await callback.Callback(callbackContext).ConfigureAwait(false);
                 }
 
-                var resolvedEnvironment = new Dictionary<string, string>(environment.Count, comparer);
+                var resolvedEnvironment = new Dictionary<string, string>(environment.Count, StringComparers.CurrentOSEnvironmentVariableName);
                 foreach (var (name, value) in environment)
                 {
                     if (value is not string stringValue)
