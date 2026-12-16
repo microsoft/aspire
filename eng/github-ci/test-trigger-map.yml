@@ -25,7 +25,6 @@
 #   job:nix-package            tests.yml nix_package
 #   job:cli-starter-validation tests.yml cli_starter_validation_* (6 platforms)
 #   job:native-dashboard-validation tests.yml native_dashboard_validation_* (6 platforms)
-#   job:resx-translator-notes  tests.yml resx_translator_notes (PR source text)
 #   job:deployment-e2e         deployment-tests.yml      (schedule/dispatch-only today)
 #   DOTNET_TESTS               every .NET test project in the PR run-tests.yml matrix, but no
 #                              non-.NET PR-gated jobs
@@ -193,6 +192,13 @@ path_rules:
       - eng/common/**
     targets: [ALL]
     reason: shared Arcade/build infrastructure can affect build, restore, and test execution across the repo
+
+  # The build-time RESX translator note check is imported by every project from the root
+  # Directory.Build.targets, so its task, targets, and baseline can fail any build.
+  - paths:
+      - eng/ResxTranslatorNotes/**
+    targets: [ALL]
+    reason: build-time translator note check runs in every project build
 
   # RepoTesting is imported by all tests. Other evaluated shared inputs and imports belong to Layer 1;
   # runtime-only fixtures have narrow rules below, and unknown shared inputs still fall back to ALL.
@@ -578,24 +584,9 @@ path_rules:
   - paths:
       - tools/AnalyzeCiFailure/**
       - .github/workflows/analyze-ci-failure*
-      - .github/workflows/auto-rerun/common.js
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
-    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and the shared retry cap
-
-  # The job identifies neutral resources by their matching designers; OneLoc XLF handbacks
-  # are not source inputs. Keep dotted neutral RESX names eligible.
-  - paths:
-      - src/**/*.resx
-      - eng/github-ci/resolve-comparison-base.sh
-    targets: [job:resx-translator-notes]
-    reason: validate changed English resource strings against the PR comparison base
-
-  # Infrastructure.Tests covers the checker against real Git fixtures; the job runs it on the PR.
-  - paths:
-      - eng/scripts/check-resx-translator-notes.cs
-    targets: [test:Infrastructure.Tests, job:resx-translator-notes]
-    reason: checker behavior tests and the PR RESX check
+    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and retry-pattern evidence
 
   # --- Infrastructure.Tests-only inputs ----------------------------------------------------
   # Keep inputs grouped by their current coverage so test ownership and obsolete checks are visible.
@@ -630,7 +621,6 @@ path_rules:
       - eng/scripts/validate-npm-package-signatures.ps1
       - eng/scripts/validate-npm-release-aliases.ps1
       - eng/scripts/aspire-skills-bundle.common.ps1
-      - eng/test-retry-patterns.json
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj

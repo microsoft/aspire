@@ -240,6 +240,7 @@ internal sealed class PythonModuleBuilder
 
         import os
         import base64
+        import collections.abc
         import sys
         import json
         import copy
@@ -801,6 +802,12 @@ internal sealed class PythonModuleBuilder
                 }
 
 
+        class _TransportArgument(typing.NamedTuple):
+            value: typing.Any
+            sequence: bool | None = None
+            copy_collections: bool = False
+
+
         class AspireClient:
             '''Client for connecting to the Aspire AppHost via socket/named pipe (synchronous with threads).'''
 
@@ -1185,13 +1192,45 @@ internal sealed class PythonModuleBuilder
                 # Wrap handles automatically
                 return _wrap_if_handle(result, self, kwargs)
 
-            def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
-                if callable(value):
+            def _marshal_transport_value(self, value: typing.Any, *, copy_collections: bool = False) -> typing.Any:
+                sequence = None
+                if isinstance(value, _TransportArgument):
+                    sequence = value.sequence
+                    copy_collections = copy_collections or value.copy_collections
+                    value = value.value
+                if sequence is None and callable(value):
                     return self.register_callback(value)
-                if isinstance(value, dict):
-                    return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
-                if isinstance(value, (list, tuple)):
-                    return [self._marshal_transport_value(item) for item in value]
+
+                if isinstance(value, (AspireDict, AspireList)):
+                    if not copy_collections:
+                        return value._handle
+                    # The host's DTO deserializer expects collection values, not handle objects.
+                    client = value._client
+                    if isinstance(value, AspireList):
+                        return [client._marshal_collection_item(item) for item in value._to_array()]
+                    # __getitem__ treats null as missing, but these keys are present.
+                    return {key: client._marshal_collection_item(value._get_value(key)) for key in value}
+
+                if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
+                    return {
+                        key: self._marshal_transport_value(nested_value, copy_collections=copy_collections)
+                        for key, nested_value in value.items()
+                    }
+                if sequence is True or _is_sequence(value):
+                    return [self._marshal_transport_value(item, copy_collections=copy_collections) for item in value]
+                return value
+
+            def _marshal_collection_item(self, value: typing.Any) -> typing.Any:
+                # List.toArray can return [{"$handle": "...", "$type": "Aspire.Hosting/Dict<String,Object>"}].
+                # Only interpret these as collection handles in host results, not in caller-supplied dictionaries.
+                if isinstance(value, list):
+                    return [self._marshal_collection_item(item) for item in value]
+                handle = Handle(value) if _is_marshalled_handle(value) else value
+                if isinstance(handle, Handle) and isinstance(handle.type_id, str):
+                    if handle.type_id.startswith("Aspire.Hosting/List<"):
+                        return self._marshal_transport_value(AspireList(handle, self), copy_collections=True)
+                    if handle.type_id.startswith("Aspire.Hosting/Dict<"):
+                        return self._marshal_transport_value(AspireDict(handle, self), copy_collections=True)
                 return value
 
             def _send_request(self, method: str, *params: typing.Any) -> typing.Any:
@@ -1646,6 +1685,9 @@ internal sealed class PythonModuleBuilder
                     {"list": self._handle, "index": index, "item": value}
                 )
 
+            def _to_array(self) -> list[TItem]:
+                return self._client.invoke_capability("Aspire.Hosting/List.toArray", {"list": self._handle})
+
             def __repr__(self) -> str:
                 '''Returns a string representation of the list.'''
                 return f"AspireList(handle={self._handle.handle_id})"
@@ -1691,13 +1733,13 @@ internal sealed class PythonModuleBuilder
 
             def __getitem__(self, key: TKey) -> TValue:
                 '''Gets the value associated with the specified key.'''
-                result = self._client.invoke_capability(
-                    "Aspire.Hosting/Dict.get",
-                    {"dict": self._handle, "key": key}
-                )
+                result = self._get_value(key)
                 if result is None:
                     raise KeyError(key)
                 return result
+
+            def _get_value(self, key: TKey) -> TValue | None:
+                return self._client.invoke_capability("Aspire.Hosting/Dict.get", {"dict": self._handle, "key": key})
 
             def __setitem__(self, key: TKey, value: TValue) -> None:
                 '''Sets the value for the specified key.'''
@@ -1741,30 +1783,48 @@ internal sealed class PythonModuleBuilder
                 )
 
 
+        def _is_sequence(value: typing.Any) -> bool:
+            # The JSON encoder writes strings and binary values as scalars, not arrays.
+            return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
+
+
+        def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False) -> typing.Any:
+            if copy_list and isinstance(value, AspireList):
+                return value._to_array()
+            # Only override callback detection when a declared collection accepts the value.
+            if callable(value) and (_is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)):
+                return _TransportArgument(value, sequence)
+            return value
+
+
         def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
-            if typing.get_origin(expected_type) is typing.Iterable:
-                if isinstance(arg, str):
+            origin = typing.get_origin(expected_type)
+            if origin is collections.abc.Sequence:
+                if isinstance(arg, AspireList):
+                    # Validate the shape without fetching items from the server.
+                    return True
+                if not _is_sequence(arg):
                     return False
                 item_type = typing.get_args(expected_type)[0]
-                if not isinstance(arg, typing.Iterable):
-                    return False
                 for item in arg:
                     if not _validate_type(item, item_type):
                         return False
-            elif typing.get_origin(expected_type) is typing.Mapping:
-                key_type, value_type = typing.get_args(expected_type)
-                if not isinstance(arg, typing.Mapping):
+            elif origin is collections.abc.Mapping:
+                if isinstance(arg, AspireDict):
+                    return True
+                if not isinstance(arg, collections.abc.Mapping):
                     return False
+                key_type, value_type = typing.get_args(expected_type)
                 for key, value in arg.items():
                     if not _validate_type(key, key_type):
                         return False
                     if not _validate_type(value, value_type):
                         return False
-            elif typing.get_origin(expected_type) is typing.get_origin(typing.Callable):
+            elif origin is typing.get_origin(typing.Callable):
                 return callable(arg)
             elif isinstance(arg, (tuple, typing.Mapping)):
                 return False
-            elif typing.get_origin(expected_type) is typing.Literal:
+            elif origin is typing.Literal:
                 if arg not in typing.get_args(expected_type):
                     return False
             elif expected_type is None:
@@ -1829,7 +1889,7 @@ internal sealed class PythonModuleBuilder
             def __enter__(self) -> DistributedApplicationBuilder:
                 self._handle = self._client.invoke_capability(
                     'Aspire.Hosting/createBuilder',
-                    {'argsOrOptions': self._options}
+                    {'argsOrOptions': _TransportArgument(self._options, copy_collections=True)}
                 )
                 return self
 
@@ -1873,7 +1933,7 @@ internal sealed class PythonModuleBuilder
 
         def create_builder(
             *,
-            args: typing.Iterable[str] | None = None,
+            args: typing.Sequence[str] | None = None,
             project_directory: str | None = None,
             app_host_file_path: str | None = None,
             container_registry_override: str | None = None,
@@ -1890,7 +1950,7 @@ internal sealed class PythonModuleBuilder
             This is the entry point for building Aspire applications.
 
             Args:
-                args (Iterable[str]): Command-line arguments to pass to the AppHost. By default, this will be set to any additional arguments
+                args (Sequence[str]): Command-line arguments to pass to the AppHost. By default, this will be set to any additional arguments
                     passed to the Aspire command line (arguments specified after '--'). Specifying them here will override that default.
                 project_directory (str): The directory containing the AppHost project file. By default, this will  use the ASPIRE_PROJECT_DIRECTORY
                     environment variable if set, otherwise it will use the current working directory.

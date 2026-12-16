@@ -62,6 +62,10 @@ internal sealed class ListDocsTool(IDocsIndexService docsIndexService) : CliMcpT
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"## {doc.Title}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"**Slug:** `{doc.Slug}`");
+            if (!string.IsNullOrEmpty(doc.SourceUrl))
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"**Source:** <{doc.SourceUrl}>");
+            }
             if (!string.IsNullOrEmpty(doc.Summary))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"> {doc.Summary}");
