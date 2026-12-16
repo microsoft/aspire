@@ -821,7 +821,9 @@
         public IReadOnlyList<bool>? TreeGuides { get; } = treeGuides;
         public string Name { get; } = layout.GetResourceName(resource);
         public bool IsSelected { get; } = layout.IsSelected(layout.GetResourceName(resource));
-        public ResourceStateViewModel State { get; } = ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc);
+        public string StateText { get; } =
+            (resource.IsParameter ? null : ResourceStateViewModel.GetSliceStateDescription(resource, layout.ColumnsLoc)) ??
+            ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc).Text;
         public int ErrorCount { get; } = layout.GetUnviewedErrorCount(resource);
         public int Depth { get; } = row?.Depth ?? 0;
         public List<DisplayedUrl> Urls { get; } = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true);
@@ -830,7 +832,6 @@
         public bool CanReorder { get; } = layout.CanReorderResources && !resource.IsParameter;
         public string? UnavailableReason { get; } = layout.GetResourceUnavailableReason(resource);
         public bool IsHidden { get; } = resource.IsResourceHidden(showHiddenResources: false);
-        public bool IsExcludedFromSelection { get; } = SliceInformationViewModel.IsExcludedFromSelection(resource);
     }
 
     private void RenderSidebarRow(RenderTreeBuilder __builder, ResourceRowContext item)
@@ -860,7 +861,6 @@
                     <span class="resource-row-text">
                         @{ RenderRowName(__builder, item); }
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
-                        @{ RenderRowSliceStatus(__builder, item); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
                     <span class="resource-row-meta">
@@ -881,14 +881,9 @@
                         </span>
                         <span class="resource-row-sub">
                             @{ RenderRowHiddenIcon(__builder, item, compact: false); }
-                            @{ RenderRowSliceStatus(__builder, item); }
-                            @if (item.IsExcludedFromSelection)
-                            {
-                                <span class="resource-row-sep" aria-hidden="true">·</span>
-                            }
                             @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
                                an ellipsis, whitespace would render as spaces on top of their margins. *@
-                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span>
+                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.StateText</span>
                             @if (!resource.IsParameter && GetRowTime(resource) is { } sidebarTime)
                             {
                                 @* The verb and a short age, after the state ("Running · Started 7m ago"). *@
@@ -934,7 +929,6 @@
                     <span class="resource-row-text">
                         @{ RenderRowName(__builder, item); }
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
-                        @{ RenderRowSliceStatus(__builder, item); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
                     <span class="resource-row-meta">
@@ -954,14 +948,9 @@
                         </span>
                         <span class="resource-row-sub">
                             @{ RenderRowHiddenIcon(__builder, item, compact: false); }
-                            @{ RenderRowSliceStatus(__builder, item); }
-                            @if (item.IsExcludedFromSelection)
-                            {
-                                <span class="resource-row-sep" aria-hidden="true">·</span>
-                            }
                             @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
                                an ellipsis, whitespace would render as spaces on top of their margins. *@
-                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.StateText</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
                         </span>
                     </span>
                     RenderRowErrorSpacer(__builder, item);
@@ -1051,8 +1040,7 @@
             ["href"] = GetRowUrl(item.Name),
             ["data-resource-depth"] = item.Depth,
             ["aria-label"] = item.Name,
-            ["aria-description"] = GetResourceAccessibilityDescription(item.Resource, item.State.Text, item.ErrorCount, item.UnavailableReason) +
-                (item.IsExcludedFromSelection ? $", {ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotInSelected)]}" : null),
+            ["aria-description"] = GetResourceAccessibilityDescription(item.Resource, item.StateText, item.ErrorCount, item.UnavailableReason),
             ["data-resource-drag-handle"] = item.CanReorder,
             ["aria-keyshortcuts"] = $"{(item.CanReorder ? "Alt+ArrowUp Alt+ArrowDown " : null)}{(item.Row is not null ? "ArrowLeft ArrowRight" : null)}".Trim()
         };
@@ -1068,10 +1056,6 @@
         {
             attributes["data-tooltip"] = reason;
             attributes["data-resource-unavailable-reason"] = reason;
-        }
-        else if (item.IsExcludedFromSelection)
-        {
-            attributes["data-tooltip"] = ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotInSelected)].Value;
         }
         if (item.CanReorder)
         {
@@ -1145,7 +1129,7 @@
 
     private void RenderRowStateDot(RenderTreeBuilder __builder, ResourceRowContext item)
     {
-        <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
+        <span class="resource-row-meta-state" data-tooltip="@item.StateText">
             <span class="state-dot @GetStateClass(item.Resource)"></span>
         </span>
     }
@@ -1177,14 +1161,6 @@
                 <span class="resource-slice-description">@description</span>
             }
         </div>
-    }
-
-    private void RenderRowSliceStatus(RenderTreeBuilder __builder, ResourceRowContext item)
-    {
-        if (item.IsExcludedFromSelection)
-        {
-            <span class="resource-row-slice-status">@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotInSelected)]</span>
-        }
     }
 
     // Reserves the error badge's width in the row link. The real badge, a sibling link (see RenderRowErrorLink), is

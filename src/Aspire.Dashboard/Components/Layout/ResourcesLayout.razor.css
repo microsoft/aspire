@@ -634,15 +634,6 @@
     background: light-dark(var(--colorNeutralBackground3), var(--aspire-page-background));
 }
 
-.resource-row-slice-status {
-    overflow: hidden;
-    color: var(--colorNeutralForeground3);
-    font-size: var(--resource-secondary-font-size);
-    font-weight: var(--aspire-font-weight-regular);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 @media (forced-colors: active) {
     .resource-row {
         --resource-row-kind-accent: CanvasText;

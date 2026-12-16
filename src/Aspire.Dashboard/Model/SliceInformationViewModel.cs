@@ -35,6 +35,11 @@ public sealed class SliceInformationViewModel
     internal string? SelectedSliceDescription =>
         SelectedSlices is [var slice] ? Metadata.GetValueOrDefault(slice)?.Description : null;
 
+    internal bool IsSelected(string name) => SelectedSlices.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    internal bool IncludesWorkload(ResourceViewModel resource) =>
+        !resource.IsParameter && resource.Slice is { } slice && slice.Slices.Any(IsSelected);
+
     internal static SliceInformationViewModel Create(SliceInformation information)
     {
         var metadata = ImmutableDictionary.CreateBuilder<string, SliceMetadataViewModel>(StringComparer.OrdinalIgnoreCase);
