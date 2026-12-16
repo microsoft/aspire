@@ -816,7 +816,7 @@ static class Tokens
         // ``foo`bar`` is one span. A fenced block's language line isn't part of its content.
         // https://spec.commonmark.org/0.31.2/#code-spans
         ("code spans", new(@"(?<!`)(?<t>`+)(?!`)(?:[A-Za-z]*\n(?=[\s\S]*?\n\k<t>))?(?<token>(?:(?!\k<t>)[\s\S])+?)(?<!`)\k<t>(?!`)"), "(?<![A-Za-z0-9_-])", "(?![A-Za-z0-9_-])"),
-        ("flags", new(@"(?<![\w-])(?<token>--[A-Za-z][A-Za-z0-9-]*)"), @"(?<![\w-])", "(?![A-Za-z0-9-])"),
+        ("flags", new(@"(?<![\w-])(?<token>--[A-Za-z][A-Za-z0-9_-]*)"), @"(?<![\w-])", "(?![A-Za-z0-9_-])"),
         // Sentence punctuation can follow a URL, but not when more URL text follows it. An '@'
         // continues it too: in "https://aspire.dev@other.example" the host is other.example.
         ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", "(?![A-Za-z0-9/_~%#?=&+(@-]|[.:,;!][A-Za-z0-9/_~%#?=&+-])"),
