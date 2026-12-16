@@ -18,8 +18,10 @@
 # package") fail immediately.
 set -uo pipefail
 
-max_attempts="${APT_INSTALL_MAX_ATTEMPTS:-3}"
-retry_delay_seconds="${APT_INSTALL_RETRY_DELAY_SECONDS:-15}"
+# Fixed on purpose: a mirror sync normally finishes within a minute or two, and an environment
+# override could turn a typo (a non-numeric attempt count) into an unbounded retry loop.
+max_attempts=3
+retry_delay_seconds=15
 # Overridable so tests can run this script without touching the real apt state.
 lists_dir="${APT_LISTS_DIR:-/var/lib/apt/lists}"
 

@@ -121,6 +121,9 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
                 ["PATH"] = bin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
                 ["TMPDIR"] = workspace.Path,
                 ["APT_LISTS_DIR"] = lists,
+                // The retry bounds are fixed; a stray environment value must neither unbound nor shorten them.
+                ["APT_INSTALL_MAX_ATTEMPTS"] = "not-a-number",
+                ["APT_INSTALL_RETRY_DELAY_SECONDS"] = "0",
                 ["APT_TEST_LISTS"] = lists,
                 ["APT_TEST_ROOT"] = workspace.Path,
                 ["APT_TEST_UPDATE_FAILURES"] = updateFailures.ToString(),
