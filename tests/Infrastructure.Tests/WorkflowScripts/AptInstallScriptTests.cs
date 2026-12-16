@@ -18,6 +18,9 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
     private const string HashMismatchWithHookFailure = HashMismatch + "\nE: Problem executing scripts APT::Update::Post-Invoke 'exit 1'";
     private const string HashMismatchWithSummary = HashMismatch + "\nE: Some index files failed to download. They have been ignored, or old ones used instead.";
     private const string UnknownPackage = "Unable to locate package no-such-package";
+    private const string UpdateFetchWarning = "W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble-updates/InRelease  503  Service Unavailable";
+    private const string UpdateSyncErrorThatSucceeded = "E: " + HashMismatch;
+    private const string UnableToFetchArchives = "Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?";
 
     private static readonly string s_scriptPath = Path.Combine(
         RepoRoot.Path,
@@ -27,19 +30,21 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
         "apt-install.sh");
 
     [Theory]
-    [InlineData(0, 0, "", 0, 1, 1, new int[0])]
-    [InlineData(1, 0, "", 0, 2, 1, new[] { 15 })]
-    [InlineData(2, 0, "", 0, 3, 1, new[] { 15, 15 })]
-    [InlineData(1, 1, PackageNotFound, 0, 3, 2, new[] { 15, 15 })]
-    [InlineData(0, 1, HashMismatch, 0, 2, 2, new[] { 15 })]
-    [InlineData(0, 3, Forbidden, 100, 1, 1, new int[0])]
-    [InlineData(0, 1, PackageNotFoundOtherWording, 0, 2, 2, new[] { 15 })]
-    [InlineData(0, 3, ForbiddenWithHashMismatch, 100, 1, 1, new int[0])]
-    [InlineData(0, 3, IndexNotFound, 100, 1, 1, new int[0])]
-    [InlineData(0, 3, HashMismatchWithHookFailure, 100, 1, 1, new int[0])]
-    [InlineData(0, 1, HashMismatchWithSummary, 0, 2, 2, new[] { 15 })]
-    [InlineData(3, 0, "", 100, 3, 0, new[] { 15, 15 })]
-    [InlineData(0, 3, UnknownPackage, 100, 1, 1, new int[0])]
+    [InlineData(0, 0, "", 0, 1, 1, new int[0], "")]
+    [InlineData(1, 0, "", 0, 2, 1, new[] { 15 }, "")]
+    [InlineData(2, 0, "", 0, 3, 1, new[] { 15, 15 }, "")]
+    [InlineData(1, 1, PackageNotFound, 0, 3, 2, new[] { 15, 15 }, "")]
+    [InlineData(0, 1, HashMismatch, 0, 2, 2, new[] { 15 }, "")]
+    [InlineData(0, 3, Forbidden, 100, 1, 1, new int[0], "")]
+    [InlineData(0, 1, PackageNotFoundOtherWording, 0, 2, 2, new[] { 15 }, "")]
+    [InlineData(0, 3, ForbiddenWithHashMismatch, 100, 1, 1, new int[0], "")]
+    [InlineData(0, 3, IndexNotFound, 100, 1, 1, new int[0], "")]
+    [InlineData(0, 3, HashMismatchWithHookFailure, 100, 1, 1, new int[0], "")]
+    [InlineData(0, 1, HashMismatchWithSummary, 0, 2, 2, new[] { 15 }, "")]
+    [InlineData(3, 0, "", 100, 3, 0, new[] { 15, 15 }, "")]
+    [InlineData(0, 3, UnknownPackage, 100, 1, 1, new int[0], "")]
+    [InlineData(0, 3, UnknownPackage, 100, 1, 1, new int[0], UpdateFetchWarning)]
+    [InlineData(0, 3, UnableToFetchArchives, 100, 1, 1, new int[0], UpdateSyncErrorThatSucceeded)]
     [RequiresTools(["bash"])]
     public async Task AptInstallRetriesOnlyMirrorSyncFailures(
         int updateFailures,
@@ -48,7 +53,8 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
         int expectedStatus,
         int expectedUpdates,
         int expectedInstalls,
-        int[] expectedDelays)
+        int[] expectedDelays,
+        string updateNotice)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The apt install script uses Unix commands.");
         using var workspace = TemporaryWorkspace.Create(output);
@@ -79,6 +85,10 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
                         printf 'stale\n' >> "$APT_TEST_ROOT/stale-index-seen"
                     fi
                     printf 'index\n' > "$APT_TEST_LISTS/index"
+                    # Output of an update that still succeeds; it must not influence the retry decision for install.
+                    if [[ "$count" -gt "$APT_TEST_UPDATE_FAILURES" && -n "$APT_TEST_UPDATE_NOTICE" ]]; then
+                        printf '%s\n' "$APT_TEST_UPDATE_NOTICE" >&2
+                    fi
                     if [[ "$count" -le "$APT_TEST_UPDATE_FAILURES" ]]; then
                         printf '%s\n' "$APT_TEST_UPDATE_ERROR" >&2
                         exit 100
@@ -115,6 +125,7 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
                 ["APT_TEST_ROOT"] = workspace.Path,
                 ["APT_TEST_UPDATE_FAILURES"] = updateFailures.ToString(),
                 ["APT_TEST_UPDATE_ERROR"] = SizeMismatch,
+                ["APT_TEST_UPDATE_NOTICE"] = updateNotice,
                 ["APT_TEST_INSTALL_FAILURES"] = installFailures.ToString(),
                 ["APT_TEST_INSTALL_ERROR"] = installError
             });

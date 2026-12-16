@@ -55,12 +55,21 @@ is_mirror_sync_failure()
     ! grep -Evq "$mirror_sync_fetch_failure|$fetch_failure_summary" <<< "$errors"
 }
 
+# Runs one apt-get command with its output streaming to the build log and, as the only content of
+# $log_file, to the retry classifier. Because the log is rewritten for every command, a warning
+# that "apt-get update" printed while still succeeding (for example "W: Failed to fetch ...") can
+# never make a later, permanent "apt-get install" failure look like a mirror sync error.
+# The exit status of apt itself (not tee) is read from PIPESTATUS.
+run_apt()
+{
+    apt-get "$@" 2>&1 | tee "$log_file"
+    return "${PIPESTATUS[0]}"
+}
+
 attempt=1
 while true; do
-    # Both commands run inside the pipeline, so apt's own output still streams to the build log
-    # and the exit status of apt itself (not tee) is read from PIPESTATUS.
-    { apt-get update && apt-get install -y "$@"; } 2>&1 | tee "$log_file"
-    status="${PIPESTATUS[0]}"
+    run_apt update && run_apt install -y "$@"
+    status=$?
 
     if [ "$status" -eq 0 ]; then
         # Keep the layer small; the lists are not needed once the packages are installed.
