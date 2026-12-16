@@ -1,5 +1,6 @@
 import * as assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getL10nFilesFromXlf, getL10nXlf } from '@vscode/l10n-dev';
 
@@ -7,7 +8,7 @@ const extensionRoot = resolve(__dirname, '..', '..');
 const { syncLocaleXlf }: {
     syncLocaleXlf(reference: string, locale: string, localeName: string): Promise<string>;
 } = require(join(extensionRoot, 'scripts', 'sync-locale-xlf.cjs'));
-const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId, readLocaleCatalog, checkCatalogLanguage } }: { helpers: {
+const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId, readLocaleCatalog, checkCatalogLanguage, importLocale, writeLocaleFiles } }: { helpers: {
     restoreCatalogLinkTargets(
         englishMessages: Record<string, unknown>,
         localizedMessages: Record<string, string>,
@@ -20,7 +21,17 @@ const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatal
     vscodeLanguageId(language: string): string;
     readLocaleCatalog(xml: string): Promise<{ name: string; language: string; messages: Record<string, string> }[]>;
     checkCatalogLanguage(fileName: string, language: string, details: { name: string; language: string }[]): string;
+    importLocale(options: {
+        packageNls: Record<string, unknown>;
+        bundle: Record<string, unknown>;
+        xml: string;
+        fileName: string;
+        language: string;
+        warn: (message: string) => void;
+    }): Promise<ImportedLocale>;
+    writeLocaleFiles(root: string, language: string, imported: ImportedLocale): { packagePath: string; bundlePath: string };
 } } = require(join(extensionRoot, 'gulpfile.js'));
+interface ImportedLocale { languageId: string; packageMessages: Record<string, string>; bundleMessages: Record<string, string> }
 const markdownLink = /\[[^\]\n]*\]\([^)\s]+\)/;
 const linkTranslatorNote = "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).";
 
@@ -169,6 +180,17 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(await getL10nFilesFromXlf(synced), [{ name: 'bundle', language: 'fr', messages: {} }, { name: 'package', language: 'fr', messages: {} }]);
     });
 
+    test('keeps a current handback whose sections come back in another order', async () => {
+        const reference = fullEnglishCatalog({ manifest: 'Open' }, { Start: 'Start' });
+        const synced = await syncLocaleXlf(reference, localeCatalog(''), 'fr');
+        const sections = [...synced.matchAll(/ *<file [\s\S]*?<\/file>\n?/g)].map(match => match[0]);
+        assert.equal(sections.length, 2);
+        const reordered = synced.replace(sections.join(''), [...sections].reverse().join(''));
+        assert.notEqual(reordered, synced);
+
+        assert.equal(await syncLocaleXlf(reference, reordered, 'fr'), reordered);
+    });
+
     test('drops locale sections that are no longer in the reference', async () => {
         const withBundle = await syncLocaleXlf(fullEnglishCatalog({ manifest: 'Open' }, { Start: 'Start' }), localeCatalog(''), 'fr');
         const synced = await syncLocaleXlf(englishCatalog({ manifest: 'Open' }), withBundle, 'fr');
@@ -186,6 +208,70 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(filterBundleMessages(bundle, bundleMessages), { 'First line\nSecond line': 'Première ligne\nDeuxième ligne' });
     });
 
+    test('imports a handback into the files VS Code reads, keeping only usable translations', async () => {
+        const packageNls = {
+            welcome: { message: 'No AppHosts.\n[Refresh](command:aspire-vscode.refreshAppHosts)', comment: [linkTranslatorNote] },
+            run: 'Run {0}',
+            path: "Use '${workspaceFolder}' for the folder.",
+        };
+        const runKey = 'Stop {0}/{0} is the resource name.';
+        const bundle = { Start: 'Start', [runKey]: { message: 'Stop {0}', comment: ['{0} is the resource name.'] }, 'Open {0} in {1}': 'Open {0} in {1}' };
+        const seeded = await syncLocaleXlf(fullEnglishCatalog(packageNls, bundle), localeCatalog('').replace(/target-language="fr"/g, 'target-language="zh-Hans"'), 'zh-Hans');
+        const target = (source: string, text: string) => {
+            const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const pattern = new RegExp(`(<source xml:lang="en">${escaped}</source>)`);
+            assert.match(translated, pattern);
+            translated = translated.replace(pattern, `$1<target state="translated">${text}</target>`);
+        };
+        let translated = seeded;
+        target('No AppHosts.\n[Refresh](command:aspire-vscode.refreshAppHosts)', '没有 AppHost。\n[刷新](命令:aspire-vscode.refreshAppHosts)');
+        target('Run {0}', '运行 {1}');
+        target("Use '${workspaceFolder}' for the folder.", "使用 '${workspaceFolder}' 作为文件夹。");
+        target('Start', '启动');
+        target('Stop {0}', '停止 {0}');
+        target('Open {0} in {1}', '打开 {0}');
+
+        const warnings: string[] = [];
+        const imported = await importLocale({ packageNls, bundle, xml: translated, fileName: 'aspire-vscode.zh-Hans.xlf', language: 'zh-Hans', warn: message => warnings.push(message) });
+
+        assert.deepStrictEqual(imported, {
+            languageId: 'zh-cn',
+            packageMessages: {
+                welcome: '没有 AppHost。\n[刷新](command:aspire-vscode.refreshAppHosts)',
+                path: "使用 '${workspaceFolder}' 作为文件夹。",
+            },
+            bundleMessages: { Start: '启动', [runKey]: '停止 {0}' },
+        });
+        assert.deepStrictEqual(warnings, [
+            "Using English for run: its translated placeholders don't match the source.",
+            `Using English for ${JSON.stringify('Open {0} in {1}')}: its translated placeholders don't match the source.`,
+        ]);
+
+        await assert.rejects(
+            importLocale({ packageNls, bundle, xml: translated, fileName: 'aspire-vscode.zh-Hant.xlf', language: 'zh-Hant', warn: () => { } }),
+            /aspire-vscode\.zh-Hant\.xlf: <file original="(package|bundle)"> targets VS Code locale "zh-cn", expected "zh-tw"\./);
+
+        const root = mkdtempSync(join(tmpdir(), 'aspire-l10n-import-'));
+        try {
+            mkdirSync(join(root, 'l10n'));
+            writeFileSync(join(root, 'package.nls.zh-hans.json'), '{}');
+            writeFileSync(join(root, 'l10n', 'bundle.l10n.zh-hans.json'), '{}');
+
+            writeLocaleFiles(root, 'zh-Hans', imported);
+
+            assert.deepStrictEqual(readdirSync(root).filter(name => name.startsWith('package.nls.')), ['package.nls.zh-cn.json']);
+            assert.deepStrictEqual(readdirSync(join(root, 'l10n')), ['bundle.l10n.zh-cn.json']);
+            assert.deepStrictEqual(JSON.parse(readFileSync(join(root, 'package.nls.zh-cn.json'), 'utf8')), imported.packageMessages);
+            assert.deepStrictEqual(JSON.parse(readFileSync(join(root, 'l10n', 'bundle.l10n.zh-cn.json'), 'utf8')), imported.bundleMessages);
+
+            writeLocaleFiles(root, 'zh-Hans', { ...imported, bundleMessages: {} });
+            assert.deepStrictEqual(JSON.parse(readFileSync(join(root, 'l10n', 'bundle.l10n.zh-cn.json'), 'utf8')), {});
+            assert.equal(existsSync(join(root, 'package.nls.zh-hans.json')), false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test('names localized files after the VS Code display language', () => {
         // @vscode/l10n-dev lowercases the XLIFF target-language; VS Code uses zh-cn and zh-tw for Chinese.
         assert.deepStrictEqual(
@@ -197,7 +283,7 @@ suite('VS Code localization catalogs', () => {
         assert.strictEqual(checkCatalogLanguage('aspire-vscode.zh-Hans.xlf', 'zh-Hans', [{ name: 'package', language: 'zh-hans' }, { name: 'bundle', language: 'zh-Hans' }]), 'zh-cn');
         assert.throws(
             () => checkCatalogLanguage('aspire-vscode.fr.xlf', 'fr', [{ name: 'package', language: 'fr' }, { name: 'bundle', language: 'de' }]),
-            /aspire-vscode\.fr\.xlf: <file original="bundle"> has target-language "de", expected "fr"\./);
+            /aspire-vscode\.fr\.xlf: <file original="bundle"> targets VS Code locale "de", expected "fr"\./);
     });
 
     test('every checked-in OneLoc locale is current with the English reference', async () => {

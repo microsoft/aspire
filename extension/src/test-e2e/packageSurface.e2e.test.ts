@@ -450,8 +450,11 @@ function readSourcePackageJson(): PackageJson {
     return JSON.parse(fs.readFileSync(path.join(getExtensionRoot(), 'package.json'), 'utf8')) as PackageJson;
 }
 
+// Entries are either the English text or { message, comment } when they carry a translator note.
+// VS Code substitutes only the message, so that's what the installed manifest contains.
 function readSourcePackageNlsJson(): Record<string, string> {
-    return JSON.parse(fs.readFileSync(path.join(getExtensionRoot(), 'package.nls.json'), 'utf8')) as Record<string, string>;
+    const entries = JSON.parse(fs.readFileSync(path.join(getExtensionRoot(), 'package.nls.json'), 'utf8')) as Record<string, string | { message: string }>;
+    return Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, typeof value === 'string' ? value : value.message]));
 }
 
 // Recursively replaces any string of the form '%key%' with `nls[key]`, leaving every other value

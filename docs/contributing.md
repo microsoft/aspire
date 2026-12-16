@@ -269,7 +269,7 @@ export const runProject = (projectName: string) => vscode.l10n.t({
 });
 ```
 
-Keep the comment on one line. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment, and OneLoc drops line breaks from notes, so a multi-line comment never matches its translation. For the same reason, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
+Keep the comment on one line; the note check enforces this. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment. Line breaks in a note are dropped when the translation is imported, so a comment string with a line break in it never matches its translation. Because the comment is part of the key, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
 
 PR CI checks new and changed VS Code strings for translator notes. A new `vscode.l10n.t` call, or one whose English message changed, needs a one-line `comment` that mentions every `{0}` or `{name}` placeholder, as in the example above.
 

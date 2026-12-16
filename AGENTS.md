@@ -486,7 +486,7 @@ conflicting context rather than waiting for an error to reveal stale guidance.
 
 ## Aspire VS Code Extension
 
-* When displaying text to the user, ensure that the strings are localized. Put runtime strings in `src/loc/strings.ts` as `vscode.l10n.t` calls and `package.json` contribution strings in `package.nls.json`, then run `yarn run localize`.
+* When displaying text to the user, ensure that the strings are localized. Put runtime strings in `src/loc/strings.ts` as `vscode.l10n.t` calls and `package.json` contribution strings in `package.nls.json`, then run `yarn run localize` from `extension/`.
 
 ## Available Skills
 

@@ -247,6 +247,10 @@ suite('VS Code localization lint', () => {
             'vscode.window.showErrorMessage(either.message);',
             "const spread = { message: failedToStart('x'), ...response };",
             'vscode.window.showErrorMessage(spread.message);',
+            "const extra = { code: 1 }, literalSpread = { message: noCsprojFound, ...extra, ...{ detail: 2 } };",
+            'vscode.window.showErrorMessage(literalSpread.message);',
+            "const shadowed = { message: noCsprojFound, ...{ message: error.message } };",
+            'vscode.window.showErrorMessage(shadowed.message);',
         ].join('\n'), {
             rules: {
                 'localization/no-hardcoded-prompts': ['error', {}, { wrappers: { showNotice: ['0'] } }],
@@ -263,6 +267,7 @@ suite('VS Code localization lint', () => {
             [11, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: err?.message'],
             [13, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: either.message'],
             [15, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: spread.message'],
+            [18, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: error.message'],
         ]);
     });
 

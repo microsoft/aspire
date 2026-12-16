@@ -177,9 +177,13 @@ function createPromptRule(extensionRoot) {
                         return false;
                     }
                     // Later properties win. A spread after message, as in { message: text, ...response },
-                    // can replace it, so the spread has to resolve to a checked message too.
+                    // can replace it, so the spread has to resolve to a checked message too, unless it's
+                    // a local object that has no message at all, as in { message: text, ...{ code: 1 } }.
                     for (const property of object.properties.toReversed()) {
                         if (property.type === 'SpreadElement') {
+                            if (hasNoMessage(property.argument)) {
+                                continue;
+                            }
                             return checkMessageProperty(property.argument, target);
                         }
                         if (propertyName(property) === 'message') {
@@ -189,6 +193,15 @@ function createPromptRule(extensionRoot) {
                     }
                     return false;
                 });
+            }
+
+            // True only when every branch is a local object literal with no message property. A computed
+            // key could be 'message', so it counts as one.
+            function hasNoMessage(expression) {
+                return visitLocalValue(expression, object => object.type === 'ObjectExpression' && object.properties.every(property =>
+                    property.type === 'SpreadElement'
+                        ? hasNoMessage(property.argument)
+                        : !property.computed && propertyName(property) !== 'message'));
             }
 
             function checkMessage(expression, target) {

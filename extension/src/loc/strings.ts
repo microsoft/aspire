@@ -12,7 +12,7 @@ export const codespacesUrl = (url: string) => vscode.l10n.t('Codespaces: {0}', u
 export const directLink = vscode.l10n.t('Open local URL');
 export const codespacesLink = vscode.l10n.t('Open codespaces URL');
 export const openAspireDashboard = vscode.l10n.t('Launch Aspire Dashboard');
-export const settingsLabel = vscode.l10n.t({ message: 'Settings', comment: 'Button on a notification that opens the Settings editor.' });
+export const settingsLabel = vscode.l10n.t({ message: 'Settings', comment: 'Button on a notification that opens the related settings or launch configuration.' });
 export const aspireDashboard = vscode.l10n.t({ message: 'Aspire Dashboard', comment: 'Name of the debug session that opens the Aspire Dashboard in a browser, shown in the Call Stack view.' });
 export const noWorkspaceOpen = vscode.l10n.t('No workspace is open. Please open a folder or workspace before running this command.');
 export const failedToShowPromptEmpty = vscode.l10n.t('Failed to show prompt, text was empty.');
@@ -116,9 +116,9 @@ export const changelogLabel = vscode.l10n.t('Changelog');
 export const processExceptionOccurred = (error: string, command: string) => vscode.l10n.t('Encountered an exception ({0}) while running the following command: {1}.', error, command);
 
 // Aspire panel strings
-export const pidDescription = (pid: number) => vscode.l10n.t({ message: 'PID: {0}', args: [pid], comment: 'Shown next to a running AppHost in the Aspire panel. {0} is the operating system process ID.' });
+export const pidDescription = (pid: number) => vscode.l10n.t({ message: 'PID: {0}', args: [pid], comment: 'Shown next to a running AppHost in the Aspire panel and the Dashboard picker. {0} is the operating system process ID.' });
 export const dashboardLabel = vscode.l10n.t('Dashboard');
-export const errorFetchingAppHosts = (error: string) => vscode.l10n.t({ message: 'Error fetching running AppHosts: {0}', args: [error], comment: 'Error shown in the Aspire panel. {0} is the error message from the Aspire CLI, usually in English.' });
+export const errorFetchingAppHosts = (error: string) => vscode.l10n.t({ message: 'Error fetching running AppHosts: {0}', args: [error], comment: 'Error shown in the Aspire panel. {0} is the error message, usually in English.' });
 export const errorStoppingAppHostWatcher = (error: string) => vscode.l10n.t('Failed to stop the previous AppHost watcher: {0}', error);
 export const aspireCliCommandFailed = (command: string, exitCode: string, output: string) => vscode.l10n.t('{0} exited with code {1}{2}', command, exitCode, output);
 export const aspireCliCommandTimedOut = (timeoutMs: number) => vscode.l10n.t('timed out after {0}ms', timeoutMs);
@@ -152,7 +152,7 @@ export const resourceCommandFailedNoDetail = (command: string, resource: string)
 export const resourceCommandCliNotInstalled = (error: string) => vscode.l10n.t('The Aspire CLI could not be started: {0}', error);
 export const resourceCommandOpenCliLog = vscode.l10n.t({ message: 'Open CLI Log', comment: 'Button on an error notification after a resource command fails. Opens the Aspire CLI log file.' });
 export const resourceCommandOpenAppHostLog = vscode.l10n.t({ message: 'Open AppHost Log', comment: 'Button on an error notification after a resource command fails. Opens the AppHost log file.' });
-export const resourceCommandLogOpenFailed = (path: string, error: string) => vscode.l10n.t({ message: 'Failed to open resource command log file {0}: {1}', args: [path, error], comment: 'Warning notification. {0} is a log file path. {1} is the error message from the operating system.' });
+export const resourceCommandLogOpenFailed = (path: string, error: string) => vscode.l10n.t({ message: 'Failed to open resource command log file {0}: {1}', args: [path, error], comment: 'Warning notification. {0} is a log file path. {1} is the error message, usually in English.' });
 export const resourceCommandOutputOpenFailed = (error: string) => vscode.l10n.t('The command completed, but its output could not be opened: {0}', error);
 export const selectDashboardPlaceholder = vscode.l10n.t('Select a dashboard to open');
 export const dashboardUrlNotFound = vscode.l10n.t('No Aspire Dashboard URL is available. Start an AppHost and try again.');
@@ -200,7 +200,7 @@ export const tooltipEndpoints = vscode.l10n.t({ message: 'Endpoints:', comment: 
 export const healthChecksLabel = vscode.l10n.t({ message: 'Health Checks', comment: 'Label of the expandable node under a resource in the Aspire panel that lists its health checks.' });
 export const healthCheckDescription = (status: string) => vscode.l10n.t({ message: 'Status: {0}', args: [status], comment: 'Shown next to one health check in the Aspire panel. {0} is its status, such as Healthy, and stays in English.' });
 export const resourceDescriptionHealth = (passed: number, total: number) => vscode.l10n.t({ message: 'Health: {0}/{1}', args: [passed, total], comment: 'Shown next to a resource in the Aspire panel. {0} is the number of passing health checks and {1} is the total, as in Health: 2/3.' });
-export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t({ message: 'Exit Code: {0}', args: [exitCode], comment: 'Shown next to a stopped resource in the Aspire panel. {0} is the process exit code.' });
+export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t({ message: 'Exit Code: {0}', args: [exitCode], comment: 'Shown next to a resource in the Aspire panel when its process exited with a nonzero code. {0} is the exit code.' });
 export const parameterValueMissing = vscode.l10n.t('Value missing');
 export const resourceUnresolvedParameters = vscode.l10n.t('Unresolved parameters');
 export const failedToStartDebugSession = vscode.l10n.t('Failed to start debug session.');
@@ -279,7 +279,7 @@ export const invalidMsBuildRunCommandResponse = vscode.l10n.t('dotnet msbuild re
 export const dotNetRunFileBasedExecutableProfileFallback = (profileName: string, projectPath: string) => vscode.l10n.t('The default launch profile \'{0}\' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.', profileName, projectPath);
 export const executableLaunchProfileMissingExecutablePath = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.", args: [profileName, 'Executable'], comment: '{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.' });
 export const explicitLaunchProfileNotResolved = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' could not be uniquely resolved from the project launch settings.', profileName);
-export const launchProfileUnsupportedCommandName = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses a commandName that dotnet run does not support. Use '{1}' or '{2}'.", args: [profileName, 'Project', 'Executable'], comment: '{0} is the launch profile name. {1} and {2} are commandName values. commandName is a launchSettings.json property name.' });
+export const launchProfileUnsupportedCommandName = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses a commandName that {1} does not support. Use '{2}' or '{3}'.", args: [profileName, 'dotnet run', 'Project', 'Executable'], comment: '{0} is the launch profile name. {1} is the dotnet run command. {2} and {3} are commandName values. commandName is a launchSettings.json property name.' });
 export const launchProfileHasInvalidProperties = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' contains property values that dotnet run does not support.', profileName);
 export const lookingForDevkitBuildTask = vscode.l10n.t('C# Dev Kit is installed, looking for C# Dev Kit build task...');
 export const javaDebuggerExtensionNotInstalled = (extensionId: string) => vscode.l10n.t('Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.', extensionId);

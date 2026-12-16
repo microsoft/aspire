@@ -268,8 +268,10 @@ unused manifest keys in `package.nls.json`. Existing
 findings are listed in `scripts/localization-lint-baseline.json`; remove an entry when you fix it
 rather than adding new exceptions.
 
-Every new or changed `vscode.l10n.t` call and `package.nls.json` entry also needs a translator note,
-except keys used by top-level `package.json` fields, which stay plain strings. CI checks this on pull requests; see [Translator notes](../docs/contributing.md#translator-notes) for the format and the local command.
+A new `vscode.l10n.t` call, a call whose English message changed, and a new or changed `package.nls.json`
+entry also need a translator note, except keys used by top-level `package.json` fields, which stay plain
+strings. Changing only a call's arguments doesn't need one, and adding a note to an already translated
+runtime string changes its key, so leave existing notes alone unless the string needs retranslating. CI checks this on pull requests; see [Translator notes](../docs/contributing.md#translator-notes) for the format and the local command.
 
 After editing `package.nls.json` or `strings.ts`, run `yarn run localize` and commit the generated catalog
 changes. `loc/aspire-vscode.xliff` is the English reference. It has a `package` section exported from

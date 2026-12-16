@@ -105,8 +105,10 @@ async function syncLocaleXlf(reference, locale, localeName) {
         throw new Error(`Every <file> section in ${localeName} needs the same target-language.`);
     }
 
-    // Sections follow the reference: missing ones are added, removed ones dropped, and order matched.
-    let changed = [...files.keys()].join('\n') !== [...referenceFiles.keys()].join('\n');
+    // Sections follow the reference: missing ones are added and removed ones dropped. Order alone
+    // isn't a change, so a handback that returns the same sections in another order stays as-is.
+    const sameSections = files.size === referenceFiles.size && [...referenceFiles.keys()].every(original => files.has(original));
+    let changed = !sameSections;
     const synced = [];
     for (const [original, { file: referenceFile, units: sources }] of referenceFiles) {
         let section = files.get(original);

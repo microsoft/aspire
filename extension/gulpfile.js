@@ -195,10 +195,85 @@ function checkCatalogLanguage(fileName, language, details) {
 	for (const detail of details) {
 		const actual = vscodeLanguageId((detail.language ?? '').toLowerCase());
 		if (actual !== expected) {
-			throw new Error(`${fileName}: <file original="${detail.name}"> has target-language "${detail.language}", expected "${language}".`);
+			// l10n-dev already maps the bundle section's language (zh-Hans becomes zh-cn) but not the package
+			// section's, so report both as VS Code locale IDs.
+			throw new Error(`${fileName}: <file original="${detail.name}"> targets VS Code locale "${actual}", expected "${expected}".`);
 		}
 	}
 	return expected;
+}
+
+// Placeholders are what code substitutes at runtime: {0}, {name}, and manifest tokens such as
+// ${workspaceFolder}. A translation that drops, adds, or renames one would show a raw token or lose a
+// value, so it's dropped and VS Code shows the English text instead.
+//   English: "Run {0} in {1}"      French: "Exécuter {0} dans {1}"   -> kept
+//   English: "Run {0} in {1}"      French: "Exécuter {1}"            -> dropped
+const placeholder = /\{[^{}\s]+\}/g;
+
+function placeholdersMatch(source, translation) {
+	const tokens = text => (text.match(placeholder) ?? []).sort().join('\n');
+	return tokens(source) === tokens(translation);
+}
+
+function englishText(entry) {
+	return typeof entry === 'string' ? entry : entry?.message;
+}
+
+function keepMatchingPlaceholders(englishMessages, localizedMessages, onDropped) {
+	const result = {};
+	for (const [key, translation] of Object.entries(localizedMessages)) {
+		const source = englishText(englishMessages[key]);
+		if (typeof source === 'string' && !placeholdersMatch(source, translation)) {
+			onDropped?.(key);
+		} else {
+			result[key] = translation;
+		}
+	}
+	return result;
+}
+
+/**
+ * Turns one locale XLF into the package.nls and bundle.l10n contents VS Code reads. Nothing is written;
+ * writeLocaleFiles does that. Problems that only affect one string drop that string with a warning, so a
+ * handback is never rejected for them.
+ */
+async function importLocale({ packageNls, bundle, xml, fileName, language, warn }) {
+	const details = await readLocaleCatalog(xml);
+	const languageId = checkCatalogLanguage(fileName, language, details);
+	const messagesByName = new Map(details.map(detail => [detail.name, detail.messages]));
+	const unexpected = [...messagesByName.keys()].filter(name => name !== 'package' && name !== 'bundle');
+	if (unexpected.length > 0) {
+		throw new Error(`Unexpected <file> sections in ${fileName}: ${unexpected.join(', ')}.`);
+	}
+
+	// Translators can localize command IDs and URLs inside Markdown links, which breaks them.
+	const repaired = restoreCatalogLinkTargets(packageNls, messagesByName.get('package') ?? {}, key =>
+		warn(`Using English for ${key}: its translated links don't match the source.`));
+	const packageMessages = keepMatchingPlaceholders(packageNls, repaired, key =>
+		warn(`Using English for ${key}: its translated placeholders don't match the source.`));
+	const current = filterBundleMessages(bundle, messagesByName.get('bundle') ?? {}, key =>
+		warn(`Skipping runtime translation with no matching vscode.l10n.t call: ${JSON.stringify(key)}`));
+	const bundleMessages = keepMatchingPlaceholders(bundle, current, key =>
+		warn(`Using English for ${JSON.stringify(key)}: its translated placeholders don't match the source.`));
+
+	return { languageId, packageMessages, bundleMessages };
+}
+
+// Always writes both files, so a locale with no translations yet gets an empty catalog instead of a stale
+// one from an earlier build. Earlier builds wrote zh-hans and zh-hant files, which VS Code never reads;
+// those are removed so a local VSIX doesn't ship them.
+function writeLocaleFiles(root, language, { languageId, packageMessages, bundleMessages }) {
+	const l10n = path.join(root, 'l10n');
+	fs.mkdirSync(l10n, { recursive: true });
+	if (languageId !== language.toLowerCase()) {
+		fs.rmSync(path.join(root, `package.nls.${language.toLowerCase()}.json`), { force: true });
+		fs.rmSync(path.join(l10n, `bundle.l10n.${language.toLowerCase()}.json`), { force: true });
+	}
+	const packagePath = path.join(root, `package.nls.${languageId}.json`);
+	const bundlePath = path.join(l10n, `bundle.l10n.${languageId}.json`);
+	fs.writeFileSync(packagePath, JSON.stringify(packageMessages, null, 2));
+	fs.writeFileSync(bundlePath, JSON.stringify(bundleMessages, null, 2));
+	return { packagePath, bundlePath };
 }
 
 // Import translations from the locale XLF files and generate package.nls.<lang>.json and
@@ -211,33 +286,16 @@ const importL10n = async (done) => {
 		for (const language of languages) {
 			const xlfPath = path.join(xlfDir, `aspire-vscode.${language}.xlf`);
 			console.log(`Importing translations for ${language}...`);
-			const details = await readLocaleCatalog(fs.readFileSync(xlfPath, 'utf8'));
-			const languageId = checkCatalogLanguage(path.basename(xlfPath), language, details);
-			const messagesByName = new Map(details.map(detail => [detail.name, detail.messages]));
-			const unexpected = [...messagesByName.keys()].filter(name => name !== 'package' && name !== 'bundle');
-			if (unexpected.length > 0) {
-				throw new Error(`Unexpected <file> sections in ${path.basename(xlfPath)}: ${unexpected.join(', ')}.`);
-			}
-
-			// Translators can localize command IDs and URLs inside Markdown links, which breaks them.
-			const packageMessages = restoreCatalogLinkTargets(packageNls, messagesByName.get('package') ?? {}, key =>
-				console.warn(`  Using English for ${key}: its translated links don't match the source.`));
-			const bundleMessages = filterBundleMessages(bundle, messagesByName.get('bundle') ?? {}, key =>
-				console.warn(`  Skipping runtime translation with no matching vscode.l10n.t call: ${JSON.stringify(key)}`));
-
-			// Always write both files so a locale with no translations yet still gets an empty catalog
-			// instead of a stale one from an earlier build.
-			const packagePath = path.join(rootDir, `package.nls.${languageId}.json`);
-			const bundlePath = path.join(l10nDir, `bundle.l10n.${languageId}.json`);
-			if (languageId !== language.toLowerCase()) {
-				// Earlier builds wrote package.nls.zh-hans.json, which VS Code never reads. Remove it so a
-				// local VSIX doesn't ship it.
-				fs.rmSync(path.join(rootDir, `package.nls.${language.toLowerCase()}.json`), { force: true });
-				fs.rmSync(path.join(l10nDir, `bundle.l10n.${language.toLowerCase()}.json`), { force: true });
-			}
-			fs.writeFileSync(packagePath, JSON.stringify(packageMessages, null, 2));
-			fs.writeFileSync(bundlePath, JSON.stringify(bundleMessages, null, 2));
-			console.log(`  Written: ${path.basename(packagePath)} (${Object.keys(packageMessages).length}), ${path.basename(bundlePath)} (${Object.keys(bundleMessages).length})`);
+			const result = await importLocale({
+				packageNls,
+				bundle,
+				xml: fs.readFileSync(xlfPath, 'utf8'),
+				fileName: path.basename(xlfPath),
+				language,
+				warn: message => console.warn(`  ${message}`),
+			});
+			const { packagePath, bundlePath } = writeLocaleFiles(rootDir, language, result);
+			console.log(`  Written: ${path.basename(packagePath)} (${Object.keys(result.packageMessages).length}), ${path.basename(bundlePath)} (${Object.keys(result.bundleMessages).length})`);
 		}
 
 		console.log('L10n import complete!');
@@ -254,4 +312,4 @@ const generateAllLocalizationFiles = gulp.series(importL10n);
 module.exports.prepare = prepareLocFiles;
 module.exports.localizationBundle = generateAllLocalizationFiles;
 // An object rather than a function, so gulp doesn't register it as a task. Used by the unit tests.
-module.exports.helpers = { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog, vscodeLanguageId, readLocaleCatalog, checkCatalogLanguage };
+module.exports.helpers = { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog, vscodeLanguageId, readLocaleCatalog, checkCatalogLanguage, importLocale, writeLocaleFiles };

@@ -325,9 +325,9 @@
     <trans-unit id="++CODE++d41e863e521c130a37e2eb3a489e9881cc8997674d2313fa7045cc4681877d18">
       <source xml:lang="en">Enter the pipeline step to execute</source>
     </trans-unit>
-    <trans-unit id="++CODE++f8125d9cbc9cceeebb937db4e5b404ec09abfa3495c0cd2d0b7ab05771655fe7">
+    <trans-unit id="++CODE++29b81bf0abb4633484de1d29b3791b3bdab7accb7ed967718b21a864483f9b21">
       <source xml:lang="en">Error fetching running AppHosts: {0}</source>
-      <note>Error shown in the Aspire panel. {0} is the error message from the Aspire CLI, usually in English.</note>
+      <note>Error shown in the Aspire panel. {0} is the error message, usually in English.</note>
     </trans-unit>
     <trans-unit id="++CODE++e9cf49b459d40084fdfca5c484338928b1cfabbc5c44de49ea0355fc2c54cb6b">
       <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
@@ -338,9 +338,9 @@
     <trans-unit id="++CODE++43f78154e1d78fbb2fc864851db88cba828e5febe89d3f910aa3e10587cc377d">
       <source xml:lang="en">Error: {0}</source>
     </trans-unit>
-    <trans-unit id="++CODE++3c9b4cf9975a08db7fe88b991f6e6c383be0946176d638df614ebcb97d99bf9b">
+    <trans-unit id="++CODE++9203fd0d1909193e171aaa2e07be9093831fd70294e9800612c6cbaf40696722">
       <source xml:lang="en">Exit Code: {0}</source>
-      <note>Shown next to a stopped resource in the Aspire panel. {0} is the process exit code.</note>
+      <note>Shown next to a resource in the Aspire panel when its process exited with a nonzero code. {0} is the exit code.</note>
     </trans-unit>
     <trans-unit id="++CODE++85930ba4e17f42ffb760953213044365756090b2bfb6ae4c68c28612d1355dfc">
       <source xml:lang="en">Extension context is not initialized.</source>
@@ -378,9 +378,9 @@
     <trans-unit id="++CODE++6df7fb5b80f31466a4dc323cfed9f373935d950e1b316b11b1623cfdb1650051">
       <source xml:lang="en">Failed to open AppHost source file: {0}</source>
     </trans-unit>
-    <trans-unit id="++CODE++60c667a7f4c196c5bc242ee553f2eeddc870a37f1a2ba18e1de70a88d3c3b9af">
+    <trans-unit id="++CODE++4e6526fc1ca716761cd5d7071b1af3c1c915e5ac169198f6da565c11dfd084ad">
       <source xml:lang="en">Failed to open resource command log file {0}: {1}</source>
-      <note>Warning notification. {0} is a log file path. {1} is the error message from the operating system.</note>
+      <note>Warning notification. {0} is a log file path. {1} is the error message, usually in English.</note>
     </trans-unit>
     <trans-unit id="++CODE++9617e1e1a7e3aec673f995a53ef84fb9c84e05b23efc37cd3c47a68d1b457ad2">
       <source xml:lang="en">Failed to open resource source: {0}</source>
@@ -486,9 +486,9 @@
     <trans-unit id="++CODE++977bc0e8a7770dc847329304ba88ed64d266ad7f7bce072e43a23ccd07b2eeb6">
       <source xml:lang="en">Launch profile &apos;{0}&apos; could not be uniquely resolved from the project launch settings.</source>
     </trans-unit>
-    <trans-unit id="++CODE++d8a8bda77b852665e8994795f709a2e750a702bd6ce632451a3e325da5069d42">
-      <source xml:lang="en">Launch profile &apos;{0}&apos; uses a commandName that dotnet run does not support. Use &apos;{1}&apos; or &apos;{2}&apos;.</source>
-      <note>{0} is the launch profile name. {1} and {2} are commandName values. commandName is a launchSettings.json property name.</note>
+    <trans-unit id="++CODE++89967a90818046a7c709eaed94e0f933ab15ab8a847fad2fed54c43bc631bfde">
+      <source xml:lang="en">Launch profile &apos;{0}&apos; uses a commandName that {1} does not support. Use &apos;{2}&apos; or &apos;{3}&apos;.</source>
+      <note>{0} is the launch profile name. {1} is the dotnet run command. {2} and {3} are commandName values. commandName is a launchSettings.json property name.</note>
     </trans-unit>
     <trans-unit id="++CODE++7f7b98b081dbccf18cfa1c29f80bb870662a93e572e307e6b1ec6332396d3760">
       <source xml:lang="en">Launch profile &apos;{0}&apos; uses commandName &apos;{1}&apos; but does not specify an executablePath. Add an executablePath to the launch profile.</source>
@@ -616,9 +616,9 @@
     <trans-unit id="++CODE++9026220b0893e8491010a0c9e035f5d264b633cefedb6f993b2021fa793327b4">
       <source xml:lang="en">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</source>
     </trans-unit>
-    <trans-unit id="++CODE++6192886a20c56f2be7823818d71c294038a7b2fbf493822a4e635a861ccc2275">
+    <trans-unit id="++CODE++ca7e3dbfb5e05fa78af4873ef42d0724d4abc635502fcf0c38e822fb127a08a5">
       <source xml:lang="en">PID: {0}</source>
-      <note>Shown next to a running AppHost in the Aspire panel. {0} is the operating system process ID.</note>
+      <note>Shown next to a running AppHost in the Aspire panel and the Dashboard picker. {0} is the operating system process ID.</note>
     </trans-unit>
     <trans-unit id="++CODE++62fa5a5b0d3c318835a213e22a4b335c42515443d598741d0413e8c47f9ecf67">
       <source xml:lang="en">Path</source>
@@ -735,9 +735,9 @@
     <trans-unit id="++CODE++8841d744c47ccc4042078462fe7573e95cdfa49fe92f1048fad45d36945654b2">
       <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
     </trans-unit>
-    <trans-unit id="++CODE++8d78ce70a7cb47d190137f827600502214c6db1e5544cd43e2881b061f42c066">
+    <trans-unit id="++CODE++8b0142c4ed3b11ba398a4aedb03f880e2a7ff61042f14073aa782203a0d80276">
       <source xml:lang="en">Settings</source>
-      <note>Button on a notification that opens the Settings editor.</note>
+      <note>Button on a notification that opens the related settings or launch configuration.</note>
     </trans-unit>
     <trans-unit id="++CODE++7ebf66788f4f46709b4b9f61d5587c099b7ceee1c667490de7346693c2ba933e">
       <source xml:lang="en">Show a notification</source>
@@ -1128,7 +1128,7 @@
     </trans-unit>
     <trans-unit id="mcpServerDefinitionProviders.aspire.label">
       <source xml:lang="en">Aspire</source>
-      <note>Name of the Aspire MCP server in VS Code&apos;s MCP server list. Product name; don&apos;t translate &quot;Aspire&quot;.</note>
+      <note>Not currently shown; the MCP server list uses the literal name Aspire. Product name; don&apos;t translate &quot;Aspire&quot;.</note>
     </trans-unit>
     <trans-unit id="viewsContainers.aspirePanel.title">
       <source xml:lang="en">Aspire</source>
@@ -1140,7 +1140,7 @@
     </trans-unit>
     <trans-unit id="command.codeLensResourceAction">
       <source xml:lang="en">Aspire resource action</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
     </trans-unit>
     <trans-unit id="extension.debug.defaultConfiguration.name">
       <source xml:lang="en">Aspire: Launch default AppHost</source>
@@ -1148,11 +1148,11 @@
     </trans-unit>
     <trans-unit id="command.attachDebuggerToResource">
       <source xml:lang="en">Attach debugger</source>
-      <note>Context-menu action on a running resource in the Aspire panel&apos;s AppHosts tree. Attaches the VS Code debugger to its process.</note>
+      <note>Action on a running resource in the Aspire panel&apos;s AppHosts tree. Attaches the VS Code debugger to its process.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription">
       <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</source>
-      <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
+      <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. auto and attach are input values and stay in English.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
       <source xml:lang="en">Attach the debugger to a running Aspire resource.</source>
@@ -1176,7 +1176,7 @@
     </trans-unit>
     <trans-unit id="extension.debug.debuggers">
       <source xml:lang="en">Configuration to apply when launching resources of specific types</source>
-      <note>Hover help for the &quot;debuggers&quot; property of an Aspire configuration in launch.json. Resource types are values like project or container.</note>
+      <note>Hover help for the &quot;debuggers&quot; property of an Aspire configuration in launch.json. Its keys are launch configuration types such as project or node, which stay in English.</note>
     </trans-unit>
     <trans-unit id="command.configureLaunchJson">
       <source xml:lang="en">Configure launch.json file</source>
@@ -1196,19 +1196,19 @@
     </trans-unit>
     <trans-unit id="command.copyAppHostPath">
       <source xml:lang="en">Copy AppHost path</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Copies the AppHost file path to the clipboard.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Copies the AppHost file path to the clipboard.</note>
     </trans-unit>
     <trans-unit id="command.copyLogFilePath">
       <source xml:lang="en">Copy Path</source>
-      <note>Context-menu action on an AppHost log file in the Aspire panel&apos;s AppHosts tree. Copies the file path to the clipboard.</note>
+      <note>Action on an AppHost log file in the Aspire panel&apos;s AppHosts tree. Copies the file path to the clipboard.</note>
     </trans-unit>
     <trans-unit id="command.copyEndpointUrl">
       <source xml:lang="en">Copy URL</source>
-      <note>Context-menu action on a resource endpoint in the Aspire panel&apos;s AppHosts tree. Copies the endpoint URL to the clipboard.</note>
+      <note>Action on a resource endpoint in the Aspire panel&apos;s AppHosts tree. Copies the endpoint URL to the clipboard.</note>
     </trans-unit>
     <trans-unit id="command.copyResourceName">
       <source xml:lang="en">Copy resource name</source>
-      <note>Context-menu action on a resource in the Aspire panel&apos;s AppHosts tree. Copies the resource name to the clipboard.</note>
+      <note>Action on a resource in the Aspire panel&apos;s AppHosts tree. Copies the resource name to the clipboard.</note>
     </trans-unit>
     <trans-unit id="walkthrough.getStarted.createProject.title">
       <source xml:lang="en">Create your first Aspire app</source>
@@ -1224,7 +1224,7 @@
     </trans-unit>
     <trans-unit id="command.codeLensDebugPipelineStep">
       <source xml:lang="en">Debug Aspire pipeline step</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireResourceDebug.displayName">
       <source xml:lang="en">Debug Aspire resource</source>
@@ -1232,7 +1232,7 @@
     </trans-unit>
     <trans-unit id="command.debugPipelineStepAppHost">
       <source xml:lang="en">Debug pipeline step</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs one step of the AppHost&apos;s deployment pipeline with the debugger attached.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs one step of the AppHost&apos;s deployment pipeline with the debugger attached.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description">
       <source xml:lang="en">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</source>
@@ -1244,7 +1244,7 @@
     </trans-unit>
     <trans-unit id="command.deployAppHost">
       <source xml:lang="en">Deploy AppHost</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs aspire deploy for that AppHost.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs aspire deploy for that AppHost.</note>
     </trans-unit>
     <trans-unit id="command.deploy">
       <source xml:lang="en">Deploy app</source>
@@ -1276,7 +1276,7 @@
     </trans-unit>
     <trans-unit id="command.executeResourceCommandItem">
       <source xml:lang="en">Execute command</source>
-      <note>Context-menu action on one custom resource command in the Aspire panel&apos;s AppHosts tree. Runs that command.</note>
+      <note>Action on one custom resource command in the Aspire panel&apos;s AppHosts tree. Runs that command.</note>
     </trans-unit>
     <trans-unit id="command.do">
       <source xml:lang="en">Execute pipeline step (aspire do)</source>
@@ -1284,11 +1284,11 @@
     </trans-unit>
     <trans-unit id="command.executeResourceCommand">
       <source xml:lang="en">Execute resource command</source>
-      <note>Context-menu action on a resource in the Aspire panel&apos;s AppHosts tree. Opens a list of custom commands that the resource defines.</note>
+      <note>Action on a resource in the Aspire panel&apos;s AppHosts tree. Opens a list of custom commands that the resource defines.</note>
     </trans-unit>
     <trans-unit id="command.expandAll">
       <source xml:lang="en">Expand all resources</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Expands every resource under it.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Expands every resource under it.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireExplainLaunchFailure.displayName">
       <source xml:lang="en">Explain Aspire launch failure</source>
@@ -1364,7 +1364,7 @@
     </trans-unit>
     <trans-unit id="configuration.aspire.dashboardBrowser.debugFirefox">
       <source xml:lang="en">Launch Firefox as a debug session (requires Firefox Debugger extension).</source>
-      <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the &quot;debugFirefox&quot; value. Firefox and Firefox Debugger are product names.</note>
+      <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the &quot;debugFirefox&quot; value. Firefox is a browser name; Firefox Debugger refers to the Debugger for Firefox extension.</note>
     </trans-unit>
     <trans-unit id="configuration.aspire.dashboardBrowser.debugEdge">
       <source xml:lang="en">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</source>
@@ -1411,11 +1411,11 @@
     </trans-unit>
     <trans-unit id="command.viewAppHostLogFile">
       <source xml:lang="en">Open AppHost logs file</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Opens the AppHost&apos;s log file in the editor.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Opens the AppHost&apos;s log file in the editor.</note>
     </trans-unit>
     <trans-unit id="command.openAppHostSource">
       <source xml:lang="en">Open AppHost source</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Opens the AppHost&apos;s source file in the editor.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Opens the AppHost&apos;s source file in the editor.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireOpenDashboard.displayName">
       <source xml:lang="en">Open Aspire Dashboard</source>
@@ -1423,15 +1423,15 @@
     </trans-unit>
     <trans-unit id="command.codeLensOpenDashboard">
       <source xml:lang="en">Open Aspire Dashboard</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
     </trans-unit>
     <trans-unit id="command.openDashboard">
       <source xml:lang="en">Open Aspire Dashboard</source>
-      <note>Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard, a web page.</note>
+      <note>Command Palette action and AppHosts tree action that opens the Aspire Dashboard, a web page.</note>
     </trans-unit>
     <trans-unit id="command.openDashboardToSide">
       <source xml:lang="en">Open Aspire Dashboard to the Side</source>
-      <note>Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard in an editor tab beside the current one.</note>
+      <note>Command Palette action and AppHosts tree action that opens the Aspire Dashboard in an editor tab beside the current one.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireOpenOutput.displayName">
       <source xml:lang="en">Open Aspire Output</source>
@@ -1447,7 +1447,7 @@
     </trans-unit>
     <trans-unit id="command.openInIntegratedBrowser">
       <source xml:lang="en">Open in VS Code</source>
-      <note>Context-menu action on a resource endpoint in the Aspire panel&apos;s AppHosts tree. Opens the URL in VS Code&apos;s built-in browser.</note>
+      <note>Action on a resource endpoint in the Aspire panel&apos;s AppHosts tree. Opens the URL in VS Code&apos;s built-in browser.</note>
     </trans-unit>
     <trans-unit id="configuration.aspire.dashboardBrowser.integratedBrowser">
       <source xml:lang="en">Open in VS Code&apos;s integrated browser (does not auto-close).</source>
@@ -1455,7 +1455,7 @@
     </trans-unit>
     <trans-unit id="command.openInExternalBrowser">
       <source xml:lang="en">Open in browser</source>
-      <note>Context-menu action on a resource endpoint in the Aspire panel&apos;s AppHosts tree. Opens the URL in the system&apos;s default browser.</note>
+      <note>Action on a resource endpoint in the Aspire panel&apos;s AppHosts tree. Opens the URL in the system&apos;s default browser.</note>
     </trans-unit>
     <trans-unit id="command.openLocalSettings">
       <source xml:lang="en">Open local Aspire settings</source>
@@ -1463,11 +1463,11 @@
     </trans-unit>
     <trans-unit id="command.openResourceSource">
       <source xml:lang="en">Open resource source</source>
-      <note>Context-menu action on a resource in the Aspire panel&apos;s AppHosts tree. Opens the code that declares the resource.</note>
+      <note>Action on a resource in the Aspire panel&apos;s AppHosts tree. Opens the resource&apos;s project or file, or reveals its folder.</note>
     </trans-unit>
     <trans-unit id="command.openResourceTerminal">
       <source xml:lang="en">Open terminal</source>
-      <note>Context-menu action on a container resource in the Aspire panel&apos;s AppHosts tree. Opens a terminal inside the container.</note>
+      <note>Action on a resource that has a terminal in the Aspire panel&apos;s AppHosts tree. Opens a terminal attached to the resource.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireOpenDashboard.modelDescription">
       <source xml:lang="en">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</source>
@@ -1515,15 +1515,15 @@
     </trans-unit>
     <trans-unit id="languageModelTool.aspireAppHostStart.modelDescription">
       <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor&apos;s own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in &apos;run&apos; mode (no debugger attached) or &apos;debug&apos; mode (debugger attached). Optional &apos;isolated&apos; starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional &apos;launchProfile&apos; selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective &apos;isolated&apos; value; idempotent or uncertain results omit it.</source>
-      <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
+      <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep these in English: &apos;run&apos;, &apos;debug&apos;, &apos;isolated&apos;, &apos;launchProfile&apos;, true, false, launchSettings.json, and git.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireAppHostStop.modelDescription">
       <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through &apos;aspire stop --apphost&apos; for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</source>
-      <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
+      <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep &apos;aspire stop --apphost&apos; exactly as written; it&apos;s a command line.</note>
     </trans-unit>
     <trans-unit id="command.publishAppHost">
       <source xml:lang="en">Publish AppHost</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs aspire publish for that AppHost.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs aspire publish for that AppHost.</note>
     </trans-unit>
     <trans-unit id="command.publish">
       <source xml:lang="en">Publish deployment artifacts</source>
@@ -1547,7 +1547,7 @@
     </trans-unit>
     <trans-unit id="command.restartResource">
       <source xml:lang="en">Restart</source>
-      <note>Context-menu action on a resource in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
+      <note>Action on a resource in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
     </trans-unit>
     <trans-unit id="command.restore">
       <source xml:lang="en">Restore packages</source>
@@ -1555,11 +1555,11 @@
     </trans-unit>
     <trans-unit id="command.codeLensRevealAppHost">
       <source xml:lang="en">Reveal AppHost in Aspire panel</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the AppHost in the Aspire panel.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label. Selects the AppHost in the Aspire panel.</note>
     </trans-unit>
     <trans-unit id="command.codeLensRevealResource">
       <source xml:lang="en">Reveal resource in Aspire panel</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the resource in the Aspire panel.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label. Selects the resource in the Aspire panel.</note>
     </trans-unit>
     <trans-unit id="command.runAppHost">
       <source xml:lang="en">Run AppHost</source>
@@ -1571,7 +1571,7 @@
     </trans-unit>
     <trans-unit id="command.runPipelineStepAppHost">
       <source xml:lang="en">Run pipeline step</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs one step of the AppHost&apos;s deployment pipeline.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Runs one step of the AppHost&apos;s deployment pipeline.</note>
     </trans-unit>
     <trans-unit id="views.appHosts.loading">
       <source xml:lang="en">Searching for AppHosts...</source>
@@ -1587,7 +1587,7 @@
     </trans-unit>
     <trans-unit id="command.installDebuggerExtension">
       <source xml:lang="en">Set up debugger support</source>
-      <note>Action from a prompt that installs the VS Code extension needed to debug a resource&apos;s language.</note>
+      <note>Title of the command that installs the VS Code extension needed to debug a language. It isn&apos;t in the Command Palette; it runs when the user chooses to set up debugging.</note>
     </trans-unit>
     <trans-unit id="configuration.aspire.enableCodeLens">
       <source xml:lang="en">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</source>
@@ -1615,7 +1615,7 @@
     </trans-unit>
     <trans-unit id="command.startResource">
       <source xml:lang="en">Start</source>
-      <note>Context-menu action on a stopped resource in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
+      <note>Action on a stopped resource in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireAppHostStart.displayName">
       <source xml:lang="en">Start Aspire AppHost</source>
@@ -1627,11 +1627,11 @@
     </trans-unit>
     <trans-unit id="command.stopResource">
       <source xml:lang="en">Stop</source>
-      <note>Context-menu action on a running resource in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
+      <note>Action on a running resource in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
     </trans-unit>
     <trans-unit id="command.stopAppHost">
       <source xml:lang="en">Stop</source>
-      <note>Context-menu action on a running AppHost in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
+      <note>Action on a running AppHost in the Aspire panel&apos;s AppHosts tree. Imperative verb.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireAppHostStop.displayName">
       <source xml:lang="en">Stop Aspire AppHost</source>
@@ -1695,23 +1695,23 @@
     </trans-unit>
     <trans-unit id="command.codeLensViewAppHostLogs">
       <source xml:lang="en">View Aspire AppHost logs</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
     </trans-unit>
     <trans-unit id="command.codeLensViewLogs">
       <source xml:lang="en">View Aspire resource logs</source>
-      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
+      <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
     </trans-unit>
     <trans-unit id="command.viewResourceLogs">
       <source xml:lang="en">View logs</source>
-      <note>Context-menu action on a resource in the Aspire panel&apos;s AppHosts tree. Shows the resource&apos;s console output.</note>
+      <note>Action on a resource in the Aspire panel&apos;s AppHosts tree. Shows the resource&apos;s console output.</note>
     </trans-unit>
     <trans-unit id="command.viewAppHostSource">
       <source xml:lang="en">View source</source>
-      <note>Context-menu action on an AppHost in the Aspire panel&apos;s AppHosts tree. Opens the AppHost&apos;s source file in the editor.</note>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Opens the AppHost&apos;s source file in the editor.</note>
     </trans-unit>
     <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description">
       <source xml:lang="en">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</source>
-      <note>Description of the &quot;isolated&quot; input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
+      <note>Description of the &quot;isolated&quot; input that GitHub Copilot Chat passes to this tool. true and false are JSON values and stay in English.</note>
     </trans-unit>
     <trans-unit id="configuration.aspire.registerMcpServerInWorkspace">
       <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</source>

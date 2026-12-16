@@ -15,7 +15,7 @@
   "extension.debug.debuggers": {
     "message": "Configuration to apply when launching resources of specific types",
     "comment": [
-      "Hover help for the \"debuggers\" property of an Aspire configuration in launch.json. Resource types are values like project or container."
+      "Hover help for the \"debuggers\" property of an Aspire configuration in launch.json. Its keys are launch configuration types such as project or node, which stay in English."
     ]
   },
   "extension.debug.command": {
@@ -255,7 +255,7 @@
   "configuration.aspire.dashboardBrowser.debugFirefox": {
     "message": "Launch Firefox as a debug session (requires Firefox Debugger extension).",
     "comment": [
-      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"debugFirefox\" value. Firefox and Firefox Debugger are product names."
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"debugFirefox\" value. Firefox is a browser name; Firefox Debugger refers to the Debugger for Firefox extension."
     ]
   },
   "configuration.aspire.closeDashboardOnDebugEnd": {
@@ -333,25 +333,25 @@
   "command.deployAppHost": {
     "message": "Deploy AppHost",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire deploy for that AppHost."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire deploy for that AppHost."
     ]
   },
   "command.publishAppHost": {
     "message": "Publish AppHost",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire publish for that AppHost."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire publish for that AppHost."
     ]
   },
   "command.runPipelineStepAppHost": {
     "message": "Run pipeline step",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline."
     ]
   },
   "command.debugPipelineStepAppHost": {
     "message": "Debug pipeline step",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline with the debugger attached."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline with the debugger attached."
     ]
   },
   "viewsContainers.aspirePanel.title": {
@@ -411,109 +411,109 @@
   "command.openDashboard": {
     "message": "Open Aspire Dashboard",
     "comment": [
-      "Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard, a web page."
+      "Command Palette action and AppHosts tree action that opens the Aspire Dashboard, a web page."
     ]
   },
   "command.openAppHostSource": {
     "message": "Open AppHost source",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor."
     ]
   },
   "command.openResourceSource": {
     "message": "Open resource source",
     "comment": [
-      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Opens the code that declares the resource."
+      "Action on a resource in the Aspire panel's AppHosts tree. Opens the resource's project or file, or reveals its folder."
     ]
   },
   "command.stopAppHost": {
     "message": "Stop",
     "comment": [
-      "Context-menu action on a running AppHost in the Aspire panel's AppHosts tree. Imperative verb."
+      "Action on a running AppHost in the Aspire panel's AppHosts tree. Imperative verb."
     ]
   },
   "command.stopResource": {
     "message": "Stop",
     "comment": [
-      "Context-menu action on a running resource in the Aspire panel's AppHosts tree. Imperative verb."
+      "Action on a running resource in the Aspire panel's AppHosts tree. Imperative verb."
     ]
   },
   "command.startResource": {
     "message": "Start",
     "comment": [
-      "Context-menu action on a stopped resource in the Aspire panel's AppHosts tree. Imperative verb."
+      "Action on a stopped resource in the Aspire panel's AppHosts tree. Imperative verb."
     ]
   },
   "command.restartResource": {
     "message": "Restart",
     "comment": [
-      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Imperative verb."
+      "Action on a resource in the Aspire panel's AppHosts tree. Imperative verb."
     ]
   },
   "command.attachDebuggerToResource": {
     "message": "Attach debugger",
     "comment": [
-      "Context-menu action on a running resource in the Aspire panel's AppHosts tree. Attaches the VS Code debugger to its process."
+      "Action on a running resource in the Aspire panel's AppHosts tree. Attaches the VS Code debugger to its process."
     ]
   },
   "command.viewResourceLogs": {
     "message": "View logs",
     "comment": [
-      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Shows the resource's console output."
+      "Action on a resource in the Aspire panel's AppHosts tree. Shows the resource's console output."
     ]
   },
   "command.openResourceTerminal": {
     "message": "Open terminal",
     "comment": [
-      "Context-menu action on a container resource in the Aspire panel's AppHosts tree. Opens a terminal inside the container."
+      "Action on a resource that has a terminal in the Aspire panel's AppHosts tree. Opens a terminal attached to the resource."
     ]
   },
   "command.executeResourceCommand": {
     "message": "Execute resource command",
     "comment": [
-      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Opens a list of custom commands that the resource defines."
+      "Action on a resource in the Aspire panel's AppHosts tree. Opens a list of custom commands that the resource defines."
     ]
   },
   "command.executeResourceCommandItem": {
     "message": "Execute command",
     "comment": [
-      "Context-menu action on one custom resource command in the Aspire panel's AppHosts tree. Runs that command."
+      "Action on one custom resource command in the Aspire panel's AppHosts tree. Runs that command."
     ]
   },
   "command.copyEndpointUrl": {
     "message": "Copy URL",
     "comment": [
-      "Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Copies the endpoint URL to the clipboard."
+      "Action on a resource endpoint in the Aspire panel's AppHosts tree. Copies the endpoint URL to the clipboard."
     ]
   },
   "command.openInExternalBrowser": {
     "message": "Open in browser",
     "comment": [
-      "Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in the system's default browser."
+      "Action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in the system's default browser."
     ]
   },
   "command.openInIntegratedBrowser": {
     "message": "Open in VS Code",
     "comment": [
-      "Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in VS Code's built-in browser."
+      "Action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in VS Code's built-in browser."
     ]
   },
   "command.copyAppHostPath": {
     "message": "Copy AppHost path",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Copies the AppHost file path to the clipboard."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Copies the AppHost file path to the clipboard."
     ]
   },
   "command.copyResourceName": {
     "message": "Copy resource name",
     "comment": [
-      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Copies the resource name to the clipboard."
+      "Action on a resource in the Aspire panel's AppHosts tree. Copies the resource name to the clipboard."
     ]
   },
   "command.viewAppHostSource": {
     "message": "View source",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor."
     ]
   },
   "command.switchToGlobalView": {
@@ -543,67 +543,67 @@
   "command.installDebuggerExtension": {
     "message": "Set up debugger support",
     "comment": [
-      "Action from a prompt that installs the VS Code extension needed to debug a resource's language."
+      "Title of the command that installs the VS Code extension needed to debug a language. It isn't in the Command Palette; it runs when the user chooses to set up debugging."
     ]
   },
   "command.codeLensDebugPipelineStep": {
     "message": "Debug Aspire pipeline step",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label."
     ]
   },
   "command.codeLensResourceAction": {
     "message": "Aspire resource action",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label."
     ]
   },
   "command.codeLensRevealResource": {
     "message": "Reveal resource in Aspire panel",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the resource in the Aspire panel."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label. Selects the resource in the Aspire panel."
     ]
   },
   "command.codeLensRevealAppHost": {
     "message": "Reveal AppHost in Aspire panel",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the AppHost in the Aspire panel."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label. Selects the AppHost in the Aspire panel."
     ]
   },
   "command.codeLensViewLogs": {
     "message": "View Aspire resource logs",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label."
     ]
   },
   "command.codeLensOpenDashboard": {
     "message": "Open Aspire Dashboard",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label."
     ]
   },
   "command.codeLensViewAppHostLogs": {
     "message": "View Aspire AppHost logs",
     "comment": [
-      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label."
     ]
   },
   "command.viewAppHostLogFile": {
     "message": "Open AppHost logs file",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's log file in the editor."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's log file in the editor."
     ]
   },
   "command.copyLogFilePath": {
     "message": "Copy Path",
     "comment": [
-      "Context-menu action on an AppHost log file in the Aspire panel's AppHosts tree. Copies the file path to the clipboard."
+      "Action on an AppHost log file in the Aspire panel's AppHosts tree. Copies the file path to the clipboard."
     ]
   },
   "command.expandAll": {
     "message": "Expand all resources",
     "comment": [
-      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Expands every resource under it."
+      "Action on an AppHost in the Aspire panel's AppHosts tree. Expands every resource under it."
     ]
   },
   "walkthrough.getStarted.title": {
@@ -693,7 +693,7 @@
   "mcpServerDefinitionProviders.aspire.label": {
     "message": "Aspire",
     "comment": [
-      "Name of the Aspire MCP server in VS Code's MCP server list. Product name; don't translate \"Aspire\"."
+      "Not currently shown; the MCP server list uses the literal name Aspire. Product name; don't translate \"Aspire\"."
     ]
   },
   "languageModelTool.aspireAppHostStart.displayName": {
@@ -705,7 +705,7 @@
   "languageModelTool.aspireAppHostStart.modelDescription": {
     "message": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.",
     "comment": [
-      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep these in English: 'run', 'debug', 'isolated', 'launchProfile', true, false, launchSettings.json, and git."
     ]
   },
   "languageModelTool.aspireAppHostStart.userDescription": {
@@ -723,7 +723,7 @@
   "languageModelTool.aspireAppHostStart.isolated.description": {
     "message": "When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.",
     "comment": [
-      "Description of the \"isolated\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+      "Description of the \"isolated\" input that GitHub Copilot Chat passes to this tool. true and false are JSON values and stay in English."
     ]
   },
   "languageModelTool.aspireAppHostStart.launchProfile.description": {
@@ -741,7 +741,7 @@
   "languageModelTool.aspireAppHostStop.modelDescription": {
     "message": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.",
     "comment": [
-      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep 'aspire stop --apphost' exactly as written; it's a command line."
     ]
   },
   "languageModelTool.aspireAppHostStop.userDescription": {
@@ -765,7 +765,7 @@
   "languageModelTool.aspireResourceDebug.modelDescription": {
     "message": "Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.",
     "comment": [
-      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. auto and attach are input values and stay in English."
     ]
   },
   "languageModelTool.aspireResourceDebug.userDescription": {
@@ -921,7 +921,7 @@
   "command.openDashboardToSide": {
     "message": "Open Aspire Dashboard to the Side",
     "comment": [
-      "Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard in an editor tab beside the current one."
+      "Command Palette action and AppHosts tree action that opens the Aspire Dashboard in an editor tab beside the current one."
     ]
   }
 }
