@@ -586,6 +586,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
+    [InlineData("dto_nested_remote_collections")]
     [InlineData("builder_options_remote_list")]
     [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
@@ -603,6 +604,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
+    [InlineData("dto_nested_remote_collections")]
     [InlineData("builder_options_remote_list")]
     [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
@@ -668,11 +670,11 @@ public class AtsPythonCodeGeneratorTests
                     calls.append((capability, args))
                     match capability:
                         case "Aspire.Hosting/List.toArray":
-                            result = items
+                            result = [nested_dict_handle, handle.to_json()] if args["list"] == outer_list_handle else items
                         case "Aspire.Hosting/Dict.keys":
-                            result = list(remote_options)
+                            result = ["items"] if args["dict"] == nested_dict_handle else list(remote_options)
                         case "Aspire.Hosting/Dict.get":
-                            result = remote_options[args["key"]]
+                            result = nested_dict[args["key"]] if args["dict"] == nested_dict_handle else remote_options[args["key"]]
                         case _:
                             result = args.get("builder")
                     client._pending_results[request["id"]] = (result, None)
@@ -684,6 +686,9 @@ public class AtsPythonCodeGeneratorTests
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
             remote_options = {"build": "debug", "restore": None}
+            outer_list_handle = {"$handle": "outer_list", "$type": "Aspire.Hosting/List<Object>"}
+            nested_dict_handle = {"$handle": "nested_dict", "$type": "Aspire.Hosting/Dict<String,Object>"}
+            nested_dict = {"items": json.loads(registered_list)}
 
             class CallableSequence(UserList):
                 def __call__(self, context):
@@ -743,6 +748,18 @@ public class AtsPythonCodeGeneratorTests
                     "displayName": "Test",
                     "options": {"executablePath": "test", "environmentVariables": remote_options},
                 }), calls
+            elif scenario == "dto_nested_remote_collections":
+                outer_list = aspire_app.AspireList(aspire_app.Handle(outer_list_handle), client)
+                literal_dict = {"$handle": "literal", "$type": "Aspire.Hosting/List<String>"}
+                resource.with_command("test", "Test", lambda context: {"success": True}, command_options={
+                    "parameter": [outer_list, literal_dict],
+                })
+                capability, args = calls[-1]
+                assert capability == "Aspire.Hosting/withCommand", calls
+                assert args["commandOptions"]["parameter"] == [
+                    [{"items": items}, handle.to_json()],
+                    literal_dict,
+                ], calls
             elif scenario == "builder_options_remote_list":
                 args_handle = aspire_app.Handle(json.loads(registered_list))
                 builder = aspire_app.DistributedApplicationBuilder(client, {

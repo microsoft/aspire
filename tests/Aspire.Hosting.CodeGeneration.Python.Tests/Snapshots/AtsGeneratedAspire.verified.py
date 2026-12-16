@@ -970,11 +970,11 @@ class AspireClient:
             if not copy_collections:
                 return value._handle
             # The host's DTO deserializer expects collection values, not handle objects.
+            client = value._client
             if isinstance(value, AspireList):
-                value = value._to_array()
-            else:
-                # __getitem__ treats null as missing, but these keys are present.
-                value = {key: value._get_value(key) for key in value}
+                return [client._marshal_collection_item(item) for item in value._to_array()]
+            # __getitem__ treats null as missing, but these keys are present.
+            return {key: client._marshal_collection_item(value._get_value(key)) for key in value}
 
         if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
             return {
@@ -983,6 +983,19 @@ class AspireClient:
             }
         if sequence is True or _is_sequence(value):
             return [self._marshal_transport_value(item, copy_collections=copy_collections) for item in value]
+        return value
+
+    def _marshal_collection_item(self, value: typing.Any) -> typing.Any:
+        # List.toArray can return [{"$handle": "...", "$type": "Aspire.Hosting/Dict<String,Object>"}].
+        # Only interpret these as collection handles in host results, not in caller-supplied dictionaries.
+        if isinstance(value, list):
+            return [self._marshal_collection_item(item) for item in value]
+        handle = Handle(value) if _is_marshalled_handle(value) else value
+        if isinstance(handle, Handle) and isinstance(handle.type_id, str):
+            if handle.type_id.startswith("Aspire.Hosting/List<"):
+                return self._marshal_transport_value(AspireList(handle, self), copy_collections=True)
+            if handle.type_id.startswith("Aspire.Hosting/Dict<"):
+                return self._marshal_transport_value(AspireDict(handle, self), copy_collections=True)
         return value
 
     def _send_request(self, method: str, *params: typing.Any) -> typing.Any:
