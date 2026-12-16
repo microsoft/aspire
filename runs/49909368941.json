@@ -1,0 +1,95 @@
+{
+  "run_id": 49909368941,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49909368941",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-16T22:13:26Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23281,
+    "title": "Add WithFederatedCredential for Azure user-assigned identities",
+    "author": "eerhardt",
+    "state": "closed",
+    "head_branch": "eerhardt-federated-identity-credentials",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23281",
+    "merged_at": "2026-12-16T21:28:47Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "7918b26120abd42e52e874f0629daa1be0aa9c19",
+    "failed_sha": "05ecb4fbf166259c78ff3fd1dc05c561fd1c405b",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "05ecb4fbf166259c78ff3fd1dc05c561fd1c405b",
+        "message": "Add WithFederatedCredential for Azure user-assigned identities (#23281) ## Description Workloads outside Azure, such as an Azure DevOps service connection, GitHub Actions or a Kubernetes cluster Aspire doesn't manage, authenticate as a user-assigned managed identity through workload identity federation. That requires a federated identity credential on the identity. Until now an AppHost had to drop down to Azure.Provisioning in `ConfigureInfrastructure` to create one, and that path wasn't availab",
+        "html_url": "https://github.com/microsoft/aspire/commit/05ecb4fbf166259c78ff3fd1dc05c561fd1c405b",
+        "pull_request": {
+          "number": 23281,
+          "title": "Add WithFederatedCredential for Azure user-assigned identities",
+          "url": "https://github.com/microsoft/aspire/pull/23281",
+          "merged_at": "2026-12-16T21:28:47Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "id": 153819591015,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49909368941/job/153819591015",
+      "classification": "flaky-test",
+      "reason": "Only failing test was canceled after 3 minutes with TaskCanceledException; no deterministic assertion or compile failure was observed.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Kusto.Tests, Hosting.Azure.Kusto, Hosting.Azure.K... / Hosting.Azure.Kusto (ubuntu-latest)",
+      "id": 153819642310,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49909368941/job/153819642310",
+      "classification": "flaky-test",
+      "reason": "Kusto emulator resource never left Starting before the 6 minute test timeout; Docker reported 0 containers during the wait.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Azure.Kusto.Tests.KustoFunctionalTests.KustoEmulator_Starts",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Kusto.Tests, Hosting.Azure.Kusto, Hosting.Azure.K... / Hosting.Azure.Kusto (ubuntu-latest)",
+      "error": "System.OperationCanceledException : Resource 'kusto' failed to become healthy before the operation was cancelled.\n- Current State: Starting\n- Creation Time: 12/16/2026 21:35:39\n- Current Health: (null)\n- Health Reports:\n  - kusto_check: Unknown\n---- System.OperationCanceledException : The operation was canceled.",
+      "stack_trace": "   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceCoreAsync(String resourceName, Func`2 predicate, String cancellationMessage, CancellationToken cancellationToken, String waitCondition) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 770\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceHealthyAsync(String resourceName, WaitBehavior waitBehavior, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 289\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceHealthyAsync(String resourceName, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 227\n   at Aspire.Hosting.Azure.Kusto.Tests.KustoFunctionalTests.KustoEmulator_Starts() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Azure.Kusto.Tests/KustoFunctionalTests.cs:line 56\n--- End of stack trace from previous location ---\n----- Inner Stack Trace -----\n   at System.Threading.Channels.AsyncOperation`2.GetResult(Int16 token)\n   at System.Threading.Channels.ChannelReader`1.ReadAllAsync(CancellationToken cancellationToken)+MoveNext()\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WatchAsync(CancellationToken cancellationToken)+MoveNext() in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 868\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WatchAsync(CancellationToken cancellationToken)+MoveNext() in /_/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs:line 868\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WatchAsync(CancellationToken cancellationToken)+System.Threading.Tasks.Sources.IValueTaskSource<System.Boolean>.GetResult()\n   at Aspire.Hosting.ApplicationModel.ResourceNotificationService.WaitForResourceCoreAsync(String resourceName, Func`2 predicate, String cancellationMes",
+      "standard_output": "| [2026-12-16T21:35:38] Aspire.Hosting.DistributedApplication Information: Aspire AppHost version: 17.1.0-ci\n| [2026-12-16T21:35:38] Aspire.Hosting.DistributedApplication Information: Distributed application starting.\n| [2026-12-16T21:35:38] Aspire.Hosting.DistributedApplication Information: Application host directory is: /home/runner/work/aspire/aspire/tests/Aspire.Hosting.TestUtilities\n| [2026-12-16T21:35:38] Aspire.Hosting.Devcontainers.Codespaces.CodespacesResourceUrlRewriterService Trace: Not running in Codespaces, skipping URL rewriting.\n| [2026-12-16T21:35:38] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Starting auxiliary backchannel service on socket path: /home/runner/.aspire/cli/bch/KfshLkY6TmIS8gyu9c9.4326\n| [2026-12-16T21:35:38] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Auxiliary backchannel listening on /home/runner/.aspire/cli/bch/KfshLkY6TmIS8gyu9c9.4326\n| [2026-12-16T21:35:38] Aspire.Hosting.Cli.BackchannelService Debug: Backchannel socket path was not specified.\n| [2026-12-16T21:35:38] Aspire.Hosting.Cli.CliOrphanDetector Debug: No CLI process ID configured. Orphan detection disabled.\n| [2026-12-16T21:35:39] Aspire.Hosting.Dcp.DcpHost Debug: Prepared DCP TLS certificate files for thumbprint CAEEA83EAB38289648F8D4E3A456CAB0BA7ECE53.\n| [2026-12-16T21:35:39] Aspire.Hosting.FileSystemService Debug: Allocated temporary directory: /tmp/aspire-dcpehjVlg\n| [2026-12-16T21:35:39] Aspire.Hosting.Dcp.DcpHost Information: Starting DCP with arguments: start-apiserver --monitor 4326 --detach --kubeconfig \"/tmp/aspire-dcpehjVlg/kubeconfig\" --tls-cert-thumbprint \"CAEEA83EAB38289648F8D4E3A456CAB0BA7ECE53\" --tls-cert-file \"/home/runner/.aspire/dev-certs/https/95F528DE35C89D7B0235D262A028EE1D49B8FDC558F76FAE1761DE8A0ABA122F.crt\" --tls-key-file \"/home/runner/.aspire/dev-certs/https/95F528DE35C89D7B0235D262A028EE1D49B8FDC558F76FAE1761DE8A0ABA122F.key\"\n| [2026-12-16T21:35:39] Aspire.Hosting.Dcp.DcpExecutor Debug: Preparing services. Ports randomized: True\n| [2026-12-16T21:35:39] Aspire.Hosting.Dcp.dcp.start-apiserver.monitor Debug: Started monitoring process\t{\"PID\": 4326}\n| [2026-12-16T21:35:39] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource azure-environment/azure-environment update published: ResourceType = AzureEnvironmentResource, CreationTimeStamp = 2026-12-16T21:35:38, State = { Text = NotStarted, Style = (null) }, IsHidden = True, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = {  }, Commands = { reset-provisioning-state (Reset provisioning state) = Enabled change-azure-context (Change Azure context) = Enabled reprovision-all (Reprovision all) = Enabled delete-azure-resources (Delete Azure resources) = Enabled }\n| [2026-12-16T21:35:39] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource kusto/kusto-srwtyzyb update published: ResourceType = AzureKustoClusterResource, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = { kusto_check = (null) }, Commands = { open-kusto-explorer-desktop (Open in Kusto Explorer (Desktop)) = Hidden open-kusto-explorer-web (Open in Kusto Explorer (Web)) = Hidden start (Start) = Disabled stop (Stop) = Hidden restart (Restart) = Disabled }\n| [2026-12-16T21:35:39] Aspire.Hosting.Dcp.DcpExecutor Debug: Watching over DCP Endpoint resources.\n| [2026-12-16T21:35:39] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 2 Resource azure-environment/azure-environment update published: ResourceType = AzureEnvironmentResource, CreationTimeStamp = 2026-12-16T21:35:38, State = { Text = NotStarted, Style = (null) }, IsHidden = True, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, Enviro",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Emulator stayed in Starting with no health reports until cancellation; no deterministic error found.",
+      "job_id": 153819642310,
+      "execution_id": "fb6100c2-0f58-4d67-b285-593f15aaa83e",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildImageFromProjectResourceWithCustomBaseImage",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-4, Hosting-4, tests/Aspire.Hosting.Te... / Hosting-4 (8-core-ubuntu-latest)",
+      "error": "System.Threading.Tasks.TaskCanceledException : A task was canceled.",
+      "stack_trace": "   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 688\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 575\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildImageAsync(IResource resource, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 359\n   at Aspire.Hosting.Tests.Publishing.ResourceContainerImageBuilderTests.CanBuildImageFromProjectResourceWithCustomBaseImage() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/Publishing/ResourceContainerImageManagerTests.cs:line 186\n--- End of stack trace from previous location ---",
+      "standard_output": "| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource servicea\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building container image for resource servicea\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Auto-detecting container runtime, probing 2 known runtimes...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Auto-detecting container runtime, probing 2 known runtimes...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Docker' (docker)...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Docker' (docker)...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Podman' (podman)...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Probing container runtime 'Podman' (podman)...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Docker is running, gathering version info...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Docker is running, gathering version info...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Docker: client=29.4.2, server=29.4.2, desktop=False\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Docker: client=29.4.2, server=29.4.2, desktop=False\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Podman is running, gathering version info...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Podman is running, gathering version info...\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Podman: client=5.7.0, server=(null), desktop=False\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Debug: Podman: client=5.7.0, server=(null), desktop=False\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-16T21:42:36] Aspire.Hosting.ContainerRuntime Information: Container runtime auto-detected: Docker (docker).\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Checking Docker health\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Checking Docker health\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Running Docker with arguments: container ls -n 1\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Running Docker with arguments: container ls -n 1\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: docker (stdout): CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: docker (stdout): CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Docker daemon is running.\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.DockerContainerRuntime Debug: Docker daemon is running.\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: servicea\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Information: Building image: servicea\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Starting .NET CLI with arguments: publish /home/runner/work/aspire/aspire/tests/testproject/TestProject.ServiceA/TestProject.ServiceA.csproj --configuration Release /t:PublishContainer --property:ContainerRepository=servicea --property:ContainerImageTag=latest --property:LocalRegistry=Docker --property:RuntimeIdentifier=linux-x64 --property:ContainerRuntimeIdentifier=linux-x64 --property:ContainerBaseImage=mcr.microsoft.com/dotnet/sdk:10.0-alpine\n| [2026-12-16T21:42:36] Aspire.Hosting.Publishing.ResourceContainerImageManager Debug: Starting .NET C",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Test hit a 3 minute cancellation (TaskCanceledException) during image build with no deterministic failure diagnostic.",
+      "job_id": 153819591015,
+      "execution_id": "7c057345-4026-4c4c-a082-972260fbe450",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "kusto-emulator-starts-never-healthy-timeout",
+    "container-image-builder-custom-base-image-task-canceled"
+  ]
+}
