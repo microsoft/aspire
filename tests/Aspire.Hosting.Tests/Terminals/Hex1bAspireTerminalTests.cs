@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipelines;
-using System.Reflection;
 using System.Text;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -125,7 +124,7 @@ public class Hex1bAspireTerminalTests
     [Theory]
     [InlineData("key")]
     [InlineData("text")]
-    public async Task SendInput_CanceledSendDoesNotDisturbConcurrentSuccessfulSend(string inputKind)
+    public async Task SendInput_CanceledSendDoesNotDisturbQueuedSend(string inputKind)
     {
         await using var service = TestTerminalService.Create();
         var output = new Pipe();
@@ -139,7 +138,10 @@ public class Hex1bAspireTerminalTests
             Hex1bTerminal.CreateBuilder().WithWorkload(new StreamWorkloadAdapter(outputReader, gated)), 80, 24);
         using var cts = new CancellationTokenSource();
 
-        // Hold Hex1b's input lock so the canceled and successful sends are both pending at the same time.
+        // Hold Hex1b's input lock so a send that will be canceled and one that will succeed are queued together.
+        // This checks that canceling one queued send leaves the other intact. It cannot reproduce the old
+        // automator history race, which needed a step to complete while another failed; that race is ruled out
+        // structurally because input no longer goes through a shared Hex1bTerminalAutomator.
         var blockingInput = terminal.SendKeyAsync(AspireTerminalKey.Alt(AspireTerminalKey.E));
         await gated.WriteStarted.DefaultTimeout();
         Task canceled;
@@ -193,11 +195,17 @@ public class Hex1bAspireTerminalTests
         {
             await outputWriter.WriteAsync(Encoding.UTF8.GetBytes(
                 "\x1b]8;;https://example.com/link\x1b\\link\x1b]8;;\x1b\\ ready"));
-            await WaitForScreenTextAsync(terminal, "link ready").DefaultTimeout();
-            Assert.Equal(1, GetTrackedHyperlinkCount(terminal));
+            await WaitForScreenTextAsync(terminal, "link ready", runCts.Token).DefaultTimeout();
+            TrackedObject<HyperlinkData> hyperlink;
+            using (var snapshot = terminal.CreateSnapshot())
+            {
+                hyperlink = Assert.IsType<TrackedObject<HyperlinkData>>(snapshot.GetCell(0, 0).TrackedHyperlink);
+            }
+            var visibleReferences = hyperlink.RefCount;
+            Assert.True(visibleReferences > 0);
 
-            // Each send captures a snapshot while the hyperlink is visible. A snapshot holds a reference to
-            // every hyperlink it captures, so an undisposed snapshot would keep the link alive after erasure.
+            // Each send captures a snapshot while the hyperlink is visible, and a snapshot adds a reference to
+            // every hyperlink it captures. Disposing it must bring the count back to the cells' own references.
             for (var i = 0; i < 3; i++)
             {
                 await (inputKind switch
@@ -209,10 +217,12 @@ public class Hex1bAspireTerminalTests
                 }).DefaultTimeout();
             }
 
-            await outputWriter.WriteAsync(Encoding.UTF8.GetBytes("\x1b[2J\x1b[3J\x1b[Hcleared"));
-            await WaitForScreenTextAsync(terminal, "cleared").DefaultTimeout();
+            Assert.Equal(visibleReferences, hyperlink.RefCount);
 
-            Assert.Equal(0, GetTrackedHyperlinkCount(terminal));
+            await outputWriter.WriteAsync(Encoding.UTF8.GetBytes("\x1b[2J\x1b[3J\x1b[Hcleared"));
+            await WaitForScreenTextAsync(terminal, "cleared", runCts.Token).DefaultTimeout();
+
+            Assert.Equal(0, hyperlink.RefCount);
         }
         finally
         {
@@ -230,10 +240,12 @@ public class Hex1bAspireTerminalTests
 
     // Polls with snapshots that are disposed immediately. The automator's wait helpers are not used because
     // they retain the snapshot captured when the wait completes, which would hold the hyperlink under test.
-    private static async Task WaitForScreenTextAsync(Hex1bTerminal terminal, string text)
+    // The token stops the poll when the test gives up waiting, so it does not outlive the terminal.
+    private static async Task WaitForScreenTextAsync(Hex1bTerminal terminal, string text, CancellationToken cancellationToken)
     {
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             using (var snapshot = terminal.CreateSnapshot())
             {
                 if (snapshot.ContainsText(text))
@@ -242,15 +254,9 @@ public class Hex1bAspireTerminalTests
                 }
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(10));
+            await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken);
         }
     }
-
-    // Hex1b only exposes its hyperlink reference count internally, as a hook for verifying cleanup in tests.
-    private static int GetTrackedHyperlinkCount(Hex1bTerminal terminal)
-        => (int)typeof(Hex1bTerminal)
-            .GetProperty("TrackedHyperlinkCount", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(terminal)!;
 
     [Theory]
     [InlineData(80, 24)]
