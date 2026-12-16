@@ -136,13 +136,17 @@ public static class ParameterResourceBuilderExtensions
         // If publishValueAsDefault is set, we wrap the valueGetter in a ConstantParameterDefault, which gives
         // us both the runtime value and the value to publish to the manifest.
         // Otherwise, we just use the valueGetter directly, which only gives us the runtime value.
+        var publishDefault = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null;
         return builder.AddParameter(
                 new ParameterResource(
                     name,
                     secret,
-                    parameterDefault => new(parameterDefault is not null ? parameterDefault.GetDefaultValue() : valueGetter(), null, source))
+                    parameterDefault => parameterDefault is null
+                        ? new(valueGetter(), null, source)
+                        : new(parameterDefault.GetDefaultValue(), null,
+                            ReferenceEquals(parameterDefault, publishDefault) ? source : GetDefaultValueSource(parameterDefault)))
                 {
-                    Default = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null,
+                    Default = publishDefault,
                     HasExplicitValue = true
                 });
     }
@@ -356,11 +360,18 @@ public static class ParameterResourceBuilderExtensions
             return new(value, provider, null);
         }
 
-        var defaultValue = parameterDefault?.GetDefaultValue()
-            ?? throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
-        var innerDefault = parameterDefault is UserSecretsParameterDefault userSecretsDefault ? userSecretsDefault.InnerDefault : parameterDefault;
+        if (parameterDefault is null || parameterDefault.GetDefaultValue() is not { } defaultValue)
+        {
+            throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
+        }
 
-        return new(defaultValue, null, new(innerDefault is GenerateParameterDefault ? KnownParameterValueSources.Generated : KnownParameterValueSources.DefaultValue));
+        return new(defaultValue, null, GetDefaultValueSource(parameterDefault));
+    }
+
+    private static ParameterValueSourceInfo GetDefaultValueSource(ParameterDefault parameterDefault)
+    {
+        var innerDefault = parameterDefault is UserSecretsParameterDefault userSecretsDefault ? userSecretsDefault.InnerDefault : parameterDefault;
+        return new(innerDefault is GenerateParameterDefault ? KnownParameterValueSources.Generated : KnownParameterValueSources.DefaultValue);
     }
 
     internal static IResourceBuilder<T> AddParameter<T>(this IDistributedApplicationBuilder builder, T resource)

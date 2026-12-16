@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.Configuration.Memory;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting;
 
@@ -17,11 +18,11 @@ internal static class ParameterValueSourceResolver
     /// <summary>
     /// Gets the stable source ID and optional file path, or <see langword="null"/> if the source is unknown.
     /// </summary>
-    public static ParameterValueSourceInfo? GetSourceInfo(ParameterValueResult result, string? userSecretsFilePath, string? legacyUserSecretsFilePath)
+    public static ParameterValueSourceInfo? GetSourceInfo(ParameterValueResult result, string? userSecretsFilePath, string? legacyUserSecretsFilePath, string parameterName, ILogger logger)
     {
         if (result.Provider is { } provider)
         {
-            return GetProviderSourceInfo(provider, userSecretsFilePath, legacyUserSecretsFilePath);
+            return GetProviderSourceInfo(provider, userSecretsFilePath, legacyUserSecretsFilePath, parameterName, logger);
         }
 
         return result.Source;
@@ -87,7 +88,7 @@ internal static class ParameterValueSourceResolver
         return default;
     }
 
-    private static ParameterValueSourceInfo GetProviderSourceInfo(IConfigurationProvider provider, string? userSecretsFilePath, string? legacyUserSecretsFilePath)
+    private static ParameterValueSourceInfo GetProviderSourceInfo(IConfigurationProvider provider, string? userSecretsFilePath, string? legacyUserSecretsFilePath, string parameterName, ILogger logger)
     {
         switch (provider)
         {
@@ -98,15 +99,24 @@ internal static class ParameterValueSourceResolver
             case MemoryConfigurationProvider:
                 return new(KnownParameterValueSources.InMemoryConfiguration);
             case FileConfigurationProvider fileProvider:
-                var path = fileProvider.Source.Path;
-                var physicalPath = path is not null ? fileProvider.Source.FileProvider?.GetFileInfo(path).PhysicalPath : null;
-                if (physicalPath is not null &&
-                    (MatchesFilePath(physicalPath, userSecretsFilePath) || MatchesFilePath(physicalPath, legacyUserSecretsFilePath)))
+                // The provider already supplied the value. Failure to look up its path only affects dashboard metadata.
+                try
                 {
-                    return new(KnownParameterValueSources.UserSecrets, physicalPath);
-                }
+                    var path = fileProvider.Source.Path;
+                    var physicalPath = path is not null ? fileProvider.Source.FileProvider?.GetFileInfo(path).PhysicalPath : null;
+                    if (physicalPath is not null &&
+                        (MatchesFilePath(physicalPath, userSecretsFilePath) || MatchesFilePath(physicalPath, legacyUserSecretsFilePath)))
+                    {
+                        return new(KnownParameterValueSources.UserSecrets, physicalPath);
+                    }
 
-                return new(KnownParameterValueSources.ConfigurationFile, physicalPath ?? path);
+                    return new(KnownParameterValueSources.ConfigurationFile, physicalPath ?? path);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Failed to determine the configuration file path for parameter {ParameterName}.", parameterName);
+                    return new(KnownParameterValueSources.ConfigurationFile);
+                }
             default:
                 return new(KnownParameterValueSources.OtherConfigurationProvider);
         }

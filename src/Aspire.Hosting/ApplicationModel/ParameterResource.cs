@@ -148,6 +148,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <summary>
     /// Represents how the default value of the parameter should be retrieved.
     /// </summary>
+    /// <remarks>Changing the default does not invalidate a previously resolved value or its source.</remarks>
     public ParameterDefault? Default { get; set; }
 
     /// <summary>

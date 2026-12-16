@@ -224,7 +224,7 @@ public sealed class ParameterProcessor(
             if (parameterResource.GetCommittedValue() is not { } committedValue)
             {
                 var result = parameterResource.InitialValue;
-                var valueSource = ParameterValueSourceResolver.GetSourceInfo(result, userSecretsManager.FilePath, LegacyUserSecretsFilePath);
+                var valueSource = ParameterValueSourceResolver.GetSourceInfo(result, userSecretsManager.FilePath, LegacyUserSecretsFilePath, parameterResource.Name, logger);
                 committedValue = (result.Value, valueSource);
             }
 

@@ -14,9 +14,11 @@ using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Tests.Orchestrator;
@@ -2119,6 +2121,35 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task InitializeParametersAsync_KeepsFileValueWhenSourcePathLookupFails()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        const string fileName = "settings.json";
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, fileName),
+            """{"Parameters":{"testParam":"file-value"}}""", TestContext.Current.CancellationToken);
+        using var physicalFileProvider = new PhysicalFileProvider(workspace.WorkspaceRoot.FullName);
+        var fileProvider = new InterruptibleFileProvider(physicalFileProvider);
+        using var configuration = new ConfigurationManager();
+        configuration.AddJsonFile(fileProvider, fileName, optional: false, reloadOnChange: false);
+        fileProvider.IsAvailable = false;
+
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(configuration, "testParam", secret: false);
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var logger = new FakeLogger<ParameterProcessor>();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService, logger: logger);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal("file-value", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(KnownParameterValueSources.ConfigurationFile, GetValueSourceProperty(notificationService, parameter));
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        Assert.Equal(KnownResourceStates.Running, resourceEvent.Snapshot.State?.Text);
+        Assert.Null(resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.ValueSourcePath));
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.IsType<TimeoutException>(warning.Exception);
+    }
+
+    [Fact]
     public async Task InitializeParametersAsync_PreservesSourceOfValueReadBeforeConfigurationChanges()
     {
         using var configuration = new ConfigurationManager();
@@ -2354,6 +2385,38 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(KnownParameterValueSources.Code, GetValueSourceProperty(notificationService, code));
     }
 
+    [Theory]
+    [InlineData(true, KnownParameterValueSources.Generated)]
+    [InlineData(false, KnownParameterValueSources.DefaultValue)]
+    public async Task AddParameterForPolyglot_UsesReplacementDefaultAndItsSource(bool generated, string expectedSource)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = ParameterResourceBuilderExtensions.AddParameterForPolyglot(
+            builder, "supplied", "file-value", publishValueAsDefault: true,
+            source: KnownParameterValueSources.ConfigurationFile, sourcePath: "settings.json").Resource;
+        parameter.Default = generated
+            ? new GenerateParameterDefault { MinLength = 32 }
+            : new ConstantParameterDefault(() => "replacement");
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        var value = await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout();
+        if (generated)
+        {
+            Assert.NotNull(value);
+            Assert.Equal(32, value.Length);
+        }
+        else
+        {
+            Assert.Equal("replacement", value);
+        }
+        Assert.Equal(expectedSource, GetValueSourceProperty(notificationService, parameter));
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        Assert.Null(resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.ValueSourcePath));
+    }
+
     [Fact]
     public async Task InitializeParametersAsync_PublishesCodeSourceForConstructorCallback()
     {
@@ -2558,6 +2621,19 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
             new TestInteractionFileUploadStore(),
             new InteractionServiceConsumerState());
+    }
+
+    private sealed class InterruptibleFileProvider(IFileProvider innerProvider) : IFileProvider
+    {
+        public bool IsAvailable { get; set; } = true;
+
+        public IFileInfo GetFileInfo(string subpath) => IsAvailable
+            ? innerProvider.GetFileInfo(subpath)
+            : throw new TimeoutException("The backing file store did not respond.");
+
+        public IDirectoryContents GetDirectoryContents(string subpath) => innerProvider.GetDirectoryContents(subpath);
+
+        public IChangeToken Watch(string filter) => innerProvider.Watch(filter);
     }
 
     private sealed class MockDeploymentStateManager : IDeploymentStateManager
