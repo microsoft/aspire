@@ -20,6 +20,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
@@ -82,7 +83,7 @@ public class GuestAppHostProjectTests : IDisposable
             },
             serverSessionFactory: sessionFactory);
 
-        Assert.True(await project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.True(await project.BuildAndGenerateSdkAsync(root, updateDependencies: false, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Collection(sessionFactory.CreatedSessionEnvironments,
             environment => Assert.Equal("true", environment![KnownConfigNames.IntegrationHostBootstrap]));
     }
@@ -112,7 +113,7 @@ public class GuestAppHostProjectTests : IDisposable
             });
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+            project.BuildAndGenerateSdkAsync(root, updateDependencies: false, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(ErrorStrings.HostingIntegrationsFeatureNotEnabled, exception.Message);
     }
@@ -140,7 +141,7 @@ public class GuestAppHostProjectTests : IDisposable
             });
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+            project.BuildAndGenerateSdkAsync(root, updateDependencies: false, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal("Project opt-in accepted.", exception.Message);
     }
@@ -155,6 +156,7 @@ public class GuestAppHostProjectTests : IDisposable
     [InlineData("publish", 0, 0)]
     [InlineData("publish", 4, 0)]
     [InlineData("publish", 0, 3)]
+    [InlineData("run-no-restore", 0, 0)]
     public async Task NpmIntegrationHosts_GenerateCoreSdkBeforeLifecycleScriptsAndFinalServer(string operation, int hostInstallExitCode, int guestInstallExitCode)
     {
         var root = _workspace.WorkspaceRoot;
@@ -270,15 +272,16 @@ public class GuestAppHostProjectTests : IDisposable
         int result;
         if (operation == "restore")
         {
-            result = await project.BuildAndGenerateSdkAsync(appDirectory, cancellationToken: cancellationToken).DefaultTimeout() ? 0 : 1;
+            result = await project.BuildAndGenerateSdkAsync(appDirectory, updateDependencies: false, cancellationToken: cancellationToken).DefaultTimeout() ? 0 : 1;
         }
-        else if (operation == "run")
+        else if (operation is "run" or "run-no-restore")
         {
             result = await project.RunAsync(new AppHostProjectContext
             {
                 AppHostFile = appHostFile,
                 WorkingDirectory = appDirectory,
                 EnvironmentVariables = new Dictionary<string, string>(),
+                NoRestore = operation == "run-no-restore",
                 BuildCompletionSource = buildCompletion
             }, cancellationToken).DefaultTimeout();
             Assert.False(await buildCompletion.Task.DefaultTimeout());
@@ -294,10 +297,12 @@ public class GuestAppHostProjectTests : IDisposable
             Assert.True(backchannelCompletion.Task.IsFaulted);
         }
 
-        var installsSucceeded = hostInstallExitCode == 0 && guestInstallExitCode == 0;
-        Assert.Equal(installsSucceeded ? 2 : 1, sessionCount);
+        var shouldInstall = operation != "run-no-restore";
+        var installsSucceeded = shouldInstall && hostInstallExitCode == 0 && guestInstallExitCode == 0;
+        Assert.Equal(installsSucceeded || operation == "run-no-restore" ? 2 : 1, sessionCount);
         Assert.False(hostRestoredBeforeBootstrap);
-        Assert.Equal(guestInstallExitCode == 0, File.Exists(Path.Combine(integrationDirectory.FullName, "installed.txt")));
+        Assert.Equal(shouldInstall && guestInstallExitCode == 0, File.Exists(Path.Combine(integrationDirectory.FullName, "installed.txt")));
+        Assert.Equal(shouldInstall, File.Exists(Path.Combine(appDirectory.FullName, "app-installed.txt")));
         Assert.Equal(installsSucceeded, bootstrapCompletedBeforeFinalServer);
         var environments = sessionFactory.CreatedSessionEnvironments.ToArray();
         Assert.Equal(sessionCount, environments.Length);
@@ -1087,6 +1092,7 @@ public class GuestAppHostProjectTests : IDisposable
 
         var success = await project.BuildAndGenerateSdkAsync(
             new FileInfo(legacyAppHostPath),
+            updateDependencies: false,
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(success);
@@ -2099,6 +2105,130 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
+    }
+
+    [Fact]
+    public async Task RunAsync_NoRestoreSkipsGuestDependencyInstallation()
+    {
+        var root = _workspace.WorkspaceRoot;
+        var appHostFile = new FileInfo(Path.Combine(root.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var toolsDirectory = root.CreateSubdirectory("tools");
+        ProcessTestHelpers.CreateScript(
+            toolsDirectory,
+            "npm",
+            "printf installed > install-invoked.txt",
+            "@echo off\r\necho installed > install-invoked.txt");
+        var guestPath = ProcessTestHelpers.CreateScript(
+            toolsDirectory,
+            "guest-run",
+            "printf started > guest-started.txt\nexit 23",
+            "@echo off\r\necho started > guest-started.txt\r\nexit /b 23");
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = "test/runtime",
+            DisplayName = "Test",
+            CodeGenLanguage = "Test",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = new CommandSpec { Command = guestPath, Args = [] },
+            InstallDependencies = new CommandSpec { Command = "npm", Args = ["install"] }
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec })
+        };
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: sessionFactory);
+
+        var result = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = root,
+            NoRestore = true,
+            EnvironmentVariables = new Dictionary<string, string>
+            {
+                ["PATH"] = toolsDirectory.FullName + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH")
+            }
+        }, TestContext.Current.CancellationToken);
+
+        Assert.False(File.Exists(Path.Combine(root.FullName, "install-invoked.txt")));
+        Assert.True(File.Exists(Path.Combine(root.FullName, "guest-started.txt")));
+        Assert.NotEqual(0, result);
+    }
+
+    [Theory]
+    [InlineData(false, 0, true)]
+    [InlineData(true, 0, true)]
+    [InlineData(false, 23, false)]
+    [InlineData(true, 23, false)]
+    public async Task BuildAndGenerateSdkAsync_UsesInstallIntentAndPropagatesFailure(bool updateDependencies, int npmExitCode, bool expectedSuccess)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "package-lock.json"), "{}");
+        var toolsDirectory = _workspace.CreateDirectory("tools");
+        var npmPath = Path.Combine(toolsDirectory.FullName, OperatingSystem.IsWindows() ? "npm.cmd" : "npm");
+        var expectedCommand = updateDependencies ? "install" : "ci";
+        var script = OperatingSystem.IsWindows()
+            ? $"""
+              @echo off
+              echo npm %1
+              if not "%1"=="{expectedCommand}" exit /b 99
+              exit /b {npmExitCode}
+              """
+            : $"""
+              #!/bin/sh
+              echo "npm $1"
+              [ "$1" = "{expectedCommand}" ] || exit 99
+              exit {npmExitCode}
+              """;
+        await File.WriteAllTextAsync(npmPath, script);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(npmPath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        var runtimeSpec = new RuntimeSpec
+        {
+            Language = KnownLanguageId.TypeScript,
+            DisplayName = "TypeScript (Node.js)",
+            CodeGenLanguage = "TypeScript",
+            DetectionPatterns = ["apphost.ts"],
+            Execute = new CommandSpec { Command = "node", Args = ["apphost.js"] },
+            InstallDependencies = new CommandSpec
+            {
+                Command = "npm",
+                Args = ["install"],
+                EnvironmentVariables = new Dictionary<string, string> { ["PATH"] = toolsDirectory.FullName }
+            }
+        };
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            Session = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec })
+        };
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) =>
+                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var interactionService = new TestInteractionService();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: sessionFactory);
+
+        var success = await project.BuildAndGenerateSdkAsync(_workspace.WorkspaceRoot, updateDependencies, cancellationToken: CancellationToken.None);
+
+        Assert.Equal(expectedSuccess, success);
+        if (!expectedSuccess)
+        {
+            Assert.Equal(
+                [(OutputLineStream.StdOut, $"npm {expectedCommand}"), (OutputLineStream.StdErr, ErrorStrings.NpmAuditRetryHint)],
+                interactionService.DisplayedLines);
+        }
     }
 
     [Fact]
