@@ -31,6 +31,9 @@ internal sealed class AgentConfigurationTestContext : IDisposable
     public AgentConfigurationTestContext(ITestOutputHelper output, string? aspireHomeDirectoryName = null)
     {
         Workspace = TemporaryWorkspace.Create(output);
+        // Bound OpenCode's ancestor search so a temp directory under the user's
+        // profile cannot pick up their real .opencode settings.
+        Workspace.CreateDirectory(".git");
         Project = Workspace.CreateDirectory("project");
         Home = Workspace.CreateDirectory("home");
         _variables = new()

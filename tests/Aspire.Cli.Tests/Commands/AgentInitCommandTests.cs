@@ -1377,6 +1377,34 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("""{"skills":{"urls":[]}}""", false)]
+    [InlineData("""{"skills":{"urls":["https://example.com/team/"]}}""", false)]
+    [InlineData("""{"skills":["./team-skills"]}""", false)]
+    [InlineData("""{"skills":{"paths":["./team-skills"]}}""", true)]
+    public async Task Remote_RemovesGlobalOpenCodeCopyOnlyWhenProjectInheritsCatalog(string projectSettings, bool removed)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillDirectory = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire");
+        var skillPath = Path.Combine(skillDirectory, "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        var projectPath = Path.Combine(context.Project.FullName, "opencode.json");
+        await AgentConfigurationTestContext.WriteAsync(projectPath, projectSettings);
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents opencode --scope global --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(projectSettings, await File.ReadAllTextAsync(projectPath));
+        Assert.Equal(!removed, Directory.Exists(skillDirectory));
+        if (!removed)
+        {
+            Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        }
+    }
+
+    [Theory]
     [InlineData("not-selected")]
     [InlineData("registration-failed")]
     [InlineData("project-scope")]
@@ -1443,6 +1471,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     [InlineData("copilot", "other-scope", false)]
     [InlineData("opencode", "selected-scope", true)]
     [InlineData("opencode", "inline-config", false)]
+    [InlineData("opencode", "inline-override", false)]
     public async Task Remote_RemovesSkillCopiesOnlyWhenSelectedScopeHasAspireSkills(string agent, string replacement, bool removed)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
@@ -1467,6 +1496,12 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             case "inline-config":
                 context.SetVariable("OPENCODE_CONFIG_CONTENT", settings);
                 break;
+            case "inline-override":
+                // With new registrations disabled, the existing catalog reaches the
+                // cleanup check without an earlier inline configuration conflict.
+                await AgentConfigurationTestContext.WriteAsync(settingsPath, settings);
+                context.SetVariable("OPENCODE_CONFIG_CONTENT", """{"skills":{"urls":[]}}""");
+                break;
         }
         using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
 
@@ -1475,7 +1510,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(!removed, Directory.Exists(skillDirectory));
-        if (replacement == "selected-scope")
+        if (replacement is "selected-scope" or "inline-override")
         {
             Assert.Equal(settings, await File.ReadAllTextAsync(settingsPath));
         }
