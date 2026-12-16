@@ -175,10 +175,8 @@ internal sealed partial class AnalysisPublisher
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
         var effects = new PullRequestEffects(_github, _diagnostics);
-        if (await effects.GetStaleReasonAsync(run) is { } stale)
+        if (await SkipStaleAttemptAsync())
         {
-            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
-            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
             return;
         }
         cancellationToken.ThrowIfCancellationRequested();
@@ -188,15 +186,38 @@ internal sealed partial class AnalysisPublisher
             await effects.RerunFailedJobsAsync(run);
         }
 
-        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
+        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason);
+        var listedIssues = PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses).ToArray();
+        if (listedIssues.Length > 0)
         {
-            TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
-                _githubApi, _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses), cancellationToken),
-        };
+            details = details with
+            {
+                TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
+                    _githubApi, _repository, analysis.TrackedCauses, listedIssues, cancellationToken),
+            };
+        }
         var body = decision.Retry
             ? PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber)
             : PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details);
+
+        // The title lookup can outlast the first check. An accepted rerun, however, advances the attempt by design.
+        if (!decision.Retry && listedIssues.Length > 0 && await SkipStaleAttemptAsync())
+        {
+            return;
+        }
         await effects.UpsertCommentAsync(run, body, decision.Retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, report.Verdict);
+
+        async Task<bool> SkipStaleAttemptAsync()
+        {
+            if (await effects.GetStaleReasonAsync(run) is not { } stale)
+            {
+                return false;
+            }
+
+            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
+            return true;
+        }
     }
 
     private List<PreparedCause> PrepareCauses(ValidatedAnalysis analysis, JsonNode runId, CauseHistoryStore store)

@@ -229,12 +229,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         var tracked = scenario is "tracked" or "tracked-closed" or "title-unavailable" or "title-timeout";
         if (tracked)
         {
-            var paths = new EvidencePaths(EvidenceDirectory);
-            Directory.CreateDirectory(paths.PriorCausesDirectory);
-            await File.WriteAllTextAsync(paths.PriorCause("debugger-timeout.json"),
-                """{"id":"debugger-timeout","type":"flaky-test","title":"Old title","test_name":"Tests.Other","occurrences":[]}""");
-            await File.WriteAllTextAsync(paths.PriorCauseIndex,
-                """[{"id":"debugger-timeout","title":"Old title","issue_url":"https://github.com/microsoft/aspire/issues/456"}]""");
+            await WriteTrackedDebuggerCauseAsync();
             if (scenario == "title-unavailable")
             {
                 await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-lookup-failure"), "");
@@ -337,6 +332,58 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
         Assert.Equal(1, branch.ExitCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [RequiresTools(["git"])]
+    public async Task FinalPullRequestReportRechecksActionabilityAfterIssueTitleLookup(bool pushDuringLookup)
+    {
+        await WriteGroupedFixtureAsync(pullRequest: true);
+        await WriteTrackedDebuggerCauseAsync();
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-details.json"),
+            """{"number":456,"title":"Debugger timeout"}""");
+        var summaryPath = Path.Combine(_workspace.Path, "ci-analysis-output", "analysis-result.json");
+        var summary = JsonNode.Parse(await File.ReadAllTextAsync(summaryPath))!;
+        summary["verdict"] = "mixed";
+        summary["failed_jobs"]![0]!["classification"] = "code-issue";
+        await File.WriteAllTextAsync(summaryPath, summary.ToJsonString());
+
+        if (pushDuringLookup)
+        {
+            await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "advance-pr-head-on-issue-lookup"), "");
+        }
+
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
+
+        Assert.Equal(0, result.ExitCode);
+        const string pull = "GET /repos/microsoft/aspire/pulls/42";
+        const string run = "GET /repos/microsoft/aspire/actions/runs/123";
+        string[] checks = [pull, run, "GET /repos/microsoft/aspire/issues/456", pull, run];
+        if (pushDuringLookup)
+        {
+            Assert.Empty(PublicationMutations);
+            Assert.Equal(checks, PublicationCalls);
+            Assert.Contains("PR #42 has newer commits than the analyzed run", result.Output, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal([.. checks, "GET /repos/microsoft/aspire/issues/42/comments?per_page=100", "POST /repos/microsoft/aspire/issues/42/comments"],
+                PublicationCalls);
+            var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
+            Assert.Contains("**Cause:** [Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456)", comment, StringComparison.Ordinal);
+        }
+    }
+
+    private async Task WriteTrackedDebuggerCauseAsync()
+    {
+        var paths = new EvidencePaths(EvidenceDirectory);
+        Directory.CreateDirectory(paths.PriorCausesDirectory);
+        await File.WriteAllTextAsync(paths.PriorCause("debugger-timeout.json"),
+            """{"id":"debugger-timeout","type":"flaky-test","title":"Old title","test_name":"Tests.Other","occurrences":[]}""");
+        await File.WriteAllTextAsync(paths.PriorCauseIndex,
+            """[{"id":"debugger-timeout","title":"Old title","issue_url":"https://github.com/microsoft/aspire/issues/456"}]""");
     }
 
     [Theory]

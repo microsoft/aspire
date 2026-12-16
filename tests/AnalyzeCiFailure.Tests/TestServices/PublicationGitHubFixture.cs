@@ -45,11 +45,16 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
                 throw new InvalidOperationException("The stalled issue lookup did not observe cancellation.");
             }
 
+            if (endpoint == "issues/456" && Exists("advance-pr-head-on-issue-lookup"))
+            {
+                File.WriteAllText(At("pr-head.txt"), "new-pr-head");
+            }
+
             return endpoint switch
             {
                 "labels/main-ci-break" => Exists("existing-main-label")
                     ? Json("""{"name":"main-ci-break","color":"000000"}""") : Failure(HttpStatusCode.NotFound),
-                "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":false,"head":{"sha":"pr-head"}}"""),
+                "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":false,"head":{"sha":"{{{Read("pr-head.txt", "pr-head")}}}"}}"""),
                 "actions/runs/123" => Json("""{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}"""),
                 "issues/42/comments" => fixture.Pages(request, Read("comments.json", "[[]]")),
                 "issues/77/comments" => Json(Read("overflow-comments.json", "[]")),
