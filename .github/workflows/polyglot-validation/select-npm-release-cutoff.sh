@@ -17,7 +17,7 @@
 # Such gaps last minutes, so a slightly older cutoff resolves. Candidate cutoffs are tried from
 # youngest to oldest, starting at the caller's npm_config_before (a UTC timestamp such as
 # 2026-12-02T17:19:44Z; 24 hours ago when unset). Each later candidate is that base minus an offset from
-# NPM_RELEASE_CUTOFF_OFFSETS_MINUTES (default "0 15 30 60 120 240 720 1440"). Resolution uses the same npm
+# NPM_RELEASE_CUTOFF_OFFSETS_MINUTES (default "0 5 10 15 20 25 30 45 60 90 120 240 720 1440"). Resolution uses the same npm
 # that will install the projects, and only an ETARGET failure moves to the next candidate. Any other
 # failure (for example an unreachable registry) stops at once.
 set -euo pipefail
@@ -52,7 +52,7 @@ else
     base_epoch="$(( $(date -u '+%s') - 24 * 60 * 60 ))"
 fi
 
-CUTOFF_OFFSETS_MINUTES="${NPM_RELEASE_CUTOFF_OFFSETS_MINUTES:-0 15 30 60 120 240 720 1440}"
+CUTOFF_OFFSETS_MINUTES="${NPM_RELEASE_CUTOFF_OFFSETS_MINUTES:-0 5 10 15 20 25 30 45 60 90 120 240 720 1440}"
 for offset in $CUTOFF_OFFSETS_MINUTES; do
     if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
         echo "Invalid cutoff offset '$offset': offsets must be whole minutes, 0 or more." >&2

@@ -60,8 +60,8 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         var result = await RunAsync(npm, [project], inheritedCutoff: "2026-12-02T17:19:44Z");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(["2026-12-02T17:19:44Z", "2026-12-02T17:04:44Z", "2026-12-02T16:49:44Z"], npm.ReadAttempts());
-        Assert.Equal("2026-12-02T16:49:44Z", result.Stdout.Trim());
+        Assert.Equal(["2026-12-02T17:19:44Z", "2026-12-02T17:14:44Z", "2026-12-02T17:09:44Z"], npm.ReadAttempts());
+        Assert.Equal("2026-12-02T17:09:44Z", result.Stdout.Trim());
         Assert.Contains("@babel/code-frame@^7.29.17", result.Stderr);
     }
 
@@ -75,7 +75,22 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         var result = await RunAsync(npm, [project], inheritedCutoff: "2026-12-02T17:19:44Z");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("2026-12-02T17:04:44Z", result.Stdout.Trim());
+        Assert.Equal("2026-12-02T17:09:44Z", result.Stdout.Trim());
+    }
+
+    [Fact]
+    [RequiresTools(["bash"])]
+    public async Task FindsWorkingCutoffJustBelowSplitWhenFirstRetriesWouldOvershootWindow()
+    {
+        var project = CreateProject("web");
+        var npm = await CreateNpmStubAsync(Enumerable.Repeat("window", 14).ToArray());
+
+        // The working window ends at 17:14:00Z and starts at 17:00:00Z; a 15-minute first retry from 17:14:44Z
+        // would land at 16:59:44Z, before the window, and every later candidate would be older still.
+        var result = await RunAsync(npm, [project], inheritedCutoff: "2026-12-02T17:14:44Z");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("2026-12-02T17:09:44Z", result.Stdout.Trim());
     }
 
     [Fact]
