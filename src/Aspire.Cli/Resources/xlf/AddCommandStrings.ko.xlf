@@ -94,7 +94,7 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchIncomplete">
         <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
-        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <target state="translated">통합 검색이 완료되지 않아 패키지가 반환되지 않았습니다. 검색 경고를 해결하고 다시 시도하세요.</target>
         <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
@@ -109,7 +109,7 @@
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
         <source>No integration packages were found. Check your integration sources and package patterns.</source>
-        <target state="new">No integration packages were found. Check your integration sources and package patterns.</target>
+        <target state="translated">통합 패키지를 찾을 수 없습니다. 통합 소스와 패키지 패턴을 확인하세요.</target>
         <note>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">

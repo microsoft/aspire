@@ -13,7 +13,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies trusted evidence construction, immutable facts and rejection of unsupported authority.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData("""{"test":"Test","display_test":"Test","job":"Tests","error":false,"stack_trace":"","standard_output":"","standard_error":""}""")]
@@ -232,7 +232,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task DestinationRejectionPrecedesOptionalMetadataParsing()
     {
         await WriteGroupedFixtureAsync();
@@ -261,7 +261,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task PureCodeIssuePublicationDoesNotReadOptionalMetadata()
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
@@ -298,7 +298,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task PublicationUsesValidatedEvidenceAfterSourceFilesChange()
     {
         await WriteGroupedFixtureAsync();
@@ -342,9 +342,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             candidateHistoryStatus: $$"""{"state":"{{state}}"}""");
 
         var output = Path.Combine(_workspace.Path, "summary.json");
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
         Assert.Null(summary["main_context"]!["candidate_merges"]);
         Assert.Equal(state, summary["main_context"]!["candidate_merge_history_state"]!.GetValue<string>());
@@ -372,9 +371,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var original = await File.ReadAllTextAsync(capture);
         var output = Path.Combine(_workspace.Path, "summary.json");
 
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         Assert.Equal(original, await File.ReadAllTextAsync(capture));
         await Verifier.Verify(await File.ReadAllTextAsync(output), "json").UseDirectory("Snapshots");
     }
@@ -407,9 +405,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             """[{"sha":"candidate","pull_request":false}]""");
         var output = Path.Combine(_workspace.Path, "summary.json");
 
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         await Verifier.Verify(await File.ReadAllTextAsync(output), "json").UseDirectory("Snapshots");
     }
 
@@ -429,9 +426,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             candidateHistoryStatus: $$"""{"state":"{{state}}"}""");
         var output = Path.Combine(_workspace.Path, "summary.json");
 
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
         Assert.Null(summary["triggering_merge_pr"]);
     }

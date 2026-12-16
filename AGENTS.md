@@ -464,6 +464,8 @@ dotnet build /t:UpdateXlf <path-to-project.csproj>
 
 Do not manually edit `*.xlf` files. They are updated by the `UpdateXlf` MSBuild target (provided by [Microsoft.DotNet.XliffTasks](https://github.com/dotnet/arcade/tree/main/src/Microsoft.DotNet.XliffTasks)).
 
+When you add a string to a neutral `.resx` file (one with a matching `*.Designer.cs`) or change its English value, add or update its `<comment>` translator note in the same change. Say where the text appears, describe each `{N}` placeholder by index with an example, and describe any markup (Markdown, Spectre.Console, HTML) that must stay unchanged. Keep commands, flags, and fixed URLs out of the value; pass them from code as numbered placeholders. See [Translator notes](docs/contributing.md#translator-notes) for examples. `dotnet build` reports `RESXNOTE001` for a new or changed string that is missing a note or doesn't mention every placeholder, in both local and CI builds, so build the project before you push. The build doesn't report a string whose key and English value match a baseline entry, so still write its note. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`.
+
 ## Markdown files
 
 * Markdown files should not have multiple consecutive blank lines.
@@ -486,7 +488,7 @@ conflicting context rather than waiting for an error to reveal stale guidance.
 
 ## Aspire VS Code Extension
 
-* When displaying text to the user, ensure that the strings are localized. New localized strings must be put both in the extension `package.nls.json` and also `src/loc/strings.ts`.
+* When displaying text to the user, ensure that the strings are localized. Put runtime strings in `src/loc/strings.ts` as `vscode.l10n.t` calls and `package.json` contribution strings in `package.nls.json`, then run `yarn run localize` from `extension/`.
 
 ## Available Skills
 
@@ -524,6 +526,7 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `src/Aspire.Dashboard/**/*.{cs,razor,js}` | `.github/instructions/dashboard.instructions.md` - Dashboard review patterns |
 | `src/Aspire.Cli/**/*.cs` | `.github/instructions/cli.instructions.md` - CLI application review guidance |
 | `src/Components/**/*.cs` | `.github/instructions/components.instructions.md` - Client integration review patterns |
+| `src/**/*.resx` | `.github/instructions/resx.instructions.md` - Translator notes for English resources |
 | `src/Aspire.Hosting*/README.md` | `.github/instructions/hosting-readme.instructions.md` - Hosting integration READMEs |
 | `src/Components/**/README.md` | `.github/instructions/client-readme.instructions.md` - Client integration READMEs |
 | `tools/QuarantineTools/*` | `.github/instructions/quarantine.instructions.md` - QuarantineTools usage |
@@ -532,3 +535,4 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `tests/Infrastructure.Tests/**` | `.github/instructions/infrastructure-tests.instructions.md` - Behavioral infrastructure tests and build-time validation |
 | `eng/github-ci/**`, `tools/SelectTests/**`, `tests/Infrastructure.Tests/TestTriggerMap/**`, `.github/actions/select-tests/**` | `.github/instructions/test-trigger-map.instructions.md` - Test-selection routing and regression coverage |
 | `eng/scripts/get-aspire-cli*.sh`, `eng/scripts/get-aspire-cli*.ps1` | `.github/instructions/acquisition-tests.instructions.md` - CLI acquisition script tests |
+| `extension/**` | `.github/instructions/vscode-extension-localization.instructions.md` - VS Code extension localization review |

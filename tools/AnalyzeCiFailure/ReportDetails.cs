@@ -44,14 +44,26 @@ internal static partial class ReportDetails
             }
             else
             {
-                Console.WriteLine($"::warning::Discarded the proposed error excerpt for job {id} because it does not occur in the captured log or annotations.");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Discarded the proposed error excerpt for job {id} because it does not occur in the captured log or annotations.");
             }
         }
         return verified.ToImmutable();
     }
 
+    internal static ImmutableDictionary<string, TrackedCauseDetails> ReadTrackedCauses(EvidencePaths paths, ValidatedAnalysis analysis, string repository)
+    {
+        var urls = ReadCauseIssueUrls(paths, analysis, repository);
+        var occurrences = ReadCauseOccurrences(paths, analysis.Causes, repository);
+        return urls.Keys.Union(occurrences.Keys, StringComparer.Ordinal).ToImmutableDictionary(
+            id => id,
+            id => new TrackedCauseDetails(
+                urls.TryGetValue(id, out var url) ? new CauseIssueReference(url, null) : null,
+                occurrences.GetValueOrDefault(id)),
+            StringComparer.Ordinal);
+    }
+
     /// <summary>Reads tracking-issue links for referenced existing causes from the collected prior-cause catalogue.</summary>
-    internal static ImmutableDictionary<string, string> ReadCauseIssueUrls(EvidencePaths paths, ValidatedAnalysis analysis, string repository)
+    private static ImmutableDictionary<string, string> ReadCauseIssueUrls(EvidencePaths paths, ValidatedAnalysis analysis, string repository)
     {
         var existing = analysis.Causes.Where(cause => cause.IsExistingProposal).Select(cause => cause.Id).ToHashSet(StringComparer.Ordinal);
         var urls = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
@@ -74,7 +86,7 @@ internal static partial class ReportDetails
         }
         catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
         {
-            Console.WriteLine($"::warning::Unable to read cause issue links: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to read cause issue links: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
         }
         return urls.ToImmutable();
     }
@@ -123,7 +135,7 @@ internal static partial class ReportDetails
             }
             catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
             {
-                Console.WriteLine($"::warning::Unable to read occurrences for cause {cause.Id}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Unable to read occurrences for cause {cause.Id}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
             }
         }
         return result.ToImmutable();

@@ -87,6 +87,16 @@ public sealed class GitHubApiClient : IDisposable
         return new GitHubApiClient(http, GetDefaultTokenAsync, new Uri("https://api.github.com/")) { _ownsHttpClient = true };
     }
 
+    /// <summary>
+    /// Creates a client that shares this client's transport and API origin but authenticates with <paramref name="token"/>.
+    /// The new client doesn't own the transport, so dispose it before this client.
+    /// </summary>
+    public GitHubApiClient WithToken(string token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        return new GitHubApiClient(_httpClient, _ => Task.FromResult(token), _apiBaseUri);
+    }
+
     /// <summary>Gets a JSON response, bounded to 16 MiB.</summary>
     public Task<JsonNode?> GetJsonAsync(string endpoint, CancellationToken cancellationToken)
         => SendJsonAsync(HttpMethod.Get, endpoint, body: null, HttpStatusCode.OK, cancellationToken);

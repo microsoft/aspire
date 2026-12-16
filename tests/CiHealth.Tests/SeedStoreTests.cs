@@ -22,9 +22,9 @@ public class SeedStoreTests
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         try
         {
-            var execution = ProcessRunner.RunCancelableAsync("/bin/sh",
+            var execution = ProcessRunner.RunAsync("/bin/sh",
                 ["-c", "printf '%s' \"$$\" > pending; mv pending ready; exec sleep 120"],
-                scratch.FullName, null, null, cancellation.Token);
+                scratch.FullName, cancellationToken: cancellation.Token);
             using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var ready = Path.Combine(scratch.FullName, "ready");
             while (!File.Exists(ready))

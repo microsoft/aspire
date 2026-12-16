@@ -135,8 +135,8 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
         Regex.IsMatch(value, @"\A[0-9a-f]{40}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     internal static Task<ProcessResult> RunGitAsync(string directory, string[] args, CancellationToken cancellationToken) =>
-        ProcessRunner.RunCancelableAsync("git", ["--no-pager", .. args], directory,
-            new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }, null, cancellationToken);
+        ProcessRunner.RunAsync("git", ["--no-pager", .. args], directory,
+            new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }, cancellationToken: cancellationToken);
 
     private static SeedGitException GitFailure(string operation, ProcessResult result)
     {
