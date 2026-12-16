@@ -800,7 +800,7 @@ public static class AzureStorageExtensions
         return builder.WithRoleAssignments(target, builtInRoles);
     }
 
-    private static string GetUniqueBicepIdentifier(string identifier, HashSet<string> usedIdentifiers)
+    internal static string GetUniqueBicepIdentifier(string identifier, HashSet<string> usedIdentifiers)
     {
         var candidate = identifier;
         for (var i = 1; !usedIdentifiers.Add(candidate); i++)

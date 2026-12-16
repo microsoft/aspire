@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREAZURE008 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using Aspire.Hosting.ApplicationModel;
+using Azure.Provisioning;
 using Azure.Provisioning.Primitives;
 using Azure.Provisioning.Storage;
 
@@ -15,7 +17,7 @@ namespace Aspire.Hosting.Azure;
 /// <param name="name">The name of the resource.</param>
 /// <param name="configureInfrastructure">Callback to configure the Azure resources.</param>
 public class AzureStorageResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
-    : AzureProvisioningResource(name, configureInfrastructure), IResourceWithEndpoints, IResourceWithAzureFunctionsConfig, IAzureNspAssociationTarget
+    : AzureProvisioningResource(name, configureInfrastructure), IResourceWithEndpoints, IResourceWithAzureFunctionsConfig, IAzureNspAssociationTarget, IAzureDiagnosticSettingsTarget
 {
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Storage";
@@ -205,5 +207,66 @@ public class AzureStorageResource(string name, Action<AzureResourceInfrastructur
 
         infra.Add(account);
         return account;
+    }
+
+    IEnumerable<AzureDiagnosticSettingsScope> IAzureDiagnosticSettingsTarget.GetDiagnosticSettingsScopes(AzureResourceInfrastructure infrastructure)
+    {
+        var account = (StorageAccount)AddAsExistingResource(infrastructure);
+        var resources = infrastructure.GetProvisionableResources().ToList();
+        var usedIdentifiers = new HashSet<string>(resources.OfType<NamedProvisionableConstruct>().Select(r => r.BicepIdentifier), StringComparer.OrdinalIgnoreCase);
+
+        // Resource logs are emitted by each storage service, not by the account, which only emits metrics.
+        // https://learn.microsoft.com/azure/storage/blobs/monitor-blob-storage
+        IReadOnlyList<string> serviceLogs = ["allLogs"];
+        IReadOnlyList<string> metrics = ["Transaction"];
+
+        // Premium block blob (and legacy blob) accounts only have a blob service, and premium file share accounts
+        // only have a file service; a diagnostic setting scoped to a missing service fails the deployment.
+        // https://learn.microsoft.com/azure/storage/common/storage-account-overview#types-of-storage-accounts
+        // The kind is only known when the module sets it as a literal, so existing accounts are assumed to be
+        // general-purpose v2 accounts.
+        var kind = ((IBicepValue)account.Kind).Kind == BicepValueKind.Literal ? account.Kind.Value : StorageKind.StorageV2;
+        var (hasBlobService, hasQueueAndTableServices, hasFileService) = kind switch
+        {
+            StorageKind.BlockBlobStorage or StorageKind.BlobStorage => (true, false, false),
+            StorageKind.FileStorage => (false, false, true),
+            _ => (true, true, true)
+        };
+
+        List<AzureDiagnosticSettingsScope> scopes = [new(account) { DefaultMetricCategories = metrics }];
+
+        // Services the module doesn't declare are referenced as existing, so the deployment doesn't PUT
+        // (and reset the properties of) a service that only exists implicitly on the account.
+        if (hasBlobService)
+        {
+            AddServiceScope(resources.OfType<BlobService>().FirstOrDefault(s => ReferenceEquals(s.Parent, account))
+                ?? AddService(BlobService.FromExisting(AzureStorageExtensions.GetUniqueBicepIdentifier("blobs", usedIdentifiers)), s => s.Parent = account));
+        }
+
+        if (hasQueueAndTableServices)
+        {
+            AddServiceScope(resources.OfType<QueueService>().FirstOrDefault(s => ReferenceEquals(s.Parent, account))
+                ?? AddService(QueueService.FromExisting(AzureStorageExtensions.GetUniqueBicepIdentifier("queues", usedIdentifiers)), s => s.Parent = account));
+            AddServiceScope(resources.OfType<TableService>().FirstOrDefault(s => ReferenceEquals(s.Parent, account))
+                ?? AddService(TableService.FromExisting(AzureStorageExtensions.GetUniqueBicepIdentifier("tables", usedIdentifiers)), s => s.Parent = account));
+        }
+
+        if (hasFileService)
+        {
+            AddServiceScope(resources.OfType<FileService>().FirstOrDefault(s => ReferenceEquals(s.Parent, account))
+                ?? AddService(FileService.FromExisting(AzureStorageExtensions.GetUniqueBicepIdentifier("files", usedIdentifiers)), s => s.Parent = account));
+        }
+
+        return scopes;
+
+        void AddServiceScope(ProvisionableResource service) =>
+            scopes.Add(new(service) { DefaultLogCategoryGroups = serviceLogs, DefaultMetricCategories = metrics });
+
+        T AddService<T>(T service, Action<T> setParent) where T : ProvisionableResource
+        {
+            setParent(service);
+            infrastructure.Add(service);
+            return service;
+        }
     }
 }

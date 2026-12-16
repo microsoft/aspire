@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREAZURE008 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using Aspire.Hosting.ApplicationModel;
 using Azure.Provisioning.KeyVault;
@@ -15,7 +16,7 @@ namespace Aspire.Hosting.Azure;
 /// <param name="name">The name of the resource.</param>
 /// <param name="configureInfrastructure">Callback to configure the Azure resources.</param>
 public class AzureKeyVaultResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
-    : AzureProvisioningResource(name, configureInfrastructure), IResourceWithEndpoints, IResourceWithConnectionString, IAzureKeyVaultResource, IAzurePrivateEndpointTarget, IAzureNspAssociationTarget
+    : AzureProvisioningResource(name, configureInfrastructure), IResourceWithEndpoints, IResourceWithConnectionString, IAzureKeyVaultResource, IAzurePrivateEndpointTarget, IAzureNspAssociationTarget, IAzureDiagnosticSettingsTarget
 {
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Key Vault";
@@ -164,4 +165,10 @@ public class AzureKeyVaultResource(string name, Action<AzureResourceInfrastructu
     IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateLinkGroupIds() => ["vault"];
 
     IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateDnsZoneNames() => ["privatelink.vaultcore.azure.net"];
+
+    // https://learn.microsoft.com/azure/key-vault/general/monitor-key-vault-reference
+    IEnumerable<AzureDiagnosticSettingsScope> IAzureDiagnosticSettingsTarget.GetDiagnosticSettingsScopes(AzureResourceInfrastructure infrastructure) =>
+    [
+        new(AddAsExistingResource(infrastructure)) { DefaultLogCategoryGroups = ["allLogs"], DefaultMetricCategories = ["AllMetrics"] }
+    ];
 }
