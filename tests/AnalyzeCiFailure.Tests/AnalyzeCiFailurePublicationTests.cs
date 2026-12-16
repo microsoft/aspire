@@ -40,6 +40,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     public void PublisherRejectsInvalidArgumentsDuringConstruction(string repository, string observedAt, string message)
     {
         var memoryDirectory = Path.Combine(_workspace.Path, "memory-repo");
+        var github = CreateGitHubClient();
 
         var error = Assert.Throws<AnalyzeCiFailure.ValidationException>(() =>
             new AnalyzeCiFailure.AnalysisPublisher(
@@ -49,7 +50,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 repository,
                 observedAt,
                 new AnalyzeCiFailure.AnalysisDiagnostics(),
-                CreateGitHubClient()));
+                github,
+                github));
 
         Assert.Equal(message, error.Message);
         Assert.False(Directory.Exists(memoryDirectory));
@@ -519,6 +521,26 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         Assert.Equal(
             ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/check-runs"],
             PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("app-token")]
+    [RequiresTools(["git"])]
+    public async Task MainPublicationCreatesTheCheckRunWithTheChecksTokenWhenProvided(string checksToken)
+    {
+        await WriteMainInfrastructureFixtureAsync(attempt: 1);
+        PublicationChecksToken = checksToken;
+
+        var result = await RunSuccessfulGroupedPublicationAsync();
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(
+            [
+                "POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs fixture-token",
+                $"POST /repos/microsoft/aspire/check-runs {(checksToken.Length == 0 ? "fixture-token" : checksToken)}",
+            ],
+            PublicationMutations.Select(request => $"{request["method"]} {request["path"]} {request["token"]}"));
     }
 
     [Theory]

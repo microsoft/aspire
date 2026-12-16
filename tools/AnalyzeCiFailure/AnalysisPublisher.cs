@@ -26,7 +26,9 @@ internal sealed partial class AnalysisPublisher
     private AnalyzerCommandExecutor _command;
     private readonly AnalysisDiagnostics _diagnostics;
     private readonly GitHubApiClient _githubApi;
+    private readonly GitHubApiClient _checksGitHubApi;
     private AnalysisGitHubClient _github;
+    private AnalysisGitHubClient _checksGitHub;
 
     /// <param name="workingDirectory">Repository checkout used for GitHub and Git subprocesses.</param>
     /// <param name="requestDirectory">Directory used for temporary issue bodies and PR comment requests.</param>
@@ -34,6 +36,8 @@ internal sealed partial class AnalysisPublisher
     /// <param name="repository">GitHub repository in owner/name form.</param>
     /// <param name="observedAt">Timestamp recorded for new run occurrences.</param>
     /// <param name="diagnostics">Caller-owned decisions and confirmed publication receipts.</param>
+    /// <param name="github">Client for every GitHub effect except the check run.</param>
+    /// <param name="checksGitHub">Client that creates the check run. It can be <paramref name="github"/>.</param>
     internal AnalysisPublisher(
         string workingDirectory,
         string requestDirectory,
@@ -41,7 +45,8 @@ internal sealed partial class AnalysisPublisher
         string repository,
         string observedAt,
         AnalysisDiagnostics diagnostics,
-        GitHubApiClient github)
+        GitHubApiClient github,
+        GitHubApiClient checksGitHub)
     {
         if (!GitHubRepositoryNameRegex().IsMatch(repository))
         {
@@ -64,7 +69,9 @@ internal sealed partial class AnalysisPublisher
         _command = new AnalyzerCommandExecutor(workingDirectory);
         _diagnostics = diagnostics;
         _githubApi = github;
+        _checksGitHubApi = checksGitHub;
         _github = new AnalysisGitHubClient(github, CancellationToken.None);
+        _checksGitHub = new AnalysisGitHubClient(checksGitHub, CancellationToken.None);
     }
 
     public async Task PublishAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
@@ -72,6 +79,7 @@ internal sealed partial class AnalysisPublisher
         cancellationToken.ThrowIfCancellationRequested();
         _command = new AnalyzerCommandExecutor(_workingDirectory, cancellationToken: cancellationToken);
         _github = new AnalysisGitHubClient(_githubApi, cancellationToken);
+        _checksGitHub = new AnalysisGitHubClient(_checksGitHubApi, cancellationToken);
         Directory.CreateDirectory(_requestDirectory);
 
         // Pull-request analyses run concurrently, so they only retry and comment. They never write cause
@@ -149,7 +157,7 @@ internal sealed partial class AnalysisPublisher
         await GitHubActionsIntegration.AppendStepSummaryAsync("### Main CI failure decision\n\n" + markdown, cancellationToken);
         if (!superseded)
         {
-            await AnalysisCheckRun.CreateAsync(_github, _diagnostics, analysis, decision, markdown, cancellationToken);
+            await AnalysisCheckRun.CreateAsync(_checksGitHub, _diagnostics, analysis, decision, markdown, cancellationToken);
         }
     }
 
@@ -294,7 +302,7 @@ internal sealed partial class AnalysisPublisher
 
     private Task RecordPullRequestDecisionAsync(ValidatedAnalysis analysis, string decision, string? commentUrl, CancellationToken cancellationToken)
         => AnalysisCheckRun.CreateAsync(
-            _github,
+            _checksGitHub,
             _diagnostics,
             analysis,
             decision,

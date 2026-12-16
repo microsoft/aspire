@@ -566,10 +566,17 @@ check run, so it can't hide the newer attempt's decision. This also applies
 when the subject PR is unknown, closed, or locked.
 
 Never make `CI failure analysis` a required check. It's only created when CI
-fails, so a required check would leave passing PRs waiting for it. Check runs
-created with `GITHUB_TOKEN` are attached to a GitHub Actions check suite on the
-commit, and GitHub may ignore their `details_url`, which is why the summary
-also includes the run links.
+fails, so a required check would leave passing PRs waiting for it.
+
+The publish job creates the check run with an `aspire-repo-bot` installation
+token, minted for that job with only `checks: write`. GitHub groups a check run
+under a check suite owned by the app that created it, so the check run appears
+in its own `aspire-repo-bot` group and its Details link opens the analyzer run.
+Every other effect still uses `GITHUB_TOKEN`. When no app token can be minted,
+such as on a fork, the check run is created with `GITHUB_TOKEN` instead. GitHub
+then attaches it to an unrelated GitHub Actions workflow on the commit and may
+ignore its `details_url`, which is why the summary also includes the run links
+([community discussion](https://github.com/orgs/community/discussions/24616)).
 
 Because `transient-infra` requires every failed job and test observation to be
 an infrastructure failure, a `main` retry needs every failure to be

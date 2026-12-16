@@ -15,6 +15,9 @@ public abstract partial class AnalyzeCiFailureScenario
     protected IReadOnlyCollection<string> PublicationCalls => _publicationFixture!.Handler.Requests;
     protected IReadOnlyCollection<JsonObject> PublicationMutations => _publicationFixture!.Mutations;
 
+    /// <summary>Gets or sets the check run token passed to publication commands. Empty means none.</summary>
+    protected string PublicationChecksToken { get; set; } = "";
+
     protected Aspire.TestTools.GitHubApiClient CreatePublicationGitHubClient(bool failIssueCreation = false)
     {
         var ownsHandler = _publicationFixture is null;
@@ -174,6 +177,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 [AnalyzeCiFailure.PullRequestAnalysisMode.EnvironmentVariable] = pullRequestMode ?? "",
                 // Pin the analyzer run identity so check-run links don't depend on the CI run executing the tests.
                 ["GITHUB_RUN_ID"] = "456",
+                [AnalyzeCiFailure.AnalysisCheckRun.TokenEnvironmentVariable] = PublicationChecksToken,
             },
             () => github);
     }

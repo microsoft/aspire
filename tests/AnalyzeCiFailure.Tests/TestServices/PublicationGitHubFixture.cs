@@ -71,7 +71,13 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
 
         var body = request.Content is { } content
             ? JsonNode.Parse(await content.ReadAsStringAsync(cancellationToken))!.AsObject() : null;
-        Mutations.Enqueue(new JsonObject { ["method"] = request.Method.Method, ["path"] = uri.AbsolutePath, ["body"] = body });
+        Mutations.Enqueue(new JsonObject
+        {
+            ["method"] = request.Method.Method,
+            ["path"] = uri.AbsolutePath,
+            ["token"] = request.Headers.Authorization?.Parameter,
+            ["body"] = body,
+        });
         return (request.Method.Method, endpoint) switch
         {
             ("POST", "actions/runs/123/rerun-failed-jobs") => Exists("fail-rerun") ? Failure() : Response(HttpStatusCode.Created),

@@ -305,11 +305,26 @@ safe-outputs:
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
+        # GitHub files a check run created with GITHUB_TOKEN under an arbitrary GitHub Actions workflow on the commit
+        # and ignores its details_url. An app token gives the check run aspire-repo-bot's own check suite and keeps the
+        # link to this run. The analyzer falls back to GITHUB_TOKEN when no token is minted, such as on forks.
+        # https://github.com/orgs/community/discussions/24616
+        - name: Mint check run token
+          id: checks-token
+          continue-on-error: true
+          uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+          with:
+            client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+            private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+            owner: microsoft
+            repositories: aspire
+            permission-checks: write
         - name: Publish analysis history and issues, retry the run, or comment on the PR
           id: publish
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
             EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
+            CI_ANALYSIS_CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           # Shared validation runs in this process before any publication.
           run: |
             dotnet run \

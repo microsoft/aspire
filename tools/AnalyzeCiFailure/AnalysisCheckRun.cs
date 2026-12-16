@@ -21,6 +21,15 @@ internal static class AnalysisCheckRun
 {
     internal const string Name = "CI failure analysis";
 
+    /// <summary>
+    /// Names the environment variable holding a GitHub App installation token with <c>checks: write</c>. GitHub
+    /// assigns a check run to a check suite owned by the app that creates it. A run created with the workflow's
+    /// <c>GITHUB_TOKEN</c> lands in whichever GitHub Actions suite GitHub picks for the commit, and GitHub links it to
+    /// that suite's job instead of its <c>details_url</c>.
+    /// https://github.com/orgs/community/discussions/24616
+    /// </summary>
+    internal const string TokenEnvironmentVariable = "CI_ANALYSIS_CHECKS_TOKEN";
+
     /// <summary>Returns the analyzer's own workflow run URL, or <see langword="null"/> outside GitHub Actions.</summary>
     internal static string? GetAnalysisRunUrl(string repository)
     {
