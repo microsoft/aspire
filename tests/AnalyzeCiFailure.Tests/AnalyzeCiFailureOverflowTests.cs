@@ -381,12 +381,19 @@ public sealed partial class AnalyzeCiFailurePublicationTests
 
         var comment = PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails
         {
-            CauseIssueUrls = causes.ToImmutableDictionary(cause => cause, _ => "https://github.com/microsoft/aspire/issues/12345"),
+            TrackedCauses = causes.Select((cause, index) => (Cause: cause, Issue: index + 1))
+                .ToImmutableDictionary(item => item.Cause, item => new TrackedCauseDetails(
+                    new CauseIssueReference(FormattableString.Invariant($"https://github.com/microsoft/aspire/issues/{item.Issue}"), null), null)),
             Outcome = "**Not retried automatically**: code issue.",
         });
         var minimal = PrCommentRenderer.RenderMinimalReport(report, jobs, runUrl);
 
-        Assert.Equal(10, comment.Split('\n').Count(line => line.StartsWith("[` tracked-cause-", StringComparison.Ordinal)));
+        Assert.Equal("**Cause:** " + string.Join(", ", Enumerable.Range(1, 10).Select(issue =>
+            FormattableString.Invariant($"[#{issue}](https://github.com/microsoft/aspire/issues/{issue})"))),
+            Assert.Single(comment.Split('\n'), line => line.StartsWith("**Cause:**", StringComparison.Ordinal)));
+        Assert.Equal(Enumerable.Range(1, 10).Select(issue =>
+            FormattableString.Invariant($"[#{issue}](https://github.com/microsoft/aspire/issues/{issue})")),
+            comment.Split('\n').Where(line => line.StartsWith("[#", StringComparison.Ordinal)));
         Assert.Contains("Showing 10 of 1000 tracked causes.", comment, StringComparison.Ordinal);
         Assert.Contains("  - [` Job 3 `](https://github.com/microsoft/aspire/actions/runs/123/job/3)", comment, StringComparison.Ordinal);
         // Validation budgets for the tracked-causes section before issue links are resolved.

@@ -2,7 +2,8 @@
 
 At least one suspected test failure cause did not match a tracked cause.
 
-**Summary**: ` Tests.Other ` timed out waiting for the debug adapter\.
+**Summary**: ` Tests.Other ` timed out waiting for the debug adapter\.\
+**Cause:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456)
 
 <details>
 <summary><b>Failure details</b></summary>
@@ -36,7 +37,7 @@ At least one suspected test failure cause did not match a tracked cause.
 <details>
 <summary>Tracked cause (1)</summary>
 
-[` debugger-timeout `](https://github.com/microsoft/aspire/issues/456): Showing 1 most recent of 1 occurrences.
+[\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456): Showing 1 most recent of 1 occurrences.
 
 | Date | Build | Job | Context |
 |------|-------|-----|----|
@@ -47,6 +48,4 @@ At least one suspected test failure cause did not match a tracked cause.
 🤖 *This analysis is AI-generated and may be inaccurate.*
 
 </details>
-
-You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
 

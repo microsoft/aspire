@@ -2,7 +2,8 @@
 
 All suspected test failure causes match previously tracked causes.
 
-**Summary**: Tests failed after a classified failure\.
+**Summary**: Tests failed after a classified failure\.\
+**Cause:** [Sample cause (#456)](https://github.com/microsoft/aspire/issues/456)
 
 <details>
 <summary><b>Failure details</b></summary>
@@ -44,7 +45,7 @@ All suspected test failure causes match previously tracked causes.
 <details>
 <summary>Tracked cause (1)</summary>
 
-[` sample-cause `](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
+[Sample cause (#456)](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
 
 | Date | Build | Job | Context |
 |------|-------|-----|----|
@@ -56,6 +57,4 @@ All suspected test failure causes match previously tracked causes.
 🤖 *This analysis is AI-generated and may be inaccurate.*
 
 </details>
-
-You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
 

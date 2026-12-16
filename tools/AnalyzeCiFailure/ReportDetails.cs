@@ -50,8 +50,20 @@ internal static partial class ReportDetails
         return verified.ToImmutable();
     }
 
+    internal static ImmutableDictionary<string, TrackedCauseDetails> ReadTrackedCauses(EvidencePaths paths, ValidatedAnalysis analysis, string repository)
+    {
+        var urls = ReadCauseIssueUrls(paths, analysis, repository);
+        var occurrences = ReadCauseOccurrences(paths, analysis.Causes, repository);
+        return urls.Keys.Union(occurrences.Keys, StringComparer.Ordinal).ToImmutableDictionary(
+            id => id,
+            id => new TrackedCauseDetails(
+                urls.TryGetValue(id, out var url) ? new CauseIssueReference(url, null) : null,
+                occurrences.GetValueOrDefault(id)),
+            StringComparer.Ordinal);
+    }
+
     /// <summary>Reads tracking-issue links for referenced existing causes from the collected prior-cause catalogue.</summary>
-    internal static ImmutableDictionary<string, string> ReadCauseIssueUrls(EvidencePaths paths, ValidatedAnalysis analysis, string repository)
+    private static ImmutableDictionary<string, string> ReadCauseIssueUrls(EvidencePaths paths, ValidatedAnalysis analysis, string repository)
     {
         var existing = analysis.Causes.Where(cause => cause.IsExistingProposal).Select(cause => cause.Id).ToHashSet(StringComparer.Ordinal);
         var urls = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);

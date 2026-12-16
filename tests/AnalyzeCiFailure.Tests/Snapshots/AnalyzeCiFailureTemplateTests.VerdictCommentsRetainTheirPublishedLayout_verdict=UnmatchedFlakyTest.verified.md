@@ -45,5 +45,3 @@ At least one suspected test failure cause did not match a tracked cause.
 
 </details>
 
-You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
-

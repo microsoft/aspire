@@ -175,6 +175,11 @@ internal sealed partial class AnalysisPublisher
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
         var effects = new PullRequestEffects(_github, _diagnostics);
+        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
+        {
+            TrackedCauses = await new AnalysisPublicationQueries(_github).WithCauseIssueTitlesAsync(
+                _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses)),
+        };
         if (await effects.GetStaleReasonAsync(run) is { } stale)
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
@@ -188,7 +193,7 @@ internal sealed partial class AnalysisPublisher
             await effects.RerunFailedJobsAsync(run);
             await effects.UpsertCommentAsync(
                 run,
-                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, PrCommentDetails.From(analysis, ""), decision.RetryNumber),
+                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber),
                 AttemptOutcome.Retried,
                 report.Verdict);
         }
@@ -196,11 +201,7 @@ internal sealed partial class AnalysisPublisher
         {
             await effects.UpsertCommentAsync(
                 run,
-                PrCommentRenderer.RenderFinalReport(
-                    report,
-                    analysis.Evidence.Jobs,
-                    run.RunUrl,
-                    PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)),
+                PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details),
                 AttemptOutcome.Reported,
                 report.Verdict);
         }

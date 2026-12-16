@@ -217,11 +217,32 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     [InlineData("existing")]
     [InlineData("closed")]
     [InlineData("code-issue")]
+    [InlineData("tracked")]
+    [InlineData("title-unavailable")]
     [RequiresTools(["git"])]
     public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
         const string marker = "<!-- analyze-ci-failure run:123 -->";
+        var tracked = scenario is "tracked" or "title-unavailable";
+        if (tracked)
+        {
+            var paths = new EvidencePaths(EvidenceDirectory);
+            Directory.CreateDirectory(paths.PriorCausesDirectory);
+            await File.WriteAllTextAsync(paths.PriorCause("debugger-timeout.json"),
+                """{"id":"debugger-timeout","type":"flaky-test","title":"Old title","test_name":"Tests.Other","occurrences":[]}""");
+            await File.WriteAllTextAsync(paths.PriorCauseIndex,
+                """[{"id":"debugger-timeout","title":"Old title","issue_url":"https://github.com/microsoft/aspire/issues/456"}]""");
+            if (scenario == "title-unavailable")
+            {
+                await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-lookup-failure"), "");
+            }
+            else
+            {
+                await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-details.json"),
+                    """{"number":456,"title":"Updated [debugger] timeout"}""");
+            }
+        }
         if (scenario == "existing")
         {
             await File.WriteAllTextAsync(
@@ -264,6 +285,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             "shadow" => [],
             "closed" => [lookups[0]],
             "retry" => [.. lookups, rerun, commentLookup, createComment],
+            "tracked" or "title-unavailable" => ["GET /repos/microsoft/aspire/issues/456", .. lookups, rerun, commentLookup, createComment],
             "existing" => [.. lookups, rerun, commentLookup, "PATCH /repos/microsoft/aspire/issues/comments/99"],
             _ => [.. lookups, commentLookup, createComment],
         };
@@ -271,7 +293,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         var comment = scenario switch
         {
             "existing" => Assert.Single(PublicationMutations, request => request["method"]!.GetValue<string>() == "PATCH")["body"]!["body"]!.GetValue<string>(),
-            "retry" or "code-issue" => await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
+            "retry" or "code-issue" or "tracked" or "title-unavailable" => await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
             _ => null,
         };
         if (comment is not null)
@@ -281,6 +303,18 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 scenario == "code-issue" ? "**Not retried automatically**: " : "Retrying Failed Jobs (retry 1 of 2)",
                 comment,
                 StringComparison.Ordinal);
+            if (tracked)
+            {
+                var link = scenario == "tracked"
+                    ? """[Updated \[debugger\] timeout (#456)](https://github.com/microsoft/aspire/issues/456)"""
+                    : "[#456](https://github.com/microsoft/aspire/issues/456)";
+                Assert.Contains($"**Cause:** {link}\n", comment, StringComparison.Ordinal);
+                Assert.Contains($"<summary>Tracked cause (1)</summary>\n\n{link}\n", comment, StringComparison.Ordinal);
+                if (scenario == "title-unavailable")
+                {
+                    Assert.Contains("::warning::Unable to read the title for cause issue #456:", result.Output, StringComparison.Ordinal);
+                }
+            }
         }
         Assert.Contains(
             scenario == "shadow" ? "- Mode: shadow" : "- Mode: enforce",
@@ -1164,7 +1198,13 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         await File.WriteAllTextAsync(paths.Bundle, TransientJson.Write(evidence));
         await File.WriteAllTextAsync(Path.Combine(analysisDirectory, "proposal.json"), TransientJson.Write(proposal));
         var analysis = EvidencePackageStore.ReadAndValidate(paths, analysisDirectory, evidence.Run.Repository);
-        var report = PrCommentRenderer.RenderFinalReport(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, PrCommentDetails.From(analysis, ""));
+        var tracked = analysis.TrackedCauses["debugger-timeout"];
+        var issue = Assert.IsType<CauseIssueReference>(tracked.Issue);
+        var details = PrCommentDetails.From(analysis, "") with
+        {
+            TrackedCauses = analysis.TrackedCauses.SetItem("debugger-timeout", tracked with { Issue = issue with { Title = "[CI Failure] Debugger timeout" } }),
+        };
+        var report = PrCommentRenderer.RenderFinalReport(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, details);
 
         await Verifier.Verify(report, "md").UseDirectory("Snapshots").UseParameters(hasUnmatchedCause ? "PartiallyTracked" : "AllTracked");
     }

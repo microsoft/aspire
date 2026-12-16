@@ -603,7 +603,10 @@ The report says whether all suspected causes match tracked causes or at least
 one did not match. The catalogue tracks causes, not individual tests, so a
 match does not establish that a particular test is flaky. Tracked causes still
 appear in the details. A retry without an agent summary uses the same cause
-wording.
+wording. If validated causes have tracking issues, a **Cause:** line appears
+below the summary or fallback text with links to up to 10 distinct issues.
+The links in this line and in **Tracked causes** show the current GitHub issue
+title and number, or just the number if the title couldn't be fetched.
 
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry

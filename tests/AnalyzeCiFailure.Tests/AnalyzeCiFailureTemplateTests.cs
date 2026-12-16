@@ -51,8 +51,10 @@ public sealed class AnalyzeCiFailureTemplateTests
             {
                 Summary = "Tests failed after a classified failure.",
                 ErrorExcerpts = new Dictionary<long, string> { [123] = "error: classified failure" },
-                CauseIssueUrls = unmatched ? new Dictionary<string, string>() : new Dictionary<string, string> { ["sample-cause"] = "https://github.com/microsoft/aspire/issues/456" },
-                CauseOccurrences = unmatched ? new Dictionary<string, CauseOccurrences>() : new Dictionary<string, CauseOccurrences> { ["sample-cause"] = SampleOccurrences },
+                TrackedCauses = unmatched ? new Dictionary<string, TrackedCauseDetails>() : new Dictionary<string, TrackedCauseDetails>
+                {
+                    ["sample-cause"] = new(new("https://github.com/microsoft/aspire/issues/456", "Sample cause"), SampleOccurrences),
+                },
                 Outcome = "**Not retried automatically**: retry limit reached.",
                 AllFlakyTestCausesTracked = verdict == "FlakyTest",
             });
@@ -81,11 +83,42 @@ public sealed class AnalyzeCiFailureTemplateTests
             {
                 Summary = summary,
                 ErrorExcerpts = new Dictionary<long, string> { [123] = "error NU1301: Unable to load the service index for source." },
-                CauseOccurrences = new Dictionary<string, CauseOccurrences> { ["sample-cause"] = SampleOccurrences },
+                TrackedCauses = new Dictionary<string, TrackedCauseDetails> { ["sample-cause"] = new(null, SampleOccurrences) },
             },
             retryNumber: 1);
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(summary is null ? "NoSummary" : "Summary");
+    }
+
+    [Fact]
+    public void RetryCommentListsUniqueLinkedCauseNumbersBelowSummary()
+    {
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.FlakyTest,
+            Causes = ["debugger-timeout", "missing-issue", "socket-timeout", "another-socket-timeout"],
+        };
+        var details = new PrCommentDetails
+        {
+            Summary = "`Tests.Connect` timed out",
+            TrackedCauses = new Dictionary<string, TrackedCauseDetails>
+            {
+                ["debugger-timeout"] = new(new("https://github.com/microsoft/aspire/issues/456", "[CI Failure] Debugger timeout"), null),
+                ["socket-timeout"] = new(new("https://github.com/microsoft/aspire/issues/789", "Socket timeout"), null),
+                ["another-socket-timeout"] = new(new("https://github.com/microsoft/aspire/issues/789", "Socket timeout"), null),
+                ["unrelated"] = new(new("https://github.com/microsoft/aspire/issues/999", null), null),
+            },
+        };
+
+        var body = PrCommentRenderer.RenderRetry(
+            report, [], "https://github.com/microsoft/aspire/actions/runs/123", details, retryNumber: 1);
+
+        Assert.Equal(
+            """
+            **Summary**: ` Tests.Connect ` timed out\
+            **Cause:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456), [Socket timeout (#789)](https://github.com/microsoft/aspire/issues/789)
+            """.ReplaceLineEndings("\n"),
+            body.Split("\n\n")[1]);
     }
 
     [Theory]
@@ -113,7 +146,14 @@ public sealed class AnalyzeCiFailureTemplateTests
             report,
             [new WorkflowJob { Id = id, Name = "Tests" }],
             "https://github.com/microsoft/aspire/actions/runs/123",
-            new PrCommentDetails { AllFlakyTestCausesTracked = allTracked },
+            new PrCommentDetails
+            {
+                AllFlakyTestCausesTracked = allTracked,
+                TrackedCauses = allTracked ? new Dictionary<string, TrackedCauseDetails>
+                {
+                    ["sample-cause"] = new(new("https://github.com/microsoft/aspire/issues/456", "Sample cause"), null),
+                } : new Dictionary<string, TrackedCauseDetails>(),
+            },
             retryNumber: 1);
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(allTracked ? "Tracked" : "Unmatched");
@@ -200,13 +240,13 @@ public sealed class AnalyzeCiFailureTemplateTests
     public void SubstitutedTextIsNotInterpretedAsAnotherPlaceholder()
     {
         var result = MarkdownTemplate.Render(
-            "CommentTransientInfrastructure",
+            "CommentCodeIssue",
             ("SUMMARY_SECTION", ""),
-            ("DETAILS_SECTION", "diagnostic ##RUN_URL## $1 ${name}"),
-            ("RUN_URL", "https://example.invalid/run"));
+            ("DETAILS_SECTION", "diagnostic ##OUTCOME## $1 ${name}"),
+            ("OUTCOME", "The Microsoft compiler reported an error."));
 
-        Assert.Contains("diagnostic ##RUN_URL## $1 ${name}", result, StringComparison.Ordinal);
-        Assert.Contains("[workflow run page](https://example.invalid/run)", result, StringComparison.Ordinal);
+        Assert.Contains("diagnostic ##OUTCOME## $1 ${name}", result, StringComparison.Ordinal);
+        Assert.Contains("The Microsoft compiler reported an error. Please fix the issue", result, StringComparison.Ordinal);
     }
 
     [Theory]

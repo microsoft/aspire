@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace AnalyzeCiFailure;
@@ -8,6 +10,48 @@ namespace AnalyzeCiFailure;
 /// <summary>Reads fresh cause destinations, PR actionability and existing analysis comments before publication effects.</summary>
 internal sealed class AnalysisPublicationQueries(AnalysisGitHubClient github)
 {
+    internal const int MaximumIssueTitleLength = 256;
+
+    internal async Task<ImmutableDictionary<string, TrackedCauseDetails>> WithCauseIssueTitlesAsync(
+        string repository,
+        ImmutableDictionary<string, TrackedCauseDetails> trackedCauses,
+        IEnumerable<CauseIssueReference> listedIssues)
+    {
+        var titles = await Task.WhenAll(listedIssues.Select(async reference =>
+        {
+            var number = reference.Number;
+            try
+            {
+                var issue = await github.GetAsync($"repos/{repository}/issues/{number}");
+                if (CiFailureJson.GetValueText(CiFailureJson.Field(issue, "number")) == number &&
+                    CiFailureJson.Field(issue, "pull_request") is null &&
+                    CiFailureJson.Text(CiFailureJson.Field(issue, "title")) is { } rawTitle &&
+                    DiagnosticTextSanitizer.Sanitize(rawTitle, limit: MaximumIssueTitleLength).Trim() is { Length: > 0 } title)
+                {
+                    return (reference.Url, Title: title);
+                }
+                AnalysisCommandContext.Output.WriteLine($"::warning::GitHub did not return a usable title for cause issue #{number}.");
+            }
+            catch (Exception ex) when (ex is ValidationException or JsonException)
+            {
+                AnalysisCommandContext.Output.WriteLine($"::warning::Unable to read the title for cause issue #{number}: {CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
+            }
+            return (reference.Url, Title: (string?)null);
+        }));
+
+        if (titles.Length == 0)
+        {
+            return trackedCauses;
+        }
+        var titlesByUrl = titles.ToDictionary(item => item.Url, item => item.Title, StringComparer.Ordinal);
+        return trackedCauses.ToImmutableDictionary(
+            entry => entry.Key,
+            entry => entry.Value.Issue is { } issue && titlesByUrl.GetValueOrDefault(issue.Url) is { } title
+                ? entry.Value with { Issue = issue with { Title = title } }
+                : entry.Value,
+            StringComparer.Ordinal);
+    }
+
     internal async Task<(JsonArray Open, JsonArray Closed)> GetCauseIssuesAsync(string repository)
     {
         async Task<JsonArray> State(string state)
