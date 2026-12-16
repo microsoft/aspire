@@ -156,7 +156,11 @@ internal static class SeedValidation
                 Require(counted && Text(refresh, "status") == "carried_forward_unverified" &&
                     Timestamp(refresh, "first_missing_at") <= Timestamp(refresh, "last_missing_at"),
                     "Invalid carried-forward run provenance.");
-                _ = Day(Text(refresh, "last_verified_full_refresh"));
+                if (OptionalText(refresh, "last_verified_full_refresh") is { } lastVerified)
+                {
+                    Require(Day(lastVerified) <= DateOnly.FromDateTime(Timestamp(refresh, "first_missing_at").UtcDateTime),
+                        "Invalid last verified date.");
+                }
             }
             if (counted && initialConclusion == "failure")
             {
@@ -194,7 +198,7 @@ internal static class SeedValidation
     private static bool ValidConclusion(string? value) => value is null or "action_required" or "cancelled" or "failure" or
         "neutral" or "skipped" or "stale" or "startup_failure" or "success" or "timed_out";
 
-    private static bool ValidBranch(string value) => Matches(value, @"[^\s~^:?*\[\\\x00-\x1f\x7f]+") &&
+    internal static bool ValidBranch(string value) => Matches(value, @"[^\s~^:?*\[\\\x00-\x1f\x7f]+") &&
         !value.StartsWith("refs/", StringComparison.Ordinal) && !value.StartsWith('-') && !value.EndsWith('.') &&
         !value.Contains("..", StringComparison.Ordinal) && !value.Contains("@{", StringComparison.Ordinal) && value != "@" &&
         value.Split('/').All(part => part.Length > 0 && !part.StartsWith('.') && !part.EndsWith(".lock", StringComparison.Ordinal));

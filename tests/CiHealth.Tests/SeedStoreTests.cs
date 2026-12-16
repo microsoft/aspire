@@ -1,0 +1,105 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Compression;
+using Aspire.TestTools;
+using Xunit;
+
+namespace CiHealth.Tests;
+
+public class SeedStoreTests
+{
+    [Fact]
+    public async Task CancelStopsARunningGitHelper()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var scratch = Directory.CreateTempSubdirectory("ci-health-test-");
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        try
+        {
+            var execution = ProcessRunner.RunCancelableAsync("/bin/sh",
+                ["-c", "printf '%s' \"$$\" > pending; mv pending ready; exec sleep 120"],
+                scratch.FullName, null, null, cancellation.Token);
+            using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var ready = Path.Combine(scratch.FullName, "ready");
+            while (!File.Exists(ready))
+            {
+                if (execution.IsCompleted)
+                {
+                    throw new InvalidOperationException($"Process exited before its readiness receipt: {await execution}");
+                }
+                await Task.Delay(TimeSpan.FromMilliseconds(50), startup.Token);
+            }
+            var pid = int.Parse(await File.ReadAllTextAsync(ready, cancellation.Token), CultureInfo.InvariantCulture);
+            using var child = Process.GetProcessById(pid);
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => execution.WaitAsync(TimeSpan.FromSeconds(15)));
+            Assert.True(child.HasExited);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PublishesOneParentlessBlobAndRejectsAnOldOrAbsentLease()
+    {
+        var scratch = Directory.CreateTempSubdirectory("ci-health-test-");
+        try
+        {
+            var remote = Path.Combine(scratch.FullName, "destination.git");
+            var cancellation = TestContext.Current.CancellationToken;
+            async Task<string> Inspect(params string[] args) =>
+                (await SeedStore.RunGitAsync(scratch.FullName, args, cancellation)).Output.Trim();
+            await Inspect("init", "--bare", remote);
+            var store = new SeedStore(remote, githubCredentials: false);
+            Assert.Equal("", await store.LookupAsync(cancellation));
+            var seed = Path.Combine(scratch.FullName, SeedStore.FileName);
+            var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "python-seed.json");
+            using (var file = File.Create(seed))
+            using (var gzip = new GZipStream(file, CompressionMode.Compress))
+            {
+                gzip.Write(File.ReadAllBytes(fixture));
+            }
+            var now = DateTimeOffset.Parse("2026-12-14T17:00:00Z");
+            var first = await store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation);
+            Assert.Equal(first, await store.LookupAsync(cancellation));
+            Assert.Equal(first, await Inspect("--git-dir", remote, "rev-list", "--parents", SeedStore.Ref));
+            Assert.Equal(SeedStore.FileName, await Inspect("--git-dir", remote, "ls-tree", "--name-only", SeedStore.Ref));
+
+            // Different snapshot bytes guarantee the second write is not a no-op.
+            System.Text.Json.Nodes.JsonObject envelope;
+            using (var file = File.OpenRead(seed))
+            {
+                envelope = SeedCodec.Read(file, "microsoft/aspire", now);
+            }
+            envelope["collected_at"] = "2026-12-14T16:00:00Z";
+            using (var file = File.Create(seed))
+            {
+                SeedCodec.Write(file, "microsoft/aspire", now, envelope);
+            }
+            await Assert.ThrowsAsync<SeedGitException>(() => store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation));
+            var second = await store.PublishAsync(seed, first, "microsoft/aspire", now, cancellation);
+            Assert.NotEqual(first, second);
+
+            envelope["collected_at"] = "2026-12-14T17:00:00Z";
+            using (var file = File.Create(seed))
+            {
+                SeedCodec.Write(file, "microsoft/aspire", now, envelope);
+            }
+            await Assert.ThrowsAsync<SeedGitException>(() => store.PublishAsync(seed, first, "microsoft/aspire", now, cancellation));
+            Assert.Equal(second, await store.LookupAsync(cancellation));
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+}

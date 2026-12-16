@@ -7,13 +7,23 @@ namespace Aspire.TestTools;
 
 public static class ProcessRunner
 {
-    public static async Task<ProcessResult> RunAsync(
+    public static Task<ProcessResult> RunAsync(
         string executable,
         IReadOnlyList<string> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string>? environment = null,
-        string? outputFile = null)
+        string? outputFile = null) =>
+        RunCancelableAsync(executable, arguments, workingDirectory, environment, outputFile, CancellationToken.None);
+
+    public static async Task<ProcessResult> RunCancelableAsync(
+        string executable,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string>? environment,
+        string? outputFile,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var fileName = executable;
         if (!Path.IsPathRooted(executable) && environment is not null && environment.TryGetValue("PATH", out var searchPath))
         {
@@ -49,18 +59,38 @@ public static class ProcessRunner
         process.Start();
         // Both pipes must drain concurrently. ZIP bytes must never pass through
         // a text decoder; text callers receive stdout and stderr separately.
-        var stderr = process.StandardError.ReadToEndAsync();
-        if (destination is not null)
+        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+        try
         {
-            await process.StandardOutput.BaseStream.CopyToAsync(destination).ConfigureAwait(continueOnCapturedContext: false);
-            await process.WaitForExitAsync().ConfigureAwait(continueOnCapturedContext: false);
+            if (destination is not null)
+            {
+                await process.StandardOutput.BaseStream.CopyToAsync(destination, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
 
-            return new ProcessResult(process.ExitCode, "", await stderr.ConfigureAwait(continueOnCapturedContext: false));
+                return new ProcessResult(process.ExitCode, "", await stderr.WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false));
+            }
+            var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+
+            return new ProcessResult(process.ExitCode, await stdout.WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false),
+                await stderr.WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false));
         }
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync().ConfigureAwait(continueOnCapturedContext: false);
-
-        return new ProcessResult(process.ExitCode, await stdout.ConfigureAwait(continueOnCapturedContext: false), await stderr.ConfigureAwait(continueOnCapturedContext: false));
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (InvalidOperationException) when (process.HasExited)
+            {
+                // The process can exit between the check and Kill.
+            }
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
+            throw;
+        }
     }
 }
 

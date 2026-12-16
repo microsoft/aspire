@@ -20,6 +20,12 @@ public class SeedCodecTests
         var envelope = SeedCodec.Read(compressed, "microsoft/aspire", s_now);
         var record = envelope["state"]!["records"]![0]!;
         Assert.Equal(9007199254740993L, record["id"]!.GetValue<long>());
+        var config = SeedConfig.Read(Path.Combine(AppContext.BaseDirectory, "Fixtures", "producer-config.json"));
+        Assert.True(JsonNode.DeepEquals(config.Identity(), envelope["identity"]));
+        Assert.True(JsonNode.DeepEquals(envelope["state"]!["identity"]!["lanes"],
+            new JsonArray(config.Sources.SelectMany(source => source.Branches
+                .Where(branch => branch != SeedConfig.ReleaseSelector).Select(source.ForBranch))
+                .Select(lane => lane.ToIdentity()).ToArray())));
 
         using var result = new MemoryStream();
         SeedCodec.Write(result, "microsoft/aspire", s_now, envelope);

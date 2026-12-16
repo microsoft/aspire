@@ -15,5 +15,6 @@
     <PackageReference Include="xunit.v3.assert" />
     <ProjectReference Include="../../tools/CiHealth/CiHealth.csproj" />
     <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/CiHealth/config.json" Link="Fixtures/producer-config.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

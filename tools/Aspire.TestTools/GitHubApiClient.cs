@@ -590,7 +590,7 @@ public sealed class GitHubApiClient : IDisposable
         // Drop the query altogether: signed URLs, access tokens, and search text must not enter diagnostics.
         => new($"{method} {uri.AbsolutePath}: {message}", status, inner);
 
-    private static async Task<string> GetDefaultTokenAsync(CancellationToken cancellationToken)
+    internal static async Task<string> GetDefaultTokenAsync(CancellationToken cancellationToken)
     {
         foreach (var variable in new[] { "GH_TOKEN", "GITHUB_TOKEN" })
         {

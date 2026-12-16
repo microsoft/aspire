@@ -1,0 +1,149 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.ComponentModel;
+using System.Text.RegularExpressions;
+using Aspire.TestTools;
+
+namespace CiHealth;
+
+internal sealed class SeedStore(string remote, bool githubCredentials)
+{
+    internal const string Ref = "refs/heads/memory/ci-health";
+    internal const string FileName = "ci-health-seed.json.gz";
+
+    public async Task<string> LookupAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            ProcessResult result;
+            try
+            {
+                result = await RunGitAsync(Environment.CurrentDirectory,
+                    ["ls-remote", "--exit-code", "--refs", "--", remote, Ref], timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                if (attempt != 0)
+                {
+                    throw new TimeoutException("CI seed branch lookup timed out.");
+                }
+                Console.Error.WriteLine("Retrying CI seed branch lookup once after timeout.");
+                continue;
+            }
+            catch (Win32Exception) when (attempt == 0)
+            {
+                Console.Error.WriteLine("Retrying CI seed branch lookup once after Git failed to start.");
+                continue;
+            }
+
+            if (result.ExitCode == 0)
+            {
+                var parts = result.Output.TrimEnd('\r', '\n').Split('\t');
+                if (parts is [var sha, Ref] && IsHead(sha))
+                {
+                    return sha;
+                }
+                throw new InvalidDataException("Git returned an unexpected CI seed branch reference.");
+            }
+            // Only a successful ls-remote with no matching ref authorizes a bootstrap.
+            if (result.ExitCode == 2 && result.Output.Length == 0)
+            {
+                return "";
+            }
+            if (attempt != 0)
+            {
+                throw GitFailure("look up the CI seed branch", result);
+            }
+            Console.Error.WriteLine($"Retrying CI seed branch lookup once after Git exited {result.ExitCode}.");
+        }
+    }
+
+    public async Task<string> PublishAsync(string file, string expectedHead, string repository, DateTimeOffset now,
+        CancellationToken cancellationToken, Action<System.Text.Json.Nodes.JsonObject>? validateIdentity = null)
+    {
+        if (expectedHead.Length != 0 && !IsHead(expectedHead))
+        {
+            throw new ArgumentException("Expected head must be empty or a full commit SHA.", nameof(expectedHead));
+        }
+        var scratch = Directory.CreateTempSubdirectory("ci-health-publish-");
+        try
+        {
+            // Git hashes the same copy we validate, not a subsequently reopened input file.
+            var seed = Path.Combine(scratch.FullName, FileName);
+            using (var input = File.OpenRead(file))
+            {
+                using var snapshot = SeedCodec.ReadBounded(input, SeedCodec.MaxCompressedBytes);
+                var envelope = SeedCodec.Read(snapshot, repository, now);
+                validateIdentity?.Invoke(envelope);
+                await File.WriteAllBytesAsync(seed, snapshot.GetBuffer().AsMemory(0, (int)snapshot.Length), cancellationToken).ConfigureAwait(false);
+            }
+            var destination = await ResolveRemoteAsync(cancellationToken).ConfigureAwait(false);
+            async Task<string> GitAsync(params string[] args)
+            {
+                var result = await RunGitAsync(scratch.FullName, args, cancellationToken).ConfigureAwait(false);
+                return result.ExitCode == 0 ? result.Output.Trim() : throw GitFailure(args[0], result);
+            }
+
+            // Use a fresh object store and index so the caller's checkout and
+            // staged files cannot influence the parentless one-file commit.
+            await GitAsync("init", "--object-format=sha1").ConfigureAwait(false);
+            var blob = await GitAsync("hash-object", "-w", "--", FileName).ConfigureAwait(false);
+            await GitAsync("update-index", "--add", "--cacheinfo", $"100644,{blob},{FileName}").ConfigureAwait(false);
+            var tree = await GitAsync("write-tree").ConfigureAwait(false);
+            var commit = await GitAsync("-c", "user.name=github-actions[bot]",
+                "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+                "commit-tree", tree, "-m", "Refresh GitHub CI health seed").ConfigureAwait(false);
+            string[] credentials = githubCredentials
+                ? ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"] : [];
+            var push = await RunGitAsync(scratch.FullName,
+                [.. credentials, "push", $"--force-with-lease={Ref}:{expectedHead}", "--", destination, $"{commit}:{Ref}"], cancellationToken).ConfigureAwait(false);
+            if (push.ExitCode != 0)
+            {
+                throw GitFailure("push the CI seed with the captured ref lease", push);
+            }
+            return commit;
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    private async Task<string> ResolveRemoteAsync(CancellationToken cancellationToken)
+    {
+        var result = await RunGitAsync(Environment.CurrentDirectory, ["remote", "get-url", "--push", "--", remote], cancellationToken).ConfigureAwait(false);
+        var value = result.ExitCode == 0 ? result.Output.Trim() : remote;
+        if (githubCredentials)
+        {
+            var repository = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY");
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+                uri.Host != "github.com" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 ||
+                uri.Fragment.Length != 0 || uri.Port != 443 || string.IsNullOrEmpty(repository) ||
+                (uri.AbsolutePath != $"/{repository}" && uri.AbsolutePath != $"/{repository}.git"))
+            {
+                throw new InvalidDataException("Actions publication requires the current GitHub repository's HTTPS remote.");
+            }
+            return value;
+        }
+        return Directory.Exists(value) ? Path.GetFullPath(value) : value;
+    }
+
+    internal static bool IsHead(string value) =>
+        Regex.IsMatch(value, @"\A[0-9a-f]{40}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    internal static Task<ProcessResult> RunGitAsync(string directory, string[] args, CancellationToken cancellationToken) =>
+        ProcessRunner.RunCancelableAsync("git", ["--no-pager", .. args], directory,
+            new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }, null, cancellationToken);
+
+    private static SeedGitException GitFailure(string operation, ProcessResult result)
+    {
+        // Git stderr can contain credential-bearing URLs or helper output.
+        var reason = result.Error.Contains("stale info", StringComparison.Ordinal) ? "; remote ref no longer matches the lease" : "";
+        return new SeedGitException($"Could not {operation}: Git exited {result.ExitCode}{reason}.");
+    }
+}
+
+internal sealed class SeedGitException(string message) : IOException(message);

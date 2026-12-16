@@ -96,7 +96,7 @@ internal static class SeedCodec
         }
     }
 
-    private static MemoryStream ReadBounded(Stream source, int limit)
+    internal static MemoryStream ReadBounded(Stream source, int limit)
     {
         var result = new MemoryStream();
         Span<byte> buffer = stackalloc byte[8192];
