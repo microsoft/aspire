@@ -6,6 +6,7 @@ The dry run uses the same collection and validation without the Git push.
 """
 
 import argparse
+from contextlib import contextmanager
 import gzip
 import json
 import os
@@ -30,19 +31,40 @@ class QuotaExhausted(RuntimeError):
 class GitHubQuota:
     """Wait out primary REST quota resets without extending the sleep budget."""
 
-    def __init__(self, budget, *, runner=subprocess.run, sleep=time.sleep, clock=time.time):
+    def __init__(self, budget, *, runner=subprocess.run, sleep=time.sleep, clock=time.time,
+                 deadline=None, rebuild=False):
         if budget < 0:
             raise ValueError("CI_HEALTH_RATE_LIMIT_WAIT_SECONDS must be nonnegative")
         self.remaining = budget
         self.runner, self.sleep, self.clock = runner, sleep, clock
+        self.deadline, self.rebuild = deadline, rebuild
         self.lock = threading.Lock()
         self.generation = 0
         self.exhausted = False
 
-    def wait_if_primary(self, detail, generation):
+    def _remaining(self, end):
+        if end is None:
+            return None
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            raise QuotaExhausted("GitHub collection deadline exhausted")
+        return remaining
+
+    @contextmanager
+    def _locked(self, end):
+        remaining = self._remaining(end)
+        acquired = self.lock.acquire() if remaining is None else self.lock.acquire(timeout=remaining)
+        if not acquired:
+            raise QuotaExhausted("GitHub collection deadline exhausted waiting for quota lock")
+        try:
+            yield
+        finally:
+            self.lock.release()
+
+    def wait_if_primary(self, detail, generation, end):
         if not re.search(r"API rate limit exceeded|primary rate limit", detail, re.IGNORECASE):
             return False
-        with self.lock:
+        with self._locked(end):
             if self.exhausted:
                 raise QuotaExhausted("GitHub primary rate limit wait budget exhausted")
             if generation != self.generation:
@@ -50,14 +72,19 @@ class GitHubQuota:
             if self.remaining:
                 # gh reports primary exhaustion on stderr without response headers.
                 # The core-quota endpoint supplies the reset header without charging core quota.
+                remaining = self._remaining(end)
                 result = self.runner(["gh", "api", "--include", "--hostname", "github.com", "rate_limit"],
-                                     capture_output=True, check=True, text=True, timeout=15)
+                                     capture_output=True, check=True, text=True,
+                                     timeout=15 if remaining is None else min(15, remaining))
                 reset = re.search(r"^x-ratelimit-reset:\s*(\d+)\s*$", result.stdout, re.MULTILINE | re.IGNORECASE)
                 resource = re.search(r"^x-ratelimit-resource:\s*core\s*$", result.stdout, re.MULTILINE | re.IGNORECASE)
                 if not reset or not resource:
                     raise QuotaExhausted("GitHub primary limit response has no core X-RateLimit-Reset")
                 delay = max(1, int(reset[1]) - self.clock() + 1)
                 if delay <= self.remaining:
+                    remaining = self._remaining(end)
+                    if remaining is not None and delay >= remaining:
+                        raise QuotaExhausted("GitHub quota reset would exceed the collection deadline")
                     self.remaining -= delay
                     print(f"GitHub primary API quota exhausted; waiting {delay:.0f}s for reset", file=sys.stderr)
                     self.sleep(delay)
@@ -67,16 +94,27 @@ class GitHubQuota:
             raise QuotaExhausted("GitHub primary rate limit wait budget exhausted")
 
     def __call__(self, command, **kwargs):
+        timeout = kwargs.get("timeout")
+        end = self.deadline
+        # Ordinary collector calls pass their remaining budget as a timeout.
+        # A deliberate rebuild may wait longer, but still has an overall deadline.
+        if timeout is not None and not self.rebuild:
+            command_end = time.monotonic() + timeout
+            end = command_end if end is None else min(end, command_end)
         while True:
-            with self.lock:
+            with self._locked(end):
                 if self.exhausted:
                     raise QuotaExhausted("GitHub primary rate limit wait budget exhausted")
                 generation = self.generation
-            result = self.runner(command, **kwargs)
+            remaining = self._remaining(end)
+            invocation = kwargs if remaining is None else {
+                **kwargs, "timeout": remaining if timeout is None else min(timeout, remaining),
+            }
+            result = self.runner(command, **invocation)
             error = result.stderr or ""
             if isinstance(error, bytes):
                 error = error.decode(errors="replace")
-            if not result.returncode or not self.wait_if_primary(error, generation):
+            if not result.returncode or not self.wait_if_primary(error, generation, end):
                 return result
             # Artifact downloads redirect stdout to a seekable file.
             output = kwargs.get("stdout")
@@ -94,7 +132,7 @@ def github_config(config):
     return filtered
 
 
-def _load_prior_state(config, now, seed_repository, from_local_cache):
+def _load_prior_state(config, now, seed_repository, from_local_cache, *, expected_head=None):
     if from_local_cache:
         local, _, label = run._seed(SharedJsonStore(), config, now)
         if local is None:
@@ -105,28 +143,33 @@ def _load_prior_state(config, now, seed_repository, from_local_cache):
         return prior, label
 
     repository, branch = seed.location(seed_repository, seed.BRANCH)
+    if expected_head == "":
+        print(f"Full CI seed bootstrap: {repository}@{branch} does not exist.", file=sys.stderr)
+        return None, "missing_branch_bootstrap"
     # Fetch the raw file outside the REST quota. Retry a read failure, never a
     # validation failure: neither one authorizes replacing an existing snapshot.
     for attempt in range(2):
         try:
-            _, prior = seed.get(config, now, repository=repository, branch=branch, reuse_compatible=True)
+            _, prior = seed.get(config, now, repository=repository, branch=branch,
+                                revision=expected_head, reuse_compatible=True)
             return prior, "published_github_seed"
         except seed.SeedReadError as exc:
             if attempt == 0:
                 print(f"Retrying CI seed read once: {health._collector_redact(str(exc))[:256]}",
                       file=sys.stderr)
                 continue
-            if exc.status == 404 and _branch_is_missing(repository, branch):
+            if (expected_head is None and exc.status == 404
+                    and _remote_head(f"https://github.com/{repository}.git") == ""):
                 print(f"Full CI seed bootstrap: {repository}@{branch} does not exist.", file=sys.stderr)
                 return None, "missing_branch_bootstrap"
             raise
 
 
-def _branch_is_missing(repository, branch):
-    # A raw 404 can also mean a missing blob on an existing branch. Git exit 2
-    # specifically means a successful ref lookup with no matching branch.
+def _remote_head(remote):
+    # Git exit 2 means the lookup succeeded but the destination ref is absent.
+    ref = f"refs/heads/{seed.BRANCH}"
     command = ["git", "--no-pager", "ls-remote", "--exit-code", "--refs",
-               f"https://github.com/{repository}.git", f"refs/heads/{branch}"]
+               "--", remote, ref]
     for attempt in range(2):
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=15,
@@ -135,17 +178,20 @@ def _branch_is_missing(repository, branch):
             error = str(exc)
         else:
             if result.returncode == 0:
-                return False
+                match = re.fullmatch(r"([a-f0-9]{40})\t" + re.escape(ref), result.stdout.strip())
+                if not match:
+                    raise ValueError("unexpected CI seed branch lookup output")
+                return match[1]
             if result.returncode == 2 and not result.stdout:
-                return True
+                return ""
             error = f"git exited {result.returncode}: {result.stderr.strip()}"
         error = health._collector_redact(error)[:256]
         if attempt == 0:
             print(f"Retrying CI seed branch lookup once: {error}", file=sys.stderr)
-    raise ValueError(f"could not verify CI seed branch {repository}@{branch}: {error}")
+    raise ValueError(f"could not verify CI seed branch {seed.BRANCH}: {error}")
 
 
-def collect(out, *, seed_repository, from_local_cache=False, rebuild=False, quota=None):
+def collect(out, *, seed_repository, from_local_cache=False, rebuild=False, quota=None, expected_head=None):
     started = time.monotonic()
     config_path = health.rolling_prompt_path()
     raw_config = github_config(sources.load_config(config_path))
@@ -165,7 +211,8 @@ def collect(out, *, seed_repository, from_local_cache=False, rebuild=False, quot
         prior, label = None, "manual_rebuild"
     else:
         prior, label = _load_prior_state(
-            sources.compile_config(raw_config), now, seed_repository, from_local_cache)
+            sources.compile_config(raw_config), now, seed_repository, from_local_cache,
+            expected_head=expected_head)
 
     # Resolve today's release branches independently of the cache. The collector
     # can reuse compatible lanes while backfilling any newly discovered ones.
@@ -199,7 +246,7 @@ def collect(out, *, seed_repository, from_local_cache=False, rebuild=False, quot
     }
 
 
-def publish(data, remote):
+def publish(data, remote, expected_head):
     def git(*args, input=None):
         return subprocess.run(["git", "--no-pager", *args], input=input,
                               stdout=subprocess.PIPE, check=True).stdout.strip()
@@ -216,7 +263,8 @@ def publish(data, remote):
     credentials = ()
     if os.environ.get("GITHUB_ACTIONS") == "true":
         credentials = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
-    git(*credentials, "push", "--force", "--", remote, f"{commit}:refs/heads/{seed.BRANCH}")
+    ref = f"refs/heads/{seed.BRANCH}"
+    git(*credentials, "push", f"--force-with-lease={ref}:{expected_head}", "--", remote, f"{commit}:{ref}")
     return commit
 
 
@@ -225,7 +273,8 @@ def main(argv=None):
     parser.add_argument("--out-dir", help="new or empty output directory for collection")
     parser.add_argument("--publish", action="store_true", help="replace the data branch")
     parser.add_argument("--seed-file", help="validate and publish an existing .json.gz without collecting")
-    parser.add_argument("--remote", help="Git remote for a local bootstrap push")
+    parser.add_argument("--remote", help="Git remote whose head is captured before collection or local publication")
+    parser.add_argument("--expected-head", help="head captured by the collection job; empty for an absent branch")
     parser.add_argument("--from-local-cache", action="store_true",
                         help="warm a local dry run from compatible cached GitHub lanes without changing the cache")
     parser.add_argument("--rebuild", action="store_true", help="rebuild all history on manual workflow dispatch")
@@ -237,16 +286,31 @@ def main(argv=None):
         parser.error("--out-dir is required when collecting a seed")
     in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
     if args.rebuild and (not in_actions or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
-                         or not args.publish or args.seed_file or args.from_local_cache):
+                         or not (args.publish or args.remote) or args.seed_file or args.from_local_cache):
         parser.error("--rebuild is only for collection and publication on manual workflow dispatch")
     if args.publish and not in_actions and (not args.seed_file or not args.remote):
         parser.error("local publication requires --seed-file and an explicit --remote")
-    if args.publish and (args.from_local_cache or os.environ.get("ASPIRE_CI_SEED_FILE")):
+    if (args.publish or args.remote) and (args.from_local_cache or os.environ.get("ASPIRE_CI_SEED_FILE")):
         parser.error("use --seed-file to publish an existing local seed")
+    if args.expected_head is not None and (
+            not (in_actions and args.seed_file)
+            or not re.fullmatch(r"(?:[a-f0-9]{40})?", args.expected_head)):
+        parser.error("--expected-head requires --seed-file in Actions and must be empty or a Git commit SHA")
     os.environ["GH_HOST"] = "github.com"
     repository = os.environ.get("GITHUB_REPOSITORY")
-    if args.publish and in_actions and not repository:
-        parser.error("--publish requires GITHUB_REPOSITORY")
+    if in_actions and (args.publish or args.remote):
+        default_branch = os.environ.get("CI_HEALTH_DEFAULT_BRANCH")
+        ref = os.environ.get("GITHUB_REF", "")
+        # Scheduled workflows always run from the default branch, but their
+        # event payload does not supply its name.
+        scheduled = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+        if (not repository or not ref.startswith("refs/heads/")
+                or (not scheduled and (not default_branch or ref != f"refs/heads/{default_branch}"))):
+            parser.error("CI seed publication is only allowed from the repository default branch")
+    remote = args.remote or "origin"
+    expected_head = args.expected_head
+    if expected_head is None and (args.publish or args.remote):
+        expected_head = _remote_head(remote)
     if args.seed_file:
         config = sources.compile_config(github_config(sources.load_config(health.rolling_prompt_path())))
         data = seed.file_bytes(args.seed_file)
@@ -256,12 +320,16 @@ def main(argv=None):
             raise ValueError("bootstrap seed is missing compatible configured GitHub lanes")
         result = {"cutoff": run._iso(cutoff), "gzip_bytes": len(data)}
     else:
-        quota = GitHubQuota(int(os.environ.get("CI_HEALTH_RATE_LIMIT_WAIT_SECONDS", "0")))
+        quota = GitHubQuota(int(os.environ.get("CI_HEALTH_RATE_LIMIT_WAIT_SECONDS", "0")),
+                            deadline=time.monotonic() + (330 if args.rebuild else 150) * 60,
+                            rebuild=args.rebuild)
         path, result = collect(args.out_dir, seed_repository=repository, from_local_cache=args.from_local_cache,
-                               rebuild=args.rebuild, quota=quota)
+                               rebuild=args.rebuild, quota=quota, expected_head=expected_head)
         data = seed.file_bytes(path) if args.publish else None
     if args.publish:
-        result["head"] = publish(data, args.remote or "origin")
+        result["head"] = publish(data, remote, expected_head)
+    elif expected_head is not None:
+        result["expected_head"] = expected_head
     print(json.dumps(result))
 
 

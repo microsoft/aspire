@@ -260,11 +260,13 @@ credentials supplied by the app.
 The **Publish CI health seed** workflow refreshes the GitHub Actions data for
 the upcoming CI Health page every three hours from the default branch. It
 publishes `ci-health-seed.json.gz` to the `memory/ci-health` branch, replacing
-the branch with a single commit so it holds only the latest snapshot. The
-workflow token needs permission to force-push to that branch. Collection
-or validation failures leave the previous snapshot in place. A failed
-download gets one retry. A missing file is not enough to start over:
-Git must confirm the branch itself doesn't exist.
+the branch with a single commit so it holds only the latest snapshot.
+Only the default branch can publish. Collection uses a read-only token and
+reads the exact snapshot commit it finds at the start. A separate write job
+revalidates the gzip and replaces the data branch only if its head still
+matches; competing writes leave the latest snapshot in place. A failed
+download gets one retry. A missing file is not enough to start over: Git
+must confirm the branch itself doesn't exist.
 The snapshot contains public GitHub Actions data, not Azure DevOps data.
 
 Changes to retention or workflow lanes keep compatible dates and results.
@@ -274,6 +276,9 @@ recheck window would otherwise span the entire retention period.
 An unreadable or unsupported snapshot stops the refresh;
 the scheduled job will not rebuild all history on an existing branch.
 To rebuild deliberately, enable **rebuild** when running the workflow manually.
+Regular runs have a 150-minute collection budget and may wait up to two
+minutes total for GitHub REST quota resets, within each command's remaining
+time. Only an explicit rebuild has a longer collection and quota-wait budget.
 
 Start with `ci-health/publish_seed.py` to follow the refresh. It resolves the
 workflows and release branches in `config.json` through `sources.py`, then
@@ -296,7 +301,8 @@ collect a snapshot without pushing anything:
 python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py --out-dir artifacts/ci-health-seed
 ```
 
-Run the CI health Python tests and fixtures from `ci-health`:
+The read-only Copilot extension validation workflow runs the CI health Python
+tests. To run the same suite locally from the repository root:
 
 ```bash
 cd .github/extensions/aspire-team-app/ci-health

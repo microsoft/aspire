@@ -10,11 +10,15 @@ on:
   pull_request:
     paths:
       - '.github/extensions/**'
+      - '.github/workflows/ci-health-seed.yml'
+      - '.github/workflows/validate-copilot-extensions.yml'
   push:
     branches:
       - main
     paths:
       - '.github/extensions/**'
+      - '.github/workflows/ci-health-seed.yml'
+      - '.github/workflows/validate-copilot-extensions.yml'
 
 jobs:
   validate:
@@ -31,3 +35,6 @@ jobs:
         node-version: 20.x
     - name: Validate extension modules and manifests
       run: node .github/extensions/validate-extensions.mjs
+    - name: Run CI health Python tests
+      working-directory: .github/extensions/aspire-team-app/ci-health
+      run: python3 -m unittest discover -s tests

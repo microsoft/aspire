@@ -314,7 +314,7 @@ class SeedReadError(ValueError):
         self.status = cause.code if isinstance(cause, HTTPError) else None
 
 
-def get(config, now, *, repository=None, branch=None, reuse_compatible=False):
+def get(config, now, *, repository=None, branch=None, revision=None, reuse_compatible=False):
     override = os.environ.get("ASPIRE_CI_SEED_FILE")
     if override:
         return read_bytes(file_bytes(override), config, now, reuse_compatible=reuse_compatible)
@@ -322,14 +322,19 @@ def get(config, now, *, repository=None, branch=None, reuse_compatible=False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise ValueError("invalid published seed repository; expected owner/name")
     # refs/heads/ keeps a branch name containing "/" unambiguous in the raw URL.
-    url = f"https://raw.githubusercontent.com/{repository}/refs/heads/{quote(branch, safe='/')}/{FILENAME}"
+    ref = revision or f"refs/heads/{quote(branch, safe='/')}"
+    url = f"https://raw.githubusercontent.com/{repository}/{ref}/{FILENAME}"
     try:
         data = _download(url)
     except (OSError, HTTPException) as exc:
         if isinstance(exc, HTTPError):
             exc.close()
         raise SeedReadError(repository, branch, exc) from exc
-    return read_bytes(data, config, now, reuse_compatible=reuse_compatible)
+    try:
+        return read_bytes(data, config, now, reuse_compatible=reuse_compatible)
+    except EOFError as exc:
+        # A short body without Content-Length is only detectable by gzip.
+        raise SeedReadError(repository, branch, exc) from exc
 
 
 def _newer_rows(remote_rows, cached_rows, remote, cached, published_at, local_at, retained):

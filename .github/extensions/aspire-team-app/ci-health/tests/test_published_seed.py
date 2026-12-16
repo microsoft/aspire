@@ -24,6 +24,8 @@ from shared_json_store import SharedJsonStore, StoreConflict, _digest
 class PublishedSeedTests(unittest.TestCase):
     NOW = "2026-12-14T17:00:00Z"
     OLDER = "2026-12-14T14:00:00Z"
+    ACTIONS = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "microsoft/aspire",
+               "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "schedule"}
 
     def setUp(self):
         self.raw_config = sources.load_config(health.rolling_prompt_path())
@@ -327,6 +329,36 @@ class PublishedSeedTests(unittest.TestCase):
         self.assertEqual(state["records"][0]["id"], 1)
         self.assertEqual(urlopen.call_count, 2)
 
+    def test_truncated_gzip_without_content_length_retries(self):
+        data = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+                seed, "_download", side_effect=[data[:-8], data]) as download, patch("sys.stderr"):
+            state, _ = publish_seed._load_prior_state(self.config, self.now, "microsoft/aspire", False)
+        self.assertEqual(state["records"][0]["id"], 1)
+        self.assertEqual(download.call_count, 2)
+
+    def test_collection_reads_the_captured_commit_not_the_branch(self):
+        expected = "a" * 40
+        data = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
+        response = io.BytesIO(data)
+        response.headers = {}
+        with patch.dict(os.environ, {}, clear=True), patch(
+                "urllib.request.urlopen", return_value=response) as urlopen:
+            state, _ = publish_seed._load_prior_state(
+                self.config, self.now, "microsoft/aspire", False, expected_head=expected)
+        self.assertEqual(state["records"][0]["id"], 1)
+        self.assertEqual(urlopen.call_args.args[0].full_url,
+                         f"https://raw.githubusercontent.com/microsoft/aspire/{expected}/{seed.FILENAME}")
+
+    def test_manual_dispatch_on_non_default_ref_stops_before_collection(self):
+        env = {**self.ACTIONS, "GITHUB_EVENT_NAME": "workflow_dispatch",
+               "CI_HEALTH_DEFAULT_BRANCH": "main", "GITHUB_REF": "refs/heads/topic"}
+        with patch.dict(os.environ, env, clear=True), patch("sys.stderr") as stderr, patch.object(
+                publish_seed, "collect", side_effect=AssertionError("started collection")):
+            with self.assertRaises(SystemExit):
+                publish_seed.main(["--out-dir", "not-written", "--remote", "origin"])
+        self.assertIn("only allowed from the repository default branch", stderr.write.call_args.args[0])
+
     def test_oversized_download_and_file_are_rejected(self):
         with TemporaryDirectory(dir=".") as directory, patch.object(seed, "MAX_COMPRESSED_BYTES", 64):
             path = Path(directory) / seed.FILENAME
@@ -348,12 +380,11 @@ class PublishedSeedTests(unittest.TestCase):
                 seed.get(self.config, self.now)
 
     def test_scheduled_read_failure_retries_once_without_collecting_or_publishing(self):
-        env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "schedule",
-               "GITHUB_REPOSITORY": "microsoft/aspire"}
         for error in (TimeoutError("timed out"), HTTPError("", 503, "unavailable", {}, io.BytesIO()),
                       HTTPError("", 403, "forbidden", {}, io.BytesIO())):
             with self.subTest(error=error), TemporaryDirectory(dir=".") as directory, \
-                    patch.dict(os.environ, env, clear=True), \
+                    patch.dict(os.environ, self.ACTIONS, clear=True), \
+                    patch.object(publish_seed, "_remote_head", return_value="a" * 40), \
                     patch.object(seed, "_download", side_effect=error) as download, \
                     patch.object(sources, "discover", side_effect=AssertionError("started collection")), \
                     patch("sys.stderr"), \
@@ -413,9 +444,8 @@ class PublishedSeedTests(unittest.TestCase):
         del envelope["sha256"]
         envelope["schema_version"] += 1
         response = gzip.compress(json.dumps({**envelope, "sha256": _digest(envelope)}).encode())
-        env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "schedule",
-               "GITHUB_REPOSITORY": "microsoft/aspire"}
-        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, env, clear=True), \
+        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, self.ACTIONS, clear=True), \
+                patch.object(publish_seed, "_remote_head", return_value="a" * 40), \
                 patch.object(seed, "_download", return_value=response) as download, \
                 patch.object(sources, "discover", side_effect=AssertionError("started collection")), \
                 patch.object(publish_seed, "publish") as publish:
@@ -425,20 +455,19 @@ class PublishedSeedTests(unittest.TestCase):
             publish.assert_not_called()
 
     def test_rebuild_flag_is_only_accepted_on_manual_dispatch(self):
-        env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "microsoft/aspire",
-               "GITHUB_EVENT_NAME": "schedule"}
-        with patch.dict(os.environ, env, clear=True), patch("sys.stderr"), self.assertRaises(SystemExit):
+        with patch.dict(os.environ, self.ACTIONS, clear=True), patch("sys.stderr"), self.assertRaises(SystemExit):
             publish_seed.main(["--out-dir", "not-written", "--publish", "--rebuild"])
-        with patch.dict(os.environ, {**env, "GITHUB_EVENT_NAME": "workflow_dispatch"}, clear=True), \
+        env = {**self.ACTIONS, "CI_HEALTH_DEFAULT_BRANCH": "main", "GITHUB_EVENT_NAME": "workflow_dispatch"}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(publish_seed, "_remote_head", return_value="a" * 40), \
                 patch.object(publish_seed, "collect", side_effect=ValueError("started manual collection")):
             with self.assertRaisesRegex(ValueError, "started manual collection"):
                 publish_seed.main(["--out-dir", "not-written", "--publish", "--rebuild"])
 
     def test_scheduled_run_refuses_a_seed_with_no_retained_dates(self):
         response = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
-        env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "schedule",
-               "GITHUB_REPOSITORY": "microsoft/aspire"}
-        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, env, clear=True), \
+        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, self.ACTIONS, clear=True), \
+                patch.object(publish_seed, "_remote_head", return_value="a" * 40), \
                 patch.object(run, "_now", return_value=self.now + health.dt.timedelta(days=100)), \
                 patch.object(seed, "_download", return_value=response), \
                 patch.object(sources, "discover", return_value=({}, None)), \
@@ -477,7 +506,6 @@ class PublishedSeedTests(unittest.TestCase):
                              [gh[-1], "rate_limit", gh[-1]])
 
     def test_collection_quota_failure_does_not_replace_previous_seed(self):
-        env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "radical/aspire"}
         response = subprocess.CompletedProcess([], 1, stderr="gh: API rate limit exceeded (HTTP 403)")
         with patch.object(publish_seed.subprocess, "run", return_value=response) as runner:
             quota = publish_seed.GitHubQuota(0, runner=runner)
@@ -487,14 +515,40 @@ class PublishedSeedTests(unittest.TestCase):
             runner.assert_called_once()
         def collect(*args, **kwargs):
             quota(["gh", "api", "repos/microsoft/aspire/actions/runs"])
-        with patch.dict(os.environ, env, clear=True), patch.object(
+        with patch.dict(os.environ, self.ACTIONS, clear=True), \
+                patch.object(publish_seed, "_remote_head", return_value="a" * 40), patch.object(
                 publish_seed, "collect", side_effect=collect), patch.object(publish_seed, "publish") as publish:
             with self.assertRaisesRegex(publish_seed.QuotaExhausted, "budget exhausted"):
                 publish_seed.main(["--out-dir", "not-written", "--publish"])
             publish.assert_not_called()
 
+    def test_rate_limit_reset_cannot_extend_collector_deadline(self):
+        gh = ["gh", "api", "repos/microsoft/aspire/actions/runs"]
+        elapsed = 100
+        calls = [
+            subprocess.CompletedProcess(gh, 1, stderr="API rate limit exceeded"),
+            subprocess.CompletedProcess([], 0, stdout="X-Ratelimit-Reset: 300\nX-Ratelimit-Resource: core\n"),
+            subprocess.CompletedProcess(gh, 0, stdout="{}"),
+        ]
+
+        def clock():
+            return elapsed
+
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+
+        with patch.object(publish_seed.subprocess, "run", side_effect=calls) as runner, \
+                patch.object(publish_seed.time, "monotonic", side_effect=clock):
+            quota = publish_seed.GitHubQuota(500, runner=runner, sleep=sleep, clock=clock)
+            with self.assertRaises(publish_seed.QuotaExhausted):
+                health._run_collector_command(gh, quota, monotonic=clock, budget=120)
+        self.assertEqual(elapsed, 100)
+        self.assertEqual(runner.call_count, 2)
+
     def test_bootstrap_validates_file_before_publishing_exact_bytes(self):
-        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, {}, clear=True), patch.object(
+        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, {}, clear=True), \
+                patch.object(publish_seed, "_remote_head", return_value="a" * 40), patch.object(
                 publish_seed, "publish", return_value="new-head") as publish, patch("sys.stdout"):
             path = Path(directory) / seed.FILENAME
             args = ["--publish", "--seed-file", str(path), "--remote", "fork"]
@@ -506,7 +560,7 @@ class PublishedSeedTests(unittest.TestCase):
             path.write_bytes(data)
             with patch.object(run, "_now", return_value=self.now):
                 publish_seed.main(args)
-            publish.assert_called_once_with(data, "fork")
+            publish.assert_called_once_with(data, "fork", "a" * 40)
 
     def test_publish_replaces_local_data_branch_with_only_the_latest_seed(self):
         with TemporaryDirectory() as directory:
@@ -521,14 +575,22 @@ class PublishedSeedTests(unittest.TestCase):
             def git(*args):
                 return subprocess.check_output(["git", "--no-pager", "--git-dir", remote, *args])
 
-            for data in (gzip.compress(b"previous seed"), gzip.compress(b"latest seed")):
-                subprocess.run(
+            def publish(data, expected, *, check=True):
+                return subprocess.run(
                     [sys.executable, "-c",
-                     "import sys, publish_seed; publish_seed.publish(sys.stdin.buffer.read(), sys.argv[1])",
-                     str(remote)],
-                    input=data, cwd=repo, env=env, check=True, capture_output=True)
+                     "import sys, publish_seed; publish_seed.publish(sys.stdin.buffer.read(), *sys.argv[1:])",
+                     str(remote), expected],
+                    input=data, cwd=repo, env=env, check=check, capture_output=True)
 
             ref = f"refs/heads/{seed.BRANCH}"
+            publish(gzip.compress(b"previous seed"), "")
+            previous = git("rev-parse", ref).decode().strip()
+            data = gzip.compress(b"latest seed")
+            publish(data, previous)
+            for stale in ("", previous):
+                rejected = publish(gzip.compress(b"stale seed"), stale, check=False)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn(b"stale info", rejected.stderr)
             self.assertEqual(git("rev-list", "--count", ref).strip(), b"1")
             self.assertEqual(git("ls-tree", "--name-only", ref).decode().splitlines(), [seed.FILENAME])
             self.assertEqual(git("show", f"{ref}:{seed.FILENAME}"), data)
