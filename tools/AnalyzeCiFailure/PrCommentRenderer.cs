@@ -23,11 +23,7 @@ internal sealed record PrCommentDetails
     /// </remarks>
     internal string Outcome { get; init; } = "";
     /// <summary>Whether every flaky-test cause reuses a tracked cause from the catalogue.</summary>
-    /// <remarks>
-    /// A flaky-test verdict only needs timing or environmental evidence, so a failure that matches no tracked cause
-    /// can be a bug in a test the PR added or changed. Comments call failures flaky only when this is set.
-    /// </remarks>
-    internal bool MatchesKnownFlakyTests { get; init; }
+    internal bool AllFlakyTestCausesTracked { get; init; }
 
     internal static PrCommentDetails From(ValidatedAnalysis analysis, string outcome)
     {
@@ -39,7 +35,7 @@ internal sealed record PrCommentDetails
             CauseIssueUrls = analysis.CauseIssueUrls,
             CauseOccurrences = analysis.CauseOccurrences,
             Outcome = outcome,
-            MatchesKnownFlakyTests = flakyCauses.Length > 0 && flakyCauses.All(cause => cause.IsExistingProposal),
+            AllFlakyTestCausesTracked = flakyCauses.Length > 0 && flakyCauses.All(cause => cause.IsExistingProposal),
         };
     }
 }
@@ -79,7 +75,7 @@ internal static class PrCommentRenderer
     /// <remarks>
     /// Validation runs before tracking-issue links and occurrences are resolved, so every cause is treated as linked.
     /// Lists can be shed to a single "Showing N of M" line, so these details only affect reports that fit with every
-    /// entry listed. A flaky-test report uses the unmatched-failure template, which is longer than the known-flaky one.
+    /// entry listed. A flaky-test report uses the unmatched-cause template, which is longer than the all-tracked one.
     /// </remarks>
     internal static string RenderMinimalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl)
         => RenderFinal(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails
@@ -102,8 +98,7 @@ internal static class PrCommentRenderer
             ? "**Summary**: " + MarkdownFormatting.PlainText(text)
             : analysis.Verdict switch
             {
-                AnalysisVerdict.FlakyTest when details.MatchesKnownFlakyTests => "The failed tests match a known flaky test.",
-                AnalysisVerdict.FlakyTest => "The failed tests do not match a known flaky test.",
+                AnalysisVerdict.FlakyTest => DescribeFlakyCauseMatches(details.AllFlakyTestCausesTracked),
                 _ => "The failures appear to be caused by transient infrastructure issues.",
             };
         return RenderFitting(level => RenderReport(
@@ -120,6 +115,10 @@ internal static class PrCommentRenderer
 
     internal static string RenderAnalysisUnavailable(string outcome)
         => MarkdownTemplate.Render("CommentAnalysisUnavailable", ("OUTCOME", outcome)) + "\n";
+
+    private static string DescribeFlakyCauseMatches(bool allTracked) => allTracked
+        ? "All suspected flaky-test causes match previously tracked causes."
+        : "At least one suspected flaky-test cause did not match a tracked cause.";
 
     private static string RenderFitting(Func<DetailLevel, string> render)
     {
@@ -138,8 +137,8 @@ internal static class PrCommentRenderer
             AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", [.. values, ("RUN_URL", runUrl)]),
             AnalysisVerdict.FlakyTest => RenderReport(
                 analysis, jobs, runUrl, details, level,
-                details.MatchesKnownFlakyTests ? "CommentKnownFlakyTests" : "CommentUnmatchedTestFailures",
-                [.. values, ("RUN_URL", runUrl)]),
+                details.AllFlakyTestCausesTracked ? "CommentTrackedFlakyTestCauses" : "CommentUnmatchedFlakyTestCauses",
+                [.. values, ("RUN_URL", runUrl), ("CAUSE_MATCH_SUMMARY", DescribeFlakyCauseMatches(details.AllFlakyTestCausesTracked))]),
             AnalysisVerdict.CodeIssue => RenderReport(analysis, jobs, runUrl, details, level, "CommentCodeIssue", [.. values, ("OUTCOME", details.Outcome)]),
             _ => RenderReport(analysis, jobs, runUrl, details, level, "CommentMixedFailures", values),
         };

@@ -1,6 +1,6 @@
 ﻿🔁 **CI Failure Analysis: Retrying Failed Jobs (retry 1 of 2)**
 
-The failed tests do not match a known flaky test.
+At least one suspected flaky-test cause did not match a tracked cause.
 
 <details>
 <summary><b>Failure details</b></summary>

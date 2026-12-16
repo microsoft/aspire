@@ -54,7 +54,7 @@ public sealed class AnalyzeCiFailureTemplateTests
                 CauseIssueUrls = unmatched ? new Dictionary<string, string>() : new Dictionary<string, string> { ["sample-cause"] = "https://github.com/microsoft/aspire/issues/456" },
                 CauseOccurrences = unmatched ? new Dictionary<string, CauseOccurrences>() : new Dictionary<string, CauseOccurrences> { ["sample-cause"] = SampleOccurrences },
                 Outcome = "**Not retried automatically**: retry limit reached.",
-                MatchesKnownFlakyTests = verdict == "FlakyTest",
+                AllFlakyTestCausesTracked = verdict == "FlakyTest",
             });
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(verdict);
@@ -91,7 +91,7 @@ public sealed class AnalyzeCiFailureTemplateTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task FlakyRetryCommentWithoutSummaryStatesWhetherFailuresMatchKnownFlakyTests(bool matchesKnownFlakyTests)
+    public async Task FlakyRetryCommentWithoutSummaryStatesWhetherAllCausesAreTracked(bool allTracked)
     {
         var id = JsonSerializer.SerializeToElement(value: 123);
         var report = new AnalysisReport
@@ -113,19 +113,17 @@ public sealed class AnalyzeCiFailureTemplateTests
             report,
             [new WorkflowJob { Id = id, Name = "Tests" }],
             "https://github.com/microsoft/aspire/actions/runs/123",
-            new PrCommentDetails { MatchesKnownFlakyTests = matchesKnownFlakyTests },
+            new PrCommentDetails { AllFlakyTestCausesTracked = allTracked },
             retryNumber: 1);
 
-        await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(matchesKnownFlakyTests ? "Known" : "Unmatched");
+        await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(allTracked ? "Tracked" : "Unmatched");
     }
 
     [Theory]
-    [InlineData("existing-flaky", true)]
     [InlineData("existing-flaky,new-infra", true)]
     [InlineData("new-flaky", false)]
-    [InlineData("existing-flaky,new-flaky", false)]
     [InlineData("existing-infra", false)]
-    public void FailuresAreKnownFlakyOnlyWhenEveryFlakyCauseIsTracked(string causes, bool expected)
+    public void FlakyCauseMatchIgnoresInfrastructureCauses(string causes, bool expected)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
         var analysis = AnalysisValidator.Validate(evidence, AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence), "microsoft/aspire");
@@ -138,7 +136,7 @@ public sealed class AnalyzeCiFailureTemplateTests
                 }).ToImmutableArray(),
         };
 
-        Assert.Equal(expected, PrCommentDetails.From(analysis, "").MatchesKnownFlakyTests);
+        Assert.Equal(expected, PrCommentDetails.From(analysis, "").AllFlakyTestCausesTracked);
     }
 
     private static CauseOccurrences SampleOccurrences => new(Total: 3,

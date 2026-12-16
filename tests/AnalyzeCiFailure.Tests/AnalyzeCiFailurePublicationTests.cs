@@ -4,6 +4,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AnalyzeCiFailure;
 using Aspire.TestUtilities;
 using VerifyXunit;
 using Xunit;
@@ -1118,6 +1119,53 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
             }),
             "json").UseDirectory("Snapshots");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FlakyFinalReportUsesValidatedCauseMatches(bool hasUnmatchedCause)
+    {
+        await WriteGroupedFixtureAsync(pullRequest: true);
+        var paths = new EvidencePaths(EvidenceDirectory);
+        Directory.CreateDirectory(paths.PriorCausesDirectory);
+        await File.WriteAllTextAsync(paths.PriorCause("debugger-timeout.json"), """
+            {"id":"debugger-timeout","type":"flaky-test","title":"Debugger timeout","error_pattern":"Trusted debugger timeout",
+             "test_name":"Tests.PreviousFailure","occurrences":[
+               {"run_id":789,"run_url":"https://github.com/microsoft/aspire/actions/runs/789","job":"Tests / Linux","observed_at":"2026-10-19T10:00:00Z","pr_number":0}
+             ]}
+            """);
+        await File.WriteAllTextAsync(paths.PriorCauseIndex, """
+            [{"id":"debugger-timeout","issue_url":"https://github.com/microsoft/aspire/issues/456"}]
+            """);
+
+        var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        var trackedCause = Assert.IsType<ExistingCauseProposal>(Assert.Single(proposal.Causes));
+        if (hasUnmatchedCause)
+        {
+            proposal = proposal with
+            {
+                Causes =
+                [
+                    trackedCause with { TestRefs = [trackedCause.TestRefs[0]] },
+                    new NewCauseProposal
+                    {
+                        Definition = new ProposedCauseDefinition { Id = "socket-timeout", Type = CauseType.FlakyTest, Title = "Socket timeout", ErrorPattern = "Socket timed out" },
+                        JobIds = trackedCause.JobIds,
+                        TestRefs = [trackedCause.TestRefs[1]],
+                        Reason = "Independent timeout evidence",
+                    },
+                ],
+            };
+        }
+
+        var analysisDirectory = Path.Combine(_workspace.Path, "ci-analysis-output");
+        await File.WriteAllTextAsync(paths.Bundle, TransientJson.Write(evidence));
+        await File.WriteAllTextAsync(Path.Combine(analysisDirectory, "proposal.json"), TransientJson.Write(proposal));
+        var analysis = EvidencePackageStore.ReadAndValidate(paths, analysisDirectory, evidence.Run.Repository);
+        var report = PrCommentRenderer.RenderFinalReport(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, PrCommentDetails.From(analysis, ""));
+
+        await Verifier.Verify(report, "md").UseDirectory("Snapshots").UseParameters(hasUnmatchedCause ? "PartiallyTracked" : "AllTracked");
     }
 
     [Fact]

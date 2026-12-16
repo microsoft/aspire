@@ -1,6 +1,6 @@
-﻿⚠️ **CI Failure Analysis: Unrecognized Test Failure(s)**
+﻿⚠️ **CI Failure Analysis: Unmatched Suspected Flaky-Test Causes**
 
-The CI build failed due to test failure(s) that do not match a known flaky test.
+At least one suspected flaky-test cause did not match a tracked cause.
 
 **Summary**: Tests failed after a classified failure\.
 
