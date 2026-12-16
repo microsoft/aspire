@@ -1,0 +1,9 @@
+{
+  "author": "pcbeingused33",
+  "comment": "With an https://localhost resource service URL and random ports, the dashboard now receives localhost instead of 127.0.0.1, avoiding certificate name mismatch errors.",
+  "mergedAt": "2026-12-15T20:09:10Z",
+  "number": 23088,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "included",
+  "title": "fix(hosting): advertise localhost for the resource service on a random port"
+}

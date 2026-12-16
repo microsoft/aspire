@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Test, CI, automation, or dependency maintenance with no user-facing impact",
+  "mergedAt": "2026-12-15T21:02:13Z",
+  "number": 23051,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "excluded",
+  "title": "Run Aspire.Cli.Tests collections in parallel on macOS again"
+}

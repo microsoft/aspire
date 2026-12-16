@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Test, CI, automation, or dependency maintenance with no user-facing impact",
+  "mergedAt": "2026-12-15T22:17:20Z",
+  "number": 23165,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "excluded",
+  "title": "Bump the create-video group with 3 updates"
+}

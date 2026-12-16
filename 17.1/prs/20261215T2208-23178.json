@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Test, CI, automation, or dependency maintenance with no user-facing impact",
+  "mergedAt": "2026-12-15T22:08:02Z",
+  "number": 23178,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "excluded",
+  "title": "Add agentic workflow for monthly .NET servicing updates"
+}

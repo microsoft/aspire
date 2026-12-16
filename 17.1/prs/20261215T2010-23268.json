@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "Startup resizes are no longer lost while a resource terminal connects to DCP; the latest size is sent before live resizes.",
+  "mergedAt": "2026-12-15T20:10:19Z",
+  "number": 23268,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "included",
+  "title": "Preserve terminal resize ordering at startup"
+}

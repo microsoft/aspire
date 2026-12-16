@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Fixed a race where a metric chart could remain on \"Unable to display\" even though the instrument existed.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📈",
+  "firstMergedAt": "2026-12-15T20:08:24Z",
+  "lastMergedAt": "2026-12-15T20:08:24Z",
+  "name": "Metric chart no longer stuck on \"Unable to display\"",
+  "owner": "adamint",
+  "prs": [
+    23149
+  ]
+}

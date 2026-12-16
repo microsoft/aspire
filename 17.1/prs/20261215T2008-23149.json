@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Fixed a race where a metric chart could remain on \"Unable to display\" even though the instrument existed.",
+  "mergedAt": "2026-12-15T20:08:24Z",
+  "number": 23149,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "included",
+  "title": "Render the metric chart when the tick publishes its first instrument"
+}

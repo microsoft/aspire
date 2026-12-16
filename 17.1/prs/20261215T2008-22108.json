@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test, CI, automation, or dependency maintenance with no user-facing impact",
+  "mergedAt": "2026-12-15T20:08:11Z",
+  "number": 22108,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "excluded",
+  "title": "Tighten CI failure cause-matching and error_pattern guidance"
+}

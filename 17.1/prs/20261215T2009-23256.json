@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test, CI, automation, or dependency maintenance with no user-facing impact",
+  "mergedAt": "2026-12-15T20:09:00Z",
+  "number": 23256,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Keep Node scaffolding out of the Deno debugger test"
+}

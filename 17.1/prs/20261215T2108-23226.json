@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Polyglot AppHosts on the stable channel now restore integrations from the feed set via ASPIRE_CLI_NUGET_SERVICE_INDEX.",
+  "mergedAt": "2026-12-15T21:08:03Z",
+  "number": 23226,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "included",
+  "title": "Honor the NuGet service index override for stable polyglot AppHost restores"
+}

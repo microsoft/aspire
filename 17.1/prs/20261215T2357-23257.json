@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Test, CI, automation, or dependency maintenance with no user-facing impact",
+  "mergedAt": "2026-12-15T23:57:16Z",
+  "number": 23257,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "excluded",
+  "title": "Cut CI failure analyzer test time by 92% (5m 18s to 26s)"
+}

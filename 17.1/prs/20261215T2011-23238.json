@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Attaching the debugger to a Go resource run without debugging no longer times out on Windows when parent PIDs are recycled.",
+  "mergedAt": "2026-12-15T20:11:27Z",
+  "number": 23238,
+  "runDate": "2026-12-16T00:10:00Z",
+  "status": "included",
+  "title": "[automated] Fix Windows Go debugger attach when parent PIDs are recycled"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@pcbeingused33"
+  ],
+  "description": "With an https://localhost resource service URL and random ports, the dashboard now receives localhost instead of 127.0.0.1, avoiding certificate name mismatch errors.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔐",
+  "firstMergedAt": "2026-12-15T20:09:10Z",
+  "lastMergedAt": "2026-12-15T20:09:10Z",
+  "name": "Resource service advertises localhost with randomized ports",
+  "owner": "adamint",
+  "prs": [
+    23088
+  ]
+}

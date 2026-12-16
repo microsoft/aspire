@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Startup resizes are no longer lost while a resource terminal connects to DCP; the latest size is sent before live resizes.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🖥️",
+  "firstMergedAt": "2026-12-15T20:10:19Z",
+  "lastMergedAt": "2026-12-15T20:10:19Z",
+  "name": "Terminal resize ordering preserved at startup",
+  "owner": "spboyer",
+  "prs": [
+    23268
+  ]
+}
