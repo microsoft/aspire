@@ -1,0 +1,19 @@
+{
+  "area": "Extensions",
+  "areaEmoji": "🧩",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "VS Code extension runtime strings are now translated, and translated command links keep working.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌍",
+  "firstMergedAt": "2026-12-16T11:02:29Z",
+  "lastMergedAt": "2026-12-16T11:02:29Z",
+  "name": "Localized VS Code extension text",
+  "owner": "adamint",
+  "prs": [
+    23274
+  ]
+}

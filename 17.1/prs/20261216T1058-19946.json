@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "TypeScript AppHost restore uses npm ci and audit guidance",
+  "mergedAt": "2026-12-16T10:58:41Z",
+  "number": 19946,
+  "runDate": "2026-12-16T12:06:00Z",
+  "status": "included",
+  "title": "Use locked TypeScript restores and isolate deployment tests from npm audit outages"
+}

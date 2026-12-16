@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-16T10:09:41Z",
+  "number": 23269,
+  "runDate": "2026-12-16T12:06:00Z",
+  "status": "excluded",
+  "title": "[automated] Fix deploy retry timeout in VS Code tree-actions E2E"
+}

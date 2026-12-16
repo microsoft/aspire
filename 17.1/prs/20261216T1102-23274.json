@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "VS Code extension localization",
+  "mergedAt": "2026-12-16T11:02:29Z",
+  "number": 23274,
+  "runDate": "2026-12-16T12:06:00Z",
+  "status": "included",
+  "title": "Translate VS Code runtime strings, protect command links, and lint localization"
+}

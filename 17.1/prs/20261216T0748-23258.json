@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CI automation wording only",
+  "mergedAt": "2026-12-16T07:48:12Z",
+  "number": 23258,
+  "runDate": "2026-12-16T12:06:00Z",
+  "status": "excluded",
+  "title": "Clarify CI failure comments and link tracked causes"
+}

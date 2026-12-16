@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "TypeScript AppHost dependency restores use `npm ci` when a lockfile exists, keeping versions in sync, and npm audit outages now produce recovery guidance for an explicit `npm_config_audit=false` retry.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🔐",
+  "firstMergedAt": "2026-12-16T10:58:41Z",
+  "lastMergedAt": "2026-12-16T10:58:41Z",
+  "name": "Locked TypeScript AppHost restores",
+  "owner": "sebastienros",
+  "prs": [
+    19946
+  ]
+}
