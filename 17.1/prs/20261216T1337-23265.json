@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Internal CI analysis workflow/tooling change; not user-facing",
+  "mergedAt": "2026-12-16T13:37:37Z",
+  "number": 23265,
+  "runDate": "2026-12-16T18:10:00Z",
+  "status": "excluded",
+  "title": "Retry main CI infrastructure failures twice and record analysis outcomes as check runs"
+}

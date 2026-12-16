@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CLI no longer reports expected AppHost backchannel disconnects as errors",
+  "mergedAt": "2026-12-16T14:47:21Z",
+  "number": 23094,
+  "runDate": "2026-12-16T18:10:00Z",
+  "status": "included",
+  "title": "Don't report expected AppHost backchannel disconnects as CLI errors"
+}

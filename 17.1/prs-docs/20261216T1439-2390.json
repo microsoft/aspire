@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Support page update for 17.0.2 patch; no matching changelog entry",
+  "mergedAt": "2026-12-16T14:39:27Z",
+  "number": 2390,
+  "runDate": "2026-12-16T18:10:00Z",
+  "status": "excluded",
+  "title": "[support] Update support page for Aspire 17.0.2 release"
+}
