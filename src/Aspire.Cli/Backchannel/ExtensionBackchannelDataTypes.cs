@@ -22,7 +22,7 @@ internal sealed class DisplayLineState(string stream, string line)
 }
 
 /// <summary>
-/// Specifies the type of input for a publishing prompt input.
+/// Specifies the type of input for a prompt.
 /// </summary>
 internal enum InputType
 {
