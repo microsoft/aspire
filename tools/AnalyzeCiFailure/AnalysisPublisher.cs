@@ -225,6 +225,13 @@ internal sealed partial class AnalysisPublisher
         }
         if (!PullRequestEffects.PullRequestNumberRegex().IsMatch(analysis.Run.PrNumbers))
         {
+            var current = await WorkflowRunEffects.GetCurrentRunAsync(_github, _repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url);
+            if (current.Stale is { Superseded: true } stale)
+            {
+                await ReportStaleAttemptAsync(stale);
+                return;
+            }
+
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "no-subject-pr" });
             AnalysisCommandContext.Output.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
             await RecordPullRequestDecisionAsync(analysis, "skipped retry and comment: no unambiguous subject PR", commentUrl: null, cancellationToken);
@@ -269,6 +276,12 @@ internal sealed partial class AnalysisPublisher
                 return false;
             }
 
+            await ReportStaleAttemptAsync(stale);
+            return true;
+        }
+
+        async Task ReportStaleAttemptAsync(StaleReason stale)
+        {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale.Description, superseded = stale.Superseded });
             AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale.Description)}.");
             // A skipped check would hide the newer attempt's decision in GitHub's latest-check view.
@@ -276,8 +289,6 @@ internal sealed partial class AnalysisPublisher
             {
                 await RecordPullRequestDecisionAsync(analysis, $"skipped retry and comment: {stale.Description}", commentUrl: null, cancellationToken);
             }
-
-            return true;
         }
     }
 

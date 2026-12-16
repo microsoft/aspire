@@ -479,7 +479,9 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
             () => PullRequestFallback.RunAsync("microsoft/aspire", failingApi, name => environment.GetValueOrDefault(name), CancellationToken.None));
 
         Assert.Equal(0, closedExit);
-        Assert.Equal(["GET /repos/microsoft/aspire/issues/42/comments", "GET /repos/microsoft/aspire/pulls/42"], closed.Requests);
+        Assert.Equal(
+            ["GET /repos/microsoft/aspire/issues/42/comments", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123"],
+            closed.Requests);
         Assert.Equal("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", failing.Requests[^1]);
         Assert.Null(failing.CommentBody);
     }

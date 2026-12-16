@@ -54,7 +54,7 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
             {
                 "labels/main-ci-break" => Exists("existing-main-label")
                     ? Json("""{"name":"main-ci-break","color":"000000"}""") : Failure(HttpStatusCode.NotFound),
-                "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":false,"head":{"sha":"{{{Read("pr-head.txt", "pr-head")}}}"}}"""),
+                "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":{{{(Exists("pr-locked") ? "true" : "false")}}},"head":{"sha":"{{{Read("pr-head.txt", "pr-head")}}}"}}"""),
                 _ when IsNumberAfter(endpoint, "actions/runs/") => Exists("main-run-attempt")
                     ? Json($$"""{"id":{{endpoint["actions/runs/".Length..]}},"run_attempt":{{Read("main-run-attempt", "1")}},"status":"completed","conclusion":"failure","head_sha":"main-head","workflow_id":7,"path":".github/workflows/ci.yml","event":"push","head_branch":"main"}""")
                     : Json($$"""{"id":{{endpoint["actions/runs/".Length..]}},"run_attempt":{{Read("pr-run-attempt", "1")}},"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}"""),

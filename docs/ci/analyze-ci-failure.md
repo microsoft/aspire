@@ -562,7 +562,8 @@ blocks a merge, and the publish job only warns when it can't be created. Its
 summary links the analyzed CI run and the analyzer run. For PRs it also links
 the PR comment, and for `main` it links each cause issue created or updated.
 An analysis whose run attempt was superseded by a newer attempt creates no
-check run, so it can't hide the newer attempt's decision.
+check run, so it can't hide the newer attempt's decision. This also applies
+when the subject PR is unknown, closed, or locked.
 
 Never make `CI failure analysis` a required check. It's only created when CI
 fails, so a required check would leave passing PRs waiting for it. Check runs

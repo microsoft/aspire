@@ -39,11 +39,12 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
     internal async Task<StaleReason?> GetStaleReasonAsync(PullRequestRun run)
     {
         var (closed, prHead) = await GetPullRequestStateAsync(run.Repository, run.PrNumber);
-        if (closed is not null)
+        var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.RunId, run.Attempt, run.RunUrl);
+        // A closed or locked PR prevents retries and comments, but only supersession also suppresses its skipped check.
+        if (closed is not null && current.Stale is not { Superseded: true })
         {
             return new(closed, Superseded: false);
         }
-        var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.RunId, run.Attempt, run.RunUrl);
         if (current.Stale is { } stale)
         {
             return stale;

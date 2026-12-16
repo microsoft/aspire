@@ -216,8 +216,12 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     [InlineData("retry")]
     [InlineData("existing")]
     [InlineData("closed")]
+    [InlineData("no-subject")]
     // A newer attempt owns the outcome, so a "skipped" check run must not hide its decision.
     [InlineData("superseded")]
+    [InlineData("superseded-no-subject")]
+    [InlineData("superseded-closed")]
+    [InlineData("superseded-locked")]
     [InlineData("code-issue")]
     [InlineData("tracked")]
     [InlineData("tracked-closed")]
@@ -227,6 +231,11 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
+        if (scenario is "no-subject" or "superseded-no-subject")
+        {
+            await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "run-context.json"),
+                """{"run_id":123,"run_scope":"pull-request","pr_numbers":"","head_sha":"pr-head"}""");
+        }
         const string marker = "<!-- analyze-ci-failure run:123 -->";
         var tracked = scenario is "tracked" or "tracked-closed" or "title-unavailable" or "title-timeout";
         if (tracked)
@@ -252,11 +261,16 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 Path.Combine(_workspace.Path, "comments.json"),
                 $$$"""[[{"id":1,"body":"{{{marker}}}\nHuman copy","user":{"login":"maintainer"}},{"id":99,"body":"{{{marker}}}\nPrior analysis","user":{"login":"github-actions[bot]"}}]]""");
         }
-        if (scenario is "closed" or "tracked-closed")
+        if (scenario is "closed" or "tracked-closed" or "superseded-closed")
         {
             await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "pr-closed"), "");
         }
-        if (scenario == "superseded")
+        if (scenario == "superseded-locked")
+        {
+            await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "pr-locked"), "");
+        }
+        var superseded = scenario.StartsWith("superseded", StringComparison.Ordinal);
+        if (superseded)
         {
             await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "pr-run-attempt"), "2");
         }
@@ -279,10 +293,11 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         Assert.True(result.ExitCode == 0, result.Output);
         var calls = PublicationCalls.Where(call => !call.StartsWith("GET /repos/microsoft/aspire/issues?", StringComparison.Ordinal));
+        const string runLookup = "GET /repos/microsoft/aspire/actions/runs/123";
         string[] lookups =
         [
             "GET /repos/microsoft/aspire/pulls/42",
-            "GET /repos/microsoft/aspire/actions/runs/123",
+            runLookup,
         ];
         const string commentLookup = "GET /repos/microsoft/aspire/issues/42/comments?per_page=100";
         const string titleLookup = "GET /repos/microsoft/aspire/issues/456";
@@ -292,21 +307,28 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         string[] expected = scenario switch
         {
             "shadow" => [],
-            "closed" or "tracked-closed" => [lookups[0], checkRun],
-            "superseded" => lookups,
+            "closed" or "tracked-closed" => [.. lookups, checkRun],
+            "no-subject" => [runLookup, checkRun],
+            "superseded-no-subject" => [runLookup],
+            "superseded" or "superseded-closed" or "superseded-locked" => lookups,
             "retry" => [.. lookups, rerun, commentLookup, createComment, checkRun],
             "tracked" or "title-unavailable" or "title-timeout" => [.. lookups, rerun, titleLookup, commentLookup, createComment, checkRun],
             "existing" => [.. lookups, rerun, commentLookup, "PATCH /repos/microsoft/aspire/issues/comments/99", checkRun],
             _ => [.. lookups, commentLookup, createComment, checkRun],
         };
         Assert.Equal(expected, calls);
-        if (scenario is not ("shadow" or "superseded"))
+        if (superseded)
+        {
+            Assert.Contains("run attempt advanced from 1 to 2", result.Output, StringComparison.Ordinal);
+        }
+        else if (scenario != "shadow")
         {
             var output = GetCheckRun()["output"]!;
             Assert.Equal(
                 scenario switch
                 {
                     "closed" or "tracked-closed" => "flaky-test: skipped retry and comment: PR #42 is closed or locked",
+                    "no-subject" => "flaky-test: skipped retry and comment: no unambiguous subject PR",
                     "code-issue" => "code-issue: posted the final report without retrying: The failure is caused by changes in this pull request, so retrying will not fix it.",
                     _ => "flaky-test: retried failed jobs (retry 1 of 2)",
                 },
