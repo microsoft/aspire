@@ -119,7 +119,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
         {
             return CommandResult.Failure(
                 CliExitCodes.InvalidCommand,
-                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSearchSeverity, invalidSearchSeverity, string.Join(", ", TelemetryLogSeverity.Names)));
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSearchSeverity, invalidSearchSeverity, string.Join(", ", TelemetryLogSeverity.Names), s_searchOption.Name));
         }
 
         await using var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(

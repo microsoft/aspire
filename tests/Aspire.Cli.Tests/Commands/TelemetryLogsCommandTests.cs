@@ -115,7 +115,8 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
                 CultureInfo.CurrentCulture,
                 TelemetryCommandStrings.InvalidSearchSeverity,
                 "Warnng",
-                "Trace, Debug, Information, Warning, Error, Critical"),
+                "Trace, Debug, Information, Warning, Error, Critical",
+                "--search"),
             errorMessage);
     }
 

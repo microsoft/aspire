@@ -376,7 +376,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The severity value &apos;{0}&apos; in --search is not valid. Valid values are: {1}..
+        ///   Looks up a localized string similar to The severity value &apos;{0}&apos; in {2} is not valid. Valid values are: {1}..
         /// </summary>
         internal static string InvalidSearchSeverity {
             get {
