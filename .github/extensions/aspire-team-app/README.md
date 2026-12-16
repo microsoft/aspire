@@ -280,33 +280,25 @@ Regular runs have a 150-minute collection budget and may wait up to two
 minutes total for GitHub REST quota resets, within each command's remaining
 time. Only an explicit rebuild has a longer collection and quota-wait budget.
 
-Start with `ci-health/publish_seed.py` to follow the refresh. It resolves the
-workflows and release branches in `config.json` through `sources.py`, then
-calls `ci_health.collect_rolling_report` to update the reusable run state.
-`published_seed.py` turns that state into the public gzip and validates it
-before Git replaces the branch. `run.py` is the separate local canvas entry
-point; it combines the public GitHub data with local observations and hands
-the resulting report to `rolling_pages.py` for rendering.
-
-A timed-out artifact inspection can be retried on a later refresh, even
-for an older run. Changing report labels or health thresholds does not
-discard cached observations. Local cache writes are serialized, and a
-stopped writer cannot leave the cache permanently locked. Fallback reads
-verify the same snapshot checksum as reads using the current cache key.
+The C# producer lives in `tools/CiHealth`. It discovers release branches for
+the workflows in `tools/CiHealth/config.json` and carries forward compatible
+run records and failure evidence. A failed command logs a bounded receipt
+with its stage, elapsed time, and request counts. Actions uploads the receipt
+when one is available.
 
 With `gh` authenticated to GitHub.com, run this from the repository root to
 collect a snapshot without pushing anything:
 
 ```bash
-python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py --out-dir artifacts/ci-health-seed
+dotnet run --project tools/CiHealth --configuration Release -- \
+  collect --config tools/CiHealth/config.json --out-dir artifacts/ci-health-seed
 ```
 
-The read-only Copilot extension validation workflow runs the CI health Python
-tests. To run the same suite locally from the repository root:
+Normal PR CI runs the C# tests. To run the same suite locally:
 
 ```bash
-cd .github/extensions/aspire-team-app/ci-health
-python3 -m unittest discover -s tests
+dotnet test --project tests/CiHealth.Tests/CiHealth.Tests.csproj --no-launch-profile -- \
+  --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
 ```
 
 ## Agent actions
