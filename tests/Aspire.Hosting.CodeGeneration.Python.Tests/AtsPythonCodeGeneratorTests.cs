@@ -4,8 +4,10 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.RemoteHost;
+using Aspire.Hosting.RemoteHost.Ats;
 using Aspire.TestUtilities;
 using Aspire.TypeSystem;
 using Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes;
@@ -583,6 +585,9 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
+    [InlineData("dto_remote_mapping")]
+    [InlineData("builder_options_remote_list")]
+    [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
@@ -597,6 +602,9 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
+    [InlineData("dto_remote_mapping")]
+    [InlineData("builder_options_remote_list")]
+    [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
@@ -627,12 +635,15 @@ public class AtsPythonCodeGeneratorTests
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnWindows()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python");
 
-    private Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
+    private async Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
         var context = CreateContextFromBothAssemblies();
         var files = _generator.GenerateDistributedApplication(context);
-        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+        await using var handles = new HandleRegistry();
+        var registeredList = handles.Marshal(new List<string> { "build", "restore" }, "Aspire.Hosting/List<String>");
+        var output = await ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
             $"scenario = '{scenario}'{Environment.NewLine}" +
+            $"registered_list = r'{registeredList.ToJsonString()}'{Environment.NewLine}" +
             """
             import json
             from collections import UserDict, UserList
@@ -655,7 +666,16 @@ public class AtsPythonCodeGeneratorTests
                     assert request["method"] == "invokeCapability"
                     capability, args = request["params"]
                     calls.append((capability, args))
-                    client._pending_results[request["id"]] = (args.get("builder"), None)
+                    match capability:
+                        case "Aspire.Hosting/List.toArray":
+                            result = items
+                        case "Aspire.Hosting/Dict.keys":
+                            result = list(remote_options)
+                        case "Aspire.Hosting/Dict.get":
+                            result = remote_options[args["key"]]
+                        case _:
+                            result = args.get("builder")
+                    client._pending_results[request["id"]] = (result, None)
                     client._pending_requests[request["id"]].set()
 
             client._socket = Socket()
@@ -663,6 +683,7 @@ public class AtsPythonCodeGeneratorTests
             resource = aspire_app.ExecutableResource(handle, client)
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
+            remote_options = {"build": "debug", "restore": None}
 
             class CallableSequence(UserList):
                 def __call__(self, context):
@@ -710,16 +731,40 @@ public class AtsPythonCodeGeneratorTests
                     },
                 })], calls
                 assert client._callback_registry[callback_id]({"p0": None}, client) == {"fileName": "test"}
-            elif scenario == "handle_collection_references":
-                tags_handle = aspire_app.Handle({"$handle": "tags", "$type": "Aspire.Hosting/List<String>"})
+            elif scenario == "dto_remote_mapping":
                 env_handle = aspire_app.Handle({"$handle": "env", "$type": "Aspire.Hosting/Dict<String,String>"})
-                tags = aspire_app.AspireList(tags_handle, client)
+                resource.with_process_command("test", "Test", {
+                    "executablePath": "test",
+                    "environmentVariables": aspire_app.AspireDict(env_handle, client),
+                })
+                assert calls[-1] == ("Aspire.Hosting/withProcessCommand", {
+                    "builder": handle.to_json(),
+                    "commandName": "test",
+                    "displayName": "Test",
+                    "options": {"executablePath": "test", "environmentVariables": remote_options},
+                }), calls
+            elif scenario == "builder_options_remote_list":
+                args_handle = aspire_app.Handle(json.loads(registered_list))
+                builder = aspire_app.DistributedApplicationBuilder(client, {
+                    "args": aspire_app.AspireList(args_handle, client),
+                })
+                builder.__enter__()
+                assert calls == [
+                    ("Aspire.Hosting/List.toArray", {"list": args_handle.to_json()}),
+                    ("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": items}}),
+                ], calls
+            elif scenario == "remote_list_as_array":
+                tags = aspire_app.AspireList(aspire_app.Handle(json.loads(registered_list)), client)
+                resource.with_args(tags)
+                capability, args = calls[-1]
+                assert capability == "Aspire.Hosting/withArgs", calls
+                print(json.dumps(args))
+            elif scenario == "handle_collection_references":
+                env_handle = aspire_app.Handle({"$handle": "env", "$type": "Aspire.Hosting/Dict<String,String>"})
                 env = aspire_app.AspireDict(env_handle, client)
-                aspire_app.ExecutableResource(handle, client, args=tags)
                 aspire_app.ContainerResource(handle, client, env_vars=env)
                 # Reading a collection during validation or marshaling would add List/Dict calls.
                 assert calls == [
-                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": tags_handle.to_json()}),
                     ("Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables", {
                         "builder": handle.to_json(), "variables": env_handle.to_json(),
                     }),
@@ -738,6 +783,25 @@ public class AtsPythonCodeGeneratorTests
             else:
                 raise AssertionError(scenario)
             """);
+
+        if (scenario == "remote_list_as_array")
+        {
+            using var cancellationTokens = new CancellationTokenRegistry();
+            var marshaller = new AtsMarshaller(handles, context, cancellationTokens,
+                new Lazy<AtsCallbackProxyFactory>(() => throw new InvalidOperationException("Callbacks are not used in this test.")));
+            var dispatcher = new CapabilityDispatcher(handles, marshaller, [typeof(DistributedApplication).Assembly]);
+            var builder = DistributedApplication.CreateBuilder();
+            var resource = builder.AddResource(new ExecutableResource("test", "myapp", "."));
+            var request = JsonNode.Parse(output)!.AsObject();
+            request["builder"] = handles.Marshal(resource, "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource");
+
+            dispatcher.Invoke("Aspire.Hosting/withArgs", request);
+
+            var annotation = Assert.Single(resource.Resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>());
+            List<object> arguments = [];
+            await annotation.Callback(new CommandLineArgsCallbackContext(arguments, resource.Resource));
+            Assert.Equal<object>(["build", "restore"], arguments);
+        }
     }
 
     private Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding(string pythonExecutable)
@@ -899,7 +963,7 @@ public class AtsPythonCodeGeneratorTests
             """);
     }
 
-    private static async Task ExecuteGeneratedPythonAsync(string pythonExecutable, string module, string script, string? standardIoEncoding = null)
+    private static async Task<string> ExecuteGeneratedPythonAsync(string pythonExecutable, string module, string script, string? standardIoEncoding = null)
     {
         using var process = new Process();
         process.StartInfo = new ProcessStartInfo(pythonExecutable)
@@ -933,9 +997,9 @@ public class AtsPythonCodeGeneratorTests
         process.StandardInput.Close();
         await process.WaitForExitAsync();
 
-        Assert.True(
-            process.ExitCode == 0,
-            $"Python validation failed.{Environment.NewLine}{await standardOutput}{await standardError}");
+        var output = await standardOutput;
+        Assert.True(process.ExitCode == 0, $"Python validation failed.{Environment.NewLine}{output}{await standardError}");
+        return output;
     }
 
     private static List<AtsCapabilityInfo> ScanCapabilitiesFromTestAssembly()

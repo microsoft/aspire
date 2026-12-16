@@ -276,7 +276,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"self._client.register_cancellation_token({paramName})";
         }
-        return GetCollectionArgument(param.Type, paramName);
+        return GetTransportArgument(param.Type, paramName);
     }
 
     private static string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
@@ -289,14 +289,18 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"client.register_cancellation_token({paramName})";
         }
-        return GetCollectionArgument(param.Type, paramName);
+        return GetTransportArgument(param.Type, paramName);
     }
 
-    private static string GetCollectionArgument(AtsTypeRef? type, string expression) =>
+    private static string GetTransportArgument(AtsTypeRef? type, string expression) =>
         type?.Category switch
         {
+            // Both arrays and read-only list interfaces use the Array category, but only
+            // the interfaces can bind to a List<T> handle.
+            AtsTypeCategory.Array when type.ClrType?.IsArray == true => $"_as_collection_argument({expression}, sequence=True, copy_list=True)",
             AtsTypeCategory.Array or AtsTypeCategory.List => $"_as_collection_argument({expression}, sequence=True)",
             AtsTypeCategory.Dict => $"_as_collection_argument({expression}, sequence=False)",
+            AtsTypeCategory.Dto => $"_TransportArgument({expression}, copy_collections=True)",
             _ => expression
         };
 
@@ -1350,7 +1354,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 }
                 if (!isInterface)
                 {
-                    var valueArgument = GetCollectionArgument(valueParam.Type, "value");
+                    var valueArgument = GetTransportArgument(valueParam.Type, "value");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            '{setter.CapabilityId}',");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': {valueArgument}}}");
@@ -1885,7 +1889,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         foreach (var param in userParams)
         {
             var paramName = GetParamName(param);
-            var paramHandler = GetCollectionArgument(param.Type, paramName);
+            var paramHandler = GetTransportArgument(param.Type, paramName);
             if (param.IsOptional || param.IsNullable)
             {
                 var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);

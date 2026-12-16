@@ -567,9 +567,10 @@ class _CallbackDto(dict[str, typing.Any]):
         }
 
 
-class _CollectionArgument(typing.NamedTuple):
+class _TransportArgument(typing.NamedTuple):
     value: typing.Any
-    sequence: bool
+    sequence: bool | None = None
+    copy_collections: bool = False
 
 
 class AspireClient:
@@ -956,20 +957,32 @@ class AspireClient:
         # Wrap handles automatically
         return _wrap_if_handle(result, self, kwargs)
 
-    def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
+    def _marshal_transport_value(self, value: typing.Any, *, copy_collections: bool = False) -> typing.Any:
         sequence = None
-        if isinstance(value, _CollectionArgument):
+        if isinstance(value, _TransportArgument):
             sequence = value.sequence
+            copy_collections = copy_collections or value.copy_collections
             value = value.value
-        elif callable(value):
+        if sequence is None and callable(value):
             return self.register_callback(value)
+
         if isinstance(value, (AspireDict, AspireList)):
-            # Iterating these collections would fetch their contents from the server.
-            return value._handle
+            if not copy_collections:
+                return value._handle
+            # The host's DTO deserializer expects collection values, not handle objects.
+            if isinstance(value, AspireList):
+                value = value._to_array()
+            else:
+                # __getitem__ treats null as missing, but these keys are present.
+                value = {key: value._get_value(key) for key in value}
+
         if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
-            return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
+            return {
+                key: self._marshal_transport_value(nested_value, copy_collections=copy_collections)
+                for key, nested_value in value.items()
+            }
         if sequence is True or _is_sequence(value):
-            return [self._marshal_transport_value(item) for item in value]
+            return [self._marshal_transport_value(item, copy_collections=copy_collections) for item in value]
         return value
 
     def _send_request(self, method: str, *params: typing.Any) -> typing.Any:
@@ -1424,6 +1437,9 @@ class AspireList(typing.MutableSequence[TItem]):
             {"list": self._handle, "index": index, "item": value}
         )
 
+    def _to_array(self) -> list[TItem]:
+        return self._client.invoke_capability("Aspire.Hosting/List.toArray", {"list": self._handle})
+
     def __repr__(self) -> str:
         '''Returns a string representation of the list.'''
         return f"AspireList(handle={self._handle.handle_id})"
@@ -1469,13 +1485,13 @@ class AspireDict(typing.MutableMapping[TKey, TValue]):
 
     def __getitem__(self, key: TKey) -> TValue:
         '''Gets the value associated with the specified key.'''
-        result = self._client.invoke_capability(
-            "Aspire.Hosting/Dict.get",
-            {"dict": self._handle, "key": key}
-        )
+        result = self._get_value(key)
         if result is None:
             raise KeyError(key)
         return result
+
+    def _get_value(self, key: TKey) -> TValue | None:
+        return self._client.invoke_capability("Aspire.Hosting/Dict.get", {"dict": self._handle, "key": key})
 
     def __setitem__(self, key: TKey, value: TValue) -> None:
         '''Sets the value for the specified key.'''
@@ -1524,10 +1540,12 @@ def _is_sequence(value: typing.Any) -> bool:
     return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
-def _as_collection_argument(value: typing.Any, *, sequence: bool) -> typing.Any:
+def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False) -> typing.Any:
+    if copy_list and isinstance(value, AspireList):
+        return value._to_array()
     # Only override callback detection when a declared collection accepts the value.
     if callable(value) and (_is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)):
-        return _CollectionArgument(value, sequence)
+        return _TransportArgument(value, sequence)
     return value
 
 
@@ -1699,7 +1717,7 @@ class DistributedApplicationBuilder:
     def __enter__(self) -> DistributedApplicationBuilder:
         self._handle = self._client.invoke_capability(
             'Aspire.Hosting/createBuilder',
-            {'argsOrOptions': self._options}
+            {'argsOrOptions': _TransportArgument(self._options, copy_collections=True)}
         )
         return self
 
@@ -2369,7 +2387,7 @@ class _BaseResource(AbstractResource):
     def with_config(self, config: TestConfigDto) -> typing.Self:
         """Configures the resource with a DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _TransportArgument(config, copy_collections=True)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withConfig',
             rpc_args,
@@ -2436,7 +2454,7 @@ class _BaseResource(AbstractResource):
     def with_nested_config(self, config: TestNestedDto) -> typing.Self:
         """Configures with nested DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _TransportArgument(config, copy_collections=True)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig',
             rpc_args,
@@ -2589,7 +2607,7 @@ class _BaseResource(AbstractResource):
         if (_config := kwargs.pop("config", None)) is not None:
             if _validate_type(_config, TestConfigDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestConfigDto, _config)
+                rpc_args["config"] = _TransportArgument(typing.cast(TestConfigDto, _config), copy_collections=True)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'config'. Expected: TestConfigDto")
@@ -2634,7 +2652,7 @@ class _BaseResource(AbstractResource):
         if (_nested_config := kwargs.pop("nested_config", None)) is not None:
             if _validate_type(_nested_config, TestNestedDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestNestedDto, _nested_config)
+                rpc_args["config"] = _TransportArgument(typing.cast(TestNestedDto, _nested_config), copy_collections=True)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'nested_config'. Expected: TestNestedDto")
