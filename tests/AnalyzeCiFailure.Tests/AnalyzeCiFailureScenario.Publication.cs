@@ -231,8 +231,9 @@ public abstract partial class AnalyzeCiFailureScenario
         }
         else if (files.Length > 0)
         {
-            // A checkout left by an earlier publication carries its own history, so commit on top of it and push
-            // the same way a later workflow run would observe it.
+            // Replays reuse the checkout an earlier publication left behind. It already tracks remote.git, so commit
+            // the fixture's edits on top of it and push. This also pushes any commits the earlier publication failed
+            // to push, which a real later run would not see, because it clones the remote afresh.
             var branch = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "checkout", "-B", "memory/ci-failure-analysis"]);
             Assert.True(branch.ExitCode == 0, branch.Output);
             var stage = await RunProcessAsync(
@@ -264,6 +265,8 @@ public abstract partial class AnalyzeCiFailureScenario
         //   data 123
         //   {"id":"debugger-timeout",...}
         // `data` counts bytes, so the stream is assembled as UTF-8 bytes rather than text.
+        // The commit has no `from` line, so it must create the branch: importing again onto an existing branch
+        // is rejected as a non-fast-forward. Callers run this only for a checkout that has never been published.
         using var stream = new MemoryStream();
         void WriteText(string text) => stream.Write(Encoding.UTF8.GetBytes(text));
         void WriteData(byte[] data)

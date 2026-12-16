@@ -227,16 +227,26 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         }
 
         process.Start();
-        if (standardInput is not null)
-        {
-            // Write raw bytes so callers control the encoding; the StreamWriter would use the console input code page.
-            await process.StandardInput.BaseStream.WriteAsync(standardInput);
-            process.StandardInput.Close();
-        }
+        // Drain both output pipes before writing stdin. A child that fills stdout or stderr (for example with Git
+        // trace output) stops reading stdin, so writing first would deadlock on a large input.
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await process.WaitForExitAsync(timeout.Token);
+        try
+        {
+            if (standardInput is not null)
+            {
+                // Write raw bytes so callers control the encoding; the StreamWriter would use the console input code page.
+                await process.StandardInput.BaseStream.WriteAsync(standardInput, timeout.Token);
+                process.StandardInput.Close();
+            }
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"'{fileName} {string.Join(' ', arguments)}' did not exit within 30 seconds.");
+        }
 
         return RecordCommandResult(process.ExitCode, await stdoutTask, await stderrTask);
     }
