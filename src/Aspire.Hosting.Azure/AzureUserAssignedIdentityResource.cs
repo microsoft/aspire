@@ -77,18 +77,28 @@ public sealed class AzureUserAssignedIdentityResource(string name)
             return;
         }
 
+        // Resolve every issuer and subject before naming the credential resources. Parameter-backed values add Bicep
+        // parameters, and a parameter can have a name such as "federatedCredential0" that a resource must not reuse.
+        var resolvedCredentials = credentials
+            .Select(credential => (
+                Credential: credential,
+                Issuer: GetIssuerProvisioningValue(credential.Issuer, infrastructure),
+                Subject: GetProvisioningValue(credential.Subject, infrastructure)))
+            .ToList();
+
+        // Parameters, variables, resources and outputs share one Bicep namespace, so reserve every named construct.
+        // Explicit WithParameter keys are declared as Bicep parameters only after this callback runs, so reserve those too.
         var usedIdentifiers = infrastructure.GetProvisionableResources()
-            .OfType<ProvisionableResource>()
-            .Select(resource => resource.BicepIdentifier)
+            .OfType<NamedProvisionableConstruct>()
+            .Select(construct => construct.BicepIdentifier)
+            .Concat(infrastructure.AspireResource.Parameters.Keys)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         FederatedIdentityCredential? previousCredential = null;
 
-        for (var index = 0; index < credentials.Count; index++)
+        for (var index = 0; index < resolvedCredentials.Count; index++)
         {
-            var credential = credentials[index];
+            var (credential, issuer, subject) = resolvedCredentials[index];
             var identifier = AllocateIdentifier(usedIdentifiers, $"federatedCredential{index}");
-            var issuer = GetIssuerProvisioningValue(credential.Issuer, infrastructure);
-            var subject = GetProvisioningValue(credential.Subject, infrastructure);
             var provisionableCredential = new FederatedIdentityCredential(identifier)
             {
                 Parent = userAssignedIdentity,

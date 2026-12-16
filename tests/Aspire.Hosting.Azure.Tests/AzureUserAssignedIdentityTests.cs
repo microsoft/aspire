@@ -72,6 +72,26 @@ public class AzureUserAssignedIdentityTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithFederatedCredential_AvoidsIdentifiersUsedByParameters()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("federatedCredential0");
+        var subject = builder.AddParameter("subject");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .WithParameter("federatedCredential1", "unrelated")
+            .WithFederatedCredential("github", issuer, subject)
+            .WithFederatedCredential(
+                "azure-devops",
+                "https://login.microsoftonline.com/tenant/v2.0",
+                "/eid1/c/pub/t/org/sc/connection");
+
+        using var app = builder.Build();
+        var (_, bicep) = await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
     public async Task WithFederatedCredential_AddsCredentialToExistingIdentity()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
