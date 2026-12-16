@@ -13,6 +13,7 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
     [Fact]
     [RequiresTools(["bash"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
     public async Task HistoryCancellationDuringGitIsObservedBeforePush()
     {
         var bin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-git")).FullName;
@@ -178,6 +179,7 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     [InlineData("malformed-reference", "invalid memory branch reference")]
     [InlineData("transport", "transport failed: token=[REDACTED]")]
     [RequiresTools(["bash"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
     public async Task MemoryHistoryDoesNotInitializeAfterAnUntrustedRemoteLookup(string scenario, string error)
     {
         var fakeBin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;
