@@ -532,3 +532,4 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `tests/Infrastructure.Tests/**` | `.github/instructions/infrastructure-tests.instructions.md` - Behavioral infrastructure tests and build-time validation |
 | `eng/github-ci/**`, `tools/SelectTests/**`, `tests/Infrastructure.Tests/TestTriggerMap/**`, `.github/actions/select-tests/**` | `.github/instructions/test-trigger-map.instructions.md` - Test-selection routing and regression coverage |
 | `eng/scripts/get-aspire-cli*.sh`, `eng/scripts/get-aspire-cli*.ps1` | `.github/instructions/acquisition-tests.instructions.md` - CLI acquisition script tests |
+| `extension/**` | `.github/instructions/vscode-extension-localization.instructions.md` - VS Code extension localization review |
