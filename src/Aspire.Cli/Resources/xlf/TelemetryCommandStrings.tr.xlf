@@ -239,17 +239,17 @@
       </trans-unit>
       <trans-unit id="TraceSummaryFirstErrorSpanLabel">
         <source>Failed</source>
-        <target state="new">Failed</target>
+        <target state="translated">Başarısız</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the first span (operation) that failed. Short for "Failed span"; it describes a state, not an action. Keep it short.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryResourcesLabel">
         <source>Resources</source>
-        <target state="new">Resources</target>
+        <target state="translated">Kaynaklar</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the names of the resources (services) that took part in the trace. Noun.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryRootSpanLabel">
         <source>Root</source>
-        <target state="new">Root</target>
+        <target state="translated">Kök</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the root span (the first, top-level operation) of the trace. Short for "Root span"; keep it short.</note>
       </trans-unit>
       <trans-unit id="TraceSummarySlowestSpanLabel">

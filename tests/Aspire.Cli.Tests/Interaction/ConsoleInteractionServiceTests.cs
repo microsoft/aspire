@@ -269,6 +269,31 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         await Verify(rendered, "txt").UseParameters(ansi).ScrubLinesWithReplace(line => line.TrimEnd());
     }
 
+    [Fact]
+    public async Task DisplayMarkupLine_WithoutEmojiExpansion_PreservesStylesAndLinks()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.Standard,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = 160;
+        console.Profile.Capabilities.Links = true;
+        var interaction = CreateInteractionService(console, workspace.CreateExecutionContext());
+        const string url = "https://example.test/docs";
+
+        interaction.DisplayMarkupLine($"[red]resource[/] [dim]timestamp[/] [link={url}]docs[/] :rocket:", expandEmoji: false);
+
+        var rendered = output.ToString();
+        TerminalLinkAssert.ContainsLink(rendered, url, "docs");
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

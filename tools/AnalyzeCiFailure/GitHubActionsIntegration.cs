@@ -58,14 +58,14 @@ internal static class GitHubActionsIntegration
         }
         if (hasRelevantFailures == "true" && collectionStatus == "degraded" && collectionResult == "success")
         {
-            Console.WriteLine("::notice::Collection completed with a limited-evidence report; complete diagnosis and publication were not authorized.");
+            AnalysisCommandContext.Output.WriteLine("::notice::Collection completed with a limited-evidence report; complete diagnosis and publication were not authorized.");
             return;
         }
         // For a pull-request run, a successful fallback (retry dispatched, explanation posted, or a deliberate skip)
         // is the accepted terminal outcome. Failing here would mark a handled run as failed.
         if (hasRelevantFailures == "true" && publicationResult != "success" && fallbackOutcome == "success")
         {
-            Console.WriteLine($"::notice::Analysis was not published (publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}); the pull-request fallback handled the failed run instead.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Analysis was not published (publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}); the pull-request fallback handled the failed run instead.");
             return;
         }
         if (hasRelevantFailures == "true" && publicationResult != "success")
@@ -80,8 +80,12 @@ internal static class GitHubActionsIntegration
 
     internal static async Task AppendStepSummaryAsync(string markdown, CancellationToken ct)
     {
-        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
+        if (AnalysisCommandContext.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
         {
+            if (AnalysisCommandContext.Current is { } context)
+            {
+                summary = Path.GetFullPath(summary, context.WorkingDirectory);
+            }
             await File.AppendAllTextAsync(summary, markdown, ct);
         }
     }

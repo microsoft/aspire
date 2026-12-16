@@ -6,13 +6,19 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Secrets;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.Extensions.DependencyInjection;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -565,6 +571,463 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
 
         // Assert
         Assert.Equal(0, exitCode);
+    }
+
+    [Theory]
+    // 137 is the exit code of a SIGKILLed process, e.g. an OOM-killed AppHost.
+    [InlineData(137, 137)]
+    // A clean exit, e.g. after `aspire stop` signals the AppHost, still means the pipeline didn't finish.
+    [InlineData(0, CliExitCodes.FailedToBuildArtifacts)]
+    public async Task DeployCommand_WhenAppHostExitsAndConnectionIsLost_ReturnsExitCodeWithoutErrorTelemetry(int appHostExitCode, int expectedExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var connectionLost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    var backchannel = new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = ct => LoseConnectionAsync(connectionLost, ct)
+                    };
+                    backchannelCompletionSource?.SetResult(backchannel);
+                    await connectionLost.Task.WaitAsync(cancellationToken);
+                    return appHostExitCode;
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        var exitCode = await command.Parse("deploy").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(expectedExitCode, exitCode);
+        Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
+            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+            StringComparison.Ordinal));
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync(
+            TaskCompletionSource connectionLost,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            connectionLost.SetResult();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task DeployCommand_WhenAppHostKeepsRunningAfterConnectionIsLost_RecordsErrorTelemetry(bool debug, bool cancelAfterClassification)
+    {
+        const int appHostExitCode = 137;
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var classificationWindow = TimeSpan.FromSeconds(5);
+        var timeProvider = new SignalingFakeTimeProvider(classificationWindow);
+        var errorDisplayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var appHostStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var errorRecorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var interactionService = new TestInteractionService
+        {
+            DisplayErrorCallback = _ => errorDisplayed.TrySetResult()
+        };
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>(message =>
+        {
+            if (message.Contains("Connection to AppHost was lost unexpectedly.", StringComparison.Ordinal))
+            {
+                errorRecorded.TrySetResult();
+            }
+        });
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TimeProvider = timeProvider;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = LoseConnectionAsync
+                    });
+                    await appHostStopped.Task.WaitAsync(cancellationToken);
+                    return appHostExitCode;
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        using var cts = new CancellationTokenSource();
+        var invokeTask = command.Parse(debug ? "deploy --debug" : "deploy").InvokeAsync(cancellationToken: cts.Token);
+        try
+        {
+            await errorDisplayed.Task.DefaultTimeout();
+            await timeProvider.TimerCreated.Task.DefaultTimeout();
+            timeProvider.Advance(classificationWindow - TimeSpan.FromMilliseconds(1));
+            Assert.False(errorRecorded.Task.IsCompleted);
+
+            timeProvider.Advance(TimeSpan.FromMilliseconds(1));
+            await errorRecorded.Task.DefaultTimeout();
+
+            if (debug)
+            {
+                Assert.False(invokeTask.IsCompleted);
+                if (cancelAfterClassification)
+                {
+                    await cts.CancelAsync();
+                }
+                else
+                {
+                    appHostStopped.SetResult();
+                }
+            }
+
+            var exitCode = await invokeTask.DefaultTimeout();
+            Assert.Equal(debug && !cancelAfterClassification ? appHostExitCode : CliExitCodes.FailedToBuildArtifacts, exitCode);
+            Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
+                InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+                StringComparison.Ordinal));
+            Assert.Single(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+        }
+        finally
+        {
+            appHostStopped.TrySetResult();
+        }
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Fact]
+    public async Task DeployCommand_WhenRunTaskFaultsAndConnectionIsLost_RecordsErrorTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var connectionLost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = ct => LoseConnectionAsync(connectionLost, ct)
+                    });
+                    await connectionLost.Task.WaitAsync(cancellationToken);
+                    throw new InvalidOperationException("Failed to monitor the AppHost process.");
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        var exitCode = await command.Parse("deploy").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+        Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
+            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+            StringComparison.Ordinal));
+        Assert.Contains(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync(
+            TaskCompletionSource connectionLost,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            connectionLost.SetResult();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Fact]
+    public async Task DeployCommand_InExtensionWhenCliLaunchedAppHostExits_ReturnsAppHostExitCodeWithoutErrorTelemetry()
+    {
+        // 137 is the exit code of a SIGKILLed process, e.g. an OOM-killed AppHost.
+        const int killedExitCode = 137;
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var displayedErrors = new List<string>();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var connectionLost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp)
+            {
+                DisplayErrorCallback = displayedErrors.Add
+            };
+            options.ConfigurationCallback += config => config[KnownConfigNames.ExtensionDebugSessionId] = "test-session-id";
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                // An extension that can't launch the AppHost leaves the launch to the CLI, so the run task
+                // reports the AppHost's real exit code even though an extension is the host.
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = ct => LoseConnectionAsync(connectionLost, ct)
+                    });
+                    await connectionLost.Task.WaitAsync(cancellationToken);
+                    return killedExitCode;
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        var exitCode = await command.Parse("deploy").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(killedExitCode, exitCode);
+        Assert.Single(displayedErrors, error => error.StartsWith(
+            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+            StringComparison.Ordinal));
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync(
+            TaskCompletionSource connectionLost,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            connectionLost.SetResult();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Fact]
+    public async Task DeployCommand_WithDebugWhenConnectionIsLost_ReportsErrorBeforeWaitingForAppHost()
+    {
+        const int appHostExitCode = 137;
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var errorDisplayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var interactionService = new TestInteractionService
+        {
+            DisplayErrorCallback = _ => errorDisplayed.TrySetResult()
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                // With --debug the command waits for the AppHost without a timeout. The AppHost only exits
+                // after the error is displayed, so the command hangs if it waits before reporting the error.
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = LoseConnectionAsync
+                    });
+                    await errorDisplayed.Task.WaitAsync(cancellationToken);
+                    return appHostExitCode;
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("deploy --debug").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(appHostExitCode, exitCode);
+        Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
+            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+            StringComparison.Ordinal));
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Fact]
+    public async Task DeployCommand_InExtensionWhenConnectionIsLost_RecordsErrorTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var displayedErrors = new List<string>();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var runReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp)
+            {
+                DisplayErrorCallback = displayedErrors.Add
+            };
+            options.ConfigurationCallback += config => config[KnownConfigNames.ExtensionDebugSessionId] = "test-session-id";
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                // The extension owns the AppHost process, so the run returns success as soon as the launch is
+                // delegated, while the AppHost is still running.
+                RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        GetPublishingActivitiesAsyncCallback = ct => LoseConnectionAsync(runReturned.Task, ct)
+                    });
+                    runReturned.SetResult();
+                    return Task.FromResult(CliExitCodes.Success);
+                }
+            };
+            options.PublishCommandPrompterFactory = sp => new TestDeployCommandPrompter(sp.GetRequiredService<IInteractionService>());
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        var exitCode = await command.Parse("deploy").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+        Assert.Single(displayedErrors, error => error.StartsWith(
+            InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
+            StringComparison.Ordinal));
+        Assert.Contains(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+
+        static async IAsyncEnumerable<PublishingActivity> LoseConnectionAsync(
+            Task runReturned,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await runReturned.WaitAsync(cancellationToken);
+            yield return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Step,
+                Data = new PublishingActivityData
+                {
+                    Id = "deploy-step",
+                    StatusText = "Deploying Azure resources",
+                    CompletionState = CompletionStates.InProgress,
+                    StepId = null
+                }
+            };
+
+            throw new ConnectionLostException();
+        }
     }
 
     [Fact]

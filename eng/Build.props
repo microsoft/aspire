@@ -93,9 +93,4 @@
 
     <ProjectToBuild Include="@(OverrideProjectToBuild)" />
   </ItemGroup>
-
-  <!-- When building from source, we want to use the live repo contents as opposed to cloning the repo. -->
-  <PropertyGroup Condition="'$(ArcadeBuildFromSource)' == 'true' or '$(DotNetBuildRepo)' == 'true'">
-    <CopySrcInsteadOfClone>true</CopySrcInsteadOfClone>
-  </PropertyGroup>
 </Project>

@@ -19,6 +19,7 @@ on:
       - .github/actionlint.yaml
       - .github/workflows/validate-agentic-workflows.yml
       - .github/workflows/auto-sec/*.js
+      - .github/workflows/dotnet-servicing-update/**
       - .github/workflows/milestone-changelog/**
       - tools/Aspire.TestTools/ProcessRunner.cs
 

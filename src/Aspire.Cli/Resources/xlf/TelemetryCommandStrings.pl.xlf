@@ -244,7 +244,7 @@
       </trans-unit>
       <trans-unit id="TraceSummaryResourcesLabel">
         <source>Resources</source>
-        <target state="new">Resources</target>
+        <target state="translated">Zasoby</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the names of the resources (services) that took part in the trace. Noun.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryRootSpanLabel">

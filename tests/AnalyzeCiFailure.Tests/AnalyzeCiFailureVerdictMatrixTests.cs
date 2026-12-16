@@ -10,7 +10,7 @@ using static AnalyzeCiFailure.ValidationRules;
 
 namespace Infrastructure.Tests;
 
-/// <summary>Checks the verdict and publication policy across combinations of job and test classifications.</summary>
+/// <summary>Checks how verdict rules compose across combinations of job and test classifications.</summary>
 public sealed class AnalyzeCiFailureVerdictMatrixTests
 {
     [Fact]
@@ -91,7 +91,6 @@ public sealed class AnalyzeCiFailureVerdictMatrixTests
                                     scope == RunScope.Main ? "" : "42");
                                 try
                                 {
-                                    AnalysisValidator.ValidateBundle(AnalyzeCiFailureFixtures.CreateEvidence(scope), "microsoft/aspire");
                                     RequirePermittedVerdict(report, run);
                                     RequireExactJobCoverage(report, jobs, run);
                                     RequireExactTestCoverage(report, tests.Select(test => new TestIdentity(test.Name!, test.Job!, test.NormalizedJobId)).ToImmutableArray(), jobs);
@@ -107,7 +106,7 @@ public sealed class AnalyzeCiFailureVerdictMatrixTests
                                 }
                                 catch (ValidationException)
                                 {
-                                    // An empty set records rejection by the complete production rule sequence.
+                                    // An empty set means none of the verdicts satisfied this combination of rules.
                                 }
                             }
                             Assert.True(accepted.Count <= 1, $"{scope}/{first}/{second}/{testClass}/{overlap}: {string.Join(", ", accepted)}");
