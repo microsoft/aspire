@@ -64,17 +64,18 @@ scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 
 # Resolve a copy so the probe never writes a lockfile into the project directory.
+# This function is only called from an `if`/`!` condition, where Bash ignores `set -e`, so every setup step
+# is chained with `&&`: a failed copy (for example of .npmrc) must stop the probe instead of letting npm
+# resolve with the wrong registry or resolver settings. Setup errors go to the same log as npm's output.
 resolves_with_cutoff() {
     local project="$1" cutoff="$2" probe="$scratch/probe"
-    rm -rf -- "$probe"
-    mkdir -p "$probe"
-    cp "$project/package.json" "$probe/"
-    if [ -f "$project/.npmrc" ]; then
-        cp "$project/.npmrc" "$probe/"
-    fi
     (
-        cd "$probe"
-        npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before="$cutoff"
+        rm -rf -- "$probe" &&
+            mkdir -p "$probe" &&
+            cp "$project/package.json" "$probe/" &&
+            { [ ! -f "$project/.npmrc" ] || cp "$project/.npmrc" "$probe/"; } &&
+            cd "$probe" &&
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before="$cutoff"
     ) > "$scratch/npm.log" 2>&1
 }
 

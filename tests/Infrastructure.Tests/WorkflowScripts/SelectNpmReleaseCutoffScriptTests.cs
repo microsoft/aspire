@@ -110,6 +110,42 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
 
     [Fact]
     [RequiresTools(["bash"])]
+    public async Task StopsWithoutRunningNpmWhenProjectNpmrcCannotBeCopied()
+    {
+        var project = CreateProject("web");
+        File.WriteAllText(Path.Combine(project, ".npmrc"), "registry=https://registry.example.test/");
+        var npm = await CreateNpmStubAsync(["ok"]);
+        await ExecutableFile.WriteAsync(Path.Combine(npm.BinDirectory, "cp"), """
+            #!/usr/bin/env bash
+            case "$1" in *.npmrc) echo "cp: cannot read $1" >&2; exit 1 ;; esac
+            exec /bin/cp "$@"
+            """);
+
+        var result = await RunAsync(npm, [project]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(npm.ReadAttempts());
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+        Assert.Contains("cannot read", result.Stderr);
+    }
+
+    [Fact]
+    [RequiresTools(["bash"])]
+    public async Task CopiesProjectNpmrcIntoTheProbe()
+    {
+        var project = CreateProject("web");
+        File.WriteAllText(Path.Combine(project, ".npmrc"), "registry=https://registry.example.test/");
+        var npm = await CreateNpmStubAsync(["ok"]);
+
+        var result = await RunAsync(npm, [project]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(npm.ReadAttempts());
+        Assert.Contains("registry=https://registry.example.test/", File.ReadAllText(npm.AttemptsPath + ".npmrc"));
+    }
+
+    [Fact]
+    [RequiresTools(["bash"])]
     public async Task FailsWhenNoCandidateCutoffResolves()
     {
         var project = CreateProject("web");
@@ -212,6 +248,7 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
                 case "$arg" in --before=*) before="${arg#--before=}" ;; esac
             done
             echo "$before" >> "{{stub.AttemptsPath}}"
+            if [ -f .npmrc ]; then cat .npmrc >> "{{stub.AttemptsPath}}.npmrc"; fi
             call=$(wc -l < "{{stub.AttemptsPath}}" | tr -d ' ')
             outcome=$(sed -n "${call}p" "{{stub.OutcomesPath}}")
             case "$outcome" in
