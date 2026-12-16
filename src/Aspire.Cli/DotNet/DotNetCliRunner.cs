@@ -202,6 +202,7 @@ internal sealed class DotNetCliRunner(
             instrumentedOptions);
 
         Exception? executionFailure = null;
+        var hasLocalBackchannel = false;
         try
         {
             return await RunExecutionAsync().ConfigureAwait(false);
@@ -220,6 +221,13 @@ internal sealed class DotNetCliRunner(
             catch (Exception cleanupFailure) when (executionFailure is not null)
             {
                 throw new AggregateException("The dotnet command failed and its process could not be cleaned up.", executionFailure, cleanupFailure);
+            }
+
+            // A canceled connection attempt can finish before the process wait and mask its failure.
+            if (hasLocalBackchannel && cancellationToken.IsCancellationRequested &&
+                executionFailure is OperationCanceledException canceled && canceled.CancellationToken == cancellationToken)
+            {
+                backchannelCompletionSource!.TrySetCanceled(cancellationToken);
             }
         }
 
@@ -267,6 +275,7 @@ internal sealed class DotNetCliRunner(
             using var connectCancellation = backchannelCompletionSource is not null && socketPath is not null
                 ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
                 : null;
+            hasLocalBackchannel = connectCancellation is not null;
             var connectTask = connectCancellation is not null
                 ? StartBackchannelAsync(execution, socketPath!, backchannelCompletionSource!, backchannelParentContext, cancellationToken, connectCancellation.Token)
                 : null;
@@ -290,10 +299,6 @@ internal sealed class DotNetCliRunner(
                         if (!cancellationToken.IsCancellationRequested && execution.HasExited)
                         {
                             ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath!, backchannelCompletionSource!, new OperationCanceledException(connectCancellation.Token));
-                        }
-                        else
-                        {
-                            backchannelCompletionSource!.TrySetCanceled(connectCancellation.Token);
                         }
                     }
                     catch (Exception ex) when (backchannelCompletionSource!.Task.IsFaulted)
@@ -557,7 +562,10 @@ internal sealed class DotNetCliRunner(
                 // Report the cancellation rather than an AppHost crash so callers don't surface an
                 // unexpected startup error for a run they deliberately stopped.
                 logger.LogDebug(ex, "Stopped connecting to AppHost backchannel at {SocketPath} because the run was canceled.", socketPath);
-                backchannelCompletionSource.TrySetCanceled(runCancellationToken);
+                if (execution is null)
+                {
+                    backchannelCompletionSource.TrySetCanceled(runCancellationToken);
+                }
                 return;
             }
             catch (Exception ex) when ((ex is SocketException or RemoteRpcException || cancellationToken.IsCancellationRequested) && execution is { HasExited: true })
@@ -567,7 +575,6 @@ internal sealed class DotNetCliRunner(
             }
             catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
-                backchannelCompletionSource.TrySetCanceled(cancellationToken);
                 return;
             }
             catch (Exception ex) when (ex is SocketException or RemoteRpcException)
