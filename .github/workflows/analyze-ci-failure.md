@@ -253,7 +253,7 @@ safe-outputs:
         branch and updates cause issues.
         For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
-        Records the outcome as a neutral "CI failure analysis" check run on the analyzed commit.
+        Records the outcome as a successful "CI failure analysis" check run on the analyzed commit.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest

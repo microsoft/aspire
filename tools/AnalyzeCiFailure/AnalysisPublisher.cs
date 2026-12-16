@@ -314,14 +314,14 @@ internal sealed partial class AnalysisPublisher
     {
         var lines = new List<string>
         {
-            $"- Verdict: `{EnumText(analysis.Report.Verdict!.Value)}`",
+            $"- Verdict: {AnalysisCheckRun.DescribeVerdict(analysis.Report.Verdict!.Value)}",
             $"- Attempt: {analysis.Bundle.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
             $"- Decision: {decision}",
         };
         lines.AddRange(details);
         if (analysis.Summary is { } summary)
         {
-            lines.Add($"- Summary: {MarkdownFormatting.CodeSpan(summary)}");
+            lines.Add($"- Summary: {MarkdownFormatting.PlainText(summary)}");
         }
 
         return string.Join('\n', lines) + "\n";

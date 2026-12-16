@@ -290,6 +290,13 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             await File.WriteAllTextAsync(summaryPath, summary.ToJsonString());
             File.Delete(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "debugger-timeout.json"));
         }
+        if (scenario == "retry")
+        {
+            var summaryPath = Path.Combine(_workspace.Path, "ci-analysis-output", "analysis-result.json");
+            var summary = JsonNode.Parse(await File.ReadAllTextAsync(summaryPath))!;
+            summary["summary"] = "`Tests.Connect` timed out";
+            await File.WriteAllTextAsync(summaryPath, summary.ToJsonString());
+        }
 
         var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: scenario == "shadow" ? "shadow" : "enforce");
 
@@ -329,20 +336,21 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             Assert.Equal(
                 scenario switch
                 {
-                    "closed" or "tracked-closed" => "flaky-test: skipped retry and comment: PR #42 is closed or locked",
-                    "no-subject" => "flaky-test: skipped retry and comment: no unambiguous subject PR",
-                    "code-issue" => "code-issue: posted the final report without retrying: The failure is caused by changes in this pull request, so retrying will not fix it.",
-                    _ => "flaky-test: retried failed jobs (retry 1 of 2)",
+                    "closed" or "tracked-closed" => "Test failures: skipped retry and comment: PR #42 is closed or locked",
+                    "no-subject" => "Test failures: skipped retry and comment: no unambiguous subject PR",
+                    "code-issue" => "Code issue: posted the final report without retrying: The failure is caused by changes in this pull request, so retrying will not fix it.",
+                    _ => "Test failures: retried failed jobs (retry 1 of 2)",
                 },
                 output["title"]!.GetValue<string>());
             if (scenario == "retry")
             {
                 Assert.Equal(
                     """
-                    - Verdict: `flaky-test`
+                    - Verdict: Test failures
                     - Attempt: 1
                     - Decision: retried failed jobs (retry 1 of 2)
                     - PR comment: https://github.com/microsoft/aspire/pull/42#issuecomment-123
+                    - Summary: ` Tests.Connect ` timed out
 
                     Analyzed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt 1)
 
@@ -435,10 +443,10 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         Assert.Equal("CI failure analysis", checkRun["name"]!.GetValue<string>());
         Assert.Equal("main-head", checkRun["head_sha"]!.GetValue<string>());
         Assert.Equal("completed", checkRun["status"]!.GetValue<string>());
-        Assert.Equal("neutral", checkRun["conclusion"]!.GetValue<string>());
+        Assert.Equal("success", checkRun["conclusion"]!.GetValue<string>());
         Assert.Equal("https://github.com/microsoft/aspire/actions/runs/456", checkRun["details_url"]!.GetValue<string>());
         Assert.Equal(
-            $"- Verdict: `transient-infra`\n- Attempt: {attempt}\n{decision}\n" +
+            $"- Verdict: Transient infrastructure failure\n- Attempt: {attempt}\n{decision}\n" +
             $"Analyzed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt {attempt})\n\n" +
             "Analysis run: https://github.com/microsoft/aspire/actions/runs/456\n",
             checkRun["output"]!["summary"]!.GetValue<string>());
@@ -498,7 +506,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         Assert.Equal(
             ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/issues", "POST /repos/microsoft/aspire/check-runs"],
             PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
-        Assert.Equal("transient-infra: retry not completed; see the analysis run", GetCheckRun()["output"]!["title"]!.GetValue<string>());
+        Assert.Equal("Transient infrastructure failure: retry not completed; see the analysis run", GetCheckRun()["output"]!["title"]!.GetValue<string>());
         Assert.Contains("- Cause issue: https://github.com/microsoft/aspire/issues/77\n", GetCheckRun()["output"]!["summary"]!.GetValue<string>(), StringComparison.Ordinal);
         var branch = await RunProcessAsync(
             "git",

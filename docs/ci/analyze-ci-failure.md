@@ -557,8 +557,10 @@ to the cause history and issues that track it.
 Every published decision is also recorded as a completed `CI failure analysis`
 check run on the analyzed commit, so the verdict, attempt, and retry decision
 are visible from the commit and its PR rather than only from the analyzer's
-workflow run. The check run's conclusion is always `neutral`, so it never
-blocks a merge, and the publish job only warns when it can't be created. Its
+workflow run. The check run's conclusion is always `success`, because it reports
+that the analysis completed rather than whether CI passed. The analyzed CI run
+keeps its own failed checks, so this check never makes a failing commit look
+green, and the publish job only warns when it can't be created. Its
 summary links the analyzed CI run and the analyzer run. For PRs it also links
 the PR comment, and for `main` it links each cause issue created or updated.
 An analysis whose run attempt was superseded by a newer attempt creates no

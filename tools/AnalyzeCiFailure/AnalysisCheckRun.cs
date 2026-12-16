@@ -13,8 +13,9 @@ namespace AnalyzeCiFailure;
 /// from the commit and its pull request rather than only from the analyzer's own workflow run.
 /// </summary>
 /// <remarks>
-/// The check run is informational. Its conclusion is always <c>neutral</c>, so it never blocks a merge, and failing to
-/// create it only produces a warning because the retry, comment, and history effects have already been applied.
+/// The check run is informational. Its conclusion is always <c>success</c> because it reports that the analysis
+/// completed, not whether CI passed; the analyzed CI run keeps its own failed checks. Failing to create it only
+/// produces a warning because the retry, comment, and history effects have already been applied.
 /// https://docs.github.com/rest/checks/runs#create-a-check-run
 /// </remarks>
 internal static class AnalysisCheckRun
@@ -44,7 +45,18 @@ internal static class AnalysisCheckRun
         return $"https://github.com/{repository}/actions/runs/{runId}";
     }
 
-    /// <summary>Creates a completed, neutral check run on the analyzed commit, and warns instead of failing on errors.</summary>
+    /// <summary>Describes a verdict for readers, using the same wording as the PR comment headings.</summary>
+    internal static string DescribeVerdict(AnalysisVerdict verdict) => verdict switch
+    {
+        AnalysisVerdict.TransientInfrastructure => "Transient infrastructure failure",
+        AnalysisVerdict.FlakyTest => "Test failures",
+        AnalysisVerdict.CodeIssue => "Code issue",
+        AnalysisVerdict.MainRepositoryBreakage => "Broken on main",
+        AnalysisVerdict.Mixed => "Mixed failures",
+        _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, null),
+    };
+
+    /// <summary>Creates a completed, successful check run on the analyzed commit, and warns instead of failing on errors.</summary>
     internal static async Task CreateAsync(
         AnalysisGitHubClient github,
         AnalysisDiagnostics diagnostics,
@@ -62,10 +74,10 @@ internal static class AnalysisCheckRun
             ["name"] = Name,
             ["head_sha"] = run.HeadSha,
             ["status"] = "completed",
-            ["conclusion"] = "neutral",
+            ["conclusion"] = "success",
             ["output"] = new JsonObject
             {
-                ["title"] = $"{EnumText(analysis.Report.Verdict!.Value)}: {decision}",
+                ["title"] = $"{DescribeVerdict(analysis.Report.Verdict!.Value)}: {decision}",
                 ["summary"] = summary,
             },
         };
