@@ -3681,7 +3681,9 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -8073,7 +8075,9 @@ type CSharpAppResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -13115,7 +13119,9 @@ type ContainerRegistryResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -15977,7 +15983,9 @@ type ContainerResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -22680,7 +22688,9 @@ type DotnetToolResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -28103,7 +28113,9 @@ type ExecutableResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -31809,7 +31821,9 @@ type ExternalServiceResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -36710,7 +36724,9 @@ type ParameterResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -40444,7 +40460,9 @@ type ProjectResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -47085,7 +47103,9 @@ type TestDatabaseResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -51880,7 +51900,9 @@ type TestRedisResource interface {
 	// adds to what they inherit. References and waits do not add membership. Select
 	// one or more slices with aspire run --slice, for example aspire run --slice
 	// catalog basket; the selection is the union of the named slices. No selection
-	// preserves normal startup, and publishing is unaffected.
+	// preserves normal startup. aspire deploy --slice scopes a deployment to the
+	// same members, but the Aspire:Slice configuration default never does.
+	// Publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.

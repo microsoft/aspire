@@ -13872,7 +13872,8 @@ export interface ContainerRegistryResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -14290,7 +14291,8 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -15268,7 +15270,8 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -16774,7 +16777,8 @@ export interface ContainerResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -17689,7 +17693,8 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -20097,7 +20102,8 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -21591,7 +21597,8 @@ export interface CSharpAppResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -22346,7 +22353,8 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -24342,7 +24350,8 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -25874,7 +25883,8 @@ export interface DotnetToolResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -26665,7 +26675,8 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -28776,7 +28787,8 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -30262,7 +30274,8 @@ export interface ExecutableResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -31014,7 +31027,8 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -33015,7 +33029,8 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -34178,7 +34193,8 @@ export interface ExternalServiceResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -34601,7 +34617,8 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -35603,7 +35620,8 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -36666,7 +36684,8 @@ export interface ParameterResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -37132,7 +37151,8 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -38213,7 +38233,8 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -39601,7 +39622,8 @@ export interface ProjectResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -40356,7 +40378,8 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -42353,7 +42376,8 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -44004,7 +44028,8 @@ export interface TestDatabaseResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -44919,7 +44944,8 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -47326,7 +47352,8 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -48997,7 +49024,8 @@ export interface TestRedisResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -49996,7 +50024,8 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -52507,7 +52536,8 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -54455,7 +54485,8 @@ export interface TestVaultResource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -55372,7 +55403,8 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -57781,7 +57813,8 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -59263,7 +59296,8 @@ export interface Resource {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -59681,7 +59715,8 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
@@ -60660,7 +60695,8 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * and display parent links; their own membership adds to what they inherit. References and waits do not
      * add membership. Select one or more slices with `aspire run --slice`, for example
      * `aspire run --slice catalog basket`; the selection is the union of the named slices.
-     * No selection preserves normal startup, and publishing is unaffected.
+     * No selection preserves normal startup. `aspire deploy --slice` scopes a deployment to the same
+     * members, but the `Aspire:Slice` configuration default never does. Publishing is unaffected.
      * @param slices The slice handles returned by `AddSlice`.
      * @returns The resource builder.
      * @experimental
