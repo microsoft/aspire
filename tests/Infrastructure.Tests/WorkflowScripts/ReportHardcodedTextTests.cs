@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json.Nodes;
+using VerifyXunit;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -12,6 +13,8 @@ namespace Infrastructure.Tests;
 public sealed class ReportHardcodedTextTests : IDisposable
 {
     private const string Sink = "Ui.Show(message)";
+
+    private static readonly string[] s_analyzedFiles = ["src/App/X.cs", "src/App/Y.cs", "src/App/Z.cs"];
 
     private static readonly string s_appPath = Path.Combine(RepoRoot.Path, "eng", "scripts", "report-hardcoded-text.cs");
 
@@ -29,8 +32,9 @@ public sealed class ReportHardcodedTextTests : IDisposable
         _sarifDirectory = Path.Combine(_workspace.Path, "sarif");
         Directory.CreateDirectory(_sarifDirectory);
 
-        // The summary line counts C# files under src/; bin/ and obj/ are skipped.
-        foreach (var file in new[] { "src/App/X.cs", "src/App/Y.cs", "src/App/Z.cs", "src/App/obj/Generated.cs" })
+        // WriteSarif reports these files as analyzed, so the summary line's denominator is 3. Files that exist but
+        // weren't analyzed matter to --write-baseline.
+        foreach (var file in s_analyzedFiles.Append("src/Other/W.cs"))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_workspace.Path, file))!);
             File.WriteAllText(Path.Combine(_workspace.Path, file), "");
@@ -71,9 +75,10 @@ public sealed class ReportHardcodedTextTests : IDisposable
         var path = Path.Combine(_sarifDirectory, "App.net10.0.sarif");
         var root = JsonNode.Parse(File.ReadAllText(path))!;
         var results = root["runs"]![0]!["results"]!;
-        results[0]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource" });
-        results[1]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource", ["status"] = "rejected" });
-        results[2]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "external", ["status"] = "underReview" });
+        // results[0] is the ASPIRELOC002 status.
+        results[1]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource" });
+        results[2]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource", ["status"] = "rejected" });
+        results[3]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "external", ["status"] = "underReview" });
         File.WriteAllText(path, root.ToJsonString());
 
         var result = await RunToolAsync(_sarifDirectory);
@@ -249,9 +254,167 @@ public sealed class ReportHardcodedTextTests : IDisposable
             Lines(result.StandardOutput));
     }
 
-    private void WriteSarif(string fileName, params (string File, int Line, string Text)[] findings)
+    [Fact]
+    public async Task NonStringSuppressionStatusFails()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+        var path = Path.Combine(_sarifDirectory, "App.net10.0.sarif");
+        var root = JsonNode.Parse(File.ReadAllText(path))!;
+        root["runs"]![0]!["results"]![1]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource", ["status"] = false });
+        File.WriteAllText(path, root.ToJsonString());
+
+        var result = await RunToolAsync(_sarifDirectory);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("\"status\" that isn't a string", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, "counts must be positive")]
+    [InlineData(-1, "counts must be positive")]
+    [InlineData(1, "is listed more than once")]
+    public async Task InvalidBaselineCountsFail(int count, string error)
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        if (count > 0)
+        {
+            WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", 1), ("src/App/X.cs", "Hello", count));
+        }
+        else
+        {
+            WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", count));
+        }
+
+        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(error, result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunWithoutStatusFails()
+    {
+        WriteSarif("App.net10.0.sarif", status: null, ("src/App/X.cs", 10, "Hello"));
+
+        var result = await RunToolAsync(_sarifDirectory);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("without the ASPIRELOC002 report status", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnalyzerErrorsFail()
+    {
+        WriteSarif("App.net10.0.sarif", Status(errors: ["HardcodedTextSinks.txt(12): unknown option 'mark'."]), ("src/App/X.cs", 10, "Hello"));
+
+        var result = await RunToolAsync(_sarifDirectory);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("unknown option 'mark'", result.StandardError, StringComparison.Ordinal);
+        Assert.Empty(result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task EntryResolvedInNoProjectFails()
+    {
+        // Ui.Hide is unresolved in both logs. Ui.Show resolves in one, which is enough.
+        WriteSarif("App.net10.0.sarif", Status(entries: [Sink, "Ui.Hide(message)"], resolvedEntries: []), ("src/App/X.cs", 10, "Hello"));
+        WriteSarif("Lib.net10.0.sarif", Status(entries: [Sink, "Ui.Hide(message)"], resolvedEntries: [Sink]));
+
+        var result = await RunToolAsync(_sarifDirectory);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal(
+            [
+                "C# hardcoded text report is incomplete: these HardcodedTextSinks.txt entries match no API in any built project. Fix or remove them, or build every src project:",
+                "  Ui.Hide(message)"
+            ],
+            Lines(result.StandardError));
+    }
+
+    [Fact]
+    public async Task WriteBaselineRefusesWhenBaselinedFileWasNotAnalyzed()
+    {
+        // src/Other/W.cs exists but no log analyzed it, like a project that failed to build. src/Gone.cs doesn't
+        // exist anymore, so its entry can be dropped.
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", 1), ("src/Other/W.cs", "Kept", 1), ("src/Gone.cs", "Gone", 1));
+        var original = File.ReadAllText(baselinePath);
+
+        var compare = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath);
+        var write = await RunToolAsync(_sarifDirectory, "--write-baseline", baselinePath);
+
+        Assert.Equal(0, compare.ExitCode);
+        Assert.Equal(
+            [
+                "1 candidate(s) in 1 of 3 C# file(s).",
+                "0 not in the baseline; 1 baseline entries can be lowered or removed."
+            ],
+            Lines(compare.StandardOutput));
+        Assert.Equal(2, write.ExitCode);
+        Assert.Contains("1 baselined file(s) weren't analyzed", write.StandardError, StringComparison.Ordinal);
+        Assert.Contains("  src/Other/W.cs", write.StandardError, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllText(baselinePath));
+    }
+
+    [Fact]
+    public async Task SummaryLeadsWithFindingsNotInBaseline()
+    {
+        WriteSarif("App.net10.0.sarif",
+            ("src/App/X.cs", 10, "Hello"),
+            ("src/App/X.cs", 20, "Hello"),
+            ("src/App/Y.cs", 5, "Pipe | <none> and\nnewline"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", 1));
+        var summaryPath = Path.Combine(_workspace.Path, "summary.md");
+
+        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath, "--summary", summaryPath);
+
+        Assert.Equal(0, result.ExitCode);
+        await Verifier.Verify(File.ReadAllText(summaryPath), "md").UseDirectory("Snapshots");
+    }
+
+    [Fact]
+    public async Task SummaryWithoutBaselineListsTotalsOnly()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+        var summaryPath = Path.Combine(_workspace.Path, "summary.md");
+
+        var result = await RunToolAsync(_sarifDirectory, "--summary", summaryPath);
+
+        Assert.Equal(0, result.ExitCode);
+        await Verifier.Verify(File.ReadAllText(summaryPath), "md").UseDirectory("Snapshots");
+    }
+
+    private void WriteSarif(string fileName, params (string File, int Line, string Text)[] findings) =>
+        WriteSarif(fileName, Status(), findings);
+
+    private JsonObject Status(string[]? files = null, string[]? entries = null, string[]? resolvedEntries = null, string[]? errors = null) => new()
+    {
+        ["ruleId"] = "ASPIRELOC002",
+        ["properties"] = new JsonObject
+        {
+            ["customProperties"] = new JsonObject
+            {
+                // The analyzer writes absolute paths. One outside the checkout, like a NuGet content file, isn't counted.
+                ["Files"] = string.Join("\n", (files ?? s_analyzedFiles).Select(f => Path.Combine(_workspace.Path, f)).Append(Path.Combine(Path.GetTempPath(), "Outside.cs"))),
+                ["Entries"] = string.Join("\n", entries ?? [Sink]),
+                ["ResolvedEntries"] = string.Join("\n", resolvedEntries ?? [Sink]),
+                ["Errors"] = string.Join("\n", errors ?? [])
+            }
+        }
+    };
+
+    private void WriteSarif(string fileName, JsonObject? status, params (string File, int Line, string Text)[] findings)
     {
         var results = new JsonArray();
+        if (status is not null)
+        {
+            results.Add((JsonNode)status);
+        }
+
         foreach (var (file, line, text) in findings)
         {
             results.Add((JsonNode)new JsonObject

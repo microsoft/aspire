@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -28,7 +29,29 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Info,
         isEnabledByDefault: true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(s_hardcodedText);
+    public const string StatusDiagnosticId = "ASPIRELOC002";
+    public const string FilesPropertyName = "Files";
+    public const string EntriesPropertyName = "Entries";
+    public const string ResolvedEntriesPropertyName = "ResolvedEntries";
+    public const string ErrorsPropertyName = "Errors";
+
+    // Set by src/Directory.Build.targets in report mode and passed to analyzers as a CompilerVisibleProperty.
+    private const string ReportDirectoryOption = "build_property.AspireHardcodedTextReportDir";
+
+    // One per compilation in report mode, so eng/scripts/report-hardcoded-text.cs can tell which files were
+    // analyzed, check that every sink list entry matched a real API in some project, and fail when the sink list
+    // has errors or the analyzer threw. Without it, a project that didn't build or an analyzer crash would look
+    // like a clean scan. Each property value is a newline-separated list.
+    internal static readonly DiagnosticDescriptor s_reportStatus = new(
+        id: StatusDiagnosticId,
+        title: "Hardcoded text report status",
+        messageFormat: "Hardcoded text report: {0} file(s) analyzed, {1} error(s)",
+        category: "Localization",
+        DiagnosticSeverity.Info,
+        isEnabledByDefault: true,
+        customTags: WellKnownDiagnosticTags.CompilationEnd);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(s_hardcodedText, s_reportStatus);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -39,17 +62,76 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(compilationContext =>
         {
             var catalog = HardcodedTextSinkCatalog.Load(compilationContext.Options.AdditionalFiles, compilationContext.CancellationToken);
-            if (catalog.IsEmpty)
+            var reportMode = compilationContext.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(ReportDirectoryOption, out var reportDirectory) &&
+                !string.IsNullOrWhiteSpace(reportDirectory);
+
+            // An exception escaping an analyzer becomes AD0001, which TreatWarningsAsErrors turns into a build
+            // error. A report build must never fail, so it records the exception for the report to fail on instead.
+            // Outside report mode (the IDE and analyzer tests) nothing would read the record, so let it surface.
+            var errors = reportMode ? new ConcurrentQueue<string>() : null;
+            foreach (var error in catalog.Errors)
+            {
+                errors?.Enqueue(HardcodedTextSinkCatalog.FileName + " " + error);
+            }
+
+            if (!catalog.IsEmpty)
+            {
+                compilationContext.RegisterOperationAction(c => Guard(c.Operation, errors, () => AnalyzeArgument(c, catalog)), OperationKind.Argument);
+                // `Description ??= "..."` and `Description += "..."` put text on the property too.
+                compilationContext.RegisterOperationAction(
+                    c => Guard(c.Operation, errors, () => AnalyzeAssignment(c, catalog)),
+                    OperationKind.SimpleAssignment, OperationKind.CompoundAssignment, OperationKind.CoalesceAssignment);
+            }
+
+            if (errors is null)
             {
                 return;
             }
 
-            compilationContext.RegisterOperationAction(c => AnalyzeArgument(c, catalog), OperationKind.Argument);
-            // `Description ??= "..."` and `Description += "..."` put text on the property too.
-            compilationContext.RegisterOperationAction(
-                c => AnalyzeAssignment(c, catalog),
-                OperationKind.SimpleAssignment, OperationKind.CompoundAssignment, OperationKind.CoalesceAssignment);
+            // Syntax tree actions skip generated code the same way operation actions do, so this is exactly the
+            // set of files whose text was checked.
+            var files = new ConcurrentQueue<string>();
+            compilationContext.RegisterSyntaxTreeAction(c => files.Enqueue(c.Tree.FilePath));
+
+            compilationContext.RegisterCompilationEndAction(c =>
+            {
+                var resolveErrors = new List<string>();
+                var resolved = Guard(null, errors, () => catalog.ResolveEntries(c.Compilation, resolveErrors)) ?? [];
+                foreach (var error in resolveErrors)
+                {
+                    errors.Enqueue(HardcodedTextSinkCatalog.FileName + ": " + error);
+                }
+
+                var properties = ImmutableDictionary<string, string?>.Empty
+                    .Add(FilesPropertyName, string.Join("\n", files.Distinct(StringComparer.Ordinal).OrderBy(f => f, StringComparer.Ordinal)))
+                    .Add(EntriesPropertyName, string.Join("\n", catalog.EntryNames.OrderBy(e => e, StringComparer.Ordinal)))
+                    .Add(ResolvedEntriesPropertyName, string.Join("\n", resolved.OrderBy(e => e, StringComparer.Ordinal)))
+                    .Add(ErrorsPropertyName, string.Join("\n", errors));
+
+                c.ReportDiagnostic(Diagnostic.Create(s_reportStatus, Location.None, properties, files.Count, errors.Count));
+            });
         });
+    }
+
+    private static void Guard(IOperation? operation, ConcurrentQueue<string>? errors, Action action) =>
+        Guard<object?>(operation, errors, () =>
+        {
+            action();
+            return null;
+        });
+
+    private static T? Guard<T>(IOperation? operation, ConcurrentQueue<string>? errors, Func<T> action)
+    {
+        try
+        {
+            return action();
+        }
+        catch (Exception error) when (errors is not null && error is not OperationCanceledException)
+        {
+            var location = operation?.Syntax.GetLocation().GetLineSpan();
+            errors.Enqueue($"{location?.Path}:{location?.StartLinePosition.Line + 1}: {error.GetType().Name}: {error.Message}");
+            return default;
+        }
     }
 
     private static void AnalyzeArgument(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog)
@@ -91,6 +173,24 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         {
             Report(context, catalog, assignment.Value, sink, sink.AlwaysRendersMarkup);
         }
+    }
+
+    // A wrapper built inline, like the TableColumn in table.AddColumns(new TableColumn("Name")), is walked for the
+    // outer sink, but when its own argument is a sink too it's reported there. Skip it here so the text isn't
+    // counted twice under two sink names.
+    private static bool IsReportedByNestedSink(IOperation found, IOperation root, HardcodedTextSinkCatalog catalog)
+    {
+        // Walk from the text up to, but not past, the outer sink's value. Starting at found.Parent would step past
+        // root when the text is the value itself and find the outer sink's own argument.
+        for (var current = found; current is not null && current != root; current = current.Parent)
+        {
+            if (current is IArgumentOperation { Parameter: { } parameter } && catalog.GetSink(parameter) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Sinks like the CLI's DisplayError(string errorMessage, bool allowMarkup = false) only render markup when the
@@ -136,7 +236,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
 
         foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, rendersMarkup))
         {
-            if (catalog.IsExcludedText(text))
+            if (catalog.IsExcludedText(text) || IsReportedByNestedSink(operation, value, catalog))
             {
                 continue;
             }

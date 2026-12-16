@@ -18,6 +18,7 @@ public class HardcodedTextAnalyzerTests
         Sample.Ui.Error(message); markup=allowMarkup
         Sample.Ui.Step(text)
         Sample.Ui.Columns(columns)
+        Sample.Ui.Panel(content)
         Sample.IWriter.Error(message); markup=allowMarkup
         Sample.IConsole.Write(text)
         Sample.UiExtensions.Toast(caption)
@@ -38,6 +39,7 @@ public class HardcodedTextAnalyzerTests
                 public static void Error(string message, bool allowMarkup = false) { }
                 public static void Step(Text text) { }
                 public static void Columns(params string[] columns) { }
+                public static void Panel(object content) { }
             }
 
             public interface IWriter
@@ -313,7 +315,8 @@ public class HardcodedTextAnalyzerTests
         test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, TestSinks + """
 
             !file Tools/SampleOutput.cs
-            !text nix profile upgrade aspire-cli  # a shell command
+            # A shell command.
+            !text nix profile upgrade aspire-cli
             !text-prefix [[DEBUG]]
             """));
 
@@ -381,6 +384,58 @@ public class HardcodedTextAnalyzerTests
         test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, File.ReadAllText(GetRepositorySinkFilePath())));
 
         await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task ReportsTextInsideNestedSinkOnce()
+    {
+        // The Card is walked for Ui.Panel too, but its caption belongs to the Card constructor.
+        var test = CreateTest("""
+            using Sample;
+
+            var id = args[0];
+            Ui.Panel(new Card(id, {|#0:"Nested caption"|}));
+            Ui.Panel(new Text({|#1:"Wrapped text"|}));
+            """,
+            Expected(0, "Nested caption", "Card(caption)"),
+            Expected(1, "Wrapped text", "Ui.Panel(content)"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public void ParseCollectsErrorsAndKeepsHashInText()
+    {
+        var catalog = HardcodedTextSinkCatalog.Parse("""
+            # A comment.
+            Sample.Ui.Show(message); mark
+            Sample.Ui.Show(message
+            Sample.Ui.Show()
+            Show
+            !nothing here
+            !text C#
+            Sample.Options.Description
+            """);
+
+        Assert.Equal(
+            [
+                "line 2: unknown option 'mark': 'Sample.Ui.Show(message); mark'",
+                "line 3: unbalanced or trailing parentheses: 'Sample.Ui.Show(message'",
+                "line 4: no parameter names: 'Sample.Ui.Show()'",
+                "line 5: expected Namespace.Type.Member: 'Show'",
+                "line 6: unknown or empty exclusion: '!nothing here'"
+            ],
+            catalog.Errors);
+        Assert.True(catalog.IsExcludedText("C#"));
+        Assert.False(catalog.IsExcludedText("C"));
+    }
+
+    [Fact]
+    public void RepositorySinkListHasNoErrors()
+    {
+        var catalog = HardcodedTextSinkCatalog.Parse(File.ReadAllText(GetRepositorySinkFilePath()));
+
+        Assert.Empty(catalog.Errors);
     }
 
     [Fact]

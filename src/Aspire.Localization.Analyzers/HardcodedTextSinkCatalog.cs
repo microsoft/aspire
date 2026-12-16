@@ -57,10 +57,11 @@ internal sealed class HardcodedTextSinkCatalog
 
     private readonly Exclusions _exclusions;
 
-    private HardcodedTextSinkCatalog(Dictionary<string, Entry> entries, Exclusions exclusions)
+    private HardcodedTextSinkCatalog(Dictionary<string, Entry> entries, Exclusions exclusions, List<string> errors)
     {
         _entries = entries;
         _exclusions = exclusions;
+        Errors = errors;
         _memberNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var key in entries.Keys)
         {
@@ -69,6 +70,96 @@ internal sealed class HardcodedTextSinkCatalog
     }
 
     public bool IsEmpty => _entries.Count == 0;
+
+    /// <summary>
+    /// Lines that couldn't be parsed, such as "line 12: unknown option 'markdown'". They're reported by the
+    /// analyzer's status diagnostic, so the report fails instead of silently checking less.
+    /// </summary>
+    public IReadOnlyList<string> Errors { get; }
+
+    /// <summary>
+    /// Every entry as written in the list without options, such as <c>Aspire.Hosting.CommandOptions.Description</c>
+    /// or <c>Aspire.Hosting.ApplicationModel.CommandResults.Failure(errorMessage)</c>.
+    /// </summary>
+    public IEnumerable<string> EntryNames => _entries.SelectMany(entry => GetEntryNames(entry.Key, entry.Value));
+
+    /// <summary>
+    /// The entries whose type is declared or referenced in the compilation, each checked for its member and
+    /// parameters. An entry whose type is found but whose member or parameter isn't is added to
+    /// <paramref name="errors"/>, because it means the API was renamed and the entry silently matches nothing.
+    /// </summary>
+    public List<string> ResolveEntries(Compilation compilation, List<string> errors)
+    {
+        var resolved = new List<string>();
+        foreach (var entry in _entries)
+        {
+            var separator = entry.Key.IndexOf('|');
+            var typeName = entry.Key.Substring(0, separator);
+            var memberName = entry.Key.Substring(separator + 1);
+
+            var type = FindType(compilation, typeName);
+            if (type is null)
+            {
+                continue;
+            }
+
+            var members = type.GetMembers(memberName);
+            if (entry.Value.Parameters is null)
+            {
+                if (members.OfType<IPropertySymbol>().Any())
+                {
+                    resolved.AddRange(GetEntryNames(entry.Key, entry.Value));
+                }
+                else
+                {
+                    errors.Add($"{typeName} has no property '{memberName}'.");
+                }
+
+                continue;
+            }
+
+            var parameterNames = new HashSet<string>(members.OfType<IMethodSymbol>().SelectMany(method => method.Parameters).Select(parameter => parameter.Name), StringComparer.Ordinal);
+            foreach (var parameter in entry.Value.Parameters)
+            {
+                if (parameterNames.Contains(parameter))
+                {
+                    resolved.Add(GetEntryName(entry.Key, parameter));
+                }
+                else
+                {
+                    errors.Add($"{typeName}.{(memberName == ".ctor" ? ".ctor" : memberName)} has no parameter '{parameter}'.");
+                }
+            }
+        }
+
+        return resolved;
+    }
+
+    // The list writes generic types without type arguments, so try the common arities.
+    private static INamedTypeSymbol? FindType(Compilation compilation, string typeName)
+    {
+        for (var arity = 0; arity <= 3; arity++)
+        {
+            var type = compilation.GetTypeByMetadataName(arity == 0 ? typeName : typeName + "`" + arity);
+            if (type is not null)
+            {
+                return type;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> GetEntryNames(string key, Entry entry) =>
+        entry.Parameters is null ? [GetEntryName(key, parameter: null)] : entry.Parameters.Select(parameter => GetEntryName(key, parameter));
+
+    private static string GetEntryName(string key, string? parameter)
+    {
+        var separator = key.IndexOf('|');
+        var member = key.Substring(separator + 1);
+        var name = key.Substring(0, separator) + (member == ".ctor" ? "..ctor" : "." + member);
+        return parameter is null ? name : name + "(" + parameter + ")";
+    }
 
     /// <summary>
     /// The parsed entries, used by tests to check that every listed member still exists.
@@ -89,6 +180,7 @@ internal sealed class HardcodedTextSinkCatalog
     {
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var exclusions = new Exclusions();
+        var errors = new List<string>();
         foreach (var file in additionalFiles)
         {
             if (!string.Equals(Path.GetFileName(file.Path), FileName, StringComparison.OrdinalIgnoreCase))
@@ -99,19 +191,20 @@ internal sealed class HardcodedTextSinkCatalog
             var text = file.GetText(cancellationToken);
             if (text is not null)
             {
-                Parse(text, entries, exclusions);
+                Parse(text, entries, exclusions, errors);
             }
         }
 
-        return new HardcodedTextSinkCatalog(entries, exclusions);
+        return new HardcodedTextSinkCatalog(entries, exclusions, errors);
     }
 
     public static HardcodedTextSinkCatalog Parse(string text)
     {
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var exclusions = new Exclusions();
-        Parse(SourceText.From(text), entries, exclusions);
-        return new HardcodedTextSinkCatalog(entries, exclusions);
+        var errors = new List<string>();
+        Parse(SourceText.From(text), entries, exclusions, errors);
+        return new HardcodedTextSinkCatalog(entries, exclusions, errors);
     }
 
     /// <summary>
@@ -172,22 +265,29 @@ internal sealed class HardcodedTextSinkCatalog
     //   !file src/Aspire.Cli/Commands/RenderCommand.cs   every finding in a file
     //   !text nix profile upgrade aspire-cli              reported text equal to this, ignoring surrounding spaces
     //   !text-prefix [[DEBUG]]                            reported text starting with this
-    // '#' starts a comment. Malformed lines are ignored rather than failing the build.
-    private static void Parse(SourceText text, Dictionary<string, Entry> entries, Exclusions exclusions)
+    // A line starting with '#' is a comment. There are no trailing comments, so "!text C#" keeps its '#'.
+    // Lines that can't be parsed are collected in errors instead of failing the build; the report turns them
+    // into a failed run.
+    private static void Parse(SourceText text, Dictionary<string, Entry> entries, Exclusions exclusions, List<string> errors)
     {
         foreach (var textLine in text.Lines)
         {
             var line = textLine.ToString();
-            var commentIndex = line.IndexOf('#');
-            if (commentIndex >= 0)
+            var trimmedLine = line.Trim();
+            if (trimmedLine.Length == 0 || trimmedLine.StartsWith("#", StringComparison.Ordinal))
             {
-                line = line.Substring(0, commentIndex);
+                continue;
             }
 
-            var trimmedLine = line.Trim();
+            void Error(string message) => errors.Add($"line {textLine.LineNumber + 1}: {message}: '{trimmedLine}'");
+
             if (trimmedLine.StartsWith("!", StringComparison.Ordinal))
             {
-                exclusions.Add(trimmedLine);
+                if (!exclusions.Add(trimmedLine))
+                {
+                    Error("unknown or empty exclusion");
+                }
+
                 continue;
             }
 
@@ -207,6 +307,10 @@ internal sealed class HardcodedTextSinkCatalog
                     {
                         markupParameter = option.Substring(MarkupParameterOptionPrefix.Length).Trim();
                     }
+                    else
+                    {
+                        Error($"unknown option '{option}'");
+                    }
                 }
 
                 line = line.Substring(0, optionsIndex);
@@ -224,8 +328,9 @@ internal sealed class HardcodedTextSinkCatalog
             if (openParen >= 0)
             {
                 var closeParen = line.LastIndexOf(')');
-                if (closeParen < openParen)
+                if (closeParen < openParen || closeParen != line.Length - 1)
                 {
+                    Error("unbalanced or trailing parentheses");
                     continue;
                 }
 
@@ -242,6 +347,7 @@ internal sealed class HardcodedTextSinkCatalog
 
                 if (parameters.Count == 0)
                 {
+                    Error("no parameter names");
                     continue;
                 }
             }
@@ -258,6 +364,7 @@ internal sealed class HardcodedTextSinkCatalog
                 var lastDot = memberPath.LastIndexOf('.');
                 if (lastDot <= 0 || lastDot == memberPath.Length - 1)
                 {
+                    Error("expected Namespace.Type.Member");
                     continue;
                 }
 
@@ -406,31 +513,33 @@ internal sealed class HardcodedTextSinkCatalog
 
         public List<string> TextPrefixes { get; } = [];
 
-        public void Add(string line)
+        public bool Add(string line)
         {
             var separator = line.IndexOf(' ');
             if (separator < 0)
             {
-                return;
+                return false;
             }
 
             var value = line.Substring(separator + 1).Trim();
             if (value.Length == 0)
             {
-                return;
+                return false;
             }
 
             switch (line.Substring(0, separator))
             {
                 case "!file":
                     Files.Add(value.Replace('\\', '/').TrimStart('/'));
-                    break;
+                    return true;
                 case "!text":
                     Texts.Add(value);
-                    break;
+                    return true;
                 case "!text-prefix":
                     TextPrefixes.Add(value);
-                    break;
+                    return true;
+                default:
+                    return false;
             }
         }
     }

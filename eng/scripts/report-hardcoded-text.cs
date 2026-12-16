@@ -12,7 +12,9 @@
 // --write-baseline  Writes the current findings as a new baseline.
 // --summary         Writes a markdown summary grouped by sink, top-level src directory and file.
 //
-// Findings never change the exit code. It's 2 when the report can't run: bad arguments, a missing or invalid baseline, unreadable SARIF logs or none at all.
+// Findings never change the exit code. It's 2 when the report can't run: bad arguments, a missing or invalid baseline,
+// unreadable SARIF logs or none at all, a log without the ASPIRELOC002 status, sink list errors or entries that match
+// no API in any built project, an analyzer error, or --write-baseline after a build that skipped baselined files.
 // See "Report hardcoded C# text" in docs/contributing.md.
 
 using System.Globalization;
@@ -21,6 +23,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 const string RuleId = "ASPIRELOC001";
+const string StatusRuleId = "ASPIRELOC002";
 const string Usage = "Usage (from the repository root): dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]";
 
 string? sarifArgument = null;
@@ -99,7 +102,34 @@ try
     }
 
     var repoRoot = FindRepoRoot(sarifDirectory) ?? FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
-    var findings = ReadFindings(sarifDirectory, repoRoot);
+    var scan = ReadScan(sarifDirectory, repoRoot);
+    var findings = scan.Findings;
+
+    // The analyzer reports sink list problems and its own exceptions instead of failing the build. Either one means
+    // some text wasn't checked, so the report is incomplete.
+    if (scan.Errors.Count > 0)
+    {
+        Console.Error.WriteLine("C# hardcoded text report is incomplete:");
+        foreach (var error in scan.Errors.Order(StringComparer.Ordinal))
+        {
+            Console.Error.WriteLine($"  {error}");
+        }
+
+        return 2;
+    }
+
+    // An entry that matches no API in any project silently checks nothing, usually after a rename or a typo.
+    var unresolved = scan.Entries.Except(scan.ResolvedEntries).Order(StringComparer.Ordinal).ToList();
+    if (unresolved.Count > 0)
+    {
+        Console.Error.WriteLine("C# hardcoded text report is incomplete: these HardcodedTextSinks.txt entries match no API in any built project. Fix or remove them, or build every src project:");
+        foreach (var entry in unresolved)
+        {
+            Console.Error.WriteLine($"  {entry}");
+        }
+
+        return 2;
+    }
 
     // Count findings per (file, sink, text) rather than per line. Line numbers shift with unrelated edits, while
     // a count still catches a second copy of the same text added to a file that already has a baselined one.
@@ -107,11 +137,16 @@ try
         .GroupBy(f => new BaselineKey(f.File, f.Sink, f.Text))
         .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Line).ThenBy(f => f.Column).ToList());
 
+    // A baseline entry can only be judged when its file was analyzed. A file that still exists but no project
+    // compiled in report mode (a failed or partial build) would otherwise look fixed. Deleted files are fixed.
+    bool WasChecked(string file) => scan.Files.Contains(file) || !File.Exists(Path.Combine(repoRoot, file));
+
     var listed = findings;
     var removable = 0;
+    Dictionary<BaselineKey, int>? baseline = null;
     if (baselinePath is not null)
     {
-        var baseline = ReadBaseline(baselinePath);
+        baseline = ReadBaseline(baselinePath);
         listed = [];
         foreach (var (key, items) in current)
         {
@@ -119,7 +154,7 @@ try
             listed.AddRange(items.Skip(baseline.GetValueOrDefault(key)));
         }
 
-        removable = baseline.Count(b => b.Value > (current.TryGetValue(b.Key, out var items) ? items.Count : 0));
+        removable = baseline.Count(b => WasChecked(b.Key.File) && b.Value > (current.TryGetValue(b.Key, out var items) ? items.Count : 0));
     }
 
     // Same shape as eng/scripts/report-dashboard-hardcoded-text.cs, so both reports read alike:
@@ -133,23 +168,39 @@ try
         Console.WriteLine($"{finding.File}:{finding.Line}:{finding.Column}: {finding.Sink}: \"{encoded}\"");
     }
 
-    Console.WriteLine($"{findings.Count} candidate(s) in {current.Keys.Select(k => k.File).Distinct().Count()} of {CountSourceFiles(repoRoot)} C# file(s).");
+    var fileCount = current.Keys.Select(k => k.File).Distinct().Count();
+    Console.WriteLine($"{findings.Count} candidate(s) in {fileCount} of {scan.Files.Count} C# file(s).");
 
     if (baselinePath is not null)
     {
         Console.WriteLine($"{listed.Count} not in the baseline; {removable} baseline entries can be lowered or removed.");
     }
 
-    if (writeBaselinePath is not null)
-    {
-        WriteBaseline(writeBaselinePath, current.ToDictionary(c => c.Key, c => c.Value.Count));
-        Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
-    }
-
     if (summaryPath is not null)
     {
-        File.WriteAllText(summaryPath, BuildSummary(findings));
+        File.WriteAllText(summaryPath, BuildSummary(findings, fileCount, scan.Files.Count, baselinePath is null ? null : (listed, removable)));
         Console.WriteLine($"Wrote summary to {summaryPath}.");
+    }
+
+    if (writeBaselinePath is not null)
+    {
+        // Writing from a partial build would drop the entries of every project that didn't build. Compare with
+        // the baseline being replaced: --baseline, or the file being overwritten.
+        var previous = baseline ?? (File.Exists(writeBaselinePath) ? ReadBaseline(writeBaselinePath) : []);
+        var notAnalyzed = previous.Keys.Select(k => k.File).Where(f => !WasChecked(f)).Distinct().Order(StringComparer.Ordinal).ToList();
+        if (notAnalyzed.Count > 0)
+        {
+            Console.Error.WriteLine($"C# hardcoded text report won't write the baseline: {notAnalyzed.Count} baselined file(s) weren't analyzed, so their entries would be dropped. Rebuild every src project in report mode. If a project was removed from the build, delete its entries by hand. For example:");
+            foreach (var file in notAnalyzed.Take(10))
+            {
+                Console.Error.WriteLine($"  {file}");
+            }
+
+            return 2;
+        }
+
+        WriteBaseline(writeBaselinePath, current.ToDictionary(c => c.Key, c => c.Value.Count));
+        Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
     }
 
     return 0;
@@ -160,33 +211,12 @@ catch (Exception error) when (error is IOException or UnauthorizedAccessExceptio
     return 2;
 }
 
-// C# files under src/ that a report build can analyze. Generated files under bin/ and obj/ aren't checked.
-static int CountSourceFiles(string repoRoot)
-{
-    var src = Path.Combine(repoRoot, "src");
-    return Directory.Exists(src) ? Count(src) : 0;
-
-    static int Count(string directory)
-    {
-        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
-        var count = Directory.EnumerateFiles(directory, "*.cs", options).Count();
-        foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
-        {
-            if (Path.GetFileName(child) is not ("bin" or "obj"))
-            {
-                count += Count(child);
-            }
-        }
-
-        return count;
-    }
-}
-
-static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
+static Scan ReadScan(string sarifDirectory, string repoRoot)
 {
     // The same source file can be compiled by several projects (linked shared files) and target frameworks,
     // so identical locations are reported once.
     var unique = new HashSet<Finding>();
+    var scan = new Scan([], new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal));
 
     foreach (var path in Directory.EnumerateFiles(sarifDirectory, "*.sarif"))
     {
@@ -221,12 +251,40 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                 throw new InvalidDataException($"'{path}' has a run without a \"results\" array.");
             }
 
+            var hasStatus = false;
             foreach (var result in results)
             {
                 // Roslyn writes a string "ruleId" on every result. Skipping one without it could hide a finding
                 // and shrink the baseline, so treat it as an incomplete log.
                 var ruleId = StringValue(result?["ruleId"])
                     ?? throw new InvalidDataException($"'{path}' has a result without a string \"ruleId\".");
+                if (ruleId == StatusRuleId)
+                {
+                    // One per compilation, with newline-separated lists:
+                    //   { "ruleId": "ASPIRELOC002",
+                    //     "properties": { "customProperties": {
+                    //       "Files": "/repo/src/A.cs\n/repo/src/B.cs",
+                    //       "Entries": "Aspire.Hosting.CommandOptions.Description\n...",
+                    //       "ResolvedEntries": "Aspire.Hosting.CommandOptions.Description",
+                    //       "Errors": "" } } }
+                    hasStatus = true;
+                    var status = result!["properties"]?["customProperties"];
+                    foreach (var analyzedFile in Lines(status, "Files"))
+                    {
+                        var relative = Path.GetRelativePath(repoRoot, analyzedFile).Replace('\\', '/');
+                        // Files outside the checkout, like NuGet content files, aren't part of the count.
+                        if (!relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
+                        {
+                            scan.Files.Add(relative);
+                        }
+                    }
+
+                    scan.Entries.UnionWith(Lines(status, "Entries"));
+                    scan.ResolvedEntries.UnionWith(Lines(status, "ResolvedEntries"));
+                    scan.Errors.UnionWith(Lines(status, "Errors"));
+                    continue;
+                }
+
                 if (ruleId != RuleId)
                 {
                     continue;
@@ -261,10 +319,22 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                 // checkouts matching the same baseline entry.
                 unique.Add(new Finding(file, line, column, sink, text.ReplaceLineEndings("\n")));
             }
+
+            // Every compilation in report mode writes the status, so a run without it came from an older analyzer
+            // or a build that stopped before the end of compilation.
+            if (!hasStatus)
+            {
+                throw new InvalidDataException($"'{path}' has a run without the {StatusRuleId} report status. Delete the directory and rebuild in report mode.");
+            }
         }
     }
 
-    return [.. unique];
+    scan.Findings.AddRange(unique);
+    return scan;
+
+    static IEnumerable<string> Lines(JsonNode? status, string name) =>
+        (StringValue(status?[name]) ?? throw new InvalidDataException($"an {StatusRuleId} result has no \"{name}\" property."))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }
 
 static Dictionary<BaselineKey, int> ReadBaseline(string path)
@@ -285,7 +355,19 @@ static Dictionary<BaselineKey, int> ReadBaseline(string path)
                 entry?["file"]?.GetValue<string>() ?? throw new InvalidDataException("an entry has no \"file\"."),
                 entry["sink"]?.GetValue<string>() ?? throw new InvalidDataException("an entry has no \"sink\"."),
                 entry["text"]?.GetValue<string>().ReplaceLineEndings("\n") ?? throw new InvalidDataException("an entry has no \"text\"."));
-            baseline[key] = entry["count"]?.GetValue<int>() ?? throw new InvalidDataException("an entry has no \"count\".");
+            var count = entry["count"]?.GetValue<int>() ?? throw new InvalidDataException("an entry has no \"count\".");
+
+            // A count of zero or less never matches anything, and a duplicate would silently replace the first
+            // count. Both mean the file was edited by hand incorrectly.
+            if (count <= 0)
+            {
+                throw new InvalidDataException($"the entry for {key.File} \"{key.Text}\" has count {count}; counts must be positive.");
+            }
+
+            if (!baseline.TryAdd(key, count))
+            {
+                throw new InvalidDataException($"{key.File} {key.Sink} \"{key.Text}\" is listed more than once.");
+            }
         }
     }
     catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException)
@@ -328,12 +410,39 @@ static void WriteBaseline(string path, Dictionary<BaselineKey, int> counts)
     }) + "\n");
 }
 
-static string BuildSummary(List<Finding> findings)
+static string BuildSummary(List<Finding> findings, int fileCount, int analyzedFileCount, (List<Finding> Listed, int Removable)? comparison)
 {
     var builder = new System.Text.StringBuilder();
     builder.AppendLine(CultureInfo.InvariantCulture, $"# {RuleId} hardcoded user-facing text");
     builder.AppendLine();
-    builder.AppendLine(CultureInfo.InvariantCulture, $"{findings.Count} findings in {findings.Select(f => f.File).Distinct().Count()} files.");
+    builder.AppendLine(CultureInfo.InvariantCulture, $"{findings.Count} candidate(s) in {fileCount} of {analyzedFileCount} C# file(s).");
+
+    // With a baseline, lead with what this change added, since that's what a reviewer acts on.
+    if (comparison is var (listed, removable))
+    {
+        builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"{listed.Count} not in the baseline; {removable} baseline entries can be lowered or removed.");
+
+        if (listed.Count > 0)
+        {
+            const int MaxListed = 50;
+            builder.AppendLine();
+            builder.AppendLine("## Not in the baseline");
+            builder.AppendLine();
+            builder.AppendLine("| Location | Sink | Text |");
+            builder.AppendLine("|---|---|---|");
+            foreach (var finding in listed.OrderBy(f => f.File, StringComparer.Ordinal).ThenBy(f => f.Line).ThenBy(f => f.Column).Take(MaxListed))
+            {
+                builder.AppendLine(CultureInfo.InvariantCulture, $"| `{finding.File}:{finding.Line}` | `{finding.Sink}` | {Cell(finding.Text)} |");
+            }
+
+            if (listed.Count > MaxListed)
+            {
+                builder.AppendLine();
+                builder.AppendLine(CultureInfo.InvariantCulture, $"{listed.Count - MaxListed} more are in the step log.");
+            }
+        }
+    }
 
     AppendTable(builder, "By sink", "Sink", findings.GroupBy(f => f.Sink));
     AppendTable(builder, "By directory", "Directory", findings.GroupBy(f => DirectoryOf(f.File)));
@@ -356,6 +465,11 @@ static string BuildSummary(List<Finding> findings)
         }
     }
 
+    // Markdown table cells can't hold raw pipes or newlines.
+    // GitHub renders step summaries as Markdown with inline HTML, so "<none>" would disappear and "|" would split
+    // the cell. Encode HTML, escape pipes and keep line breaks visible.
+    static string Cell(string text) => System.Net.WebUtility.HtmlEncode(text).Replace("|", "\\|").ReplaceLineEndings("<br>");
+
     // "src/Aspire.Cli/Commands/InitCommand.cs" -> "src/Aspire.Cli"
     static string DirectoryOf(string file)
     {
@@ -371,7 +485,14 @@ static string BuildSummary(List<Finding> findings)
 //   "suppressions": [{ "kind": "inSource", "status": "rejected" }]  -> still a finding
 static bool IsSuppressed(JsonNode result) =>
     result["suppressions"] is JsonArray suppressions &&
-    suppressions.Any(suppression => suppression is not null && (StringValue(suppression["status"]) ?? "accepted") == "accepted");
+    suppressions.Any(suppression => suppression is not null && SuppressionStatus(suppression) == "accepted");
+
+// A status that's present but not a string, like false or 123, is a malformed log, not an accepted suppression.
+static string SuppressionStatus(JsonNode suppression) => suppression["status"] switch
+{
+    null => "accepted",
+    var status => StringValue(status) ?? throw new InvalidDataException("a suppression has a \"status\" that isn't a string.")
+};
 
 // Returns null for a missing or non-string node, so a malformed log is reported as incomplete instead of throwing.
 static string? StringValue(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
@@ -390,5 +511,8 @@ static string? FindRepoRoot(string start)
 }
 
 record Finding(string File, int Line, int Column, string Sink, string Text);
+
+// Files, entries and errors are merged across every compilation's ASPIRELOC002 status.
+record Scan(List<Finding> Findings, HashSet<string> Files, HashSet<string> Entries, HashSet<string> ResolvedEntries, HashSet<string> Errors);
 
 record BaselineKey(string File, string Sink, string Text);

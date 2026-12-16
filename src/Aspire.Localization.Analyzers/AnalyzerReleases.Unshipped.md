@@ -6,3 +6,4 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 ASPIRELOC001 | Localization | Info | HardcodedTextAnalyzer
+ASPIRELOC002 | Localization | Info | HardcodedTextAnalyzer

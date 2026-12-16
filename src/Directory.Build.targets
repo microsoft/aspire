@@ -60,6 +60,8 @@
                       OutputItemType="Analyzer"
                       GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)HardcodedTextSinks.txt" />
+    <!-- Report mode adds a per-compilation status diagnostic (ASPIRELOC002) that the report script reads. -->
+    <CompilerVisibleProperty Include="AspireHardcodedTextReportDir" />
   </ItemGroup>
 
   <!-- RID-specific builds of the same project and target framework (the native CLI) get their own log, so
@@ -71,15 +73,18 @@
   </PropertyGroup>
 
   <!-- CoreCompile is skipped when outputs are up to date, and then no SARIF log is written. Touching a
-       per-project stamp and adding it as a compile input makes report builds always recompile. -->
+       per-project stamp and adding it as a compile input forces a recompile, but only when the project's log is
+       missing. Otherwise a second report build (like CI's CLI, Dashboard and TerminalHost step) would recompile
+       every project they reference again. A changed source or sink list recompiles and rewrites the log anyway. -->
   <Target Name="PrepareAspireHardcodedTextReport"
           BeforeTargets="CoreCompile"
           Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
     <PropertyGroup>
       <_AspireHardcodedTextReportStamp>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).stamp</_AspireHardcodedTextReportStamp>
+      <_AspireHardcodedTextReportLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).sarif</_AspireHardcodedTextReportLog>
     </PropertyGroup>
     <MakeDir Directories="$(AspireHardcodedTextReportDir)" />
-    <Touch Files="$(_AspireHardcodedTextReportStamp)" AlwaysCreate="true" />
+    <Touch Files="$(_AspireHardcodedTextReportStamp)" AlwaysCreate="true" Condition="!Exists('$(_AspireHardcodedTextReportLog)')" />
     <ItemGroup>
       <CustomAdditionalCompileInputs Include="$(_AspireHardcodedTextReportStamp)" />
     </ItemGroup>

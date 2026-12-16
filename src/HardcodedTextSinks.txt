@@ -11,6 +11,8 @@
 # aren't treated as words. Use "; markup=<parameter>" when a bool parameter such as allowMarkup turns markup on
 # for the call. Other calls show brackets as written, so "[Connection failed]" is still reported there.
 #
+# A line starting with "#" is a comment. There are no trailing comments, so "!text C#" keeps its "#".
+#
 # Lines starting with "!" exclude findings that aren't text people need translated. Give each one a reason:
 #   !file <path>          every finding in that file, matched by path suffix
 #   !text <text>          findings whose text is exactly this, ignoring surrounding spaces
@@ -18,6 +20,9 @@
 #
 # Overrides and implementations of a listed member are matched too. Generic types are written without type
 # arguments. Only list members whose text is shown to people; IDs, machine output and logs don't belong here.
+# Add a member when Aspire code passes it text that people read as-is, even if every call site is localized today,
+# so a new hardcoded string is caught. Leave out members that mostly carry machine output, like Console.Write.
+# A report build fails when an entry matches no API in any project, so renamed members don't silently drop out.
 
 # Resource commands shown in the dashboard and CLI.
 Aspire.Hosting.ResourceBuilderExtensions.WithCommand(displayName, displayDescription, confirmationMessage)
@@ -112,11 +117,16 @@ Spectre.Console.MultiSelectionPrompt.Title; markup
 Spectre.Console.PanelHeader..ctor(text); markup
 Spectre.Console.Rule..ctor(title); markup
 Spectre.Console.Rule.Title; markup
+Spectre.Console.Markup..ctor(text); markup
+# The CLI's own table helper escapes the header, so brackets are shown as written.
+Aspire.Cli.Utils.TableExtensions.AddBoldColumn(header)
 
 # Dashboard labels built in C# code-behind and view models.
 Aspire.Dashboard.Model.TelemetryPropertyViewModel.Name
 Aspire.Dashboard.Otlp.Model.OtlpDisplayField.DisplayName
 Aspire.Dashboard.Model.SelectViewModel.Name
+Aspire.Dashboard.Model.MenuButtonItem.Text
+Aspire.Dashboard.Model.DialogParameters.Title
 
 # Command-line help text and parse errors.
 System.CommandLine.Symbol.Description

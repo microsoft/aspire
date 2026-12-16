@@ -56,6 +56,18 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Commands/DoctorCommand.cs",
+      "sink": "Markup(text)",
+      "text": "See: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/DoctorCommand.cs",
+      "sink": "Markup(text)",
+      "text": "[dim]Details:[/]",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Commands/ExtensionInternalCommand.cs",
       "sink": "BaseCommand(description)",
       "text": "Get AppHosts in the specified directory",
@@ -251,6 +263,12 @@
       "file": "src/Aspire.Cli/Commands/RunCommand.cs",
       "sink": "IInteractionService.DisplayWarning(message)",
       "text": "No longer receiving logs from AppHost.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RunCommand.cs",
+      "sink": "Markup(text)",
+      "text": "[bold]{0}[/] [grey]has endpoint[/] {1}",
       "count": 1
     },
     {
@@ -545,6 +563,72 @@
       "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
       "sink": "Symbol.Description",
       "text": "Output format. 'text' (default) renders a table; 'json' emits structured output for scripting.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Display Name",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Id",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Peer Id",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Peers",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Replica",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Resource",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Restarts",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Shown",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Size",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Status",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "TableExtensions.AddBoldColumn(header)",
+      "text": "Terminal",
       "count": 1
     },
     {

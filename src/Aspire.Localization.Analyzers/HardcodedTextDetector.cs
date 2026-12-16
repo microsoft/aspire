@@ -77,7 +77,7 @@ internal static class HardcodedTextDetector
             case IInterpolatedStringOperation interpolated:
                 CollectTemplate(operation, interpolated.Parts.Select(static part => part switch
                 {
-                    IInterpolatedStringTextOperation text => (object)text.Text,
+                    IInterpolatedStringTextOperation text => text.Text,
                     IInterpolationOperation hole => hole.Expression,
                     _ => part
                 }), rendersMarkup, results);
@@ -193,7 +193,7 @@ internal static class HardcodedTextDetector
     //   $"Failed to start {name}." -> "Failed to start {0}."
     // so the reported text is stable across call sites that only differ by their arguments. Holes are checked too,
     // since they can hold more hardcoded text, such as $"{name}: {(ok ? "Started" : "Failed")}".
-    private static void CollectTemplate(IOperation operation, IEnumerable<object> parts, bool rendersMarkup, List<(IOperation, string)> results)
+    private static void CollectTemplate(IOperation operation, IEnumerable<IOperation> parts, bool rendersMarkup, List<(IOperation, string)> results)
     {
         var builder = new StringBuilder();
         var holes = new List<IOperation>();
@@ -214,19 +214,13 @@ internal static class HardcodedTextDetector
             Collect(hole, rendersMarkup, results);
         }
 
-        void Append(object part)
+        void Append(IOperation part)
         {
             switch (part)
             {
-                // Roslyn unescapes interpolated text, so $"{{0:Warning}} {name}" arrives as "{0:Warning} ". Escape
-                // literal braces again so they aren't mistaken for the generated placeholders and stripped.
-                case string text:
-                    AppendLiteral(text);
-                    break;
-
                 // A concatenation inside an interpolation hole, such as $"{nameof(Ui) + "."}", is folded by the
                 // compiler into the constant "Ui.". Expand it so nameof parts stay holes.
-                case IOperation partOperation when Unwrap(partOperation) is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } binary &&
+                case var partOperation when Unwrap(partOperation) is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } binary &&
                     binary.Type?.SpecialType == SpecialType.System_String:
                     foreach (var nested in FlattenConcatenation(binary))
                     {
@@ -235,15 +229,17 @@ internal static class HardcodedTextDetector
 
                     break;
 
-                case IOperation partOperation when Unwrap(partOperation) is var unwrapped &&
+                case var partOperation when Unwrap(partOperation) is var unwrapped &&
                     unwrapped is not INameOfOperation and not IInterpolatedStringOperation &&
                     unwrapped.ConstantValue is { HasValue: true, Value: string constant }:
+                    // Roslyn unescapes interpolated text, so $"{{0:Warning}} {name}" arrives as "{0:Warning} ".
+                    // AppendLiteral escapes literal braces again so they aren't mistaken for generated holes.
                     AppendLiteral(constant);
                     break;
 
-                case IOperation partOperation:
+                default:
                     builder.Append('{').Append(holes.Count).Append('}');
-                    holes.Add(partOperation);
+                    holes.Add(part);
                     break;
             }
         }
@@ -251,13 +247,13 @@ internal static class HardcodedTextDetector
         void AppendLiteral(string text) => builder.Append(text.Replace("{", "{{").Replace("}", "}}"));
     }
 
-    private static List<object> FlattenConcatenation(IBinaryOperation binary)
+    private static List<IOperation> FlattenConcatenation(IBinaryOperation binary)
     {
-        var parts = new List<object>();
+        var parts = new List<IOperation>();
         Flatten(binary, parts);
         return parts;
 
-        static void Flatten(IOperation operation, List<object> parts)
+        static void Flatten(IOperation operation, List<IOperation> parts)
         {
             var unwrapped = Unwrap(operation);
             // Folded constants are flattened too, so nameof(...) parts stay holes instead of becoming text.

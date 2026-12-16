@@ -53,13 +53,19 @@ jobs:
             ./dotnet.sh build "src/$project/$project.csproj" \
               -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text"
           done
+          # Exit code 2 means the report couldn't run. Capture it so the summary says so instead of staying empty.
+          status=0
           ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
             --baseline src/HardcodedTextBaseline.json \
             --write-baseline artifacts/hardcoded-text/HardcodedTextBaseline.json \
-            --summary artifacts/hardcoded-text/summary.md
+            --summary artifacts/hardcoded-text/summary.md || status=$?
           if [ -f artifacts/hardcoded-text/summary.md ]; then
             cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ "$status" -ne 0 ]; then
+            echo "The hardcoded C# text report couldn't run (exit code $status). See this step's log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
       # The Razor report parses markup without a build, so it adds only a few seconds. Report-only like the step
       # above; see "Report hardcoded Dashboard text" in docs/contributing.md.
