@@ -70,6 +70,14 @@ with create_builder() as builder:
     infrastructure.publish_as_existing(existing_name, resource_group=existing_resource_group)
     infrastructure.as_existing(existing_name)
     identity = builder.add_azure_user_assigned_identity("resource")
+    identity_issuer = builder.add_parameter("identity-issuer")
+    identity_subject = builder.add_parameter("identity-subject")
+    identity.with_federated_credential(
+        "github",
+        identity_issuer,
+        ReferenceExpression.format_string("repo:{0}", identity_subject),
+        audience="api://AzureADTokenExchange",
+    )
 
     identity_client_id = identity.get_output("clientId")
     identity_client_id_expression = ReferenceExpression.format_string("{0}", identity_client_id)
