@@ -445,8 +445,10 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         Assert.Contains("provision-frontdoor", GetTransitiveDependencies(steps, hubStep));
     }
 
-    [Fact]
-    public async Task ExplicitDeployedUrlAnnotationAddedAfterEventHandlerIsUsed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplicitDeployedUrlAnnotationAddedAfterEventHandlerIsUsed(bool multipleFrontDoors)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         builder.AddAzureContainerAppEnvironment("env");
@@ -454,6 +456,12 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
             .WithHttpsEndpoint()
             .WithExternalHttpEndpoints();
+        if (multipleFrontDoors)
+        {
+            builder.AddAzureFrontDoor("first").WithOrigin(serviceA);
+            builder.AddAzureFrontDoor("second").WithOrigin(serviceA);
+        }
+
         var hub = builder.AddAzureWebPubSub("wps1").AddHub("abc")
             .AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/{{event}}");
         serviceA.WithReference(hub);
@@ -469,6 +477,38 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         Assert.Same(ingress.Resource, annotation.Url?.Resource);
         var (manifest, _) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource, skipPreparer: true);
         Assert.Equal("{ingress.outputs.url}/eventhandler/{event}", manifest["params"]!["abc_url_0"]!.ToString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FrontDoorPreservesExplicitDeployedUrlForAnotherOrigin(bool sameProfile)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddAzureContainerAppEnvironment("env");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var serviceB = builder.AddProject<ProjectA>("serviceB", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var frontDoor = builder.AddAzureFrontDoor("frontdoor").WithOrigin(serviceA);
+        var selected = sameProfile ? frontDoor : builder.AddAzureFrontDoor("other");
+        selected.WithOrigin(serviceB);
+        var explicitUrl = selected.Resource.GetEndpointUrl(serviceB.Resource.Name);
+        serviceA.WithAnnotation(new AzureDeployedEndpointUrlAnnotation("https") { Url = explicitUrl });
+        var wps = builder.AddAzureWebPubSub("wps1");
+        var hub = wps.AddHub("abc").AddEventHandler($"{serviceA.GetEndpoint("https")}/callbacks");
+        serviceA.WithReference(hub);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var annotation = Assert.Single(serviceA.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>());
+        Assert.Same(explicitUrl, annotation.Url);
+        var (manifest, _) = await AzureManifestUtils.GetManifestWithBicep(hub.Resource, skipPreparer: true);
+        Assert.Equal($"{explicitUrl.ValueExpression}/callbacks", manifest["params"]!["abc_url_0"]!.ToString());
+        Assert.Equal([selected.Resource, wps.Resource], hub.Resource.GetAzureReferences().OrderBy(r => r.Name, StringComparer.Ordinal));
     }
 
     [Fact]
