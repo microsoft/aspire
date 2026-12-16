@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="AppHostSdkNotFoundFormat">
         <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
-        <target state="new">No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</target>
+        <target state="translated">Nenašla se žádná vyhovující verze Aspire.AppHost.Sdk v kanálu „{0}“. Zkontrolujte vybraný kanál, zdroje NuGet a mapování zdrojů balíčků pro tento AppHost.</target>
         <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
       </trans-unit>
       <trans-unit id="AppHostSdkSearchIncompleteFormat">
         <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
-        <target state="new">The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</target>
+        <target state="translated">Vyhledávání balíčku Aspire.AppHost.Sdk v kanálu „{0}“ se nedokončilo. Zkontrolujte zdroje NuGet a přihlašovací údaje pro AppHost a pak znovu spusťte příkaz aspire update.</target>
         <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
@@ -84,12 +84,12 @@
       </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
+        <target state="translated">Stahování souboru Aspire CLI '{0}' z kanálu {1} bylo přerušeno před dokončením. Nainstalované rozhraní příkazového řádku se nezměnilo. Zkontrolujte připojení k síti a zkuste to znovu '{2}'.</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CliDownloadTimedOutFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
+        <target state="translated">Po {2} sekundách vypršel časový limit stahování souboru Aspire CLI '{0}' z kanálu {1}. Nainstalované rozhraní příkazového řádku se nezměnilo. Zkontrolujte připojení k síti a zkuste to znovu '{3}'.</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
@@ -301,7 +301,7 @@
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <target state="translated">Nepovedlo se najít vyhovující verzi Aspire.Cli pro manifest nástrojů „{0}“ v kanálu „{1}“. Zkontrolujte, jestli je zdroj balíčků pro tento kanál dostupný a obsahuje Aspire.Cli. Manifest se nezměnil.</target>
         <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">

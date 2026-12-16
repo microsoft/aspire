@@ -94,7 +94,7 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchIncomplete">
         <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
-        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <target state="translated">Wyszukiwanie integracji było niekompletne i nie zwróciło żadnych pakietów. Rozwiąż problemy z ostrzeżeniami dotyczącymi wyszukiwania i spróbuj ponownie.</target>
         <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
