@@ -11801,6 +11801,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         });
         builder.Services.AddSingleton<IKubernetesService>(kubernetesService);
         builder.Services.AddSingleton<IDcpDependencyCheckService, TestDcpDependencyCheckService>();
+        builder.Services.AddSingleton<IDotnetSdkVersionProvider>(new TestDotnetSdkVersionProvider("10.0.100"));
         await using var app = builder.Build();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
@@ -11814,7 +11815,11 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
         var rebuild = app.Services.GetRequiredService<ResourceCommandService>()
             .ExecuteCommandAsync(worker.Resource, KnownResourceCommands.RebuildCommand, cancellation.Token);
-        await firstCreateEntered.Task.WaitAsync(timeout.Token);
+        var firstCompleted = await Task.WhenAny(firstCreateEntered.Task, rebuild).WaitAsync(timeout.Token);
+        if (firstCompleted == rebuild)
+        {
+            Assert.Fail($"Rebuild completed before creating the rebuilder: {(await rebuild).Message}");
+        }
         var rebuilderName = DcpExecutor.GetDcpInstance(rebuilder, instanceIndex: 0).Name;
         using var queuedCancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
         var queuedStart = orchestrator.StartResourceAsync(rebuilderName, queuedCancellation.Token);
