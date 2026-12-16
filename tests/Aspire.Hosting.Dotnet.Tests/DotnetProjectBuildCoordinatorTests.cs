@@ -397,6 +397,152 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedRebuildArgs, rebuildArgs.Where(argument => !argument.StartsWith('@')));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MSBuildNodeReuseOptOutAppliesToItsBuildGroupAndRebuildOnWindows(bool customizedBuild)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        var apiPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        var functionsPath = CreateProject(workspace.Path, "Functions", "Functions.csproj");
+        builder.AddDotnetProject("api", apiPath, options => options.ExcludeLaunchProfile = true);
+        var functions = builder.AddDotnetProject("functions", functionsPath, options => options.ExcludeLaunchProfile = true)
+            .WithAnnotation(new DisableMSBuildNodeReuseAnnotation());
+        if (customizedBuild)
+        {
+            functions.WithBuildEnvironment("BUILD_FLAVOR", "custom");
+        }
+
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        string[] nodeReuseSwitch = OperatingSystem.IsWindows() ? ["-nodeReuse:false"] : [];
+        var buildResources = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
+        if (customizedBuild)
+        {
+            Assert.Collection(
+                buildResources,
+                traversalBuild => Assert.Equal([NormalizeProjectPath(apiPath)], traversalBuild.ProjectPaths),
+                directBuild => Assert.Equal([NormalizeProjectPath(functionsPath)], directBuild.ProjectPaths));
+            await AssertBuildArgumentsAsync(buildResources[0], []);
+            await AssertBuildArgumentsAsync(buildResources[1], nodeReuseSwitch);
+        }
+        else
+        {
+            var traversalBuild = Assert.Single(buildResources);
+            Assert.Equal([NormalizeProjectPath(apiPath), NormalizeProjectPath(functionsPath)], traversalBuild.ProjectPaths);
+            await AssertBuildArgumentsAsync(traversalBuild, nodeReuseSwitch);
+        }
+
+        await AssertRebuildArgumentsAsync(builder, app, "api", apiPath, []);
+        await AssertRebuildArgumentsAsync(builder, app, "functions", functionsPath, nodeReuseSwitch);
+
+        async Task AssertBuildArgumentsAsync(DotnetProjectBuildResource buildResource, string[] expectedSwitches)
+        {
+            var arguments = await ArgumentEvaluator.GetArgumentListAsync(buildResource, app.Services);
+            var expected = new List<string> { "build", arguments[1] };
+            AddExpectedConfiguration(builder, expected);
+            AddExpectedBuildLog(builder, buildResource, expected);
+            expected.AddRange(expectedSwitches);
+            Assert.Equal(expected, arguments.Where(argument => !argument.StartsWith('@')));
+        }
+    }
+
+    [Fact]
+    public async Task MSBuildNodeReuseOptOutAppliesToRebuildWhenIdeBuildsProject()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "test-functions"]
+        });
+        var path = CreateProject(workspace.Path, "Functions", "Functions.csproj");
+        var functions = builder.AddDotnetProject(
+            "functions", path,
+            static (name, directory) => new TestDotnetProjectResource(name, directory),
+            "test-functions-with-external-build.v1",
+            resource => resource.WithDotnetBaseDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+                .WithDebugSupport(
+                    mode => new ProjectLaunchConfiguration { Mode = mode, ProjectPath = path },
+                    "test-functions")
+                .WithAnnotation(new DisableMSBuildNodeReuseAnnotation()),
+            static (_, _, arguments) => arguments);
+        await using var app = builder.Build();
+
+        await PublishBeforeStartAsync(builder, app);
+
+        // The legacy launcher builds the project, so no coordinated build exists.
+        Assert.False(functions.Resource.GetProjectMetadata().SuppressBuild);
+        Assert.Empty(builder.Resources.OfType<DotnetProjectBuildResource>());
+        await AssertRebuildArgumentsAsync(
+            builder,
+            app,
+            "functions",
+            path,
+            OperatingSystem.IsWindows() ? ["-nodeReuse:false"] : []);
+    }
+
+    [Fact]
+    public async Task MSBuildNodeReuseOptOutIsRolledBackBeforeRetry()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        var functionsPath = CreateProject(workspace.Path, "Functions", "Functions.csproj");
+        var apiPath = CreateProject(workspace.Path, "Api", "Api.csproj");
+        // A separate global.json puts the projects in different build groups, so creating the second group's build
+        // resource fails after the first group and the rebuilder were configured.
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(functionsPath)!, "global.json"), """
+            {
+              "sdk": {
+                "version": "1.2.3",
+                "rollForward": "disable"
+              }
+            }
+            """);
+        builder.AddDotnetProject("functions", functionsPath, options => options.ExcludeLaunchProfile = true)
+            .WithAnnotation(new DisableMSBuildNodeReuseAnnotation());
+        builder.AddDotnetProject("api", apiPath, options => options.ExcludeLaunchProfile = true);
+        var conflictingResource = new ParameterResource(
+            $"{DotnetProjectBuildCoordinator.BuildResourceName}-2",
+            _ => "conflict");
+        conflictingResource.Annotations.Add(NameValidationPolicyAnnotation.None);
+        builder.AddResource(conflictingResource);
+        var primaryBuildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        var rebuilder = Assert.Single(
+            builder.Resources.OfType<ProjectRebuilderResource>(),
+            resource => resource.Name == "functions-rebuilder");
+        var buildCallbackCount = primaryBuildResource.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Count();
+        var rebuildCallbackCount = rebuilder.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Count();
+        await using var app = builder.Build();
+
+        await Assert.ThrowsAsync<DistributedApplicationException>(() => PublishBeforeStartAsync(builder, app));
+
+        Assert.Equal(buildCallbackCount, primaryBuildResource.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Count());
+        Assert.Equal(rebuildCallbackCount, rebuilder.Annotations.OfType<CommandLineArgsCallbackAnnotation>().Count());
+
+        Assert.True(builder.Resources.Remove(conflictingResource));
+        await PublishBeforeStartAsync(builder, app);
+
+        string[] nodeReuseSwitch = OperatingSystem.IsWindows() ? ["-nodeReuse:false"] : [];
+        var buildArguments = await ArgumentEvaluator.GetArgumentListAsync(primaryBuildResource, app.Services);
+        var expectedBuildArguments = new List<string> { "build", buildArguments[1] };
+        AddExpectedConfiguration(builder, expectedBuildArguments);
+        AddExpectedBuildLog(builder, primaryBuildResource, expectedBuildArguments);
+        expectedBuildArguments.AddRange(nodeReuseSwitch);
+        Assert.Equal(expectedBuildArguments, buildArguments);
+        await AssertRebuildArgumentsAsync(builder, app, "functions", functionsPath, nodeReuseSwitch);
+    }
+
     [Fact]
     public async Task MultithreadedBuildSettingIsReevaluatedOnRestart()
     {
@@ -892,6 +1038,118 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             expectedFileArgs.Add("--no-launch-profile");
             Assert.Equal(expectedFileArgs, fileArgs);
         }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task SpecializedIdeBuiltFallbackWaitsForExistingFinalBatch(bool fallbackFirst, bool includeCoordinatedProjects)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "test-functions"]
+        });
+
+        var fallbackPath = CreateProject(workspace.Path, "Functions", "Functions.csproj");
+        IResourceBuilder<TestDotnetProjectResource> AddFallback() =>
+            builder.AddDotnetProject(
+                "functions", fallbackPath,
+                static (name, directory) => new TestDotnetProjectResource(name, directory),
+                "test-functions-with-external-build.v1",
+                resource => resource.WithDotnetBaseDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+                    .WithDebugSupport(
+                        mode => new ProjectLaunchConfiguration { Mode = mode, ProjectPath = fallbackPath },
+                        "test-functions"),
+                static (_, _, arguments) => arguments);
+
+        var fallback = fallbackFirst ? AddFallback() : null;
+        var paths = new List<string>();
+        if (includeCoordinatedProjects)
+        {
+            foreach (var name in new[] { "Api", "Worker" })
+            {
+                var path = CreateProject(workspace.Path, name, $"{name}.csproj");
+                paths.Add(NormalizeProjectPath(path));
+                builder.AddDotnetProject(name.ToLowerInvariant(), path, options => options.ExcludeLaunchProfile = true)
+                    .WithBuildEnvironment("BUILD_FLAVOR", name);
+            }
+        }
+
+        fallback ??= AddFallback();
+        await using var app = builder.Build();
+        await PublishBeforeStartAsync(builder, app);
+
+        Assert.False(fallback.Resource.GetProjectMetadata().SuppressBuild);
+        Assert.Empty(fallback.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        var builds = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
+        Assert.Equal(paths, builds.SelectMany(build => build.ProjectPaths));
+        if (includeCoordinatedProjects)
+        {
+            Assert.Equal(2, builds.Length);
+            AssertBuildDependency(fallback.Resource, builds[^1]);
+        }
+        else
+        {
+            Assert.Empty(builds);
+            Assert.Empty(fallback.Resource.Annotations.OfType<WaitAnnotation>());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SpecializedProcessFallbackConfiguredAfterFactoryBuilds(bool persistent)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild]
+        });
+        var path = CreateProject(workspace.Path, "Functions", "Functions.csproj");
+        var resource = builder.AddDotnetProject(
+            "functions", path,
+            static (name, directory) => new TestDotnetProjectResource(name, directory),
+            "test-functions-with-external-build.v1",
+            resource => resource.WithDotnetBaseDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+                .WithDebugSupport(
+                    mode => new ProjectLaunchConfiguration { Mode = mode, ProjectPath = path },
+                    KnownLaunchConfigurationTypes.Project),
+            static (_, _, arguments) => arguments);
+        Assert.False(resource.Resource.GetProjectMetadata().SuppressBuild);
+
+        if (persistent)
+        {
+#pragma warning disable ASPIREPERSISTENCE001
+            resource.WithPersistentLifetime();
+#pragma warning restore ASPIREPERSISTENCE001
+        }
+        else
+        {
+            resource.WithAnnotation(new ForceProcessExecutionAnnotation());
+        }
+
+        resource.WithBuildEnvironment("BUILD_FLAVOR", "specialized");
+        await using var app = builder.Build();
+        await PublishBeforeStartAsync(builder, app);
+
+        Assert.False(resource.Resource.SupportsDebugging(builder.Configuration, out _));
+        Assert.True(resource.Resource.GetProjectMetadata().SuppressBuild);
+        Assert.Single(resource.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        Assert.Equal([NormalizeProjectPath(path)], build.ProjectPaths);
+        AssertBuildDependency(resource.Resource, build);
     }
 
     [Fact]
@@ -1954,7 +2212,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithEnvironment(saltName, "runtime");
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         IReadOnlyDictionary<string, string>? resolverEnvironment = null;
-        metadata.RunPropertiesResolver = (_, _, environment, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, environment, _, _, _, _, _) =>
         {
             resolverEnvironment = environment;
             return Task.FromResult(new DotnetProjectRunProperties(
@@ -3154,7 +3412,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithEnvironment(context => context.EnvironmentVariables["RUNTIME_ONLY"] = "runtime");
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         var resolverBuildEnvironment = string.Empty;
-        metadata.RunPropertiesResolver = (_, _, buildEnvironment, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, buildEnvironment, _, _, _, _, _) =>
         {
             resolverBuildEnvironment = buildEnvironment["BUILD_FLAVOR"];
             return Task.FromResult(new DotnetProjectRunProperties(
@@ -3543,7 +3801,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithWorkingDirectory(runtimeWorkingDirectory);
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _, _) =>
             Task.FromResult(new DotnetProjectRunProperties(
                 "resolved-command",
                 "--from-resolver",
@@ -3597,7 +3855,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var sdkWorkingDirectory = firstSdkWorkingDirectory;
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _, _) =>
             Task.FromResult(new DotnetProjectRunProperties(
                 "resolved-command",
                 "--from-resolver",
@@ -3899,10 +4157,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             outputHelper);
         var projectPath = CreateProject(workspace.Path, "Service", "Service.csproj");
         var metadata = new DotnetProjectMetadata(projectPath, "DebugLocal", "service");
-        var coordinator = DotnetProjectBuildCoordinator.Prepare(builder, metadata);
+        var coordinator = DotnetProjectBuildCoordinator.Prepare(builder, metadata, KnownLaunchConfigurationTypes.ProjectWithExternalBuild);
         var resource = new DotnetProjectResource("service", Path.GetDirectoryName(projectPath)!);
         var resourceBuilder = builder.AddResource(resource).WithAnnotation(metadata);
-        DotnetProjectBuildCoordinator.Configure(resourceBuilder, coordinator);
+        DotnetProjectBuildCoordinator.Configure(resourceBuilder, coordinator, KnownLaunchConfigurationTypes.ProjectWithExternalBuild);
         await using var app = builder.Build();
 
         await PublishBeforeStartAsync(builder, app);
@@ -3925,17 +4183,17 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             outputHelper);
         var removedProjectPath = CreateProject(workspace.Path, "Removed", "Removed.csproj");
         var removedMetadata = new DotnetProjectMetadata(removedProjectPath, "RemovedConfiguration", "removed");
-        var coordinator = DotnetProjectBuildCoordinator.Prepare(builder, removedMetadata);
+        var coordinator = DotnetProjectBuildCoordinator.Prepare(builder, removedMetadata, KnownLaunchConfigurationTypes.ProjectWithExternalBuild);
         var removedResource = new DotnetProjectResource("removed", Path.GetDirectoryName(removedProjectPath)!);
         var removedBuilder = builder.AddResource(removedResource).WithAnnotation(removedMetadata);
-        DotnetProjectBuildCoordinator.Configure(removedBuilder, coordinator);
+        DotnetProjectBuildCoordinator.Configure(removedBuilder, coordinator, KnownLaunchConfigurationTypes.ProjectWithExternalBuild);
 
         var activeProjectPath = CreateProject(workspace.Path, "Active", "Active.csproj");
         var activeMetadata = new DotnetProjectMetadata(activeProjectPath, "ActiveConfiguration", "active");
-        coordinator = DotnetProjectBuildCoordinator.Prepare(builder, activeMetadata);
+        coordinator = DotnetProjectBuildCoordinator.Prepare(builder, activeMetadata, KnownLaunchConfigurationTypes.ProjectWithExternalBuild);
         var activeResource = new DotnetProjectResource("active", Path.GetDirectoryName(activeProjectPath)!);
         var activeBuilder = builder.AddResource(activeResource).WithAnnotation(activeMetadata);
-        DotnetProjectBuildCoordinator.Configure(activeBuilder, coordinator);
+        DotnetProjectBuildCoordinator.Configure(activeBuilder, coordinator, KnownLaunchConfigurationTypes.ProjectWithExternalBuild);
         builder.Resources.Remove(removedResource);
         await using var app = builder.Build();
 
@@ -4178,6 +4436,183 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             ? new Dictionary<string, string> { ["BUILD_FLAVOR"] = "global" }
             : originalBuildEnvironment;
         Assert.All(projectMetadata, metadata => Assert.Equal(expectedBuildEnvironment, metadata.BuildEnvironment));
+    }
+
+    [Theory]
+    [InlineData(false, "analysis")]
+    [InlineData(true, "analysis")]
+    [InlineData(false, "configuration")]
+    [InlineData(true, "configuration")]
+    [InlineData(false, "materialization")]
+    [InlineData(true, "materialization")]
+    public async Task LateProcessPromotionIsRolledBackBeforeRetry(bool existingPrimary, string failureStage)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path, outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild]
+        });
+        if (existingPrimary)
+        {
+            var path = CreateProject(workspace.Path, "Ordinary", "Ordinary.csproj");
+            builder.AddDotnetProject("ordinary", path, options => options.ExcludeLaunchProfile = true);
+        }
+
+        var firstPath = CreateProject(workspace.Path, "First", "First.csproj");
+        var secondPath = failureStage == "analysis" ? firstPath : CreateProject(workspace.Path, "Second", "Second.csproj");
+        var first = AddFallback("first", firstPath);
+        var second = AddFallback("second", secondPath);
+        first.WithAnnotation(new ForceProcessExecutionAnnotation()).WithBuildEnvironment("BUILD_FLAVOR", "first");
+        second.WithAnnotation(new ForceProcessExecutionAnnotation()).WithBuildEnvironment("BUILD_FLAVOR", "second");
+        var firstMetadata = Assert.IsType<DotnetProjectMetadata>(first.Resource.GetProjectMetadata());
+        var secondMetadata = Assert.IsType<DotnetProjectMetadata>(second.Resource.GetProjectMetadata());
+        var originalFirstAnnotations = first.Resource.Annotations.ToArray();
+        var originalSecondAnnotations = second.Resource.Annotations.ToArray();
+        var originalPrimary = builder.Resources.OfType<DotnetProjectBuildResource>().SingleOrDefault();
+        var originalPaths = originalPrimary?.ProjectPaths;
+        var originalWorkingDirectory = originalPrimary?.WorkingDirectory;
+
+        ParameterResource? conflict = null;
+        if (failureStage == "configuration")
+        {
+            builder.Configuration["Aspire:Dotnet:RestoreProjectsIndividually"] = "not-a-boolean";
+        }
+        else if (failureStage == "materialization")
+        {
+            conflict = new ParameterResource($"{DotnetProjectBuildCoordinator.BuildResourceName}-2", _ => "conflict");
+            conflict.Annotations.Add(NameValidationPolicyAnnotation.None);
+            builder.AddResource(conflict);
+        }
+        await using var app = builder.Build();
+        var originalResources = builder.Resources.ToArray();
+        var coordinator = app.Services.GetRequiredService<DotnetProjectBuildCoordinator.CoordinatorState>();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        string? failureMessage = null;
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var exception = await Assert.ThrowsAnyAsync<Exception>(() => coordinator.MaterializeBuildPlan(model, app.Services));
+            if (failureStage == "configuration")
+            {
+                Assert.IsType<InvalidOperationException>(exception);
+                Assert.Contains("RestoreProjectsIndividually", exception.Message);
+            }
+            else
+            {
+                Assert.IsType<DistributedApplicationException>(exception);
+                Assert.Contains(failureStage == "analysis" ? "registered multiple times" : "already exists", exception.Message);
+            }
+            failureMessage ??= exception.Message;
+            Assert.Equal(failureMessage, exception.Message);
+            Assert.Equal(originalResources, builder.Resources);
+            Assert.Same(originalPrimary, coordinator.PrimaryBuildResource);
+            if (originalPrimary is not null)
+            {
+                Assert.Equal(originalPaths, originalPrimary.ProjectPaths);
+                Assert.Equal(originalWorkingDirectory, originalPrimary.WorkingDirectory);
+            }
+            Assert.False(firstMetadata.SuppressBuild);
+            Assert.False(secondMetadata.SuppressBuild);
+            Assert.Equal(firstPath, firstMetadata.ProjectPath);
+            Assert.Equal(secondPath, secondMetadata.ProjectPath);
+            Assert.Null(firstMetadata.BuildWorkingDirectory);
+            Assert.Null(secondMetadata.BuildWorkingDirectory);
+            Assert.Equal(originalFirstAnnotations, first.Resource.Annotations);
+            Assert.Equal(originalSecondAnnotations, second.Resource.Annotations);
+        }
+
+        if (failureStage == "analysis")
+        {
+            Assert.True(builder.Resources.Remove(second.Resource));
+        }
+        else if (conflict is not null)
+        {
+            Assert.True(builder.Resources.Remove(conflict));
+        }
+        builder.Configuration["Aspire:Dotnet:RestoreProjectsIndividually"] = "false";
+        await coordinator.MaterializeBuildPlan(model, app.Services);
+
+        Assert.True(firstMetadata.SuppressBuild);
+        Assert.Single(first.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        Assert.Equal(failureStage == "analysis" ? originalSecondAnnotations.OfType<DotnetProgramBuildCompletionAnnotation>().Count() : 1,
+            second.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>().Count());
+        Assert.Equal((existingPrimary ? 1 : 0) + (failureStage == "analysis" ? 1 : 2),
+            builder.Resources.OfType<DotnetProjectBuildResource>().Count());
+        AssertBuildDependency(first.Resource, builder.Resources.OfType<DotnetProjectBuildResource>().Last());
+        if (existingPrimary)
+        {
+            Assert.Same(originalPrimary, coordinator.PrimaryBuildResource);
+        }
+
+        IResourceBuilder<TestDotnetProjectResource> AddFallback(string name, string path) =>
+            builder.AddDotnetProject(
+                name, path,
+                static (resourceName, directory) => new TestDotnetProjectResource(resourceName, directory),
+                "test-functions-with-external-build.v1",
+                resource => resource.WithDotnetBaseDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+                    .WithDebugSupport(
+                        mode => new ProjectLaunchConfiguration { Mode = mode, ProjectPath = path },
+                        KnownLaunchConfigurationTypes.Project),
+                static (_, _, arguments) => arguments);
+    }
+
+    [Fact]
+    public async Task LateProcessPromotionRestoresAliasedProjectPathAfterFailure()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var path = CreateProject(workspace.Path, "Service", "Service.csproj");
+        var aliasDirectory = Path.Combine(workspace.Path, "Alias");
+        try
+        {
+            Directory.CreateSymbolicLink(aliasDirectory, Path.GetDirectoryName(path)!);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"Cannot create symbolic links in this environment: {exception.Message}");
+        }
+        var aliasPath = Path.Combine(aliasDirectory, "Service.csproj");
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path, outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "test-functions"]
+        });
+        builder.AddDotnetProject("ordinary", path, options => options.ExcludeLaunchProfile = true);
+        var resource = builder.AddDotnetProject(
+            "specialized", aliasPath,
+            static (name, directory) => new TestDotnetProjectResource(name, directory),
+            "test-functions-with-external-build.v1",
+            resource => resource.WithDotnetBaseDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+                .WithDebugSupport(
+                    mode => new ProjectLaunchConfiguration { Mode = mode, ProjectPath = aliasPath },
+                    "test-functions"),
+            static (_, _, arguments) => arguments);
+        var metadata = resource.Resource.GetProjectMetadata();
+        // The specialized IDE launcher owns this build until process execution promotes it.
+        Assert.True(resource.Resource.SupportsDebugging(builder.Configuration, out _));
+        Assert.False(metadata.SuppressBuild);
+        Assert.Equal(aliasPath, metadata.ProjectPath);
+        Assert.Empty(resource.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        resource.WithAnnotation(new ForceProcessExecutionAnnotation());
+        builder.Configuration["Aspire:Dotnet:RestoreProjectsIndividually"] = "invalid";
+        await using var app = builder.Build();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishBeforeStartAsync(builder, app));
+
+        Assert.False(metadata.SuppressBuild);
+        Assert.Equal(aliasPath, metadata.ProjectPath);
+        Assert.Empty(resource.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        builder.Configuration["Aspire:Dotnet:RestoreProjectsIndividually"] = "false";
+        await PublishBeforeStartAsync(builder, app);
+        Assert.True(metadata.SuppressBuild);
+        Assert.Equal(NormalizeProjectPath(path), metadata.ProjectPath);
+        Assert.Single(resource.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
     }
 
     [Theory]
@@ -4815,6 +5250,52 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingSpecializedPathRevokesSpecializedAndOrdinaryExternalBuildCapabilities(bool includeSibling)
+    {
+        const string specializedCapability = "test-functions-with-external-build.v1";
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path, outputHelper);
+        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+        {
+            ProtocolsSupported = ["test"],
+            SupportedLaunchConfigurations = [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, specializedCapability]
+        });
+        if (includeSibling)
+        {
+            var path = CreateProject(workspace.Path, "Sibling", "Sibling.csproj");
+            builder.AddDotnetProject("sibling", path, options => options.ExcludeLaunchProfile = true);
+        }
+        var missingPath = Path.Combine(workspace.Path, "Missing", "Missing.csproj");
+        var missing = builder.AddDotnetProject(
+            "missing", missingPath,
+            static (name, directory) => new TestDotnetProjectResource(name, directory),
+            specializedCapability,
+            resource => resource.WithProjectDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+                .WithDebugSupport(mode => new { type = specializedCapability, mode }, specializedCapability),
+            static (_, _, arguments) => arguments);
+        Assert.Equal(
+            [KnownLaunchConfigurationTypes.ProjectWithExternalBuild, specializedCapability],
+            missing.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Select(annotation => annotation.LaunchConfigurationType));
+        await using var app = builder.Build();
+
+        await PublishBeforeStartAsync(builder, app);
+
+        Assert.False(missing.Resource.GetProjectMetadata().SuppressBuild);
+        Assert.Empty(missing.Resource.Annotations.OfType<SupportsDebuggingAnnotation>());
+        Assert.Empty(missing.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(missing.Resource.SupportsDebugging(builder.Configuration, out _));
+        Assert.Equal(includeSibling ? 1 : 0, builder.Resources.OfType<DotnetProjectBuildResource>().Count());
+        var expected = new List<string> { "run", "--project", missingPath };
+        AddExpectedConfiguration(builder, expected);
+        expected.Add("--no-launch-profile");
+        Assert.Equal(expected, await ArgumentEvaluator.GetArgumentListAsync(missing.Resource, app.Services));
+    }
+
+    [Theory]
     [InlineData(".csproj")]
     [InlineData(".fsproj")]
     [InlineData(".vbproj")]
@@ -4954,7 +5435,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithExplicitStart();
         var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
         var resolverCallCount = 0;
-        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _) =>
+        metadata.RunPropertiesResolver = (_, _, _, _, _, _, _, _) =>
         {
             Interlocked.Increment(ref resolverCallCount);
             Assert.True(File.Exists(sentinelPath));
@@ -6039,5 +6520,22 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             expected.Add("--configuration");
             expected.Add(configuration);
         }
+    }
+
+    private static async Task AssertRebuildArgumentsAsync(
+        IDistributedApplicationBuilder builder,
+        DistributedApplication app,
+        string resourceName,
+        string projectPath,
+        string[] expectedSwitches)
+    {
+        var rebuilder = Assert.Single(
+            builder.Resources.OfType<ProjectRebuilderResource>(),
+            resource => resource.Name == $"{resourceName}-rebuilder");
+        var arguments = await ArgumentEvaluator.GetArgumentListAsync(rebuilder, app.Services);
+        var expected = new List<string> { "build", NormalizeProjectPath(projectPath) };
+        AddExpectedConfiguration(builder, expected);
+        expected.AddRange(expectedSwitches);
+        Assert.Equal(expected, arguments.Where(argument => !argument.StartsWith('@')));
     }
 }

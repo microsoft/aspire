@@ -25,6 +25,10 @@
     <trans-unit id="++CODE++b9d4fbcb0e6e6e316d488ee8a0348e07ec0c126566db94621d9149e40a8e4bd4">
       <source xml:lang="en">Another operation is already in progress for this Aspire AppHost. The new operation was cancelled.</source>
     </trans-unit>
+    <trans-unit id="++CODE++3db689d74528f39b9ba7ac75ceb9a7633b51fc5ed9c4a28659dddc5dc7163a38">
+      <source xml:lang="en">Another running Azure Functions launch already uses the {0} &quot;{1}&quot;. Launches that run at the same time, such as replicas, can&apos;t share this file. Remove {0} from the project&apos;s {2}, the launch profile, and the resource arguments, or run a single replica.</source>
+      <note>Error when an Azure Functions debug launch is rejected. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+    </trans-unit>
     <trans-unit id="++CODE++cfae026e1f8691d0f485011ec005ab763520a041971427fc84ce8c3b22e11441">
       <source xml:lang="en">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</source>
     </trans-unit>
@@ -132,6 +136,10 @@
     <trans-unit id="++CODE++da58910c8d9bf0266a86a7a79d56d989a4eab33011a2697e56f9446ca0c49e22">
       <source xml:lang="en">Azure Functions launch arguments containing &quot;%&quot; are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
     </trans-unit>
+    <trans-unit id="++CODE++a3e0c36d4dac61646959e170c6f73ba4b123ce1c95166faee6a107601284b623">
+      <source xml:lang="en">Azure Functions launch arguments containing &quot;%&quot; or &quot;!&quot; cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.</source>
+      <note>Error when Azure Functions Core Tools would be started through a Windows command-file shim. Keep &quot;%&quot;, &quot;!&quot;, .cmd and .bat unchanged.</note>
+    </trans-unit>
     <trans-unit id="++CODE++2675f4f45ccd04abb93fbfa0b95ba3189e0ac3c1a88f482c5717ecc5d93ab5f5">
       <source xml:lang="en">Azure Functions returned an invalid worker process ID: {0}.</source>
     </trans-unit>
@@ -208,6 +216,10 @@
     </trans-unit>
     <trans-unit id="++CODE++0dcd6025cc2d9ea34505223d64cb045d382144665112c94eceefdf91e6d48ea6">
       <source xml:lang="en">Could not determine the resource source to open.</source>
+    </trans-unit>
+    <trans-unit id="++CODE++b054d586ecca580a0a0f8986cf5eefb2422602f6328faa49ef34e9d7ec5388f9">
+      <source xml:lang="en">Could not evaluate the prebuilt Azure Functions project {0} using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.</source>
+      <note>Error when an Azure Functions debug launch fails. {0} is the project file path.</note>
     </trans-unit>
     <trans-unit id="++CODE++3cbf8d640619c9bac2bafd7fe3aed28ac64cc65fb1e99b508f6a6eaa9b3531e6">
       <source xml:lang="en">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</source>
@@ -843,6 +855,14 @@
     <trans-unit id="++CODE++6c413d950101ca5c5f951ca22e3b4d2164918c8d9fb678adce6dea1270c03fe3">
       <source xml:lang="en">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</source>
     </trans-unit>
+    <trans-unit id="++CODE++cb133d112f587db78ac41b78e5cd5c94808b8a7a70f3b243aec5a0ac93aeb6d7">
+      <source xml:lang="en">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</source>
+      <note>Error when an Azure Functions debug launch is rejected. {0} is a launch configuration setting and its required value.</note>
+    </trans-unit>
+    <trans-unit id="++CODE++891ce1722459d59bf04356042f94e659586bc5d7a3eaffb7c3c2b1816d7aa48a">
+      <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} &quot;{1}&quot; hasn&apos;t exited. End that host&apos;s Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project&apos;s {2}, the launch profile, and the resource arguments.</source>
+      <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+    </trans-unit>
     <trans-unit id="++CODE++8c9f09b8a60f2fd681a098a352ee2ab5d4b6b063c7b28cbaf19fe01a3b272ae2">
       <source xml:lang="en">The Blazor client project &apos;{0}&apos; does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
     </trans-unit>
@@ -884,6 +904,18 @@
     <trans-unit id="++CODE++0ebe917bd0ea59a4a22fb225d4e1407de7e816f233ac64a83e76b587d4e201f9">
       <source xml:lang="en">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</source>
     </trans-unit>
+    <trans-unit id="++CODE++a44d716583a70fd3e3076c825f2a39760b8b439ec08810612291815459956cb6">
+      <source xml:lang="en">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
+      <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. An AppHost is the Aspire project that defines the app.</note>
+    </trans-unit>
+    <trans-unit id="++CODE++a85eec8a1d3517bbcdd9d301e21ae96bd44dc92ab6199c7fe50ecb4d77e285ad">
+      <source xml:lang="en">The prebuilt Azure Functions project must use {0}, {1}, or {2} as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.</source>
+      <note>Error when an Azure Functions debug launch is rejected. {0}, {1} and {2} are commands.</note>
+    </trans-unit>
+    <trans-unit id="++CODE++6c4a51e2c5ee1286c2910a3ce14b20f5fdb4321ab1861f2218a7d2f1dc4f1aac">
+      <source xml:lang="en">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can&apos;t separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
+      <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. {1}, {2} and {3} are Core Tools command-line options. An AppHost is the Aspire project that defines the app.</note>
+    </trans-unit>
     <trans-unit id="++CODE++29cbaeba82ada385f76763a4042e11527bf1c332d47f407479ad1b9311f28915">
       <source xml:lang="en">The selected Aspire CLI does not support the requested isolation mode.</source>
     </trans-unit>
@@ -898,6 +930,10 @@
     </trans-unit>
     <trans-unit id="++CODE++623a0748b191f9d72abe33d01abdf05fc05e94886bd6d5d5c720e1c219178f7d">
       <source xml:lang="en">The selected resource is no longer available. Refresh the Aspire pane and try again.</source>
+    </trans-unit>
+    <trans-unit id="++CODE++7e164a1e3260ba716e58114b002d4e02bffacb2d2054902aa3d0a56e8ed7f813">
+      <source xml:lang="en">The temporary folder &quot;{0}&quot; contains &quot;%&quot; or &quot;!&quot;, which cmd.exe and Windows .cmd or .bat shims can&apos;t pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
+      <note>Error when an Azure Functions debug session can&apos;t start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep &quot;%&quot;, &quot;!&quot;, cmd.exe, .cmd and .bat unchanged.</note>
     </trans-unit>
     <trans-unit id="++CODE++7c5c38f0031a25806978346ef91c95fe2ea3829306ed794f1dec7f7b1b93af19">
       <source xml:lang="en">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</source>
