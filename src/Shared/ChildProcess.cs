@@ -598,17 +598,24 @@ internal partial class ChildProcess : IChildProcess
 
         ReportStandardInputFailure(null);
         _standardInputCancellation.Cancel();
-        try
+
+        // On Windows the parent's stdin is a buffered FileStream, so Close flushes a buffered tail
+        // synchronously. A descendant holding a full pipe open without reading would block that flush
+        // indefinitely, so close off the caller's thread and bound it with the write below.
+        var close = Task.Run(() =>
         {
-            CloseStandardInputStream(process.StandardInput.BaseStream);
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
-        {
-        }
+            try
+            {
+                CloseStandardInputStream(process.StandardInput.BaseStream);
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+            {
+            }
+        }, CancellationToken.None);
 
         try
         {
-            await _standardInputWritten.WaitAsync(_options.TerminationTimeout, _options.TimeProvider, CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAll(_standardInputWritten, close).WaitAsync(_options.TerminationTimeout, _options.TimeProvider, CancellationToken.None).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
