@@ -304,6 +304,33 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Twospire.
+        /// </summary>
+        public static string MainLayoutTwospire {
+            get {
+                return ResourceManager.GetString("MainLayoutTwospire", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Threespire.
+        /// </summary>
+        public static string MainLayoutThreespire {
+            get {
+                return ResourceManager.GetString("MainLayoutThreespire", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fourspire.
+        /// </summary>
+        public static string MainLayoutFourspire {
+            get {
+                return ResourceManager.GetString("MainLayoutFourspire", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Dashboard documentation.
         /// </summary>
         public static string MainLayoutAspireDashboardHelpLink {

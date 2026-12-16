@@ -147,6 +147,11 @@
         <target state="translated">Úložiště Aspire</target>
         <note />
       </trans-unit>
+      <trans-unit id="MainLayoutFourspire">
+        <source>Fourspire</source>
+        <target state="new">Fourspire</target>
+        <note>The name of the four-triangle Aspire mark, a play on "Aspire". Keep the name as written.</note>
+      </trans-unit>
       <trans-unit id="MainLayoutHelp">
         <source>Help</source>
         <target state="translated">Nápověda</target>
@@ -186,6 +191,16 @@
         <source>Settings</source>
         <target state="translated">Nastavení</target>
         <note />
+      </trans-unit>
+      <trans-unit id="MainLayoutThreespire">
+        <source>Threespire</source>
+        <target state="new">Threespire</target>
+        <note>The name of the three-triangle Aspire mark, a play on "Aspire". Keep the name as written.</note>
+      </trans-unit>
+      <trans-unit id="MainLayoutTwospire">
+        <source>Twospire</source>
+        <target state="new">Twospire</target>
+        <note>The name of the two-triangle Aspire mark, a play on "Aspire". Keep the name as written.</note>
       </trans-unit>
       <trans-unit id="MainLayoutUnhandledErrorMessage">
         <source>An unhandled error has occurred.</source>

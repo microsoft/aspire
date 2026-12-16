@@ -12,6 +12,20 @@
         @* Top header with the content-sized brand lockup, the tabs of the current page and app-wide actions. *@
         <header>
             <div class="header-brand">
+                @if (IsHome)
+                {
+                    @* Home is already showing, so the logo adds a triangle instead of navigating. A button can't go
+                       inside the home link, so it sits next to it in the same slot. *@
+                    <span class="brand-logo-container">
+                        <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
+                            <SpireMark Count="@_spireCount" />
+                        </button>
+                    </span>
+                    @if (_spireCount > 1)
+                    {
+                        <FluentTooltip UseTooltipService="false" Anchor="@SpireButtonId" Positioning="Positioning.BelowStart">@SpireName</FluentTooltip>
+                    }
+                }
                 @* The brand is the home button: it opens the table of every resource. The house follows the app name
                    and is filled in while home is showing. *@
                 <a href="/" class="brand-home @(IsHome ? "current" : null)"
@@ -19,11 +33,14 @@
                    aria-current="@(IsHome ? "page" : null)" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true">
                     @* The tooltip gives the full name when it's truncated. It's below the link so it doesn't
                        cover the adjacent tabs. *@
-                    <span class="brand-logo-container">
-                        <span class="logo">
-                            <AspireLogo />
+                    @if (!IsHome)
+                    {
+                        <span class="brand-logo-container">
+                            <span class="logo">
+                                <SpireMark Count="@_spireCount" />
+                            </span>
                         </span>
-                    </span>
+                    }
                     <span class="application-name">
                         <span class="application-name-text"><ApplicationName/></span>
                         @if (IsHome)
@@ -84,11 +101,24 @@
     else
     {
         <div class="aspire-icon">
-            <a href="/" class="logo" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true"
-                          data-tooltip="@Loc[nameof(Layout.MainLayoutAspire)]"
-                          aria-label="@Loc[nameof(Layout.MainLayoutAspire)]">
-                <AspireLogo />
-            </a>
+            @if (IsHome)
+            {
+                <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
+                    <SpireMark Count="@_spireCount" />
+                </button>
+                @if (_spireCount > 1)
+                {
+                    <FluentTooltip UseTooltipService="false" Anchor="@SpireButtonId" Positioning="Positioning.BelowStart">@SpireName</FluentTooltip>
+                }
+            }
+            else
+            {
+                <a href="/" class="logo" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true"
+                              data-tooltip="@(_spireCount > 1 ? SpireName : null)"
+                              aria-label="@SpireName">
+                    <SpireMark Count="@_spireCount" />
+                </a>
+            }
         </div>
         <header>
             <a href="/" class="application-name" data-tooltip="@DashboardClient.ApplicationName" data-tooltip-positioning="after" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true">

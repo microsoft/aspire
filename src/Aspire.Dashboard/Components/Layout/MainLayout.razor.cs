@@ -3,6 +3,7 @@
 
 using System.Text;
 using Aspire.Dashboard.Authentication;
+using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
@@ -49,6 +50,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     internal const string SettingsButtonId = "dashboard-settings-button";
     internal const string NavigationButtonId = "dashboard-navigation-button";
     internal const string RunSelectButtonId = "dashboard-run-select-button";
+    internal const string SpireButtonId = "dashboard-spire-button";
     internal const string DashboardDocumentationUrl = "https://aspire.dev/dashboard/overview/";
     internal const string AspireRepoUrl = "https://aka.ms/aspire/repo";
 
@@ -639,6 +641,18 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
             _mobileNavMenu?.RefreshPageEntries(_pageNavMenuEntries);
         }
     }
+
+    private int _spireCount = 1;
+
+    private string SpireName => _spireCount switch
+    {
+        2 => Loc[nameof(Resources.Layout.MainLayoutTwospire)],
+        3 => Loc[nameof(Resources.Layout.MainLayoutThreespire)],
+        4 => Loc[nameof(Resources.Layout.MainLayoutFourspire)],
+        _ => Loc[nameof(Resources.Layout.MainLayoutAspire)]
+    };
+
+    private void AddSpire() => _spireCount = _spireCount % SpireMark.MaxCount + 1;
 
     // Whether the dashboard's home, "/", is showing: the table of every resource.
     private bool IsHome =>

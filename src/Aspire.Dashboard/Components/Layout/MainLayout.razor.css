@@ -36,11 +36,26 @@
 ::deep.layout .logo {
     display: flex;
     align-items: center;
-    width: 24px;
-    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
 }
 
-::deep.layout:has(a.logo:hover, a.application-name:hover, a.brand-home:hover) :is(.logo, .application-name) {
+/* On home, the logo is the Connected Spires button; it looks the same as the logo link elsewhere. */
+::deep.layout button.spire-button {
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--aspire-radius-small);
+    background: transparent;
+    cursor: pointer;
+}
+
+::deep.layout button.spire-button:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 0;
+}
+
+::deep.layout:has(a.logo:hover, a.application-name:hover, a.brand-home:hover, button.spire-button:hover) :is(.logo, .application-name) {
     filter: brightness(var(--aspire-brand-hover-brightness));
 }
 
@@ -306,13 +321,9 @@
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        flex: 0 0 36px;
-        width: 36px;
+        flex: 0 0 auto;
         height: 100%;
-    }
-
-    ::deep.layout > header .brand-logo-container > .logo {
-        flex: 0 0 24px;
+        padding-inline-start: 12px;
     }
 
     ::deep.layout > header > .header-context {

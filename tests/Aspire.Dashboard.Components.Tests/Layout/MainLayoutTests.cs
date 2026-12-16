@@ -121,6 +121,44 @@ public partial class MainLayoutTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HomeLogo_CyclesSpiresWithoutNavigating(bool isDesktop)
+    {
+        SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true,
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo("/?unrelated=value");
+        var initialUri = navigationManager.Uri;
+        var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
+            new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+
+        AssertLogo("Aspire", 1);
+        foreach (var (name, count) in new[] { ("Twospire", 2), ("Threespire", 3), ("Fourspire", 4), ("Aspire", 1) })
+        {
+            await cut.InvokeAsync(() => cut.Find($"button#{MainLayout.SpireButtonId}").Click());
+            AssertLogo(name, count);
+        }
+
+        void AssertLogo(string name, int count)
+        {
+            var button = cut.Find($"button#{MainLayout.SpireButtonId}");
+            Assert.Equal(name, button.GetAttribute("aria-label"));
+            Assert.EndsWith($"img/connected-spires-{count}.svg", button.QuerySelector("img.spire-mark")!.GetAttribute("src"));
+            var tooltips = cut.FindComponents<FluentTooltip>().Where(t => t.Instance.Anchor == MainLayout.SpireButtonId);
+            if (count == 1)
+            {
+                Assert.Empty(tooltips);
+            }
+            else
+            {
+                Assert.Equal(name, Assert.Single(tooltips).Find("*").TextContent.Trim());
+            }
+            Assert.Equal(initialUri, navigationManager.Uri);
+        }
+    }
+
+    [Theory]
     [InlineData("/", true)]
     [InlineData("/?unrelated=value", true)]
     [InlineData("/resources", false)]
@@ -138,7 +176,9 @@ public partial class MainLayoutTests : DashboardTestContext
         Assert.Contains("brand-home", brand.ClassList);
         Assert.Equal("/", brand.GetAttribute("href"));
         Assert.Empty(brand.QuerySelectorAll("a, button"));
-        Assert.Single(brand.QuerySelectorAll(".logo"));
+        // On home, the logo is the Connected Spires button next to the link instead of part of it.
+        Assert.Equal(expectCurrent ? 0 : 1, brand.QuerySelectorAll(".logo").Length);
+        Assert.Equal(expectCurrent ? 1 : 0, cut.FindAll($"header .header-brand > .brand-logo-container > button#{MainLayout.SpireButtonId}").Count);
         Assert.Single(brand.QuerySelectorAll(".application-name .application-home-icon"));
         // While home is showing, the lockup is marked current, which fills the house in.
         Assert.Equal(expectCurrent, brand.ClassList.Contains("current"));

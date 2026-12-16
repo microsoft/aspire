@@ -174,6 +174,18 @@
   <data name="MainLayoutAspire" xml:space="preserve">
     <value>Aspire</value>
   </data>
+  <data name="MainLayoutTwospire" xml:space="preserve">
+    <value>Twospire</value>
+    <comment>The name of the two-triangle Aspire mark, a play on "Aspire". Keep the name as written.</comment>
+  </data>
+  <data name="MainLayoutThreespire" xml:space="preserve">
+    <value>Threespire</value>
+    <comment>The name of the three-triangle Aspire mark, a play on "Aspire". Keep the name as written.</comment>
+  </data>
+  <data name="MainLayoutFourspire" xml:space="preserve">
+    <value>Fourspire</value>
+    <comment>The name of the four-triangle Aspire mark, a play on "Aspire". Keep the name as written.</comment>
+  </data>
   <data name="MessageUnsecuredEndpointTelemetryBody" xml:space="preserve">
     <value>Untrusted apps can send telemetry to the dashboard.</value>
   </data>
