@@ -299,6 +299,23 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "owner/name"):
             health.validate_rolling_config(config)
 
+    def test_short_retention_preserves_prior_totals_and_chart(self):
+        config = {**self.other_repository(), "history_retention_days": 7}
+        now = "2026-12-14T12:00:00Z"
+        prior_run = {"id": 1, "lane_id": config["primary_lane"], "counted": True,
+                     "created_at": "2026-12-07T12:00:00Z", "initial_conclusion": "success"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config.json").write_text(json.dumps(config))
+            (root / "runs.json").write_text(json.dumps([prior_run]))
+            (root / "diagnostics.json").write_text("{}")
+            data = health.compute_rolling_health(
+                root / "runs.json", root / "diagnostics.json", now, config_path=root / "config.json")
+
+        self.assertEqual(data["lanes"][config["primary_lane"]]["prior"], [1, 1])
+        self.assertEqual([row["date"] for row in data["chart"]], health._rolling_dates(now, 21))
+        self.assertEqual(data["chart"][0]["rolling_passed"], 0)
+
     def test_repository_without_release_templates_gets_no_release_lanes(self):
         config = self.other_repository()
         now = "2026-12-14T12:00:00Z"

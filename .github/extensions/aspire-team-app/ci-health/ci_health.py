@@ -5916,7 +5916,8 @@ def _validate_history_rows(
 
 def merge_rolling_history(current, previous, config, now, refresh_days=None):
     config = validate_rolling_config(config)
-    refresh_days = refresh_days or _rolling_source_retention_days(config)
+    retention_days = _rolling_source_retention_days(config)
+    refresh_days = refresh_days or retention_days
     _validate_history_rows(current, config, now, require_refresh_days=refresh_days)
     if previous is not None:
         _validate_history_rows(
@@ -5925,7 +5926,8 @@ def merge_rolling_history(current, previous, config, now, refresh_days=None):
             now,
             require_newest_date=False,
         )
-    retention_dates = set(_rolling_dates(now, config["history_retention_days"]))
+    # The comparison and chart need their full windows even at short retention.
+    retention_dates = set(_rolling_dates(now, retention_days))
     lanes = {}
     for lane in config["lanes"]:
         lane_id = lane["id"]
@@ -5942,7 +5944,7 @@ def merge_rolling_history(current, previous, config, now, refresh_days=None):
             "start": dates[0],
             "end": dates[-1],
             "days": len(dates),
-            "reduced": len(dates) < config["history_retention_days"],
+            "reduced": len(dates) < retention_days,
             "refresh_days": refresh_days,
         },
         "lanes": lanes,
