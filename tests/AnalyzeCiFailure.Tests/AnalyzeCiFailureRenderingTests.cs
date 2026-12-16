@@ -153,11 +153,11 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         Assert.Equal(
             [
                 "- ` Tests.Flaky `:",
-                "- **Flaky**: Known intermittent signature",
+                "- **Test failure**: Known intermittent signature",
                 "  - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)",
                 "- **Transient**: Runner disconnected",
                 "  - [` Infrastructure `](https://github.com/microsoft/aspire/actions/runs/123/job/456)",
-                "- **Flaky**: Known intermittent signature",
+                "- **Test failure**: Known intermittent signature",
                 "  - ` Tests.Flaky ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)",
             ],
             comment.Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal) || line.StartsWith("- **", StringComparison.Ordinal) ||
@@ -562,12 +562,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
 
         var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
         Assert.Contains(
-            "- **Flaky**: \\[job reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
+            "- **Test failure**: \\[job reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
             "  - [`` Tests ` Linux ``](https://github.com/microsoft/aspire/actions/runs/123/job/1)",
             comment,
             StringComparison.Ordinal);
         Assert.Contains(
-            "- **Flaky**: \\[test reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
+            "- **Test failure**: \\[test reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
             "  - `` Tests.`![image](https://evil.example/image.png) `` in [`` Tests ` Linux ``](https://github.com/microsoft/aspire/actions/runs/123/job/1)",
             comment,
             StringComparison.Ordinal);

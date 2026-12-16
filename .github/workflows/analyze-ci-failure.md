@@ -407,7 +407,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 {
   "schema_version": 1,
   "run": {"repository": "microsoft/aspire", "id": "12345", "attempt": 1},
-  "summary": "DebuggerTests.AttachesToProcess timed out waiting for the debug adapter",
+  "summary": "`DebuggerTests.AttachesToProcess` timed out waiting for the debug adapter",
   "jobs": [
     {
       "job_id": "67890",
@@ -439,7 +439,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 - Include every trusted job and structured test ref exactly once, with no omissions, additions or duplicates. Multiple executions stay separate even when names and diagnostics agree.
 - Test classifications are `flaky`, `code-issue` or `transient-infra`; job classifications follow the rules above. Preserve infrastructure-caused fixture failures as test observations rather than omitting them or labelling them flaky. Each infrastructure test must belong to an infrastructure job covered by an infrastructure cause; that job-level cause covers its observations without test refs. Reasons are single-line, at most 500 characters.
 - Do not repeat names, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
-- Optionally set `summary` to one plain-text line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments; do not include mentions, links or markup.
+- Optionally set `summary` to one line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments. Use inline backticks for types, members, test names, and other code identifiers when useful. Do not use any other Markdown, HTML, links, or mentions. In PR summaries, describe the observed failure without calling the test flaky or assuming the failure is unrelated to the PR.
 - Optionally set a job's `error_excerpt` to the key error lines for that job, at most 500 characters, copied verbatim from that job's log or annotations. Excerpts whose lines do not appear in the collected evidence are dropped, so never paraphrase or combine text from different sources.
 - Include every distinct supported mechanism in `causes`, even above ten. For main runs the publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten; pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 

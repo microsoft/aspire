@@ -598,6 +598,26 @@ shows the agent's summary, and a final report gives the summary when the
 failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
 
+A `flaky-test` verdict is published under the neutral **Test Failures** heading.
+The report says whether all suspected causes of failed test observations match
+tracked causes or at least one did not match. An infrastructure cause counts
+when it covers a job with infrastructure-classified failed tests, but not
+when it covers only jobs without failed test observations. The catalogue
+tracks causes, not individual tests, so a
+match does not establish that a particular test is flaky. Tracked causes still
+appear in the details. A retry without an agent summary uses the same cause
+wording. If validated causes have tracking issues, a **Cause:** line appears
+below the summary or fallback text with links to up to 10 distinct issues.
+For a test-failure report or retry with at least one unmatched test-failure
+cause, the line is labeled **Partial cause:** instead.
+The links in this line and in **Tracked causes** show the current GitHub issue
+title and number, or just the number if the title couldn't be fetched within
+the shared two-second lookup budget. The analyzer checks that the PR and run
+attempt are still current immediately before requesting a retry or, for a
+final report, after title lookup and before posting. Issue titles use the same
+redaction rules as PR titles: connection-string descriptions are preserved,
+but assigned values are redacted.
+
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry
 or report. Its last line links each failed attempt, followed by the retry
@@ -624,7 +644,7 @@ job's log in the failed attempt:
   error message is listed with "no error message" when it has a stack trace or
   output to show.
 - **Failed jobs**: each job and its failed step, listed under its
-  classification (for example "Flaky" or "Caused by this PR") and reason.
+  classification (for example "Test failure" or "Caused by this PR") and reason.
 - **Failed tests**: each test and its job, listed under its classification and
   reason. The job is matched by ID because job names are not unique.
 - **Tracked causes**: for each previously tracked cause, a link to its issue
@@ -633,9 +653,10 @@ job's log in the failed attempt:
 
 Jobs or tests that share a classification and reason are listed together under
 one reason line, because a single cause often fails many jobs or tests. The
-agent's summary and reasons are rendered as escaped plain text: Markdown
-punctuation is backslash-escaped, paired backticks stay code, and a zero-width
-space breaks `@` mentions, `#` references and autolinks.
+agent's summary can use inline code for identifiers such as
+`TestClass.TestMethod`. In summaries and reasons, paired backticks stay code,
+other Markdown punctuation is escaped, and `@` mentions, `#` references and
+autolinks are neutralized.
 
 Each section lists at most 10 entries, followed by a "Showing 10 of N …" line,
 because a broken build can fail every test job with the same error. A comment

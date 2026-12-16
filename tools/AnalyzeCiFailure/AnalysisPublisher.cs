@@ -175,34 +175,44 @@ internal sealed partial class AnalysisPublisher
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
         var effects = new PullRequestEffects(_github, _diagnostics);
-        if (await effects.GetStaleReasonAsync(run) is { } stale)
-        {
-            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
-            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
-            return;
-        }
-        cancellationToken.ThrowIfCancellationRequested();
         if (decision.Retry)
         {
-            // Rerun before commenting so a "retrying" comment is only posted once GitHub accepted the rerun.
+            if (await SkipStaleAttemptAsync())
+            {
+                return;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Confirm the rerun before spending time on optional comment metadata.
             await effects.RerunFailedJobsAsync(run);
-            await effects.UpsertCommentAsync(
-                run,
-                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, PrCommentDetails.From(analysis, ""), decision.RetryNumber),
-                AttemptOutcome.Retried,
-                report.Verdict);
         }
-        else
+
+        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
         {
-            await effects.UpsertCommentAsync(
-                run,
-                PrCommentRenderer.RenderFinalReport(
-                    report,
-                    analysis.Evidence.Jobs,
-                    run.RunUrl,
-                    PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)),
-                AttemptOutcome.Reported,
-                report.Verdict);
+            TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
+                _githubApi, _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses), cancellationToken),
+        };
+        var body = decision.Retry
+            ? PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber)
+            : PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details);
+
+        // An accepted rerun advances the attempt by design, so check here only for final reports.
+        if (!decision.Retry && await SkipStaleAttemptAsync())
+        {
+            return;
+        }
+        await effects.UpsertCommentAsync(run, body, decision.Retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, report.Verdict);
+
+        async Task<bool> SkipStaleAttemptAsync()
+        {
+            if (await effects.GetStaleReasonAsync(run) is not { } stale)
+            {
+                return false;
+            }
+
+            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
+            return true;
         }
     }
 
