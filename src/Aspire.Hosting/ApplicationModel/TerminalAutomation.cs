@@ -24,25 +24,26 @@ internal static class TerminalAutomation
     /// </summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
-    public static Task SendTextAsync(Hex1bTerminalAutomator automator, string text, CancellationToken cancellationToken)
-        => ObserveInputAsync(automator.TypeAsync(text, cancellationToken), cancellationToken);
+    public static Task SendTextAsync(Hex1bTerminal terminal, string text, CancellationToken cancellationToken)
+        => SendInputAsync(terminal, new Hex1bTerminalInputSequenceBuilder().Type(text), cancellationToken);
 
-    public static Task SendKeyAsync(Hex1bTerminalAutomator automator, AspireTerminalKey key, CancellationToken cancellationToken)
-        => ObserveInputAsync(automator.KeyAsync(key.Key, key.Modifiers, cancellationToken), cancellationToken);
+    public static Task SendKeyAsync(Hex1bTerminal terminal, AspireTerminalKey key, CancellationToken cancellationToken)
+        => SendInputAsync(terminal, new Hex1bTerminalInputSequenceBuilder().Key(key.Key, key.Modifiers), cancellationToken);
 
-    private static async Task ObserveInputAsync(Task operation, CancellationToken cancellationToken)
+    private static async Task SendInputAsync(
+        Hex1bTerminal terminal,
+        Hex1bTerminalInputSequenceBuilder input,
+        CancellationToken cancellationToken)
     {
-        try
-        {
-            await operation.ConfigureAwait(false);
-        }
-        catch (Hex1bAutomationException ex) when (cancellationToken.IsCancellationRequested &&
-            ex.InnerException is OperationCanceledException canceled && canceled.CancellationToken == cancellationToken)
-        {
-            // Hex1b wraps canceled input steps as automation failures. Preserve normal cancellation semantics,
-            // but do not hide unrelated failures just because the caller canceled at the same time.
-            throw new OperationCanceledException("Terminal input was canceled.", ex, cancellationToken);
-        }
+        // Input is applied as a standalone sequence instead of through the terminal's shared
+        // Hex1bTerminalAutomator. The automator records every step in an unsynchronized history list, which
+        // concurrent sends from different callers would race on, and it discards the snapshot each applied
+        // sequence returns. A sequence reuses the same key encoding as the automator; its failures, including
+        // cancellation with the caller's token, surface unwrapped rather than as Hex1bAutomationException.
+        //
+        // ApplyAsync always captures a snapshot after sending. The snapshot retains pooled buffers and tracked
+        // OSC 8 hyperlinks until it is disposed, so release it as soon as the input has been sent.
+        using var snapshot = await input.Build().ApplyAsync(terminal, cancellationToken).ConfigureAwait(false);
     }
 
     public static async Task WaitForTextAsync(
