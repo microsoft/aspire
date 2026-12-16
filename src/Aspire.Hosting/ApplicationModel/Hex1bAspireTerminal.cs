@@ -292,14 +292,14 @@ internal sealed class Hex1bAspireTerminal : ITerminalBackend
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        EnsureStarted();
-        await TerminalAutomation.SendTextAsync(_automator!, text, cancellationToken).ConfigureAwait(false);
+        var terminal = EnsureStarted();
+        await TerminalAutomation.SendTextAsync(terminal, text, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SendKeyAsync(AspireTerminalKey key, CancellationToken cancellationToken = default)
     {
-        EnsureStarted();
-        await TerminalAutomation.SendKeyAsync(_automator!, key, cancellationToken).ConfigureAwait(false);
+        var terminal = EnsureStarted();
+        await TerminalAutomation.SendKeyAsync(terminal, key, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task WaitForTextAsync(string text, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
