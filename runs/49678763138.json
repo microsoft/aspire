@@ -1,0 +1,52 @@
+{
+  "run_id": 49678763138,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49678763138",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-16T00:58:15Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23257,
+    "title": "Cut CI failure analyzer test time by 92% (5m 18s to 26s)",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "jamesnk/speed-up-analyze-ci-failure-tests",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23257",
+    "merged_at": "2026-12-15T23:57:16Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "0193141622e0944455961af2fd7eff1475455239",
+    "failed_sha": "534675bc0a0a038934555aff8cbf3371f5d35d25",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "534675bc0a0a038934555aff8cbf3371f5d35d25",
+        "message": "Cut CI failure analyzer test time by 92% (5m 18s to 26s) (#23257) ## Description The CI failure analyzer suite took over five minutes locally because most workflow scenarios ran serially and started subprocesses for the CLI and for each fake GitHub request. The full Linux suite now runs in about 26 seconds: **92% less test time (4m 52s saved per run)**. | Local Linux measurement | Test runtime | Passed | |---|---:|---:| | Before this PR | 5m 18s | 1,221 | | After splitting the serial test class ",
+        "html_url": "https://github.com/microsoft/aspire/commit/534675bc0a0a038934555aff8cbf3371f5d35d25",
+        "pull_request": {
+          "number": 23257,
+          "title": "Cut CI failure analyzer test time by 92% (5m 18s to 26s)",
+          "url": "https://github.com/microsoft/aspire/pull/23257",
+          "merged_at": "2026-12-15T23:57:16Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 153023248177,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49678763138/job/153023248177",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted-runner-loss annotation; no test failures observed",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
