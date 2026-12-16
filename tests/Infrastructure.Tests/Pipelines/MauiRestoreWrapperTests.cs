@@ -25,10 +25,18 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         }
 
         await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), "<Solution />");
-        await File.WriteAllTextAsync(Path.Combine(root, "dotnet.cmd"), "@exit /b 0\r\n");
-        if (OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows())
         {
-            File.CreateSymbolicLink(Path.Combine(root, "dotnet.sh"), "/usr/bin/true");
+            await File.WriteAllTextAsync(Path.Combine(root, "dotnet.cmd"), "@>>\"%~dp0workload-invocations\" echo %*\r\n@exit /b 0\r\n");
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            var dotnet = Path.Combine(root, "dotnet.sh");
+            await File.WriteAllTextAsync(dotnet, """
+                #!/bin/sh
+                printf '%s\n' "$*" >> "$(dirname "$0")/workload-invocations"
+                """);
+            File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         // Keep Arcade's restore hook and argument binding; replace toolset acquisition and MSBuild.
@@ -41,6 +49,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
               if ($args -contains '-restoreMaui' -or $args -notcontains '/p:Restore=True') {
                 throw "Unexpected MSBuild arguments: $args"
               }
+              New-Item -ItemType File -Path (Join-Path $RepoRoot 'restore-executed') | Out-Null
             }
             function Write-PipelineTelemetryError($Category, $Message) { Write-Host $Message }
             function ExitWithExitCode($Code) { exit $Code }
@@ -52,6 +61,17 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 -restore {flag} -warnAsError false; exit $LASTEXITCODE"], root);
 
         Assert.True(result.ExitCode == 0, result.Output);
+        Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
+        var invocations = Path.Combine(root, "workload-invocations");
+        if (restoreMaui && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
+        {
+            Assert.Equal(["workload install maui"], await File.ReadAllLinesAsync(invocations));
+        }
+        else
+        {
+            Assert.False(File.Exists(invocations));
+        }
+
         var solution = Path.Combine(root, "playground", "AspireWithMaui", "AspireWithMaui.slnx");
         Assert.Equal(restoreMaui, File.Exists(solution));
         if (restoreMaui)

@@ -8,6 +8,8 @@ on:
       - eng/common/build.ps1
       - eng/restore-toolset.ps1
       - tests/Infrastructure.Tests/Pipelines/MauiRestoreWrapperTests.cs
+      - tests/Infrastructure.Tests/Shared/TestProcessRunner.cs
+      - tools/Aspire.TestTools/ProcessRunner.cs
       - .github/workflows/validate-windows-maui-restore.yml
 
 permissions:
