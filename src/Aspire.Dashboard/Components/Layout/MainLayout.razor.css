@@ -42,20 +42,20 @@
 
 /* On home, the logo is the Connected Spires button; it looks the same as the logo link elsewhere. */
 ::deep.layout button.spire-button {
+    align-self: stretch;
     justify-content: center;
     padding: 0;
     border: 0;
-    border-radius: var(--aspire-radius-small);
     background: transparent;
     cursor: pointer;
 }
 
 ::deep.layout button.spire-button:focus-visible {
     outline: 2px solid var(--colorStrokeFocus2);
-    outline-offset: 0;
+    outline-offset: -2px;
 }
 
-::deep.layout:has(a.logo:hover, a.application-name:hover, a.brand-home:hover, button.spire-button:hover) :is(.logo, .application-name) {
+::deep.layout:has(a.logo:hover, a.application-name:hover, a.brand-home:hover, button.spire-button:hover) :is(.logo:not(.spire-button), .spire-button > img, .application-name) {
     filter: brightness(var(--aspire-brand-hover-brightness));
 }
 
@@ -277,12 +277,6 @@
         text-decoration: none;
     }
 
-    /* Keyboard focus highlights it too. Focus left behind by a click doesn't: the highlight would stay on after
-       arriving home. */
-    ::deep.layout > header .brand-home:is(:hover, :focus-visible) {
-        background: var(--colorNeutralBackground3);
-    }
-
     /* The name truncates in its own box, so the house after it is never the part that's cut off. */
     ::deep.layout > header .brand-home > .application-name {
         display: flex;
@@ -317,12 +311,21 @@
         height: 100%;
     }
 
+    /* The logo and Home link have separate actions but share one highlight. */
+    ::deep.layout > header > .header-brand:has(.brand-home:is(:hover, :focus-visible), .spire-button:is(:hover, :focus-visible)) {
+        background: var(--colorNeutralBackground3);
+    }
+
     ::deep.layout > header .brand-logo-container {
         display: flex;
         align-items: center;
         justify-content: flex-end;
         flex: 0 0 auto;
         height: 100%;
+    }
+
+    ::deep.layout > header .brand-home > .brand-logo-container,
+    ::deep.layout > header .brand-logo-container > button.spire-button {
         padding-inline-start: 12px;
     }
 
@@ -431,9 +434,17 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        background-color: var(--aspire-header-background);
+    }
+
+    ::deep.layout > .aspire-icon:not(:has(> button.spire-button)),
+    ::deep.layout > .aspire-icon > button.spire-button {
         padding-left: 15px;
         padding-right: 10px;
-        background-color: var(--aspire-header-background);
+    }
+
+    ::deep.layout > .aspire-icon > button.spire-button:is(:hover, :focus-visible) {
+        background: var(--colorNeutralBackground3);
     }
 }
 
