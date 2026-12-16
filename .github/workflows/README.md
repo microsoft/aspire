@@ -119,6 +119,13 @@ Action upgrades must update Markdown references before regenerating locks and
 the action-pin cache. A generated-only pin update is not reproducible and the
 drift check rejects it, even if the changed action versions are otherwise valid.
 
+`close-expired-gh-aw-issues.yml` closes expired Analyze CI Failure and PR
+Documentation Check failed-job reports filed by Aspire's automation accounts.
+It honors existing `gh-aw-expires` markers and uses gh-aw's previous seven-day
+default for failed-job reports without a marker. Detection Runs issues need an
+explicit expiry marker. We use a handwritten workflow so we can verify who filed
+each issue and leave pull requests, discussions, and other issues alone.
+
 The compiler's diagnostic `agent` artifact does not include arbitrary files from
 `/tmp/gh-aw/agent/`. Workflows that publish custom agent files must upload a named
 artifact in `post-steps`, allowlist only the required paths, and download it in the
