@@ -1789,8 +1789,8 @@
         <target state="translated">是否在打开工作区时注册 Aspire MCP 服务器。默认启用；将此项设置为 false 可选择退出。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
-        <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
-        <target state="translated">如果没有 C# 扩展，disableLaunchProfile 不起作用：Aspire CLI 仍应用默认的 AppHost 启动配置文件。安装或启用 C# 扩展以禁用启动配置文件。</target>
+        <source xml:lang="en">Without a compatible .NET debugger, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.</source>
+        <target state="needs-review-translation">如果没有 C# 扩展，disableLaunchProfile 不起作用：Aspire CLI 仍应用默认的 AppHost 启动配置文件。安装或启用 C# 扩展以禁用启动配置文件。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
@@ -1919,6 +1919,9 @@
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ 设置 {0} 调试器</target>
+      </trans-unit>
+      <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
+        <source xml:lang="en">Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, Aspire ignores these declarations, so debugging .NET resources requires the C# extension. This does not guarantee the C# debugger is used: if another extension also registers a coreclr debugger, VS Code still chooses which one runs. Changes take effect after reloading the window.</source>
       </trans-unit>
     </body>
   </file>

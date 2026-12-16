@@ -1789,8 +1789,8 @@
         <target state="translated">Se o servidor MCP do Aspire deve ser registrado quando um espaço de trabalho estiver aberto. Habilitado por padrão; Defina como false para recusar.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
-        <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
-        <target state="translated">Sem a extensão C#, disableLaunchProfile não tem efeito: a CLI do Aspire ainda aplica o perfil de inicialização padrão do AppHost. Instale ou habilite a extensão C# para desabilitar os perfis de inicialização.</target>
+        <source xml:lang="en">Without a compatible .NET debugger, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.</source>
+        <target state="needs-review-translation">Sem a extensão C#, disableLaunchProfile não tem efeito: a CLI do Aspire ainda aplica o perfil de inicialização padrão do AppHost. Instale ou habilite a extensão C# para desabilitar os perfis de inicialização.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
@@ -1919,6 +1919,9 @@
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ Configurar o depurador de {0}</target>
+      </trans-unit>
+      <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
+        <source xml:lang="en">Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, Aspire ignores these declarations, so debugging .NET resources requires the C# extension. This does not guarantee the C# debugger is used: if another extension also registers a coreclr debugger, VS Code still chooses which one runs. Changes take effect after reloading the window.</source>
       </trans-unit>
     </body>
   </file>

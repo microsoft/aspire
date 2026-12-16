@@ -1789,8 +1789,8 @@
         <target state="translated">작업 영역이 열려 있을 때 Aspire MCP 서버를 등록할지 여부입니다. 기본적으로 사용하도록 설정되어 있으며, 등록하지 않으려면 이 값을 false로 설정하세요.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
-        <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
-        <target state="translated">C# 확장이 없으면 disableLaunchProfile은 적용되지 않으며, Aspire CLI는 계속 기본 AppHost 시작 프로필을 적용합니다. 시작 프로필을 사용하지 않도록 설정하려면 C# 확장을 설치하거나 사용하도록 설정하세요.</target>
+        <source xml:lang="en">Without a compatible .NET debugger, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.</source>
+        <target state="needs-review-translation">C# 확장이 없으면 disableLaunchProfile은 적용되지 않으며, Aspire CLI는 계속 기본 AppHost 시작 프로필을 적용합니다. 시작 프로필을 사용하지 않도록 설정하려면 C# 확장을 설치하거나 사용하도록 설정하세요.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
@@ -1919,6 +1919,9 @@
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ {0} 디버거 설정</target>
+      </trans-unit>
+      <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
+        <source xml:lang="en">Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, Aspire ignores these declarations, so debugging .NET resources requires the C# extension. This does not guarantee the C# debugger is used: if another extension also registers a coreclr debugger, VS Code still chooses which one runs. Changes take effect after reloading the window.</source>
       </trans-unit>
     </body>
   </file>

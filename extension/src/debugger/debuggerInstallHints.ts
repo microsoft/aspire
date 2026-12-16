@@ -4,6 +4,7 @@ import {
     codeLldbExtensionId,
     csharpExtensionId,
     getRustExtensionId,
+    isContributedDebuggerInstalled,
     javaDebugExtensionId,
     javaLanguageExtensionId,
     mauiExtensionId,
@@ -113,6 +114,11 @@ export function getDebuggerInstallHintForResource(
             debuggerType: 'rust',
             extensionIds: [extensionId],
         };
+    }
+
+    // Do not suggest installing 'C#' when a contributed coreclr debugger is already installed
+    if (launchConfigurationType === 'azure-functions' && hint && isContributedDebuggerInstalled('coreclr')) {
+        hint = { ...hint, extensionIds: hint.extensionIds.filter(extensionId => extensionId !== csharpExtensionId) };
     }
 
     return hint?.extensionIds.some(extensionId => !vscode.extensions.getExtension(extensionId))

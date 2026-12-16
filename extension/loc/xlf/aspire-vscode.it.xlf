@@ -1789,8 +1789,8 @@
         <target state="translated">Indica se registrare il server MCP di Aspire quando è aperta un'area di lavoro. L'opzione è abilitata per impostazione predefinita; impostala su false per disattivarla.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
-        <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
-        <target state="translated">Senza l'estensione C#, disableLaunchProfile non ha alcun effetto: l'interfaccia della riga di comando di Aspire applica comunque il profilo di avvio predefinito di AppHost. Installa o abilita l'estensione C# per disabilitare i profili di avvio.</target>
+        <source xml:lang="en">Without a compatible .NET debugger, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.</source>
+        <target state="needs-review-translation">Senza l'estensione C#, disableLaunchProfile non ha alcun effetto: l'interfaccia della riga di comando di Aspire applica comunque il profilo di avvio predefinito di AppHost. Installa o abilita l'estensione C# per disabilitare i profili di avvio.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
@@ -1919,6 +1919,9 @@
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ Configura il debugger {0}</target>
+      </trans-unit>
+      <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
+        <source xml:lang="en">Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, Aspire ignores these declarations, so debugging .NET resources requires the C# extension. This does not guarantee the C# debugger is used: if another extension also registers a coreclr debugger, VS Code still chooses which one runs. Changes take effect after reloading the window.</source>
       </trans-unit>
     </body>
   </file>

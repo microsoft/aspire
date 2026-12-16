@@ -5,7 +5,7 @@ import { debugProject, runProject } from "../loc/strings";
 import { getEnvironmentForChildProcess, mergeEnvs } from "../utils/environment";
 import { extensionLogOutputChannel } from "../utils/logging";
 import { externalBuildProjectDebuggerExtension, projectDebuggerExtension } from "./languages/dotnet";
-import { isAzureFunctionsExtensionInstalled, isBunInstalled, isCsharpInstalled, isGoInstalled, isJavaInstalled, isMauiInstalled, isPythonInstalled, isRustInstalled } from '../capabilities';
+import { isAzureFunctionsExtensionInstalled, isBunInstalled, isCoreClrDebuggerInstalled, isGoInstalled, isJavaInstalled, isMauiInstalled, isPythonInstalled, isRustInstalled } from '../capabilities';
 import { pythonDebuggerExtension } from "./languages/python";
 import { nodeDebuggerExtension } from "./languages/node";
 import { browserDebuggerExtension } from "./languages/browser";
@@ -125,7 +125,7 @@ export async function prepareDebugSession(debugSessionConfig: AspireExtendedDebu
 
 export function getResourceDebuggerExtensions(platform: NodeJS.Platform = process.platform): ResourceDebuggerExtension[] {
     const extensions = [];
-    if (isCsharpInstalled()) {
+    if (isCoreClrDebuggerInstalled()) {
         extensions.push(projectDebuggerExtension);
         extensions.push(externalBuildProjectDebuggerExtension);
 
