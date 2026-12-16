@@ -1,4 +1,4 @@
-# Install MAUI workload if -restoreMaui was passed
+# Install the MAUI workload when the Aspire build wrapper receives -mauirestore.
 # Only on Windows and macOS (MAUI doesn't support Linux)
 
 Set-StrictMode -Off

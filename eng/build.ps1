@@ -106,6 +106,10 @@ for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
 }
 $remainingArguments = $normalizedArguments
 
+# Arcade dot-sources Aspire's restore hook, so it can read this value without
+# forwarding an unsupported switch to MSBuild.
+$restoreMaui = $mauirestore.IsPresent
+
 # Check if an action is passed in
 $actions = "b","build","r","restore","rebuild","sign","testnobuild","publish","clean","t","test"
 $actionPassedIn = @(Compare-Object -ReferenceObject @($PSBoundParameters.Keys) -DifferenceObject $actions -ExcludeDifferent -IncludeEqual).Length -ne 0
@@ -129,7 +133,7 @@ foreach ($argument in $PSBoundParameters.Keys)
     "arch"                   { $arguments += "/p:TargetArchitecture=$($PSBoundParameters[$argument])" }
     "testnobuild"            { $arguments += "/p:VSTestNoBuild=true" }
     "buildExtension"         { $arguments += "/p:BuildExtension=true" }
-    "mauirestore"            { $arguments += '-restoreMaui' }
+    "mauirestore"            { } # Read by restore-toolset.ps1.
     "ci"                    { $arguments += '-ci' }
     "clean"                 { if ($clean) { $arguments += '-clean' } }
     "warnAsError"            { } # Passed as a boolean below.
