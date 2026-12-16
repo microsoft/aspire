@@ -388,7 +388,7 @@ These switches can be repeated to run tests on multiple classes or methods at on
 - **`tests-outerloop.yml`**: Runs outerloop tests separately every 6 hours
 - **`ci.yml`**: Main CI workflow triggered on PRs and pushes to main/release branches
 - **Build validation**: Includes package generation, API compatibility checks, template validation
-- **Workflow matcher maintenance**: When changing CI workflow job or step names that are referenced by automation or tests, update the corresponding workflow helpers, behavior tests, and docs together. For the transient rerun workflow, keep `.github/workflows/auto-rerun-transient-ci-failures.js`, `tests/Infrastructure.Tests/WorkflowScripts/AutoRerunTransientCiFailuresTests.cs`, and `docs/ci/auto-rerun-transient-ci-failures.md` aligned with the live workflow YAML.
+- **Workflow matcher maintenance**: When changing CI workflow job or step names that are referenced by automation or tests, update the corresponding workflow helpers, behavior tests, and docs together. For the transient rerun workflow, keep the `dispatch-pr-analysis` attempt cap in `.github/workflows/auto-rerun-transient-ci-failures.yml` equal to `CiRetryPolicy.MaxPullRequestRetries` + 1 in `tools/AnalyzeCiFailure/CiRetryPolicy.cs`, and update `docs/ci/analyze-ci-failure.md#retry-policies` when either changes.
 - **⚠️ Quarantine and outerloop tests are easily broken** because they primarily run on schedule, not on most PRs. Changes to `tests-quarantine.yml`, `tests-outerloop.yml`, `specialized-test-runner.yml`, or `run-tests.yml` will automatically trigger the affected workflow(s) on the PR via `paths:` filters. Verify the triggered runs pass before merging.
 
 #### Azure DevOps (secondary, does NOT run tests on PRs)
@@ -464,6 +464,8 @@ dotnet build /t:UpdateXlf <path-to-project.csproj>
 
 Do not manually edit `*.xlf` files. They are updated by the `UpdateXlf` MSBuild target (provided by [Microsoft.DotNet.XliffTasks](https://github.com/dotnet/arcade/tree/main/src/Microsoft.DotNet.XliffTasks)).
 
+When you add a string to a neutral `.resx` file (one with a matching `*.Designer.cs`) or change its English value, add or update its `<comment>` translator note in the same change. Say where the text appears, describe each `{N}` placeholder by index with an example, and describe any markup (Markdown, Spectre.Console, HTML) that must stay unchanged. Keep commands, flags, and fixed URLs out of the value; pass them from code as numbered placeholders. See [Translator notes](docs/contributing.md#translator-notes) for examples. `dotnet build` reports `RESXNOTE001` for a new or changed string that is missing a note or doesn't mention every placeholder, in both local and CI builds, so build the project before you push. The build doesn't report a string whose key and English value match a baseline entry, so still write its note. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`.
+
 ## Markdown files
 
 * Markdown files should not have multiple consecutive blank lines.
@@ -524,6 +526,7 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `src/Aspire.Dashboard/**/*.{cs,razor,js}` | `.github/instructions/dashboard.instructions.md` - Dashboard review patterns |
 | `src/Aspire.Cli/**/*.cs` | `.github/instructions/cli.instructions.md` - CLI application review guidance |
 | `src/Components/**/*.cs` | `.github/instructions/components.instructions.md` - Client integration review patterns |
+| `src/**/*.resx` | `.github/instructions/resx.instructions.md` - Translator notes for English resources |
 | `src/Aspire.Hosting*/README.md` | `.github/instructions/hosting-readme.instructions.md` - Hosting integration READMEs |
 | `src/Components/**/README.md` | `.github/instructions/client-readme.instructions.md` - Client integration READMEs |
 | `tools/QuarantineTools/*` | `.github/instructions/quarantine.instructions.md` - QuarantineTools usage |

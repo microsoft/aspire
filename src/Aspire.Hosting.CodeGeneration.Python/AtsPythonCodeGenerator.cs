@@ -224,7 +224,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             AtsTypeCategory.Handle => GetWrapperOrHandleName(typeRef.TypeId),
             AtsTypeCategory.Dto => GetDtoClassName(typeRef.TypeId),
             AtsTypeCategory.Callback => "typing.Callable",  // Callbacks handled separately with full signature
-            AtsTypeCategory.Array => $"typing.Iterable[{MapTypeRefToPython(typeRef.ElementType)}]",
+            AtsTypeCategory.Array => $"typing.Sequence[{MapTypeRefToPython(typeRef.ElementType)}]",
             AtsTypeCategory.List => $"AspireList[{MapTypeRefToPython(typeRef.ElementType)}]",
             AtsTypeCategory.Dict => typeRef.IsReadOnly
                 ? $"typing.Mapping[{MapTypeRefToPython(typeRef.KeyType)}, {MapTypeRefToPython(typeRef.ValueType)}]"
@@ -276,7 +276,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"self._client.register_cancellation_token({paramName})";
         }
-        return paramName;
+        return GetTransportArgument(param.Type, paramName);
     }
 
     private static string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
@@ -289,8 +289,20 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"client.register_cancellation_token({paramName})";
         }
-        return paramName;
+        return GetTransportArgument(param.Type, paramName);
     }
+
+    private static string GetTransportArgument(AtsTypeRef? type, string expression) =>
+        type?.Category switch
+        {
+            // Both arrays and read-only list interfaces use the Array category, but only
+            // the interfaces can bind to a List<T> handle.
+            AtsTypeCategory.Array when type.ClrType?.IsArray == true => $"_as_collection_argument({expression}, sequence=True, copy_list=True)",
+            AtsTypeCategory.Array or AtsTypeCategory.List => $"_as_collection_argument({expression}, sequence=True)",
+            AtsTypeCategory.Dict => $"_as_collection_argument({expression}, sequence=False)",
+            AtsTypeCategory.Dto => $"_TransportArgument({expression}, copy_collections=True)",
+            _ => expression
+        };
 
     private static string GetCallbackRegistrationOptions(AtsParameterInfo parameter)
     {
@@ -602,7 +614,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
         return typeRef.Category switch
         {
-            AtsTypeCategory.Array or AtsTypeCategory.List => $"typing.Iterable[{MapDtoPropertyTypeToPython(typeRef.ElementType)}]",
+            AtsTypeCategory.Array or AtsTypeCategory.List => $"typing.Sequence[{MapDtoPropertyTypeToPython(typeRef.ElementType)}]",
             AtsTypeCategory.Dict => $"typing.Mapping[{MapDtoPropertyTypeToPython(typeRef.KeyType)}, {MapDtoPropertyTypeToPython(typeRef.ValueType)}]",
             AtsTypeCategory.Union => MapDtoUnionTypeToPython(typeRef),
             _ => MapTypeRefToPython(typeRef)
@@ -1342,9 +1354,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 }
                 if (!isInterface)
                 {
+                    var valueArgument = GetTransportArgument(valueParam.Type, "value");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            '{setter.CapabilityId}',");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': value}}");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': {valueArgument}}}");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        )");
                 }
                 sb.AppendLine();
@@ -1876,15 +1889,16 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         foreach (var param in userParams)
         {
             var paramName = GetParamName(param);
+            var paramHandler = GetTransportArgument(param.Type, paramName);
             if (param.IsOptional || param.IsNullable)
             {
                 var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    if {presenceCheck}:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramName}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramHandler}");
             }
             else
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramName}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramHandler}");
             }
         }
 
