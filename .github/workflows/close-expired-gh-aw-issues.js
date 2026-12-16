@@ -21,7 +21,7 @@ function isExpired(issue, authorId, now, core) {
 
   const body = issue.body ?? '';
   let expires;
-  const markers = body.match(/<!--[ \t]*gh-aw-expires:/g);
+  const markers = body.match(/<!--\s*gh-aw-expires:/g);
   if (markers) {
     // gh-aw writes "- [x] expires <!-- gh-aw-expires: 2026-12-15T00:00:00.000Z --> on ...",
     // sometimes prefixed with "> " in a footer.

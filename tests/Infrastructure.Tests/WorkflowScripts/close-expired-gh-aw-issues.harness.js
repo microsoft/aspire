@@ -36,6 +36,7 @@ test('closes only eligible expired issues from both creator queries', async () =
       issue(17, { body: 'Documentation mentions gh-aw-expires: in plain text.' }),
       issue(18),
       issue(19),
+      issue(20, { body: expiry('2026-12-16T00:00:00.000Z').replace('<!-- ', '<!--\n') }),
     ],
     'aspire-repo-bot[bot]': [
       issue(13, { user: aspire, title: '[aw] Failed jobs: PR Documentation Check' }),
