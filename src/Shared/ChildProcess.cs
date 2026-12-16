@@ -47,6 +47,7 @@ internal partial class ChildProcess : IChildProcess
     private readonly CancellationToken _outputReadToken;
     private bool _disposed;
     private long _lastActivityTimestamp;
+    private int _activeCallbackCount;
     private DirectoryInfo? _completionDirectory;
     private string? _completionPath;
     private int? _reportedExitCode;
@@ -476,13 +477,19 @@ internal partial class ChildProcess : IChildProcess
     private void OnOutputData(Action<ReadOnlySpan<byte>> callback, ReadOnlySpan<byte> data, bool standardError)
     {
         // Bracket the callback so a slow consumer keeps the drain budget alive, as for lines.
-        RecordActivity();
-        if (_logger.IsEnabled(LogLevel.Trace))
+        BeginCallback();
+        try
         {
-            _logger.LogTrace("{FileName}({ProcessId}) {Stream}: {ByteCount} bytes", FileName, _processId, standardError ? "stderr" : "stdout", data.Length);
+            if (_logger.IsEnabled(LogLevel.Trace))
+            {
+                _logger.LogTrace("{FileName}({ProcessId}) {Stream}: {ByteCount} bytes", FileName, _processId, standardError ? "stderr" : "stdout", data.Length);
+            }
+            callback(data);
         }
-        callback(data);
-        RecordActivity();
+        finally
+        {
+            EndCallback();
+        }
     }
 
     private async Task WriteStandardInputAsync(Process process, ReadOnlyMemory<byte> input)
@@ -1114,29 +1121,41 @@ internal partial class ChildProcess : IChildProcess
 
     private void OnOutputLine(string line)
     {
-        // RecordActivity brackets the callback so a slow consumer
-        // keeps the drain budget alive both while we hand it the line and while it processes it.
-        RecordActivity();
-        if (_logger.IsEnabled(LogLevel.Trace))
+        // Bracket the callback so a slow consumer keeps the idle drain budget alive both while we
+        // hand it the line and while it processes it. The total drain budget still applies.
+        BeginCallback();
+        try
         {
-            _logger.LogTrace("{FileName}({ProcessId}) stdout: {Line}", FileName, _processId, line);
+            if (_logger.IsEnabled(LogLevel.Trace))
+            {
+                _logger.LogTrace("{FileName}({ProcessId}) stdout: {Line}", FileName, _processId, line);
+            }
+            _options.StandardOutputCallback?.Invoke(line);
         }
-        _options.StandardOutputCallback?.Invoke(line);
-        RecordActivity();
+        finally
+        {
+            EndCallback();
+        }
     }
 
     private void OnErrorLine(string line)
     {
-        RecordActivity();
-        if (!_isSupervisor || !ProcessSupervisorLogger.TryForward(line, _logger))
+        BeginCallback();
+        try
         {
-            if (_logger.IsEnabled(LogLevel.Trace))
+            if (!_isSupervisor || !ProcessSupervisorLogger.TryForward(line, _logger))
             {
-                _logger.LogTrace("{FileName}({ProcessId}) stderr: {Line}", FileName, _processId, line);
+                if (_logger.IsEnabled(LogLevel.Trace))
+                {
+                    _logger.LogTrace("{FileName}({ProcessId}) stderr: {Line}", FileName, _processId, line);
+                }
+                _options.StandardErrorCallback?.Invoke(line);
             }
-            _options.StandardErrorCallback?.Invoke(line);
         }
-        RecordActivity();
+        finally
+        {
+            EndCallback();
+        }
     }
 
     private async Task DrainOutputAsync(CancellationToken cancellationToken)
@@ -1176,7 +1195,9 @@ internal partial class ChildProcess : IChildProcess
                 return;
             }
 
-            if (_options.TimeProvider.GetElapsedTime(Interlocked.Read(ref _lastActivityTimestamp)) >= _options.OutputDrainIdleTimeout)
+            // A callback still processing output is activity, not an idle pipe.
+            if (Volatile.Read(ref _activeCallbackCount) == 0 &&
+                _options.TimeProvider.GetElapsedTime(Interlocked.Read(ref _lastActivityTimestamp)) >= _options.OutputDrainIdleTimeout)
             {
                 _logger.LogWarning("{FileName}({ProcessId}) stdout/stderr did not drain within idle timeout {Timeout} after exit",
                     FileName, _processId, _options.OutputDrainIdleTimeout);
@@ -1204,6 +1225,19 @@ internal partial class ChildProcess : IChildProcess
     }
 
     private void RecordActivity() => Interlocked.Exchange(ref _lastActivityTimestamp, _options.TimeProvider.GetTimestamp());
+
+    private void BeginCallback()
+    {
+        RecordActivity();
+        Interlocked.Increment(ref _activeCallbackCount);
+    }
+
+    private void EndCallback()
+    {
+        // Record activity before leaving so the idle budget restarts from the callback's return.
+        RecordActivity();
+        Interlocked.Decrement(ref _activeCallbackCount);
+    }
 
     private async IAsyncEnumerable<OutputLine> ReadAllLinesAsync(
         StreamReader? standardOutput,

@@ -105,6 +105,51 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     }
 
     [Fact]
+    public async Task WaitForExitAsync_SlowCallbackAfterExitDoesNotExhaustIdleBudget()
+    {
+        var clock = new FakeTimeProvider();
+        var stdout = new ConcurrentQueue<string>();
+        var firstLine = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseConsumer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "0"),
+            new ChildProcessOptions
+            {
+                TimeProvider = clock,
+                StandardOutputCallback = line =>
+                {
+                    if (line.StartsWith("runtime:", StringComparison.Ordinal))
+                    {
+                        firstLine.TrySetResult();
+                        releaseConsumer.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                    }
+                    stdout.Enqueue(line);
+                }
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await firstLine.Task.DefaultTimeout();
+            await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            var exit = process.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+            // The callback is still processing output, so passing the five-second idle window
+            // (but not the total budget) must not end the drain.
+            clock.Advance(TimeSpan.FromSeconds(10));
+            await Task.WhenAny(exit, Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken));
+            Assert.False(exit.IsCompleted);
+
+            releaseConsumer.TrySetResult();
+            Assert.Equal(0, await exit.DefaultTimeout());
+            Assert.True(process.HasDrainedOutput);
+            Assert.Equal([$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")], stdout.ToArray());
+        }
+        finally
+        {
+            releaseConsumer.TrySetResult();
+        }
+    }
+
+    [Fact]
     public async Task StartAsync_RejectsSecondLaunch()
     {
         using var readiness = new ProcessTestReadiness();
