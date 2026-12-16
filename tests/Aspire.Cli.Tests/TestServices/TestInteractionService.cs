@@ -407,7 +407,7 @@ internal sealed class TestInteractionService : IInteractionService
     {
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
     }
 

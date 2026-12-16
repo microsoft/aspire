@@ -13,8 +13,9 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
     internal const string ResultsUploadStep = "Upload logs, and test results";
     internal const string ExtensionTestStep = "Run extension E2E tests";
     internal const string FinalResultsJob = "Final Results";
+    internal const string CiWorkflowPath = ".github/workflows/ci.yml";
 
-    public string WorkflowPath => ".github/workflows/ci.yml";
+    public string WorkflowPath => CiWorkflowPath;
 
     public bool IsAggregationJob(JsonObject job)
     {

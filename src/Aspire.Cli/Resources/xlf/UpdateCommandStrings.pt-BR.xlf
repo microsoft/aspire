@@ -27,6 +27,16 @@
         <target state="translated">Analisando o projeto...</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSdkNotFoundFormat">
+        <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
+        <target state="translated">Nenhuma versão qualificada do Aspire.AppHost.Sdk foi encontrada no canal '{0}'. Verifique o canal selecionado, as fontes do NuGet e os mapeamentos de origem de pacotes deste AppHost.</target>
+        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+      </trans-unit>
+      <trans-unit id="AppHostSdkSearchIncompleteFormat">
+        <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
+        <target state="translated">A pesquisa por Aspire.AppHost.Sdk no canal '{0}' estava incompleta. Verifique as fontes e as credenciais do NuGet do AppHost e tente executar 'aspire update' novamente.</target>
+        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
+      </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
         <target state="translated">Aplicar essas alterações ao NuGet.config?</target>
@@ -71,6 +81,16 @@
         <source>Checking for updates...</source>
         <target state="translated">Verificando atualizações...</target>
         <note />
+      </trans-unit>
+      <trans-unit id="CliDownloadInterruptedFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
+        <target state="translated">O download do arquivo CLI do Aspire '{0}' do canal {1} foi interrompido antes de ser concluído. A CLI instalada não foi alterada. Verifique sua conexão de rede e tente '{2}' novamente.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
+      </trans-unit>
+      <trans-unit id="CliDownloadTimedOutFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
+        <target state="translated">O download do arquivo CLI do Aspire '{0}' do canal {1} atingiu o tempo limite após {2} segundos. A CLI instalada não foi alterada. Verifique sua conexão de rede e tente '{3}' novamente.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
@@ -278,6 +298,11 @@
         <source>No package found with ID '{0}' in channel '{1}'.</source>
         <target state="translated">Nenhum pacote encontrado com a ID “{0}” no canal “{1}”.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="NoRepositoryToolPackageFormat">
+        <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
+        <target state="translated">Não foi possível encontrar uma versão qualificada do Aspire.Cli para o manifesto de ferramentas '{0}' no canal '{1}'. Verifique se a origem de pacotes do canal está acessível e contém o Aspire.Cli. O manifesto não foi alterado.</target>
+        <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
         <source>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</source>

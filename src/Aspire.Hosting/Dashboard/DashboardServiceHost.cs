@@ -32,6 +32,7 @@ internal sealed class DashboardServiceHost : IHostedService
     /// Provides access to the URI at which the resource service endpoint is hosted.
     /// </summary>
     private readonly TaskCompletionSource<string> _resourceServiceUri = new();
+    private bool _advertiseLocalhost;
 
     /// <summary>
     /// <see langword="null"/> if <see cref="DistributedApplicationOptions.DashboardEnabled"/> is <see langword="false"/>.
@@ -143,6 +144,7 @@ internal sealed class DashboardServiceHost : IHostedService
             var randomizePorts = dcpOptions.Value.RandomizePorts;
 
             var endpoint = ResolveEndpoint(uri, randomizePorts, allowUnsecuredTransport);
+            _advertiseLocalhost = endpoint.AdvertiseLocalhost;
 
             if (endpoint.UseListenLocalhost)
             {
@@ -201,11 +203,11 @@ internal sealed class DashboardServiceHost : IHostedService
             // binding on IPv4 loopback when a dynamic port is needed.
             if (effectivePort == 0)
             {
-                return new ResourceServiceEndpointInfo(IPAddress.Loopback, Port: 0, UseListenLocalhost: false, scheme);
+                return new ResourceServiceEndpointInfo(IPAddress.Loopback, Port: 0, UseListenLocalhost: false, scheme, AdvertiseLocalhost: true);
             }
             else
             {
-                return new ResourceServiceEndpointInfo(IPAddress.Loopback, effectivePort, UseListenLocalhost: true, scheme);
+                return new ResourceServiceEndpointInfo(IPAddress.Loopback, effectivePort, UseListenLocalhost: true, scheme, AdvertiseLocalhost: true);
             }
         }
         else
@@ -275,7 +277,16 @@ internal sealed class DashboardServiceHost : IHostedService
                 return;
             }
 
-            _resourceServiceUri.SetResult(addressFeature.Addresses.Single());
+            var address = addressFeature.Addresses.Single();
+
+            if (_advertiseLocalhost)
+            {
+                // A dynamic port is bound on 127.0.0.1, but the dashboard must connect using "localhost":
+                // the ASP.NET Core development certificate has no IP address subject names.
+                address = new UriBuilder(address) { Host = "localhost" }.Uri.GetLeftPart(UriPartial.Authority);
+            }
+
+            _resourceServiceUri.SetResult(address);
         }
     }
 
@@ -297,4 +308,5 @@ internal readonly record struct ResourceServiceEndpointInfo(
     IPAddress BindAddress,
     int Port,
     bool UseListenLocalhost,
-    string Scheme);
+    string Scheme,
+    bool AdvertiseLocalhost = false);

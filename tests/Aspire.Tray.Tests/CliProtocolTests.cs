@@ -127,7 +127,17 @@ public class CliProtocolTests
             Assert.Throws<CliProtocolException>(() => Parse(Snapshot(host)));
         }
         Assert.Throws<CliProtocolException>(() => Parse(Snapshot(Host(42), Host(42))));
-        Assert.Throws<CliProtocolException>(() => Parse(Snapshot(Host(42), Host(42) with { AppHostPath = Path.GetFullPath("other.cs") })));
+        Assert.Throws<CliProtocolException>(() => Parse(Snapshot(Host(42), Host(42) with { ProcessStartTimeUnixMilliseconds = null })));
+    }
+
+    [Fact]
+    public void OneProcessCanHostAppHostsForSeveralPaths()
+    {
+        var other = Path.GetFullPath("other.cs");
+        var snapshot = Parse(Snapshot(Host(42), Host(42) with { AppHostPath = other }));
+        Assert.Equal(
+            new[] { (Path.GetFullPath("sample/apphost.cs"), 42), (other, 42) }.OrderBy(host => host.Item1, StringComparer.Ordinal),
+            snapshot.AppHosts.Select(host => (host.AppHostPath, host.AppHostPid)));
     }
 
     [Fact]

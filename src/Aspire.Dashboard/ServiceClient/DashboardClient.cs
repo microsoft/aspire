@@ -659,7 +659,7 @@ internal sealed class DashboardClient : IDashboardClient
 
                         // Send this update to any subscribers too.
                         changes ??= [];
-                        changes.Add(new(ResourceViewModelChangeType.Upsert, viewModel));
+                        changes.Add(new(ResourceViewModelChangeType.Upsert, viewModel) { IsSnapshot = true });
                     }
 
                 }

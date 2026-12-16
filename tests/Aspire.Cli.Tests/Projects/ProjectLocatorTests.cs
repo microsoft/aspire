@@ -646,21 +646,27 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         AssertSameFileSystemPath(outsideAppHost.FullName, result.SelectedProjectFile?.FullName);
     }
 
-    [Fact]
-    public async Task UseOrFindAppHostProjectFileThrowsWhenAmbientDiscoveryOnlyFindsUnbuildableAppHosts()
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(null, "Second error", "Second error")]
+    [InlineData("First error", "Second error", "First error")]
+    public async Task UseOrFindAppHostProjectFileThrowsWhenAmbientDiscoveryOnlyFindsUnbuildableAppHosts(
+        string? firstDiagnostic, string? secondDiagnostic, string? expectedDiagnostic)
     {
         // Ambient discovery is a guess, not a user choice. Nothing was named and nothing was built, so
         // the pre-existing "no buildable AppHosts" contract (message and project-resolution exit code)
         // must survive the explicit-selection change.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
-        var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
-        await File.WriteAllTextAsync(appHostFile.FullName, "<Project Sdk=\"Aspire.AppHost.Sdk\"></Project>");
+        foreach (var name in new[] { "Second.AppHost.csproj", "First.AppHost.csproj" })
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, name), "<Project Sdk=\"Aspire.AppHost.Sdk\"></Project>");
+        }
 
         var projectFactory = new TestAppHostProjectFactory
         {
-            ValidateAppHostCallback = _ => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true)
+            ValidateAppHostCallback = file => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true,
+                Message: file.Name == "First.AppHost.csproj" ? firstDiagnostic : secondDiagnostic)
         };
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var projectLocator = CreateProjectLocator(executionContext, projectFactory: projectFactory);
@@ -679,7 +685,10 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
 
         var (exitCode, errorMessage) = ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex);
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Equal(InteractionServiceStrings.UnbuildableAppHostsDetected, errorMessage);
+        var expectedMessage = expectedDiagnostic is null
+            ? InteractionServiceStrings.UnbuildableAppHostsDetected
+            : InteractionServiceStrings.UnbuildableAppHostsDetected + Environment.NewLine + expectedDiagnostic;
+        Assert.Equal(expectedMessage, errorMessage);
     }
 
     [Theory]
@@ -1381,7 +1390,7 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             ValidateAppHostCallback = projectFile => projectFile.FullName switch
             {
                 var path when path == firstAppHost.FullName => new AppHostValidationResult(IsValid: true),
-                var path when path == secondAppHost.FullName => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true),
+                var path when path == secondAppHost.FullName => new AppHostValidationResult(IsValid: false, IsPossiblyUnbuildable: true, Message: "error MSB4025: Invalid project XML."),
                 _ => new AppHostValidationResult(IsValid: false, IsUnsupported: true)
             }
         };
@@ -1404,14 +1413,16 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
             allowDiscovery.TrySetResult();
         }
 
-        await search.DefaultTimeout();
+        var result = await search.DefaultTimeout();
+        AssertSameFileSystemPath(firstAppHost.FullName, result.SelectedProjectFile?.FullName);
+        Assert.Empty(interactionService.DisplayedErrors);
 
         var recordedEvents = events.ToArray();
         Assert.Equal(5, recordedEvents.Length);
         Assert.Equal("status-started", recordedEvents[0]);
         Assert.Equal("status-completed", recordedEvents[1]);
         Assert.Equal(Path.Join("First", "AppHost.csproj"), recordedEvents[2]);
-        Assert.Contains(Path.Join("Second", "AppHost.csproj"), recordedEvents[3]);
+        Assert.Equal(string.Format(ErrorStrings.ProjectFileMayBeUnbuildableAppHost, Path.Join("Second", "AppHost.csproj")), recordedEvents[3]);
         Assert.Contains(Path.Join("Third", "AppHost.csproj"), recordedEvents[4]);
     }
 

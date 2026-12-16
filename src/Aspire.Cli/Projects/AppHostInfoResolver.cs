@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Aspire.Cli.Caching;
 using Aspire.Cli.DotNet;
 using Microsoft.Extensions.Logging;
@@ -15,7 +16,7 @@ internal interface IAppHostInfoResolver
     Task<AppHostProjectInfo> GetAppHostInfoAsync(FileInfo projectFile, CancellationToken cancellationToken);
 }
 
-internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoDiskCache diskCache) : IAppHostInfoResolver
+internal sealed partial class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoDiskCache diskCache) : IAppHostInfoResolver
 {
     internal static bool SupportsSlices(string targetPath, ILogger logger, int requiredVersion)
     {
@@ -148,13 +149,14 @@ internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoD
         // evaluation. Requesting it preserves that extension point without causing the default
         // probe to build the AppHost. See:
         // https://github.com/dotnet/sdk/blob/main/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.NET.Sdk.targets
-        var (exitCode, jsonDocument) = await runner.GetProjectItemsAndPropertiesAsync(
+        var evaluation = await runner.GetProjectItemsAndPropertiesAsync(
             projectFile,
             items: ["PackageReference", "AspireProjectOrPackageReference", "PackageVersion"],
             properties: ["IsAspireHost", "AspireHostingSDKVersion", "AspireUseCliBundle", "UserSecretsId", "RunCommand", "TargetPath", "RunWorkingDirectory", "RunArguments", "TargetFramework", "TargetFrameworks"],
             targets: ["ComputeRunArguments"],
             new ProcessInvocationOptions(),
             cancellationToken).ConfigureAwait(false);
+        var (exitCode, jsonDocument) = evaluation;
 
         if (exitCode != 0 || jsonDocument is null)
         {
@@ -164,7 +166,10 @@ internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoD
             // null here; keep the non-zero exit code so callers can surface the normal
             // "not buildable AppHost" project-resolution behavior instead of treating this as a
             // negative cache entry.
-            return new AppHostProjectInfo(ExitCode: exitCode, IsAspireHost: false, AspireHostingVersion: null, IsUsingCliBundle: false, UserSecretsId: null, RunCommand: null, TargetPath: null, RunWorkingDirectory: null, RunArguments: null, TargetFramework: null, TargetFrameworks: null);
+            return new AppHostProjectInfo(ExitCode: exitCode, IsAspireHost: false, AspireHostingVersion: null, IsUsingCliBundle: false, UserSecretsId: null, RunCommand: null, TargetPath: null, RunWorkingDirectory: null, RunArguments: null, TargetFramework: null, TargetFrameworks: null)
+            {
+                EvaluationDiagnostic = evaluation.FailureStandardError is { } stderr ? GetEvaluationDiagnostic(stderr) : null
+            };
         }
 
         AppHostProjectInfo info;
@@ -197,6 +202,39 @@ internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoD
 
         return info;
     }
+
+    private static string? GetEvaluationDiagnostic(string standardError)
+    {
+        var errorLines = new List<string>();
+        foreach (var line in standardError.AsSpan().EnumerateLines())
+        {
+            var trimmed = line.Trim();
+            var match = MSBuildDiagnosticCategoryRegex().Match(trimmed.ToString());
+            if (match.Success && match.Groups["category"].Value.Equals("error", StringComparison.OrdinalIgnoreCase))
+            {
+                errorLines.Add(trimmed.ToString());
+            }
+        }
+
+        // The category is not localized in MSBuild's diagnostic format. Keep all error lines:
+        // SDK resolution failures often explain the cause across multiple lines.
+        // https://learn.microsoft.com/visualstudio/msbuild/msbuild-diagnostic-format-for-tasks
+        var diagnostic = errorLines.Count > 0
+            ? string.Join(Environment.NewLine, errorLines)
+            : standardError.Trim();
+
+        // Discovery can probe many candidates. Keep a single bounded excerpt per failed
+        // project for the terminal; the runner already writes the full output to the CLI log.
+        const int maxLength = 2048;
+        if (diagnostic.Length > maxLength)
+        {
+            return string.Concat(diagnostic.AsSpan(0, maxLength), "…");
+        }
+        return string.IsNullOrEmpty(diagnostic) ? null : diagnostic;
+    }
+
+    [GeneratedRegex(@":\s*(?:[A-Za-z][A-Za-z ]*\s+)?(?<category>error|warning)(?:\s+[A-Z][A-Z0-9_-]*)?\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MSBuildDiagnosticCategoryRegex();
 
     internal static AppHostProjectInfo ParseAppHostInfo(AppHostProjectInspectionOutput? msbuildOutput, int exitCode)
     {
@@ -279,7 +317,10 @@ internal sealed record AppHostProjectInfo(
     string? RunWorkingDirectory,
     string? RunArguments,
     string? TargetFramework,
-    string? TargetFrameworks);
+    string? TargetFrameworks)
+{
+    public string? EvaluationDiagnostic { get; init; }
+}
 
 internal sealed record AppHostProjectInspectionOutput
 {
