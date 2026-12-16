@@ -198,8 +198,7 @@ which requires installers hosted on an ESRP-approved CDN:
    source build's `BlobArtifacts` against the manifest hashes, then stages
    `installers/`, `winget/manifests/...`, and `tools/` as the
    `winget-esrp-release` artifact.
-2. A `filedownloadlinkgeneration` release with content type `WingetExternal`
-   hosts the installers on the ESRP CDN.
+2. A file download link generation release hosts the installers on the ESRP CDN.
 3. `eng/winget/set-esrp-installer-urls.ps1` reads `ESRP_RELEASE_DETAILS` and
    points each `InstallerUrl` at its ESRP download link; hashes are unchanged.
 4. A `Winget` manifest release submits the manifest to `microsoft/winget-pkgs`.
@@ -255,6 +254,11 @@ To diagnose a failed ESRP run from its first attempt, the release job logs:
 - **Point WinGet manifest at ESRP-hosted installers**: each file-to-URL mapping
   and the rewritten manifest. A missing match lists the file names ESRP
   returned.
+
+The Aspire 17.0.2 installer hosting failure (ESRP error 2201, “Maven
+payload does not contain a pom file”) is still under investigation with ESRP.
+The hosting configuration is unchanged; use the fallback only after checking
+that there is no existing WinGet submission for the version.
 
 The ESRP stage remains independent of the GitHub release tasks.
 Queue a new run to repeat preparation: rerunning the entire ESRP stage cannot
