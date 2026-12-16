@@ -5,6 +5,7 @@ import * as ts from 'typescript';
 import * as locStrings from '../loc/strings';
 import { defaultConfigurationNameForWorkspaceFolder, launchingWithAppHost, launchingWithDirectory } from '../loc/strings';
 import { collapseWhitespace, equalsOrdinalIgnoreCase, escapeCodicons, formatText } from '../utils/strings';
+import { readPackageNlsMessages } from './testHelpers';
 
 suite('utils/strings tests', () => {
     test('uses a localized language-neutral .NET debugger display name', () => {
@@ -101,7 +102,7 @@ suite('utils/strings tests', () => {
 
     test('resource source command and failure copy are localized', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
-        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const packageNls = readPackageNlsMessages(extensionRoot);
 
         assert.strictEqual(packageNls['command.openResourceSource'], 'Open resource source');
         assert.strictEqual(locStrings.resourceSourceNotFound, 'Could not determine the resource source to open.');
@@ -112,7 +113,7 @@ suite('utils/strings tests', () => {
     test('editor assistance invocation and confirmation copy is localized', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const stringsSource = fs.readFileSync(path.join(extensionRoot, 'src', 'loc', 'strings.ts'), 'utf8');
-        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const packageNls = readPackageNlsMessages(extensionRoot);
         const expectedStrings = {
             editorAssistanceOpenDashboardInvocationMessage: 'Opening Aspire Dashboard for {0}...',
             editorAssistanceOpenOutputConfirmationTitle: 'Open the VS Code Output panel and select the Aspire Extension output channel',
@@ -183,7 +184,7 @@ suite('utils/strings tests', () => {
 
     test('Set up Aspire loc strings match the manifest wording', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
-        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const packageNls = readPackageNlsMessages(extensionRoot);
         const runtimeStrings = locStrings as Record<string, unknown>;
 
         const expectedStrings = {
@@ -200,13 +201,13 @@ suite('utils/strings tests', () => {
 
         assert.strictEqual(packageNls['command.createWithAspire'], 'Set up Aspire');
         assert.strictEqual(
-            (packageNls['views.appHosts.welcome'] as unknown as { message: string }).message,
+            packageNls['views.appHosts.welcome'],
             'No Aspire AppHosts detected in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)');
     });
 
     test('debugger setup strings use neutral wording for missing or disabled extensions', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
-        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const packageNls = readPackageNlsMessages(extensionRoot);
 
         assert.strictEqual(packageNls['command.installDebuggerExtension'], 'Set up debugger support');
         assert.strictEqual(locStrings.debuggerSetupAction, 'Set Up');

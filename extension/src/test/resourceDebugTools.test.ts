@@ -29,6 +29,7 @@ import { AppHostTargetResolverService } from '../lm/appHostTargetResolverService
 import { SafeAppHostTargetResolver as SharedAppHostTargetResolver } from '../lm/safeAppHostTargetResolver';
 import { bindCurrentAppHostTarget } from '../utils/appHostIdentity';
 import { addCandidate, createAppHostAliasFixture, createWorkspaceFolder, FakeDiscoveryService } from './helpers/editorAssistanceTestSupport';
+import { readPackageNlsMessages } from './testHelpers';
 
 const absoluteAppHostPath = '/private/workspace/AppHost/AppHost.csproj';
 const safeAppHostPath = 'AppHost/AppHost.csproj';
@@ -140,7 +141,7 @@ suite('Aspire resource debug language model tool', () => {
                 activationEvents?: string[];
                 contributes: { languageModelTools?: Array<Record<string, unknown>> };
             };
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+            const packageNls = readPackageNlsMessages(extensionRoot);
             const tools = manifest.contributes.languageModelTools ?? [];
             const tool = tools.find(candidate => candidate.name === aspireResourceDebugToolName);
 
@@ -191,7 +192,7 @@ suite('Aspire resource debug language model tool', () => {
 
         test('adds localized manifest and runtime strings for the confirmation', () => {
             const extensionRoot = path.resolve(__dirname, '..', '..');
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+            const packageNls = readPackageNlsMessages(extensionRoot);
 
             assert.deepStrictEqual(
                 {

@@ -38,9 +38,6 @@
         <source xml:lang="en">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</source>
         <target state="translated">Une autre opération de démarrage ou d’arrêt de cet AppHost Aspire est toujours en cours. Attendez que cette action se termine, puis réessayez.</target>
       </trans-unit>
-      <trans-unit id="++CODE++5078605d3db12992b677a3799f6224d19e70daddb64245533af266b336b2cfaf">
-        <source xml:lang="en">AppHost logs</source>
-      </trans-unit>
       <trans-unit id="++CODE++409516fa877430ece4378bfbf9cd7cade1683e438d6cf2e5a44520968ce84fc6">
         <source xml:lang="en">AppHost path copied to clipboard.</source>
         <target state="translated">Le chemin de l’AppHost a été copié dans le Presse-papiers.</target>
@@ -61,9 +58,6 @@
         <source xml:lang="en">Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.</source>
         <target state="translated">Aspire {0} CLI à {1} a une version plus récente disponible pour son canal actuel : {2}.</target>
       </trans-unit>
-      <trans-unit id="++CODE++a1c5258fb15460912a613772064a25bccfa6e2e161080a53d9a40ea04589e3b7">
-        <source xml:lang="en">Aspire Dashboard</source>
-      </trans-unit>
       <trans-unit id="++CODE++9069311cfc690f8e4ddd448552d6f939c5d1653c47bec33b78b6fddf71207c81">
         <source xml:lang="en">Aspire Extension</source>
         <target state="translated">Extension Aspire</target>
@@ -75,9 +69,6 @@
       <trans-unit id="++CODE++269beaad5967c435f89df2eb2ee2800d6e1abf49c1f7953b471cd5a953cdf5b5">
         <source xml:lang="en">Aspire config info timed out after {0} seconds.</source>
         <target state="translated">Aspire informations de configuration ont expiré après {0} secondes.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++2fc7e48b50c97748b0ae7f32968893f60b49f919df122edc9411627c701f352b">
-        <source xml:lang="en">Aspire debug session is not initialized</source>
       </trans-unit>
       <trans-unit id="++CODE++5d30519d106178d103d1c6f1a4fe7a1ffd28cf66560c817b516d70a6952163ca">
         <source xml:lang="en">Aspire launch configuration already exists in launch.json.</source>
@@ -167,9 +158,6 @@
         <source xml:lang="en">Azure Functions task exited with code {0} before startup completed.</source>
         <target state="translated">Azure Functions tâche s’est arrêtée avec le code {0} avant la fin du démarrage.</target>
       </trans-unit>
-      <trans-unit id="++CODE++d31de1a5c5c8ba2a210a167cf0d0dc2425c57ea7525f4b73a4b7ab934af79dfc">
-        <source xml:lang="en">Browser</source>
-      </trans-unit>
       <trans-unit id="++CODE++c5998d8445187921517773598f214703e32b9a876cc2e8cef9c39e732c5fe358">
         <source xml:lang="en">Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.</source>
         <target state="translated">Impossible de déboguer le '{0}' du navigateur pour '{1}'. Les navigateurs pris en charge sont : {2}.</target>
@@ -177,9 +165,6 @@
       <trans-unit id="++CODE++9a53e05e8dfed44a54fed0cf976cb3d20f6b85efb4dc004d370bbf3f2762ab5c">
         <source xml:lang="en">Browser '{0}' cannot be debugged. Supported browsers are: {1}.</source>
         <target state="translated">Impossible de déboguer le '{0}' du navigateur. Les navigateurs pris en charge sont : {1}.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++8c46e3cab5b2e55094a18c064b4e15f6de8dc69f29a28dd89f24fc27affbe521">
-        <source xml:lang="en">Browser: {0}</source>
       </trans-unit>
       <trans-unit id="++CODE++8bcdb121df69351c2a3a2f7ddce95526ab94f4b1f815285a6c4519285daacab0">
         <source xml:lang="en">Build failed for project {0} with error: {1}.</source>
@@ -370,9 +355,6 @@
         <source xml:lang="en">Does Aspire improve your development experience?</source>
         <target state="translated">Aspire améliore-t-il votre expérience de développement ?</target>
       </trans-unit>
-      <trans-unit id="++CODE++1d60d0cdcb5408b8e39ed364f675c9cad8a2f6174a413324d1e34437bd41269b">
-        <source xml:lang="en">Don't Show Again</source>
-      </trans-unit>
       <trans-unit id="++CODE++e5d1b4559e2abe68f752c2772dbb2b48f779d44ce5203636152e99681040666f">
         <source xml:lang="en">Don't ask again</source>
         <target state="translated">Ne plus demander</target>
@@ -381,15 +363,9 @@
         <source xml:lang="en">Don't show again</source>
         <target state="translated">Ne plus afficher</target>
       </trans-unit>
-      <trans-unit id="++CODE++2d545bdc99e0f14ccfc282f6a93e0395b8510b081de0e57cded32a2c3dc01789">
-        <source xml:lang="en">Encountered an error starting resource: {0}</source>
-      </trans-unit>
       <trans-unit id="++CODE++ab85a0eb76c5c13f15ff84fdabc7767bc9a26d7b8ef84f271b6476d55bce81dc">
         <source xml:lang="en">Encountered an exception ({0}) while running the following command: {1}.</source>
         <target state="translated">Une exception ({0}) s’est produite lors de l’exécution de la commande suivante : {1}.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++611fef2574dae0e39de49789159afb8c47dac571ae7ff6be84e6275f8eabea3d">
-        <source xml:lang="en">Endpoints:</source>
       </trans-unit>
       <trans-unit id="++CODE++e33e2078d7889759dac955e3510a11705bc75adda2419600d87c1a25e613449c">
         <source xml:lang="en">Enter a pipeline step name.</source>
@@ -398,9 +374,6 @@
       <trans-unit id="++CODE++d41e863e521c130a37e2eb3a489e9881cc8997674d2313fa7045cc4681877d18">
         <source xml:lang="en">Enter the pipeline step to execute</source>
         <target state="translated">Entrez l’étape de pipeline à exécuter</target>
-      </trans-unit>
-      <trans-unit id="++CODE++87f0c10960278a158bb5d565b200cca61ada4437a82e22be5cb934c3020f4da3">
-        <source xml:lang="en">Error fetching running AppHosts: {0}</source>
       </trans-unit>
       <trans-unit id="++CODE++e9cf49b459d40084fdfca5c484338928b1cfabbc5c44de49ea0355fc2c54cb6b">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
@@ -413,9 +386,6 @@
       <trans-unit id="++CODE++43f78154e1d78fbb2fc864851db88cba828e5febe89d3f910aa3e10587cc377d">
         <source xml:lang="en">Error: {0}</source>
         <target state="translated">Erreur : {0}</target>
-      </trans-unit>
-      <trans-unit id="++CODE++f4489ebfea31dddb82d2f26dd06c5e17e293709f7695289aa85001a3d86c5b66">
-        <source xml:lang="en">Exit Code: {0}</source>
       </trans-unit>
       <trans-unit id="++CODE++85930ba4e17f42ffb760953213044365756090b2bfb6ae4c68c28612d1355dfc">
         <source xml:lang="en">Extension context is not initialized.</source>
@@ -465,9 +435,6 @@
         <source xml:lang="en">Failed to open AppHost source file: {0}</source>
         <target state="translated">Impossible d’ouvrir le fichier source de l’AppHost : {0}</target>
       </trans-unit>
-      <trans-unit id="++CODE++2b9b9dba6a8078c8a0d5be522d59ec75cf1550078634d9b19bbf266de1bdd0d4">
-        <source xml:lang="en">Failed to open resource command log file {0}: {1}</source>
-      </trans-unit>
       <trans-unit id="++CODE++9617e1e1a7e3aec673f995a53ef84fb9c84e05b23efc37cd3c47a68d1b457ad2">
         <source xml:lang="en">Failed to open resource source: {0}</source>
         <target state="translated">Échec de l’ouverture de la source de la ressource : {0}</target>
@@ -515,15 +482,6 @@
       <trans-unit id="++CODE++21550583390e8417ea0c53f70ea6269dc28183e57bb890027379daec0d7735c6">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
         <target state="translated">Les AppHosts Go nécessitent la prise en charge du débogueur Go. Configurez {0} dans la vue Extensions, puis redémarrez l’AppHost.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++19a0e0c87ba20d16beec1686a33e034ed56c919481127e86a8123bc2cc9a069a">
-        <source xml:lang="en">Health Checks</source>
-      </trans-unit>
-      <trans-unit id="++CODE++1a168ece82dc392492ad7308bf619a4929cfcc20801cc1bc8200f86d13eecdea">
-        <source xml:lang="en">Health: {0}</source>
-      </trans-unit>
-      <trans-unit id="++CODE++75db17476a7d43f3eadc038a102d9f25acc1f97fdac78aeb98c3752b0bab9afc">
-        <source xml:lang="en">Health: {0}/{1}</source>
       </trans-unit>
       <trans-unit id="++CODE++bb5ecb6132697ac2668cd0c724d8871d940b9a742fa8c9035246264cf364e797">
         <source xml:lang="en">Install or enable the C# extension, then retry attaching the debugger. The AppHost does not need to restart.</source>
@@ -681,15 +639,9 @@
         <source xml:lang="en">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</source>
         <target state="translated">Une ou plusieurs extensions requises pour {0} débogage ne sont pas disponibles. Ils peuvent être désactivés ou nécessiter un rechargement de fenêtre. Ouvrez la vue Extensions pour continuer l’installation.</target>
       </trans-unit>
-      <trans-unit id="++CODE++95304661230af579b088bdaa16ddc3195d955f75896ddff0fe7e266f0e525f0a">
-        <source xml:lang="en">Open AppHost Log</source>
-      </trans-unit>
       <trans-unit id="++CODE++9210df66d823d3d7f64b0ea1c35fc0a6a951bb27757b2c4cad13ffe408e8d028">
         <source xml:lang="en">Open AppHost source</source>
         <target state="translated">Ouvrir le code source de l’AppHost</target>
-      </trans-unit>
-      <trans-unit id="++CODE++68ea258fcd817619a09c97ff8edbf06126e1178e210b23d4de3d3bf43aa0b9f4">
-        <source xml:lang="en">Open CLI Log</source>
       </trans-unit>
       <trans-unit id="++CODE++fb0fc313a9bb01172c585ec21f359c9d3e80633c784f63fd276fa7086a2c9c96">
         <source xml:lang="en">Open Dashboard</source>
@@ -746,9 +698,6 @@
       <trans-unit id="++CODE++9026220b0893e8491010a0c9e035f5d264b633cefedb6f993b2021fa793327b4">
         <source xml:lang="en">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</source>
         <target state="translated">Ouverture du panneau Sortie de VS Code et sélection du canal de sortie de l’extension Aspire…</target>
-      </trans-unit>
-      <trans-unit id="++CODE++2a7721b8178f2d828c9c661cabac6834760e3ada279989f58a63e0de64716c1e">
-        <source xml:lang="en">PID: {0}</source>
       </trans-unit>
       <trans-unit id="++CODE++62fa5a5b0d3c318835a213e22a4b335c42515443d598741d0413e8c47f9ecf67">
         <source xml:lang="en">Path</source>
@@ -899,9 +848,6 @@
         <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
         <target state="translated">Configurez la prise en charge du débogage {0} pour déboguer les ressources dans cette application.</target>
       </trans-unit>
-      <trans-unit id="++CODE++74a883a037bc227f91891ab654a753d3a99f31ab06ae5b5d2b6e594a692b41f8">
-        <source xml:lang="en">Settings</source>
-      </trans-unit>
       <trans-unit id="++CODE++7ebf66788f4f46709b4b9f61d5587c099b7ceee1c667490de7346693c2ba933e">
         <source xml:lang="en">Show a notification</source>
         <target state="translated">Afficher une notification</target>
@@ -954,12 +900,6 @@
         <source xml:lang="en">Starting...</source>
         <target state="translated">Démarrage en cours…</target>
       </trans-unit>
-      <trans-unit id="++CODE++2e345ee8f19cbe334ac9f00b45d470e19dfd64f9d8069c5c6d339f762d916553">
-        <source xml:lang="en">State: {0}</source>
-      </trans-unit>
-      <trans-unit id="++CODE++390591ea8dc1971af12f1ca1e5be490fe933b81dd924b60b4229a790f38e7820">
-        <source xml:lang="en">Status: {0}</source>
-      </trans-unit>
       <trans-unit id="++CODE++dae82655d94a154abd25f4d4ec1c6929a085a906f91f8d01f2e3f7bae224b477">
         <source xml:lang="en">Stop</source>
         <note>CodeLens action that stops a resource.</note>
@@ -987,9 +927,6 @@
       <trans-unit id="++CODE++a1883d239a764117ed18082234ac24e9fa1c1244f3602124eae25512b9237d89">
         <source xml:lang="en">Stopping Aspire AppHost {0}...</source>
         <target state="translated">Arrêt de l’AppHost Aspire {0}...</target>
-      </trans-unit>
-      <trans-unit id="++CODE++6f68db105f37fff11ee9a12477fcbade5093d58dc03a4e9ff025f1e5be12a287">
-        <source xml:lang="en">Stopping...</source>
       </trans-unit>
       <trans-unit id="++CODE++e70215bd71702d6c4295bdb8c7e3196913532db9f6d1599e1dd7fdc23470470f">
         <source xml:lang="en">Test run session manager has not been initialized with DCP server connection information.</source>
@@ -1143,9 +1080,6 @@
         <source xml:lang="en">Trust this workspace before attaching a debugger to an Aspire resource.</source>
         <target state="translated">Approuvez cet espace de travail avant d’attacher un débogueur à une ressource Aspire.</target>
       </trans-unit>
-      <trans-unit id="++CODE++c8b6cea7495996ff006f545e5893fd2d4dd07e7c464909bb6492f2bf5387bb2c">
-        <source xml:lang="en">Type: {0}</source>
-      </trans-unit>
       <trans-unit id="++CODE++a2d2091b42cef26cb477c80112d711ac536f9ae9245672e712d989675abcf430">
         <source xml:lang="en">Unable to add folder to workspace: {0}</source>
         <target state="translated">Impossible d’ajouter le dossier à l’espace de travail : {0}</target>
@@ -1180,15 +1114,9 @@
         <source xml:lang="en">Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.</source>
         <target state="translated">Utilisez plutôt Aspire Run ou Debug. Le tableau de bord Spring Boot démarre l’application de manière autonome, qui ne reçoit donc aucun des paramètres de découverte de services, de chaîne de connexion ou d’OpenTelemetry injectés par Aspire.</target>
       </trans-unit>
-      <trans-unit id="++CODE++6536ff3473e8406da83be58fec5561496e99195c4f3f8046ae88a8fdb9d14f15">
-        <source xml:lang="en">Use Aspire Run or Debug instead. rust-analyzer starts Cargo directly, so VS Code does not create or attach to an Aspire AppHost session.</source>
-      </trans-unit>
       <trans-unit id="++CODE++8f8009cbe10511e4f088143bfc3bcf38c2d10e288943026be914c68319b14c8b">
         <source xml:lang="en">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</source>
         <target state="translated">Utilisez plutôt les commandes Aspire. L’extension Java démarre un autre processus Java en dehors de la session Aspire en cours.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++3be100978f9b8db5cb17e1ee381361db0e146b6cab58434e4e2ccf747a5975b8">
-        <source xml:lang="en">Use Aspire controls instead. rust-analyzer starts another Cargo process outside the running Aspire session.</source>
       </trans-unit>
       <trans-unit id="++CODE++4a24aa4e5e4d24a2bc0dd710237ca63b4a62822e2dd539e0bdaae4473e04b544">
         <source xml:lang="en">VS Code did not start the Aspire {0} session for {1}.</source>
@@ -1339,12 +1267,6 @@
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire</source>
         <target state="translated">⚠️ Ne cliquez pas sur les actions Java Run ou Debug, car cet AppHost est déjà en cours d’exécution dans Aspire</target>
       </trans-unit>
-      <trans-unit id="++CODE++c5270dfe04f8e63194175e6f39ceb72263864205dac9a346a2481e9ce0d2f82a">
-        <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; they bypass Aspire</source>
-      </trans-unit>
-      <trans-unit id="++CODE++b92a8f129b97492ce3a051bf0a9ac145776392badd2377c5f5be3ce4c8e51880">
-        <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; this AppHost is already running in Aspire</source>
-      </trans-unit>
       <trans-unit id="++CODE++9fdb83ce1d4d18c97b146074ddcd4aa92b827a0a02f7f4dd0c8c26d1cb870e72">
         <source xml:lang="en">⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire</source>
         <target state="translated">⚠️ Ne démarrez pas cette application à partir du tableau de bord Spring Boot, car celui-ci contourne Aspire</target>
@@ -1385,6 +1307,110 @@
         <source xml:lang="en">{0}: {1}</source>
         <note>Debug session name. {0} is the Go programming language name, not the verb; {1} is the program path.</note>
       </trans-unit>
+      <trans-unit id="++CODE++cd3036dbcdaee0f8e60639e98956b391269c8d8e9b66ae57feb3b0b308b7597c">
+        <source xml:lang="en">AppHost logs</source>
+        <note>Label of the item under an AppHost in the Aspire panel that opens its log file.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++9f17b04446987a5cea576d02c5b0ee0a3f92969a854a92f4369db6b38ad7e7d9">
+        <source xml:lang="en">Aspire Dashboard</source>
+        <note>Name of the debug session that opens the Aspire Dashboard in a browser, shown in the Call Stack view.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++1a28ddc363be8e6a8127b601fc723cdd6717bcf7736318735930fb3efda2da7a">
+        <source xml:lang="en">Aspire debug session is not initialized</source>
+        <note>Error when the Aspire CLI asks the extension to do something before the Aspire debug session has started.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++cc7e085c26ed827cc17bcee2c9614b8ac9613356fe55693db14d798a5fbc6fd6">
+        <source xml:lang="en">Browser</source>
+        <note>Name of the debug session for a browser resource when it has no URL, shown in the Call Stack view.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++3b67b395f8a1232a95fc810fced85671e8ce9551cf96f3b1a14de7f8f03db6a8">
+        <source xml:lang="en">Browser: {0}</source>
+        <note>Name of the debug session for a browser resource, shown in the Call Stack view. {0} is the URL the browser opens.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++9d2f38f4cd46022ebc583849fecb6ad837fcd8c48f00aa66960c81e72dbb384f">
+        <source xml:lang="en">Don't Show Again</source>
+        <note>Button on a notification that stops the notification from appearing again.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++2285b6888267363dd8d114e7e74a00b4faa8389659c9f0cb0564079546e08434">
+        <source xml:lang="en">Encountered an error starting resource: {0}</source>
+        <note>Error notification. {0} is the error message from Aspire, usually in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++6b77935a891a4cbcf2691efe410adf3cb397d6be3d8268dfbe6fd8288c9bfafd">
+        <source xml:lang="en">Endpoints:</source>
+        <note>Heading in the tooltip of a resource in the Aspire panel, followed by a list of the resource's URLs.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++f8125d9cbc9cceeebb937db4e5b404ec09abfa3495c0cd2d0b7ab05771655fe7">
+        <source xml:lang="en">Error fetching running AppHosts: {0}</source>
+        <note>Error shown in the Aspire panel. {0} is the error message from the Aspire CLI, usually in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++3c9b4cf9975a08db7fe88b991f6e6c383be0946176d638df614ebcb97d99bf9b">
+        <source xml:lang="en">Exit Code: {0}</source>
+        <note>Shown next to a stopped resource in the Aspire panel. {0} is the process exit code.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++60c667a7f4c196c5bc242ee553f2eeddc870a37f1a2ba18e1de70a88d3c3b9af">
+        <source xml:lang="en">Failed to open resource command log file {0}: {1}</source>
+        <note>Warning notification. {0} is a log file path. {1} is the error message from the operating system.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++2453eaad9ac6f883d0a796f8e0e822ac85f74152813a3f67aac99e048b582e65">
+        <source xml:lang="en">Health Checks</source>
+        <note>Label of the expandable node under a resource in the Aspire panel that lists its health checks.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++28fb7381029d7c8032b61bd7833c1d42f4ee0e96c5770acaf5735cb6937f4dd2">
+        <source xml:lang="en">Health: {0}</source>
+        <note>Line in the tooltip of a resource in the Aspire panel. {0} is the health status, such as Healthy, and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++c6554419a70b91fc37869c05df5ccc4936a4c9b78f41e10b950392090435ef0d">
+        <source xml:lang="en">Health: {0}/{1}</source>
+        <note>Shown next to a resource in the Aspire panel. {0} is the number of passing health checks and {1} is the total, as in Health: 2/3.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++958815789109ea2040cc4ad2aa2ec75e0630a343d5109db378673b12ec719649">
+        <source xml:lang="en">Open AppHost Log</source>
+        <note>Button on an error notification after a resource command fails. Opens the AppHost log file.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++fabe1e9223b2692cb23ef02f55b650f30b40d96af1852dc182fcc5db6b6985c4">
+        <source xml:lang="en">Open CLI Log</source>
+        <note>Button on an error notification after a resource command fails. Opens the Aspire CLI log file.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++6192886a20c56f2be7823818d71c294038a7b2fbf493822a4e635a861ccc2275">
+        <source xml:lang="en">PID: {0}</source>
+        <note>Shown next to a running AppHost in the Aspire panel. {0} is the operating system process ID.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++8d78ce70a7cb47d190137f827600502214c6db1e5544cd43e2881b061f42c066">
+        <source xml:lang="en">Settings</source>
+        <note>Button on a notification that opens the Settings editor.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++117536bd1222a7cffde05662df65221897e5352fad355b811eb9c11b271f125f">
+        <source xml:lang="en">State: {0}</source>
+        <note>Line in the tooltip of a resource in the Aspire panel. {0} is the resource state, such as Running.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++1fa3d230d943c525de6901eedb0b135c3e71f4ffc13138862b111d47ad9879af">
+        <source xml:lang="en">Status: {0}</source>
+        <note>Shown next to one health check in the Aspire panel. {0} is its status, such as Healthy, and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++92c3d2cfa8fb33b89ec6a5d69e1c5db648063e60911ba668adb04ecb1d6c34d8">
+        <source xml:lang="en">Stopping...</source>
+        <note>Status shown next to an AppHost in the Aspire panel while it is stopping.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++59cf744d1fd5c746117f03a67aadc123c474b828a746923c925dcfd5cac6b3c7">
+        <source xml:lang="en">Type: {0}</source>
+        <note>Line in the tooltip of a resource in the Aspire panel. {0} is the resource type, such as Project or Container, and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++863d371be86f22a1f80121a30b22b2e6d6c91b935c2475f77a9336b8fff0e1c0">
+        <source xml:lang="en">Use Aspire Run or Debug instead. rust-analyzer starts Cargo directly, so VS Code does not create or attach to an Aspire AppHost session.</source>
+        <note>Tooltip of a CodeLens warning above a Rust AppHost's main function. Aspire Run and Debug are Aspire actions. rust-analyzer and Cargo are product names; keep them in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++47b076ba6da37c1f37d013c7d2a2476d5ef9920cf7992d14f1ad9cc74464bac9">
+        <source xml:lang="en">Use Aspire controls instead. rust-analyzer starts another Cargo process outside the running Aspire session.</source>
+        <note>Tooltip of a CodeLens warning above a Rust AppHost's main function. rust-analyzer and Cargo are product names; keep them in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++d335c855fe7970f71ecc11b623a7c8675d12a2e572ed9211f798b2ebae343daa">
+        <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; they bypass Aspire</source>
+        <note>CodeLens warning above a Rust AppHost's main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++68a8d31bb1b1fb4087e7e367b62dc6a60801437377de27e3b30ac3c56b1e0096">
+        <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; this AppHost is already running in Aspire</source>
+        <note>CodeLens warning above a Rust AppHost's main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.</note>
+      </trans-unit>
     </body>
   </file>
   <file original="package" source-language="en" datatype="plaintext" target-language="fr">
@@ -1392,38 +1418,47 @@
       <trans-unit id="command.add">
         <source xml:lang="en">Add an integration</source>
         <target state="translated">Ajouter une intégration</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Adds an Aspire hosting integration package to the AppHost.</note>
       </trans-unit>
       <trans-unit id="extension.title">
         <source xml:lang="en">Aspire</source>
         <target state="translated">Aspire</target>
+        <note>Product name. Don't translate "Aspire".</note>
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.name">
         <source xml:lang="en">Aspire: Launch default AppHost</source>
         <target state="translated">Aspire : Lancez l’AppHost par défaut</target>
+        <note>Name of the default Aspire debug configuration, shown in the Run and Debug dropdown and written into launch.json.</note>
       </trans-unit>
       <trans-unit id="extension.debug.debuggers">
         <source xml:lang="en">Configuration to apply when launching resources of specific types</source>
         <target state="translated">Configuration à appliquer lors du lancement de ressources de types spécifiques</target>
+        <note>Hover help for the "debuggers" property of an Aspire configuration in launch.json. Resource types are values like project or container.</note>
       </trans-unit>
       <trans-unit id="command.configureLaunchJson">
         <source xml:lang="en">Configure launch.json file</source>
         <target state="translated">Configurer le fichier launch.json</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. launch.json is a file name and must stay in English.</note>
       </trans-unit>
       <trans-unit id="command.deploy">
         <source xml:lang="en">Deploy app</source>
         <target state="translated">Déployer l’application</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Runs aspire deploy.</note>
       </trans-unit>
       <trans-unit id="command.init">
         <source xml:lang="en">Initialize Aspire in an existing codebase</source>
         <target state="translated">Initialiser Aspire dans une base de code existante</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Adds Aspire to an app that already exists.</note>
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.description">
         <source xml:lang="en">Launch the effective Aspire AppHost in your workspace</source>
         <target state="translated">Lancez l’AppHost Aspire effectif dans votre espace de travail</target>
+        <note>Description of the default Aspire debug configuration snippet in launch.json IntelliSense.</note>
       </trans-unit>
       <trans-unit id="command.new">
         <source xml:lang="en">New Aspire project</source>
         <target state="translated">Nouveau projet Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Creates a new Aspire project from a template.</note>
       </trans-unit>
       <trans-unit id="extension.description">
         <source xml:lang="en">Official Aspire extension for Visual Studio Code</source>
@@ -1432,546 +1467,682 @@
       <trans-unit id="command.openTerminal">
         <source xml:lang="en">Open Aspire terminal</source>
         <target state="translated">Ouvrir le terminal Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Opens a VS Code terminal set up for the Aspire CLI.</note>
       </trans-unit>
       <trans-unit id="extension.debug.program">
         <source xml:lang="en">Path to the AppHost to run</source>
         <target state="translated">Chemin d’accès à l’AppHost à exécuter</target>
+        <note>Hover help for the "program" property of an Aspire configuration in launch.json.</note>
       </trans-unit>
       <trans-unit id="command.publish">
         <source xml:lang="en">Publish deployment artifacts</source>
         <target state="translated">Publier des artefacts de déploiement</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Runs aspire publish, which generates deployment artifacts without deploying.</note>
       </trans-unit>
       <trans-unit id="command.update">
         <source xml:lang="en">Update integrations</source>
         <target state="translated">Mettre à jour les intégrations</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Updates the Aspire integration packages in the AppHost.</note>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
         <target state="translated">Arguments supplémentaires à transmettre à la commande CLI d’Aspire</target>
+        <note>Hover help for the "args" property of an Aspire configuration in launch.json.</note>
       </trans-unit>
       <trans-unit id="views.appHosts.name">
         <source xml:lang="en">AppHosts</source>
         <target state="translated">AppHosts</target>
+        <note>Title of the AppHosts tree view in the Aspire panel. An AppHost is the Aspire project that defines the app.</note>
       </trans-unit>
       <trans-unit id="mcpServerDefinitionProviders.aspire.label">
         <source xml:lang="en">Aspire</source>
         <target state="translated">Aspire</target>
+        <note>Name of the Aspire MCP server in VS Code's MCP server list. Product name; don't translate "Aspire".</note>
       </trans-unit>
       <trans-unit id="viewsContainers.aspirePanel.title">
         <source xml:lang="en">Aspire</source>
         <target state="translated">Aspire</target>
+        <note>Title of the Aspire panel in the Activity Bar. Product name; don't translate "Aspire".</note>
       </trans-unit>
       <trans-unit id="command.codeLensResourceAction">
         <source xml:lang="en">Aspire resource action</source>
         <target state="translated">Action sur une ressource Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
       </trans-unit>
       <trans-unit id="command.attachDebuggerToResource">
         <source xml:lang="en">Attach debugger</source>
         <target state="translated">Attacher le débogueur</target>
+        <note>Context-menu action on a running resource in the Aspire panel's AppHosts tree. Attaches the VS Code debugger to its process.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription">
         <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</source>
         <target state="translated">Attachez le débogueur de VS Code à une ressource Aspire en cours d’exécution que l’extension a déjà découverte. Cette opération nécessite le chemin relatif à l’espace de travail de l’AppHost et le nom de la ressource. La stratégie automatique par défaut attache actuellement le débogueur à la ressource ; le démarrage et le redémarrage en mode débogage ne sont pas pris en charge.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
         <source xml:lang="en">Attach the debugger to a running Aspire resource.</source>
         <target state="translated">Attachez le débogueur à une ressource Aspire en cours d’exécution.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAutoRestore">
         <source xml:lang="en">Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</source>
         <target state="translated">Exécutez automatiquement « aspire restore » à l’ouverture de l’espace de travail et chaque fois que le fichier « aspire.config.json » est modifié (par exemple, après un changement de branche Git). Cela maintient les packages d’intégration à jour et évite les erreurs dans l’éditeur.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. 'aspire restore' is a command and aspire.config.json is a file name; both must stay in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.closeDashboardOnDebugEnd">
         <source xml:lang="en">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</source>
         <target state="translated">Fermez le navigateur du tableau de bord à la fin de la session de débogage. Fonctionne avec les options de navigateur de débogage (Chrome, Edge, Firefox).</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. Chrome, Edge, and Firefox are browser names.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when debugging starts.</source>
         <target state="translated">Contrôle ce qui se passe avec le tableau de bord Aspire au démarrage du débogage.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor.</note>
       </trans-unit>
       <trans-unit id="extension.debug.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.</source>
         <target state="translated">Contrôle ce qui se passe avec le tableau de bord Aspire au démarrage de cette configuration de débogage. Si ce paramètre n’est pas défini, le paramètre global Aspire : Navigateur du tableau de bord est utilisé.</target>
+        <note>Hover help for the "dashboardBrowser" property of an Aspire configuration in launch.json. "Aspire: Dashboard Browser" is the name of a setting in the Settings editor.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableHotReloadNotification">
         <source xml:lang="en">Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.</source>
         <target state="translated">Contrôle l’affichage par l’extension Aspire d’une notification lorsque le rechargement à chaud du kit de développement C# est désactivé.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. C# Dev Kit is the name of another VS Code extension.</note>
       </trans-unit>
       <trans-unit id="command.copyAppHostPath">
         <source xml:lang="en">Copy AppHost path</source>
         <target state="translated">Copier le chemin d’AppHost</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Copies the AppHost file path to the clipboard.</note>
       </trans-unit>
       <trans-unit id="command.copyLogFilePath">
         <source xml:lang="en">Copy Path</source>
         <target state="translated">Copier le chemin d’accès</target>
+        <note>Context-menu action on an AppHost log file in the Aspire panel's AppHosts tree. Copies the file path to the clipboard.</note>
       </trans-unit>
       <trans-unit id="command.copyEndpointUrl">
         <source xml:lang="en">Copy URL</source>
         <target state="translated">Copier l’URL</target>
+        <note>Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Copies the endpoint URL to the clipboard.</note>
       </trans-unit>
       <trans-unit id="command.copyResourceName">
         <source xml:lang="en">Copy resource name</source>
         <target state="translated">Copier le nom de la ressource</target>
+        <note>Context-menu action on a resource in the Aspire panel's AppHosts tree. Copies the resource name to the clipboard.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.title">
         <source xml:lang="en">Create your first Aspire app</source>
         <target state="translated">Créez votre première application Aspire</target>
+        <note>Title of the walkthrough step that creates a new Aspire app.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.title">
         <source xml:lang="en">Debug AppHost</source>
         <target state="translated">Déboguer l’AppHost</target>
+        <note>Title of the walkthrough step that runs the AppHost with the debugger attached. Imperative.</note>
       </trans-unit>
       <trans-unit id="command.debugAppHost">
         <source xml:lang="en">Debug AppHost</source>
         <target state="translated">Déboguer l’AppHost</target>
+        <note>Action that runs an AppHost with the debugger attached. Shown in the Aspire panel, the Explorer context menu, and the editor's Run menu.</note>
       </trans-unit>
       <trans-unit id="command.codeLensDebugPipelineStep">
         <source xml:lang="en">Debug Aspire pipeline step</source>
         <target state="translated">Déboguer l’étape de pipeline Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.displayName">
         <source xml:lang="en">Debug Aspire resource</source>
         <target state="translated">Déboguer la ressource Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="command.debugPipelineStepAppHost">
         <source xml:lang="en">Debug pipeline step</source>
         <target state="translated">Déboguer l’étape de pipeline</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline with the debugger attached.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description">
         <source xml:lang="en">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</source>
         <target state="translated">Stratégie de débogage. « auto » sélectionne automatiquement l’action sûre disponible, qui est actuellement l’attachement. « attach » attache uniquement un débogueur ; le démarrage et le redémarrage des ressources ne sont pas pris en charge.</target>
+        <note>Description of the "strategy" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. auto and attach are input values and must stay in English.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.description">
         <source xml:lang="en">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</source>
         <target state="translated">Définissez votre application distribuée dans le code, exécutez-la depuis VS Code et visualisez l’ensemble du système dans le tableau de bord Aspire.</target>
+        <note>Text of the first walkthrough step. Aspire Dashboard is a product feature name.</note>
       </trans-unit>
       <trans-unit id="command.deployAppHost">
         <source xml:lang="en">Deploy AppHost</source>
         <target state="translated">Déployer AppHost</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire deploy for that AppHost.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.none">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
         <target state="translated">Ne faites rien : l’URL du tableau de bord s’affiche toujours dans le terminal et reste accessible depuis le panneau Aspire.</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "none" value.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.off">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal.</source>
         <target state="translated">Ne faites rien — l’URL du tableau de bord reste affichée dans le terminal.</target>
+        <note>Description of the "off" value of a legacy Aspire Dashboard setting, shown in the Settings editor dropdown.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableSettingsFileCreationPromptOnStartup">
         <source xml:lang="en">Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.</source>
         <target state="translated">Activez la recherche d’AppHost lors de l’activation de l’extension et invitez l’utilisateur à configurer .aspire/settings.json.appHostPath s’il n’existe pas dans l’espace de travail.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. .aspire/settings.json and appHostPath are a file path and a property name and must stay in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDcpDebugLogging">
         <source xml:lang="en">Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.</source>
         <target state="translated">Activez la journalisation du débogage de Developer Control Plane (DCP) pour les applications Aspire. Les journaux sont stockés dans le dossier .aspire/dcp/logs-{debugSessionId} de l’espace de travail.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. Developer Control Plane (DCP) is the name of an Aspire component. Keep the folder path .aspire/dcp/logs-{debugSessionId} exactly as written; {debugSessionId} is not a translation placeholder.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireCliDebugLogging">
         <source xml:lang="en">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</source>
         <target state="translated">Activez la journalisation du débogage dans la console pour les commandes CLI d’Aspire exécutées par l’extension. Les fichiers journaux de la CLI sont stockés dans le dossier logs du répertoire d’accueil d’Aspire (~/.aspire/logs par défaut).</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. ~/.aspire/logs is a folder path and must stay in English.</note>
       </trans-unit>
       <trans-unit id="extension.debug.env">
         <source xml:lang="en">Environment variables to set when launching the Aspire AppHost</source>
         <target state="translated">Variables d’environnement à définir lors du lancement de l’AppHost Aspire</target>
+        <note>Hover help for the "env" property of an Aspire configuration in launch.json.</note>
       </trans-unit>
       <trans-unit id="command.executeResourceCommandItem">
         <source xml:lang="en">Execute command</source>
         <target state="translated">Exécuter la commande</target>
+        <note>Context-menu action on one custom resource command in the Aspire panel's AppHosts tree. Runs that command.</note>
       </trans-unit>
       <trans-unit id="command.do">
         <source xml:lang="en">Execute pipeline step (aspire do)</source>
         <target state="translated">Exécuter l’étape de pipeline (aspire do)</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. "aspire do" is an Aspire CLI command and must stay in English.</note>
       </trans-unit>
       <trans-unit id="command.executeResourceCommand">
         <source xml:lang="en">Execute resource command</source>
         <target state="translated">Exécuter la commande sur la ressource</target>
+        <note>Context-menu action on a resource in the Aspire panel's AppHosts tree. Opens a list of custom commands that the resource defines.</note>
       </trans-unit>
       <trans-unit id="command.expandAll">
         <source xml:lang="en">Expand all resources</source>
         <target state="translated">Développer toutes les ressources</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Expands every resource under it.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.displayName">
         <source xml:lang="en">Explain Aspire launch failure</source>
         <target state="translated">Expliquer l’échec du lancement d’Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.userDescription">
         <source xml:lang="en">Explain the latest safely recorded launch failure for an Aspire AppHost.</source>
         <target state="translated">Expliquez le dernier échec de lancement enregistré de manière sécurisée pour un AppHost Aspire.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.modelDescription">
         <source xml:lang="en">Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.</source>
         <target state="translated">Expliquez le dernier échec de lancement, après suppression des données sensibles, enregistré pour un AppHost découvert. Le résultat contient uniquement des catégories d’échec à portée limitée et des actions recommandées prédéfinies ; il ne retourne jamais d’erreurs brutes, de journaux, de sortie, d’arguments, de variables d’environnement, d’URL, d’identificateurs de processus ni de configurations de débogage.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="command.settings">
         <source xml:lang="en">Extension settings</source>
         <target state="translated">Paramètres d’extension</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Opens this extension's settings in the Settings editor.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.displayName">
         <source xml:lang="en">Get Aspire Hot Reload status</source>
         <target state="translated">Obtenir l’état du rechargement à chaud d’Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs. Hot Reload is a feature name.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.displayName">
         <source xml:lang="en">Get Aspire debug session status</source>
         <target state="translated">Obtenir l’état de la session de débogage Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.userDescription">
         <source xml:lang="en">Get bounded status for an Aspire AppHost or resource.</source>
         <target state="translated">Obtenez l’état limité d’un AppHost ou d’une ressource Aspire.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.title">
         <source xml:lang="en">Get started with Aspire</source>
         <target state="translated">Démarrage avec Aspire</target>
+        <note>Title of the Aspire walkthrough on the VS Code Welcome page.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.description">
         <source xml:lang="en">Go from a workspace to a running, observable distributed app.</source>
         <target state="translated">Passez d’un espace de travail à une application distribuée observable en cours d’exécution.</target>
+        <note>Subtitle of the Aspire walkthrough on the VS Code Welcome page. A distributed app is made of several services that work together.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.mode.description">
         <source xml:lang="en">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</source>
         <target state="translated">Comment démarrer l’AppHost : « run » le démarre sans attacher le débogueur ; « debug » le démarre avec le débogueur attaché.</target>
+        <note>Description of the "mode" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. 'run' and 'debug' are input values and must stay in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableDebugConfigEnvironmentLogging">
         <source xml:lang="en">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</source>
         <target state="translated">Incluez des variables d’environnement dans la journalisation des configurations de session de débogage. Cela peut aider à diagnostiquer les problèmes liés à l’environnement, mais peut exposer des informations sensibles dans les journaux.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.modelDescription">
         <source xml:lang="en">Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.</source>
         <target state="translated">Inspectez l’état à portée limitée d’un AppHost Aspire découvert et contrôlé par l’éditeur ou par un processus externe, éventuellement pour un nom de ressource précis. Les résultats concernant les ressources incluent uniquement le type de ressource, l’état d’exécution, l’état d’intégrité, le code de sortie et la source ; l’outil ne retourne jamais de journaux, de sortie, d’identificateurs de processus, de configurations de débogage, d’URL ni de données de ressource arbitraires.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="command.installCli">
         <source xml:lang="en">Install Aspire CLI</source>
         <target state="translated">Installer l’interface de ligne de commande Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. The Aspire CLI is the aspire command-line tool.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.title">
         <source xml:lang="en">Install the Aspire CLI</source>
         <target state="translated">Installer l’interface de ligne de commande Aspire</target>
+        <note>Title of the walkthrough step that installs the aspire command-line tool.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.title">
         <source xml:lang="en">Keep building</source>
         <target state="translated">Continuer à générer</target>
+        <note>Title of the last walkthrough step, which links to more things to try.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugChrome">
         <source xml:lang="en">Launch Chrome as a debug session (auto-closes when debugging ends).</source>
         <target state="translated">Lancez Chrome dans le cadre d’une session de débogage (le navigateur se ferme automatiquement à la fin du débogage).</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "debugChrome" value. Chrome is a browser name.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugFirefox">
         <source xml:lang="en">Launch Firefox as a debug session (requires Firefox Debugger extension).</source>
         <target state="translated">Lancez Firefox en tant que session de débogage (nécessite l’extension Firefox Debugger).</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "debugFirefox" value. Firefox and Firefox Debugger are product names.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugEdge">
         <source xml:lang="en">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</source>
         <target state="translated">Lancez Microsoft Edge dans le cadre d’une session de débogage (le navigateur se ferme automatiquement à la fin du débogage).</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "debugEdge" value. Microsoft Edge is a browser name.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch">
         <source xml:lang="en">Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.</source>
         <target state="translated">Paramètre hérité qui contrôle le comportement de lancement du tableau de bord Aspire. Utilisez plutôt Aspire: Dashboard Browser. Les valeurs'none' ou'notificatio' explicitement configurées pour Aspire: Dashboard Browser sont prioritaires. Dans les autres cas, les valeurs héritées'notification' ou'off' remplacent les choix d’ouverture du navigateur. Le lancement utilise Aspire: Dashboard Browser et, pour des raisons de compatibilité, revient au navigateur intégré de VS Code si nécessaire.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. Aspire: Dashboard Browser is the name of another setting; none, notification, off, and launch are setting values and must stay in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.displayName">
         <source xml:lang="en">List Aspire debug sessions</source>
         <target state="translated">Répertorier les sessions de débogage Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.modelDescription">
         <source xml:lang="en">List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.</source>
         <target state="translated">Répertoriez les AppHosts Aspire actifs et découverts, contrôlés par cet éditeur, sous forme de résumés à portée limitée au niveau de l’AppHost. Le nombre de résultats est plafonné et ceux-ci incluent uniquement le chemin sécurisé de l’AppHost, son état, son mode et son contrôleur. L’outil ne lit et ne retourne jamais les ressources enfants, les identificateurs de processus, les configurations de débogage brutes, la sortie, les journaux, les URL, les variables d’environnement, les arguments ni les données de session arbitraires.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.userDescription">
         <source xml:lang="en">List bounded active Aspire AppHosts controlled by this editor.</source>
         <target state="translated">Répertoriez les AppHosts Aspire actifs associés à cet éditeur.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.resourceName.description">
         <source xml:lang="en">Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.</source>
         <target state="translated">Nom d’une ressource en cours d’exécution de l’AppHost sélectionné. Les noms de ressources sont limités à 256 caractères.</target>
+        <note>Description of the "resourceName" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="command.viewAppHostLogFile">
         <source xml:lang="en">Open AppHost logs file</source>
         <target state="translated">Ouvrir le fichier journal de l’AppHost</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's log file in the editor.</note>
       </trans-unit>
       <trans-unit id="command.openAppHostSource">
         <source xml:lang="en">Open AppHost source</source>
         <target state="translated">Ouvrir le code source de l’AppHost</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.displayName">
         <source xml:lang="en">Open Aspire Dashboard</source>
         <target state="translated">Ouvrir le tableau de bord Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="command.codeLensOpenDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
         <target state="translated">Ouvrir le tableau de bord Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
       </trans-unit>
       <trans-unit id="command.openDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
         <target state="translated">Ouvrir le tableau de bord Aspire</target>
+        <note>Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard, a web page.</note>
       </trans-unit>
       <trans-unit id="command.openDashboardToSide">
         <source xml:lang="en">Open Aspire Dashboard to the Side</source>
         <target state="translated">Ouvrir le tableau de bord Aspire dans le volet latéral</target>
+        <note>Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard in an editor tab beside the current one.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.displayName">
         <source xml:lang="en">Open Aspire Output</source>
         <target state="translated">Ouvrir la sortie Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="command.openGlobalSettings">
         <source xml:lang="en">Open global Aspire settings</source>
         <target state="translated">Ouvrir les paramètres généraux d’Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Opens the user-wide Aspire settings file.</note>
       </trans-unit>
       <trans-unit id="command.openInIntegratedBrowser">
         <source xml:lang="en">Open in VS Code</source>
         <target state="translated">Ouvrir dans VS Code</target>
+        <note>Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in VS Code's built-in browser.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.integratedBrowser">
         <source xml:lang="en">Open in VS Code's integrated browser (does not auto-close).</source>
         <target state="translated">Ouvrez dans le navigateur intégré de VS Code (ne se ferme pas automatiquement).</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "integratedBrowser" value.</note>
       </trans-unit>
       <trans-unit id="command.openInExternalBrowser">
         <source xml:lang="en">Open in browser</source>
         <target state="translated">Ouvrir dans le navigateur</target>
+        <note>Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in the system's default browser.</note>
       </trans-unit>
       <trans-unit id="command.openLocalSettings">
         <source xml:lang="en">Open local Aspire settings</source>
         <target state="translated">Ouvrir les paramètres locaux d’Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Opens the Aspire settings file for the current workspace.</note>
       </trans-unit>
       <trans-unit id="command.openResourceSource">
         <source xml:lang="en">Open resource source</source>
         <target state="translated">Ouvrir le code source de la ressource</target>
+        <note>Context-menu action on a resource in the Aspire panel's AppHosts tree. Opens the code that declares the resource.</note>
       </trans-unit>
       <trans-unit id="command.openResourceTerminal">
         <source xml:lang="en">Open terminal</source>
         <target state="translated">Ouvrir le terminal</target>
+        <note>Context-menu action on a container resource in the Aspire panel's AppHosts tree. Opens a terminal inside the container.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.modelDescription">
         <source xml:lang="en">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</source>
         <target state="translated">Ouvrez le tableau de bord Aspire d’un AppHost découvert en cours d’exécution et contrôlé par cet éditeur, à l’aide du navigateur ou du mode de présentation des notifications explicitement configuré. Si aucun n’est configuré, utilisez le navigateur externe par défaut. Cette opération modifie l’interface utilisateur de l’éditeur ou du navigateur. Le résultat indique uniquement si le tableau de bord a été ouvert et précise le mode de présentation utilisé. Il ne retourne jamais l’URL du tableau de bord.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.userDescription">
         <source xml:lang="en">Open the Aspire Dashboard for an AppHost controlled by this editor.</source>
         <target state="translated">Ouvrez le tableau de bord Aspire d’un AppHost contrôlé par cet éditeur.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.modelDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.</source>
         <target state="translated">Après confirmation, ouvrez le panneau Sortie de VS Code et sélectionnez le canal de sortie de l’extension Aspire dans Visual Studio Code, sans lire ni renvoyer son contenu.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English. Aspire Extension is the name of an Output channel.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.userDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.</source>
         <target state="translated">Ouvrez le panneau Sortie de VS Code et sélectionnez le canal de sortie de l’extension Aspire, sans en renvoyer le contenu.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker. Aspire Extension is the name of an Output channel.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.</source>
         <target state="translated">Nom exact facultatif de la ressource Aspire à signaler. La ressource doit déjà exister dans un AppHost actif. Si ce nom est omis, l’outil signale uniquement les cas où une seule ressource est déboguée sans ambiguïté par cet éditeur.</target>
+        <note>Description of the "resourceName" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.</source>
         <target state="translated">Nom exact facultatif d’une ressource Aspire dans l’AppHost sélectionné. La ressource doit déjà exister dans le modèle AppHost.</target>
+        <note>Description of the "resourceName" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.launchProfile.description">
         <source xml:lang="en">Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.</source>
         <target state="translated">Nom de profil de lancement facultatif du fichier launchSettings.json de l’AppHost. Utilisez le nom du profil exactement tel qu’il est écrit.</target>
+        <note>Description of the "launchProfile" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. launchSettings.json is a file name.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.appHostPath.description">
         <source xml:lang="en">Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.</source>
         <target state="translated">Chemin relatif à l’espace de travail, facultatif, d’un AppHost qu’Aspire a déjà découvert dans cet espace de travail, par exemple 'AppHost/AppHost.csproj' ou 'apphost.cs'. La valeur doit correspondre exactement à l’un des AppHosts découverts. Les chemins arbitraires, les chemins absolus et les fichiers qu’Aspire n’a pas découverts sont rejetés. Dans un espace de travail multiracine, faites toujours précéder le chemin du nom du dossier de l’espace de travail, par exemple 'backend/AppHost/AppHost.csproj'. Si cette valeur est omise, l’outil recherche tous les AppHosts actifs contrôlés par cet éditeur.</target>
+        <note>Description of the "appHostPath" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
         <target state="translated">Intervalle d’interrogation, en millisecondes, pour récupérer les AppHosts en cours d’exécution et synchroniser le flux d’état en temps réel. Minimum : 1 000.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. This is the older name of the same setting.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
         <target state="translated">Intervalle d’interrogation, en millisecondes, pour récupérer les AppHosts en cours d’exécution et synchroniser le flux d’état en temps réel. Minimum : 1 000.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</source>
         <target state="translated">Préférez cet outil à l’appel des commandes de cycle de vie de l’AppHost Aspire dans un terminal lorsque VS Code est actif. Démarrez un AppHost Aspire qu’Aspire a déjà découvert dans l’espace de travail actuel, en utilisant le cycle de débogage de l’éditeur. Cette opération nécessite le chemin relatif à l’espace de travail de l’un des AppHosts découverts. Les chemins absolus sont rejetés. Vous devez également indiquer s’il doit être démarré en mode « run » (sans débogueur attaché) ou en mode « debug » (avec débogueur attaché). L’option facultative « isolated » démarre l’AppHost avec des ports aléatoires et des secrets utilisateur isolés ; si vous ne la spécifiez pas, les arborescences de travail Git liées démarrent automatiquement en mode isolé afin d’éviter tout conflit avec le répertoire de travail principal. La valeur explicite true ou false remplace cette déduction. L’option facultative « launchProfile » sélectionne un profil du fichier launchSettings.json de l’AppHost en fonction de son nom exact. Cette opération ne crée pas, ne sélectionne pas et ne devine pas d’AppHost : si le chemin ne désigne pas un AppHost découvert ou en désigne plusieurs, l’appel échoue et le résultat répertorie les AppHosts que vous pouvez transmettre. Si l’AppHost est déjà en cours de démarrage ou d’exécution, aucun second processus n’est démarré. Un nouveau lancement réussi inclut la valeur effective vérifiée de « isolated » ; les résultats idempotents ou incertains l’omettent.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</source>
         <target state="translated">Préférez cet outil à l’appel des commandes de cycle de vie de l’AppHost Aspire dans un terminal lorsque VS Code est actif. Arrêtez un AppHost Aspire en cours d’exécution qu’Aspire a déjà découvert dans l’espace de travail actuel. Cette opération nécessite le chemin relatif à l’espace de travail de l’un des AppHosts découverts. Les chemins absolus sont rejetés. Les AppHosts démarrés par cet éditeur sont arrêtés au moyen du cycle de vie de débogage coordonné. Les AppHosts démarrés en dehors de l’éditeur sont arrêtés à l’aide de'aspire stop --apphost' pour le même chemin découvert. L’extension ne force jamais l’arrêt de processus arbitraires. Si elle ne peut pas déterminer si l’AppHost est en cours d’exécution, l’appel échoue au lieu d’indiquer qu’aucun processus n’est en cours d’exécution.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English.</note>
       </trans-unit>
       <trans-unit id="command.publishAppHost">
         <source xml:lang="en">Publish AppHost</source>
         <target state="translated">Publier l’AppHost</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire publish for that AppHost.</note>
       </trans-unit>
       <trans-unit id="command.refreshAppHosts">
         <source xml:lang="en">Refresh AppHosts</source>
         <target state="translated">Actualiser les AppHosts</target>
+        <note>Refresh button in the AppHosts view title bar when it shows the AppHosts in this workspace.</note>
       </trans-unit>
       <trans-unit id="command.globalRefreshAppHosts">
         <source xml:lang="en">Refresh running AppHosts</source>
         <target state="translated">Actualiser les AppHosts en cours d’exécution</target>
+        <note>Refresh button in the AppHosts view title bar when it shows all AppHosts running on the machine.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.modelDescription">
         <source xml:lang="en">Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.</source>
         <target state="translated">Indiquez si le Rechargement à chaud du kit de développement C# est activé dans cette fenêtre et s’il est potentiellement applicable à une ressource Aspire, et ce qu’il faut faire à la place si ce n’est pas le cas. Lecture seule : il ne s’applique jamais, déclenche ou vérifie une modification du code, et ne signale jamais qu’une modification a atteint un processus en cours d’exécution. Prend éventuellement un nom de ressource Aspire exact et le chemin relatif de l’espace de travail d’un AppHost découvert. Lorsque le nom est omis, l’outil ne répond que si une seule ressource est déboguée sans ambiguïté par cet éditeur, et signale sinon que la cible n’est pas disponible au lieu de deviner. Quand le chemin AppHost est omis, tous les AppHost actifs contrôlés par cet éditeur sont pris en compte. Passez-le donc pour lever l’ambiguïté d’un nom de ressource utilisé par plusieurs AppHosts contrôlés par l’éditeur. Un hôte d’application explicitement sélectionné et contrôlé par un processus externe ne peut pas être fermé sans lire ses ressources. Les ressources que cet éditeur ne débogue pas ne sont jamais applicables au Rechargement à chaud. Le résultat contient l’état activé, si le Rechargement à chaud est potentiellement applicable, qui contrôle l’AppHost, les identificateurs de preuve limitée et un secours ordonné qui redémarre d’abord la ressource affectée et reconstruit et redémarre l’AppHost uniquement lorsque le redémarrage de la ressource n’est pas suffisant. Il ne renvoie jamais de valeurs de paramètre, de chemins d’accès aux fichiers, d’URL, de variables d’environnement, d’identificateurs de processus, de journaux, de configurations de débogage ou de données de ressources arbitraires.</target>
+        <note>Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English. C# Dev Kit and Hot Reload are product and feature names.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.userDescription">
         <source xml:lang="en">Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.</source>
         <target state="translated">Indiquez si le rechargement à chaud est activé et peut s’appliquer à une ressource Aspire, ainsi que ce qu’il faut redémarrer dans le cas contraire.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker. Hot Reload is a feature name.</note>
       </trans-unit>
       <trans-unit id="command.restartResource">
         <source xml:lang="en">Restart</source>
         <target state="translated">Redémarrer</target>
+        <note>Context-menu action on a resource in the Aspire panel's AppHosts tree. Imperative verb.</note>
       </trans-unit>
       <trans-unit id="command.restore">
         <source xml:lang="en">Restore packages</source>
         <target state="translated">Restaurer des packages</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Runs aspire restore, which restores the AppHost's integration packages.</note>
       </trans-unit>
       <trans-unit id="command.codeLensRevealAppHost">
         <source xml:lang="en">Reveal AppHost in Aspire panel</source>
         <target state="translated">Afficher AppHost dans le panneau Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the AppHost in the Aspire panel.</note>
       </trans-unit>
       <trans-unit id="command.codeLensRevealResource">
         <source xml:lang="en">Reveal resource in Aspire panel</source>
         <target state="translated">Afficher la ressource dans le panneau Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the resource in the Aspire panel.</note>
       </trans-unit>
       <trans-unit id="command.runAppHost">
         <source xml:lang="en">Run AppHost</source>
         <target state="translated">Exécuter l’AppHost</target>
+        <note>Action that runs an AppHost without the debugger. Shown in the Aspire panel, the Explorer context menu, and the editor's Run menu.</note>
       </trans-unit>
       <trans-unit id="command.runPipelineStepAppHost">
         <source xml:lang="en">Run pipeline step</source>
         <target state="translated">Exécuter une étape du pipeline</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline.</note>
       </trans-unit>
       <trans-unit id="views.appHosts.loading">
         <source xml:lang="en">Searching for AppHosts...</source>
         <target state="translated">Recherche d’AppHosts…</target>
+        <note>Message in the empty AppHosts view while the extension looks for AppHosts.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.title">
         <source xml:lang="en">See the whole system</source>
         <target state="translated">Voir l’ensemble du système</target>
+        <note>Title of the walkthrough step about the Aspire Dashboard, which shows every service in the app.</note>
       </trans-unit>
       <trans-unit id="command.createWithAspire">
         <source xml:lang="en">Set up Aspire</source>
         <target state="translated">Configurer Aspire</target>
+        <note>Button in the Aspire panel's title bar that creates a new Aspire project or adds Aspire to the current one.</note>
       </trans-unit>
       <trans-unit id="command.installDebuggerExtension">
         <source xml:lang="en">Set up debugger support</source>
         <target state="translated">Configurer la prise en charge du débogueur</target>
+        <note>Action from a prompt that installs the VS Code extension needed to debug a resource's language.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableCodeLens">
         <source xml:lang="en">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</source>
         <target state="translated">Affichez les actions CodeLens (état, redémarrage, arrêt, journaux) en ligne au-dessus des déclarations de ressources dans les fichiers AppHost.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. CodeLens is a VS Code feature name.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
         <target state="translated">Afficher une notification avec un lien pour ouvrir le tableau de bord.</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "notification" value.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
         <target state="translated">Afficher une notification avec un lien pour ouvrir le tableau de bord.</target>
+        <note>Description of the "notification" value of a legacy Aspire Dashboard setting, shown in the Settings editor dropdown.</note>
       </trans-unit>
       <trans-unit id="command.switchToGlobalView">
         <source xml:lang="en">Show all running AppHosts</source>
         <target state="translated">Afficher tous les AppHosts en cours d’exécution</target>
+        <note>Button in the AppHosts view title bar that switches to all AppHosts running on the machine.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableGutterDecorations">
         <source xml:lang="en">Show colored status dots in the editor gutter next to resource declarations in AppHost files.</source>
         <target state="translated">Affichez des points d’état colorés dans la gouttière de l’éditeur, à côté des déclarations de ressources dans les fichiers AppHost.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. The gutter is the margin to the left of the line numbers in the editor.</note>
       </trans-unit>
       <trans-unit id="command.switchToWorkspaceView">
         <source xml:lang="en">Show workspace AppHosts</source>
         <target state="translated">Afficher les AppHosts de l’espace de travail</target>
+        <note>Button in the AppHosts view title bar that switches back to the AppHosts in this workspace.</note>
       </trans-unit>
       <trans-unit id="command.startResource">
         <source xml:lang="en">Start</source>
         <target state="translated">Commencer</target>
+        <note>Context-menu action on a stopped resource in the Aspire panel's AppHosts tree. Imperative verb.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.displayName">
         <source xml:lang="en">Start Aspire AppHost</source>
         <target state="translated">Démarrer l’AppHost Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.userDescription">
         <source xml:lang="en">Start an Aspire AppHost from this workspace in run or debug mode.</source>
         <target state="translated">Démarrez un AppHost Aspire depuis cet espace de travail en mode Exécution ou Débogage.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="command.stopResource">
         <source xml:lang="en">Stop</source>
         <target state="translated">Arrêter</target>
+        <note>Context-menu action on a running resource in the Aspire panel's AppHosts tree. Imperative verb.</note>
       </trans-unit>
       <trans-unit id="command.stopAppHost">
         <source xml:lang="en">Stop</source>
         <target state="translated">Arrêter</target>
+        <note>Context-menu action on a running AppHost in the Aspire panel's AppHosts tree. Imperative verb.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.displayName">
         <source xml:lang="en">Stop Aspire AppHost</source>
         <target state="translated">Arrêter l’AppHost Aspire</target>
+        <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.userDescription">
         <source xml:lang="en">Stop a running Aspire AppHost from this workspace.</source>
         <target state="translated">Arrêter un AppHost Aspire en cours d’exécution dans cet espace de travail.</target>
+        <note>Short description of the tool, shown to users in the GitHub Copilot Chat tool picker.</note>
       </trans-unit>
       <trans-unit id="extension.debug.command">
         <source xml:lang="en">The Aspire CLI command to execute (run, deploy, publish, or do)</source>
         <target state="translated">Commande CLI d’Aspire à exécuter (run, deploy, publish ou do)</target>
+        <note>Hover help for the "command" property of an Aspire configuration in launch.json. run, deploy, publish, and do are Aspire CLI command names and must stay in English.</note>
       </trans-unit>
       <trans-unit id="extension.debug.launchProfile">
         <source xml:lang="en">The launch profile to use when running the Aspire AppHost.</source>
         <target state="translated">Profil de lancement à utiliser lors de l’exécution de l’AppHost Aspire.</target>
+        <note>Hover help for the "launchProfile" property of an Aspire configuration in launch.json. A launch profile is a named entry in launchSettings.json.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.aspireCliExecutablePath">
         <source xml:lang="en">The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.</source>
         <target state="translated">Chemin d’accès à l’exécutable de la CLI Aspire. Utilisez « ${workspaceFolder} » pour le dossier de l’espace de travail de l’opération ou « ${workspaceFolder:name} » pour un dossier nommé. Si ce chemin n’est pas défini, l’extension tente d’utiliser « aspire » depuis le PATH système.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. Keep '${workspaceFolder}', '${workspaceFolder:name}', and 'aspire' exactly as written; they are variables and a command name.</note>
       </trans-unit>
       <trans-unit id="extension.debug.step">
         <source xml:lang="en">The pipeline step name to execute when command is 'do'</source>
         <target state="translated">Nom de l’étape du pipeline à exécuter lorsque la commande est « do »</target>
+        <note>Hover help for the "step" property of an Aspire configuration in launch.json. 'do' is an Aspire CLI command name and must stay in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval.deprecated">
         <source xml:lang="en">This setting has been renamed to aspire.appHostsPollingInterval.</source>
         <target state="translated">Ce paramètre a été renommé aspire.appHostsPollingInterval.</target>
+        <note>Warning shown in the Settings editor on a renamed setting. aspire.appHostsPollingInterval is a setting ID and must stay in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostDiscoveryTimeoutMs">
         <source xml:lang="en">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</source>
         <target state="translated">Délai d’expiration, en millisecondes, des commandes CLI d’Aspire qui recherchent les projets AppHost. La recherche en continu réinitialise ce délai lorsqu’elle reçoit une sortie et sa durée d’exécution maximale est de cinq minutes. Minimum : 1 000.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor.</note>
       </trans-unit>
       <trans-unit id="command.updateSelf">
         <source xml:lang="en">Update Aspire CLI</source>
         <target state="translated">Mettre à jour l’interface de ligne de commande Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Updates the Aspire CLI itself.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.launch">
         <source xml:lang="en">Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.</source>
         <target state="translated">Utilisez le comportement configuré du navigateur du tableau de bord et, en cas d’échec, le navigateur intégré de VS Code pour assurer la compatibilité.</target>
+        <note>Description of the "launch" value of a legacy Aspire Dashboard setting, shown in the Settings editor dropdown.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.openExternalBrowser">
         <source xml:lang="en">Use the system default browser (cannot auto-close).</source>
         <target state="translated">Utilisez le navigateur par défaut du système (ne peut pas se fermer automatiquement).</target>
+        <note>Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the "openExternalBrowser" value.</note>
       </trans-unit>
       <trans-unit id="command.verifyCliInstalled">
         <source xml:lang="en">Verify Aspire CLI installation</source>
         <target state="translated">Vérifier l’installation de l’interface de ligne de commande Aspire</target>
+        <note>Command title in the Command Palette, shown after the "Aspire" category. Checks that the aspire command-line tool can run.</note>
       </trans-unit>
       <trans-unit id="command.codeLensViewAppHostLogs">
         <source xml:lang="en">View Aspire AppHost logs</source>
         <target state="translated">Afficher les journaux d’AppHost Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
       </trans-unit>
       <trans-unit id="command.codeLensViewLogs">
         <source xml:lang="en">View Aspire resource logs</source>
         <target state="translated">Afficher les journaux des ressources Aspire</target>
+        <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label.</note>
       </trans-unit>
       <trans-unit id="command.viewResourceLogs">
         <source xml:lang="en">View logs</source>
         <target state="translated">Afficher les journaux d’activité</target>
+        <note>Context-menu action on a resource in the Aspire panel's AppHosts tree. Shows the resource's console output.</note>
       </trans-unit>
       <trans-unit id="command.viewAppHostSource">
         <source xml:lang="en">View source</source>
         <target state="translated">Afficher la source</target>
+        <note>Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description">
         <source xml:lang="en">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</source>
         <target state="translated">Lorsque la valeur est true, démarrez avec des ports aléatoires et des secrets utilisateur isolés. Lorsque la valeur est false, n’isolez rien. Si la valeur est omise, les arborescences de travail Git liées démarrent automatiquement en mode isolé.</target>
+        <note>Description of the "isolated" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.registerMcpServerInWorkspace">
         <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</source>
         <target state="translated">Indiquez s’il faut inscrire le serveur MCP Aspire lorsqu’un espace de travail est ouvert. Cette option est activée par défaut ; définissez-la sur false pour vous désinscrire.</target>
+        <note>Description of an Aspire setting in the VS Code Settings editor. MCP (Model Context Protocol) is a protocol name; false is a setting value and must stay in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHost.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</source>
         <target state="translated">Chemin relatif à l’espace de travail d’un AppHost qu’Aspire a déjà découvert dans cet espace de travail, par exemple 'AppHost/AppHost.csproj' ou 'apphost.cs'. La valeur doit correspondre exactement à l’un des AppHosts découverts. Les chemins arbitraires, les chemins absolus et les fichiers qu’Aspire n’a pas découverts sont rejetés. Dans un espace de travail multiracine, faites toujours précéder le chemin du nom du dossier de l’espace de travail, par exemple 'backend/AppHost/AppHost.csproj'.</target>
+        <note>Description of the "appHostPath" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.</source>
         <target state="translated">Chemin relatif à l’espace de travail d’un AppHost qu’Aspire a déjà recherché. Les chemins absolus et les chemins qu’Aspire n’a pas recherchés sont rejetés. Dans un espace de travail multiracine, faites précéder le chemin du nom du dossier de l’espace de travail.</target>
+        <note>Description of the "appHostPath" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.title">
         <source xml:lang="en">Your whole app, one F5 away</source>
         <target state="translated">Toute votre application, accessible d’une simple pression sur F5</target>
+        <note>Title of the first walkthrough step. F5 is the keyboard key that starts debugging in VS Code; keep it as F5.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.description">
         <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.

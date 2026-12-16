@@ -12,8 +12,8 @@ export const codespacesUrl = (url: string) => vscode.l10n.t('Codespaces: {0}', u
 export const directLink = vscode.l10n.t('Open local URL');
 export const codespacesLink = vscode.l10n.t('Open codespaces URL');
 export const openAspireDashboard = vscode.l10n.t('Launch Aspire Dashboard');
-export const settingsLabel = vscode.l10n.t('Settings');
-export const aspireDashboard = vscode.l10n.t('Aspire Dashboard');
+export const settingsLabel = vscode.l10n.t({ message: 'Settings', comment: 'Button on a notification that opens the Settings editor.' });
+export const aspireDashboard = vscode.l10n.t({ message: 'Aspire Dashboard', comment: 'Name of the debug session that opens the Aspire Dashboard in a browser, shown in the Call Stack view.' });
 export const noWorkspaceOpen = vscode.l10n.t('No workspace is open. Please open a folder or workspace before running this command.');
 export const failedToShowPromptEmpty = vscode.l10n.t('Failed to show prompt, text was empty.');
 export const rpcServerAddressError = vscode.l10n.t('Failed to get RPC server address. The extension may not function correctly.');
@@ -65,7 +65,7 @@ export const prebuiltProjectOutputMissing = (projectPath: string, outputPath: st
 export const unsupportedResourceType = (type: string) => vscode.l10n.t('Attempted to start unsupported resource type: {0}.', type);
 export const rpcServerNotInitialized = vscode.l10n.t('RPC server is not initialized.');
 export const extensionContextNotInitialized = vscode.l10n.t('Extension context is not initialized.');
-export const aspireDebugSessionNotInitialized = vscode.l10n.t('Aspire debug session is not initialized');
+export const aspireDebugSessionNotInitialized = vscode.l10n.t({ message: 'Aspire debug session is not initialized', comment: 'Error when the Aspire CLI asks the extension to do something before the Aspire debug session has started.' });
 export const errorRetrievingAppHosts = vscode.l10n.t('Error retrieving AppHosts in the current workspace. Debug options may be incomplete.');
 export const launchingWithDirectory = (sessionType: 'run' | 'debug', appHostPath: string) => sessionType === 'run'
     ? vscode.l10n.t('Launching Aspire run session using directory {0}: attempting to determine effective AppHost...', appHostPath)
@@ -116,9 +116,9 @@ export const changelogLabel = vscode.l10n.t('Changelog');
 export const processExceptionOccurred = (error: string, command: string) => vscode.l10n.t('Encountered an exception ({0}) while running the following command: {1}.', error, command);
 
 // Aspire panel strings
-export const pidDescription = (pid: number) => vscode.l10n.t('PID: {0}', pid);
+export const pidDescription = (pid: number) => vscode.l10n.t({ message: 'PID: {0}', args: [pid], comment: 'Shown next to a running AppHost in the Aspire panel. {0} is the operating system process ID.' });
 export const dashboardLabel = vscode.l10n.t('Dashboard');
-export const errorFetchingAppHosts = (error: string) => vscode.l10n.t('Error fetching running AppHosts: {0}', error);
+export const errorFetchingAppHosts = (error: string) => vscode.l10n.t({ message: 'Error fetching running AppHosts: {0}', args: [error], comment: 'Error shown in the Aspire panel. {0} is the error message from the Aspire CLI, usually in English.' });
 export const errorStoppingAppHostWatcher = (error: string) => vscode.l10n.t('Failed to stop the previous AppHost watcher: {0}', error);
 export const aspireCliCommandFailed = (command: string, exitCode: string, output: string) => vscode.l10n.t('{0} exited with code {1}{2}', command, exitCode, output);
 export const aspireCliCommandTimedOut = (timeoutMs: number) => vscode.l10n.t('timed out after {0}ms', timeoutMs);
@@ -150,9 +150,9 @@ export const resourceCommandSucceeded = (command: string, resource: string) => v
 export const resourceCommandFailed = (command: string, resource: string, error: string) => vscode.l10n.t("Command '{0}' on '{1}' failed: {2}", command, resource, error);
 export const resourceCommandFailedNoDetail = (command: string, resource: string) => vscode.l10n.t("Command '{0}' on '{1}' failed.", command, resource);
 export const resourceCommandCliNotInstalled = (error: string) => vscode.l10n.t('The Aspire CLI could not be started: {0}', error);
-export const resourceCommandOpenCliLog = vscode.l10n.t('Open CLI Log');
-export const resourceCommandOpenAppHostLog = vscode.l10n.t('Open AppHost Log');
-export const resourceCommandLogOpenFailed = (path: string, error: string) => vscode.l10n.t('Failed to open resource command log file {0}: {1}', path, error);
+export const resourceCommandOpenCliLog = vscode.l10n.t({ message: 'Open CLI Log', comment: 'Button on an error notification after a resource command fails. Opens the Aspire CLI log file.' });
+export const resourceCommandOpenAppHostLog = vscode.l10n.t({ message: 'Open AppHost Log', comment: 'Button on an error notification after a resource command fails. Opens the AppHost log file.' });
+export const resourceCommandLogOpenFailed = (path: string, error: string) => vscode.l10n.t({ message: 'Failed to open resource command log file {0}: {1}', args: [path, error], comment: 'Warning notification. {0} is a log file path. {1} is the error message from the operating system.' });
 export const resourceCommandOutputOpenFailed = (error: string) => vscode.l10n.t('The command completed, but its output could not be opened: {0}', error);
 export const selectDashboardPlaceholder = vscode.l10n.t('Select a dashboard to open');
 export const dashboardUrlNotFound = vscode.l10n.t('No Aspire Dashboard URL is available. Start an AppHost and try again.');
@@ -171,7 +171,7 @@ export const appHostPathLabel = vscode.l10n.t('Path');
 export const appHostPathCopiedToClipboard = vscode.l10n.t('AppHost path copied to clipboard.');
 export const appHostPathInvalid = vscode.l10n.t('Could not determine the AppHost path to copy.');
 export const appHostStartingDescription = vscode.l10n.t('Starting...');
-export const appHostStoppingDescription = vscode.l10n.t('Stopping...');
+export const appHostStoppingDescription = vscode.l10n.t({ message: 'Stopping...', comment: 'Status shown next to an AppHost in the Aspire panel while it is stopping.' });
 export const appHostDeployingDescription = vscode.l10n.t('Deploying...');
 export const appHostPublishingDescription = vscode.l10n.t('Publishing...');
 export const appHostRunningPipelineStepDescription = vscode.l10n.t('Running pipeline step...');
@@ -192,15 +192,15 @@ export const workspaceViewSelectedSingleAppHost = (language?: string) => languag
     ? vscode.l10n.t('Workspace view selected because aspire ls found one buildable {0} AppHost.', language)
     : vscode.l10n.t('Workspace view selected because aspire ls found one buildable AppHost.');
 export const workspaceViewSelectedMultipleAppHosts = (count: number) => vscode.l10n.t('Workspace view selected because aspire ls found {0} buildable AppHosts.', count);
-export const tooltipType = (type: string) => vscode.l10n.t('Type: {0}', type);
-export const tooltipState = (state: string) => vscode.l10n.t('State: {0}', state);
-export const tooltipHealth = (health: string) => vscode.l10n.t('Health: {0}', health);
+export const tooltipType = (type: string) => vscode.l10n.t({ message: 'Type: {0}', args: [type], comment: 'Line in the tooltip of a resource in the Aspire panel. {0} is the resource type, such as Project or Container, and stays in English.' });
+export const tooltipState = (state: string) => vscode.l10n.t({ message: 'State: {0}', args: [state], comment: 'Line in the tooltip of a resource in the Aspire panel. {0} is the resource state, such as Running.' });
+export const tooltipHealth = (health: string) => vscode.l10n.t({ message: 'Health: {0}', args: [health], comment: 'Line in the tooltip of a resource in the Aspire panel. {0} is the health status, such as Healthy, and stays in English.' });
 export const tooltipSource = vscode.l10n.t('Source:');
-export const tooltipEndpoints = vscode.l10n.t('Endpoints:');
-export const healthChecksLabel = vscode.l10n.t('Health Checks');
-export const healthCheckDescription = (status: string) => vscode.l10n.t('Status: {0}', status);
-export const resourceDescriptionHealth = (passed: number, total: number) => vscode.l10n.t('Health: {0}/{1}', passed, total);
-export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t('Exit Code: {0}', exitCode);
+export const tooltipEndpoints = vscode.l10n.t({ message: 'Endpoints:', comment: 'Heading in the tooltip of a resource in the Aspire panel, followed by a list of the resource\'s URLs.' });
+export const healthChecksLabel = vscode.l10n.t({ message: 'Health Checks', comment: 'Label of the expandable node under a resource in the Aspire panel that lists its health checks.' });
+export const healthCheckDescription = (status: string) => vscode.l10n.t({ message: 'Status: {0}', args: [status], comment: 'Shown next to one health check in the Aspire panel. {0} is its status, such as Healthy, and stays in English.' });
+export const resourceDescriptionHealth = (passed: number, total: number) => vscode.l10n.t({ message: 'Health: {0}/{1}', args: [passed, total], comment: 'Shown next to a resource in the Aspire panel. {0} is the number of passing health checks and {1} is the total, as in Health: 2/3.' });
+export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t({ message: 'Exit Code: {0}', args: [exitCode], comment: 'Shown next to a stopped resource in the Aspire panel. {0} is the process exit code.' });
 export const parameterValueMissing = vscode.l10n.t('Value missing');
 export const resourceUnresolvedParameters = vscode.l10n.t('Unresolved parameters');
 export const failedToStartDebugSession = vscode.l10n.t('Failed to start debug session.');
@@ -217,8 +217,8 @@ export const denoAppHostInspectorNotReady = (inspectorAddress: string, timeoutSe
 export const denoAppHostProcessIdentificationTimedOut = vscode.l10n.t('Timed out while identifying Deno AppHost processes.');
 export const denoAppHostCleanupTimedOut = vscode.l10n.t('Timed out while confirming Deno AppHost process cleanup.');
 export const failedToCleanUpMsBuildTemporaryDirectory = (directoryPath: string, error: string) => vscode.l10n.t("Failed to clean up temporary MSBuild directory '{0}': {1}", directoryPath, error);
-export const browserDisplayName = (url: string) => vscode.l10n.t('Browser: {0}', url);
-export const browserLabel = vscode.l10n.t('Browser');
+export const browserDisplayName = (url: string) => vscode.l10n.t({ message: 'Browser: {0}', args: [url], comment: 'Name of the debug session for a browser resource, shown in the Call Stack view. {0} is the URL the browser opens.' });
+export const browserLabel = vscode.l10n.t({ message: 'Browser', comment: 'Name of the debug session for a browser resource when it has no URL, shown in the Call Stack view.' });
 export const blazorWasmDebugRelayFailed = vscode.l10n.t('Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.');
 export const unsupportedBrowserDebugTarget = (browser: string, url: string, supportedBrowsers: string) => vscode.l10n.t("Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.", browser, url, supportedBrowsers);
 export const unsupportedBrowserDebugTargetWithoutUrl = (browser: string, supportedBrowsers: string) => vscode.l10n.t("Browser '{0}' cannot be debugged. Supported browsers are: {1}.", browser, supportedBrowsers);
@@ -256,7 +256,7 @@ export const debuggerInstalledRestartAppHost = (debuggerName: string) => vscode.
 export const openExtensionsLabel = vscode.l10n.t('Open Extensions');
 export const javaDisplayName = (mainClass: string) => vscode.l10n.t('Java: {0}', mainClass);
 export const javaLabel = vscode.l10n.t('Java');
-export const dontShowAgainLabel = vscode.l10n.t("Don't Show Again");
+export const dontShowAgainLabel = vscode.l10n.t({ message: "Don't Show Again", comment: 'Button on a notification that stops the notification from appearing again.' });
 export const doYouWantToSetDefaultApphost = (appHost: string) => vscode.l10n.t('Do you want to set {0} as the default AppHost for this workspace?', appHost);
 export const doYouWantToSelectDefaultApphost = vscode.l10n.t('Do you want to select the default AppHost for this workspace?');
 export const selectDefaultLaunchApphost = vscode.l10n.t('Select the default AppHost to launch when starting an Aspire debug session');
@@ -264,7 +264,7 @@ export const selectAppHostToLaunch = vscode.l10n.t('Multiple AppHosts were found
 export const noAppHostInWorkspace = vscode.l10n.t('No AppHost found in the Aspire settings file.');
 export const dashboard = vscode.l10n.t('Dashboard');
 export const codespaces = vscode.l10n.t('Codespaces');
-export const encounteredErrorStartingResource = (error: string) => vscode.l10n.t('Encountered an error starting resource: {0}', error);
+export const encounteredErrorStartingResource = (error: string) => vscode.l10n.t({ message: 'Encountered an error starting resource: {0}', args: [error], comment: 'Error notification. {0} is the error message from Aspire, usually in English.' });
 export const invalidOrMissingToken = vscode.l10n.t('Invalid or missing token in Authorization header.');
 export const invalidTokenLength = vscode.l10n.t('Invalid token length in Authorization header.');
 export const authorizationHeaderMustStartWithBearer = vscode.l10n.t({ message: "Authorization header must start with '{0}'.", args: ['Bearer '], comment: "Error returned to a local client. {0} is the HTTP authorization scheme prefix 'Bearer ', which must stay in English." });
@@ -313,7 +313,7 @@ export const resourceSourceOpenFailed = (sourcePath: string) => vscode.l10n.t('F
 export const resourceSourceOutsideWorkspace = (sourcePath: string) => vscode.l10n.t('Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.', sourcePath);
 export const logFilePathInvalid = vscode.l10n.t('Could not determine the AppHost log file to open.');
 export const logFileOpenFailed = (path: string, error: string) => vscode.l10n.t('Failed to open AppHost log file {0}: {1}', path, error);
-export const logFileLabel = vscode.l10n.t('AppHost logs');
+export const logFileLabel = vscode.l10n.t({ message: 'AppHost logs', comment: 'Label of the item under an AppHost in the Aspire panel that opens its log file.' });
 export const startDebuggingDeclined = (command: string, appHostPath: string) => vscode.l10n.t('VS Code did not start the Aspire {0} session for {1}.', command, appHostPath);
 
 // CodeLens strings.
@@ -351,10 +351,10 @@ export const codeLensViewAppHostLogs = codeLensLabel('output', vscode.l10n.t({ m
 // An emoji rather than $(warning): CodeLens titles render codicons in the lens foreground color,
 // so the codicon warning cannot be yellow.
 export const codeLensSetUpDebugger = (debuggerName: string) => vscode.l10n.t('⚠️ Set up {0} debugger', debuggerName);
-export const codeLensRustAppHostAlreadyRunning = vscode.l10n.t('⚠️ Do not click the rust-analyzer Run or Debug actions; this AppHost is already running in Aspire');
-export const codeLensRustAppHostAlreadyRunningTooltip = vscode.l10n.t('Use Aspire controls instead. rust-analyzer starts another Cargo process outside the running Aspire session.');
-export const codeLensRustAppHostUseAspire = vscode.l10n.t('⚠️ Do not click the rust-analyzer Run or Debug actions; they bypass Aspire');
-export const codeLensRustAppHostUseAspireTooltip = vscode.l10n.t('Use Aspire Run or Debug instead. rust-analyzer starts Cargo directly, so VS Code does not create or attach to an Aspire AppHost session.');
+export const codeLensRustAppHostAlreadyRunning = vscode.l10n.t({ message: '⚠️ Do not click the rust-analyzer Run or Debug actions; this AppHost is already running in Aspire', comment: 'CodeLens warning above a Rust AppHost\'s main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.' });
+export const codeLensRustAppHostAlreadyRunningTooltip = vscode.l10n.t({ message: 'Use Aspire controls instead. rust-analyzer starts another Cargo process outside the running Aspire session.', comment: 'Tooltip of a CodeLens warning above a Rust AppHost\'s main function. rust-analyzer and Cargo are product names; keep them in English.' });
+export const codeLensRustAppHostUseAspire = vscode.l10n.t({ message: '⚠️ Do not click the rust-analyzer Run or Debug actions; they bypass Aspire', comment: 'CodeLens warning above a Rust AppHost\'s main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.' });
+export const codeLensRustAppHostUseAspireTooltip = vscode.l10n.t({ message: 'Use Aspire Run or Debug instead. rust-analyzer starts Cargo directly, so VS Code does not create or attach to an Aspire AppHost session.', comment: 'Tooltip of a CodeLens warning above a Rust AppHost\'s main function. Aspire Run and Debug are Aspire actions. rust-analyzer and Cargo are product names; keep them in English.' });
 export const codeLensSpringBootDashboardBypassesAspire = vscode.l10n.t('⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire');
 export const codeLensSpringBootDashboardBypassesAspireTooltip = vscode.l10n.t('Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.');
 export const codeLensJavaAppHostAlreadyRunning = vscode.l10n.t('⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire');

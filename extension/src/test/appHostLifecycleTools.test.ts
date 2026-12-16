@@ -32,7 +32,7 @@ import { resolveIsolated } from '../utils/gitWorktree';
 import { writeLinkedWorktreeMetadata } from './testGitWorktree';
 import { ScriptedRealpath } from './helpers/scriptedRealpath';
 
-import { removeDirectorySafely } from './testHelpers';
+import { removeDirectorySafely, readPackageNlsMessages } from './testHelpers';
 interface LaunchCall {
     appHostPath: string;
     command: string;
@@ -492,7 +492,7 @@ suite('AppHost lifecycle language model tools', () => {
                 activationEvents?: string[];
                 contributes: { languageModelTools?: Array<Record<string, any>> };
             };
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+            const packageNls = readPackageNlsMessages(extensionRoot);
             const tools = (manifest.contributes.languageModelTools ?? [])
                 .filter(tool =>
                     tool.name === aspireAppHostStartToolName ||

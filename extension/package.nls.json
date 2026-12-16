@@ -1,67 +1,377 @@
 {
-  "extension.title": "Aspire",
+  "extension.title": {
+    "message": "Aspire",
+    "comment": [
+      "Product name. Don't translate \"Aspire\"."
+    ]
+  },
   "extension.description": "Official Aspire extension for Visual Studio Code",
-  "extension.debug.program": "Path to the AppHost to run",
-  "extension.debug.debuggers": "Configuration to apply when launching resources of specific types",
-  "extension.debug.command": "The Aspire CLI command to execute (run, deploy, publish, or do)",
-  "extension.debug.launchProfile": "The launch profile to use when running the Aspire AppHost.",
-  "extension.debug.step": "The pipeline step name to execute when command is 'do'",
-  "extension.debug.args": "Additional arguments to pass to the Aspire CLI command",
-  "extension.debug.env": "Environment variables to set when launching the Aspire AppHost",
-  "extension.debug.dashboardBrowser": "Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.",
-  "extension.debug.defaultConfiguration.name": "Aspire: Launch default AppHost",
-  "extension.debug.defaultConfiguration.description": "Launch the effective Aspire AppHost in your workspace",
-  "command.add": "Add an integration",
-  "command.new": "New Aspire project",
-  "command.init": "Initialize Aspire in an existing codebase",
-  "command.createWithAspire": "Set up Aspire",
-  "command.publish": "Publish deployment artifacts",
-  "command.update": "Update integrations",
-  "command.updateSelf": "Update Aspire CLI",
-  "command.openTerminal": "Open Aspire terminal",
-  "command.deploy": "Deploy app",
-  "command.do": "Execute pipeline step (aspire do)",
-  "command.configureLaunchJson": "Configure launch.json file",
-  "command.restore": "Restore packages",
-  "command.settings": "Extension settings",
-  "command.openLocalSettings": "Open local Aspire settings",
-  "command.openGlobalSettings": "Open global Aspire settings",
-  "configuration.aspire.enableSettingsFileCreationPromptOnStartup": "Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.",
-  "configuration.aspire.aspireCliExecutablePath": "The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.",
-  "configuration.aspire.enableAspireCliDebugLogging": "Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).",
-  "configuration.aspire.enableAspireDcpDebugLogging": "Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.",
-  "configuration.aspire.enableHotReloadNotification": "Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.",
-  "configuration.aspire.enableAspireDashboardAutoLaunch": "Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.",
-  "configuration.aspire.enableAspireDashboardAutoLaunch.launch": "Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.",
-  "configuration.aspire.enableAspireDashboardAutoLaunch.notification": "Show a notification with a link to open the dashboard.",
-  "configuration.aspire.enableAspireDashboardAutoLaunch.off": "Do nothing \u2014 the dashboard URL is still printed in the terminal.",
-  "configuration.aspire.dashboardBrowser": "Controls what happens with the Aspire Dashboard when debugging starts.",
-  "configuration.aspire.dashboardBrowser.none": "Do nothing \u2014 the dashboard URL is still printed in the terminal and available from the Aspire panel.",
-  "configuration.aspire.dashboardBrowser.notification": "Show a notification with a link to open the dashboard.",
-  "configuration.aspire.dashboardBrowser.openExternalBrowser": "Use the system default browser (cannot auto-close).",
-  "configuration.aspire.dashboardBrowser.integratedBrowser": "Open in VS Code's integrated browser (does not auto-close).",
-  "configuration.aspire.dashboardBrowser.debugChrome": "Launch Chrome as a debug session (auto-closes when debugging ends).",
-  "configuration.aspire.dashboardBrowser.debugEdge": "Launch Microsoft Edge as a debug session (auto-closes when debugging ends).",
-  "configuration.aspire.dashboardBrowser.debugFirefox": "Launch Firefox as a debug session (requires Firefox Debugger extension).",
-  "configuration.aspire.closeDashboardOnDebugEnd": "Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).",
-  "configuration.aspire.enableDebugConfigEnvironmentLogging": "Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.",
-  "configuration.aspire.registerMcpServerInWorkspace": "Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.",
-  "configuration.aspire.appHostsPollingInterval": "Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.",
-  "configuration.aspire.globalAppHostsPollingInterval": "Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.",
-  "configuration.aspire.globalAppHostsPollingInterval.deprecated": "This setting has been renamed to aspire.appHostsPollingInterval.",
-  "configuration.aspire.appHostDiscoveryTimeoutMs": "Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.",
-  "configuration.aspire.enableCodeLens": "Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.",
-  "configuration.aspire.enableGutterDecorations": "Show colored status dots in the editor gutter next to resource declarations in AppHost files.",
-  "configuration.aspire.enableAutoRestore": "Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.",
-  "command.runAppHost": "Run AppHost",
-  "command.debugAppHost": "Debug AppHost",
-  "command.deployAppHost": "Deploy AppHost",
-  "command.publishAppHost": "Publish AppHost",
-  "command.runPipelineStepAppHost": "Run pipeline step",
-  "command.debugPipelineStepAppHost": "Debug pipeline step",
-  "viewsContainers.aspirePanel.title": "Aspire",
-  "views.appHosts.name": "AppHosts",
-  "views.appHosts.loading": "Searching for AppHosts...",
+  "extension.debug.program": {
+    "message": "Path to the AppHost to run",
+    "comment": [
+      "Hover help for the \"program\" property of an Aspire configuration in launch.json."
+    ]
+  },
+  "extension.debug.debuggers": {
+    "message": "Configuration to apply when launching resources of specific types",
+    "comment": [
+      "Hover help for the \"debuggers\" property of an Aspire configuration in launch.json. Resource types are values like project or container."
+    ]
+  },
+  "extension.debug.command": {
+    "message": "The Aspire CLI command to execute (run, deploy, publish, or do)",
+    "comment": [
+      "Hover help for the \"command\" property of an Aspire configuration in launch.json. run, deploy, publish, and do are Aspire CLI command names and must stay in English."
+    ]
+  },
+  "extension.debug.launchProfile": {
+    "message": "The launch profile to use when running the Aspire AppHost.",
+    "comment": [
+      "Hover help for the \"launchProfile\" property of an Aspire configuration in launch.json. A launch profile is a named entry in launchSettings.json."
+    ]
+  },
+  "extension.debug.step": {
+    "message": "The pipeline step name to execute when command is 'do'",
+    "comment": [
+      "Hover help for the \"step\" property of an Aspire configuration in launch.json. 'do' is an Aspire CLI command name and must stay in English."
+    ]
+  },
+  "extension.debug.args": {
+    "message": "Additional arguments to pass to the Aspire CLI command",
+    "comment": [
+      "Hover help for the \"args\" property of an Aspire configuration in launch.json."
+    ]
+  },
+  "extension.debug.env": {
+    "message": "Environment variables to set when launching the Aspire AppHost",
+    "comment": [
+      "Hover help for the \"env\" property of an Aspire configuration in launch.json."
+    ]
+  },
+  "extension.debug.dashboardBrowser": {
+    "message": "Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.",
+    "comment": [
+      "Hover help for the \"dashboardBrowser\" property of an Aspire configuration in launch.json. \"Aspire: Dashboard Browser\" is the name of a setting in the Settings editor."
+    ]
+  },
+  "extension.debug.defaultConfiguration.name": {
+    "message": "Aspire: Launch default AppHost",
+    "comment": [
+      "Name of the default Aspire debug configuration, shown in the Run and Debug dropdown and written into launch.json."
+    ]
+  },
+  "extension.debug.defaultConfiguration.description": {
+    "message": "Launch the effective Aspire AppHost in your workspace",
+    "comment": [
+      "Description of the default Aspire debug configuration snippet in launch.json IntelliSense."
+    ]
+  },
+  "command.add": {
+    "message": "Add an integration",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Adds an Aspire hosting integration package to the AppHost."
+    ]
+  },
+  "command.new": {
+    "message": "New Aspire project",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Creates a new Aspire project from a template."
+    ]
+  },
+  "command.init": {
+    "message": "Initialize Aspire in an existing codebase",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Adds Aspire to an app that already exists."
+    ]
+  },
+  "command.createWithAspire": {
+    "message": "Set up Aspire",
+    "comment": [
+      "Button in the Aspire panel's title bar that creates a new Aspire project or adds Aspire to the current one."
+    ]
+  },
+  "command.publish": {
+    "message": "Publish deployment artifacts",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Runs aspire publish, which generates deployment artifacts without deploying."
+    ]
+  },
+  "command.update": {
+    "message": "Update integrations",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Updates the Aspire integration packages in the AppHost."
+    ]
+  },
+  "command.updateSelf": {
+    "message": "Update Aspire CLI",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Updates the Aspire CLI itself."
+    ]
+  },
+  "command.openTerminal": {
+    "message": "Open Aspire terminal",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Opens a VS Code terminal set up for the Aspire CLI."
+    ]
+  },
+  "command.deploy": {
+    "message": "Deploy app",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Runs aspire deploy."
+    ]
+  },
+  "command.do": {
+    "message": "Execute pipeline step (aspire do)",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. \"aspire do\" is an Aspire CLI command and must stay in English."
+    ]
+  },
+  "command.configureLaunchJson": {
+    "message": "Configure launch.json file",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. launch.json is a file name and must stay in English."
+    ]
+  },
+  "command.restore": {
+    "message": "Restore packages",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Runs aspire restore, which restores the AppHost's integration packages."
+    ]
+  },
+  "command.settings": {
+    "message": "Extension settings",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Opens this extension's settings in the Settings editor."
+    ]
+  },
+  "command.openLocalSettings": {
+    "message": "Open local Aspire settings",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Opens the Aspire settings file for the current workspace."
+    ]
+  },
+  "command.openGlobalSettings": {
+    "message": "Open global Aspire settings",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Opens the user-wide Aspire settings file."
+    ]
+  },
+  "configuration.aspire.enableSettingsFileCreationPromptOnStartup": {
+    "message": "Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. .aspire/settings.json and appHostPath are a file path and a property name and must stay in English."
+    ]
+  },
+  "configuration.aspire.aspireCliExecutablePath": {
+    "message": "The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. Keep '${workspaceFolder}', '${workspaceFolder:name}', and 'aspire' exactly as written; they are variables and a command name."
+    ]
+  },
+  "configuration.aspire.enableAspireCliDebugLogging": {
+    "message": "Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. ~/.aspire/logs is a folder path and must stay in English."
+    ]
+  },
+  "configuration.aspire.enableAspireDcpDebugLogging": {
+    "message": "Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. Developer Control Plane (DCP) is the name of an Aspire component. Keep the folder path .aspire/dcp/logs-{debugSessionId} exactly as written; {debugSessionId} is not a translation placeholder."
+    ]
+  },
+  "configuration.aspire.enableHotReloadNotification": {
+    "message": "Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. C# Dev Kit is the name of another VS Code extension."
+    ]
+  },
+  "configuration.aspire.enableAspireDashboardAutoLaunch": {
+    "message": "Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. Aspire: Dashboard Browser is the name of another setting; none, notification, off, and launch are setting values and must stay in English."
+    ]
+  },
+  "configuration.aspire.enableAspireDashboardAutoLaunch.launch": {
+    "message": "Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.",
+    "comment": [
+      "Description of the \"launch\" value of a legacy Aspire Dashboard setting, shown in the Settings editor dropdown."
+    ]
+  },
+  "configuration.aspire.enableAspireDashboardAutoLaunch.notification": {
+    "message": "Show a notification with a link to open the dashboard.",
+    "comment": [
+      "Description of the \"notification\" value of a legacy Aspire Dashboard setting, shown in the Settings editor dropdown."
+    ]
+  },
+  "configuration.aspire.enableAspireDashboardAutoLaunch.off": {
+    "message": "Do nothing — the dashboard URL is still printed in the terminal.",
+    "comment": [
+      "Description of the \"off\" value of a legacy Aspire Dashboard setting, shown in the Settings editor dropdown."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser": {
+    "message": "Controls what happens with the Aspire Dashboard when debugging starts.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.none": {
+    "message": "Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"none\" value."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.notification": {
+    "message": "Show a notification with a link to open the dashboard.",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"notification\" value."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.openExternalBrowser": {
+    "message": "Use the system default browser (cannot auto-close).",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"openExternalBrowser\" value."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.integratedBrowser": {
+    "message": "Open in VS Code's integrated browser (does not auto-close).",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"integratedBrowser\" value."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.debugChrome": {
+    "message": "Launch Chrome as a debug session (auto-closes when debugging ends).",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"debugChrome\" value. Chrome is a browser name."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.debugEdge": {
+    "message": "Launch Microsoft Edge as a debug session (auto-closes when debugging ends).",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"debugEdge\" value. Microsoft Edge is a browser name."
+    ]
+  },
+  "configuration.aspire.dashboardBrowser.debugFirefox": {
+    "message": "Launch Firefox as a debug session (requires Firefox Debugger extension).",
+    "comment": [
+      "Option for what happens with the Aspire Dashboard when debugging starts. Shown in Settings and in launch.json IntelliSense. Describes the \"debugFirefox\" value. Firefox and Firefox Debugger are product names."
+    ]
+  },
+  "configuration.aspire.closeDashboardOnDebugEnd": {
+    "message": "Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. Chrome, Edge, and Firefox are browser names."
+    ]
+  },
+  "configuration.aspire.enableDebugConfigEnvironmentLogging": {
+    "message": "Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor."
+    ]
+  },
+  "configuration.aspire.registerMcpServerInWorkspace": {
+    "message": "Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. MCP (Model Context Protocol) is a protocol name; false is a setting value and must stay in English."
+    ]
+  },
+  "configuration.aspire.appHostsPollingInterval": {
+    "message": "Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor."
+    ]
+  },
+  "configuration.aspire.globalAppHostsPollingInterval": {
+    "message": "Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. This is the older name of the same setting."
+    ]
+  },
+  "configuration.aspire.globalAppHostsPollingInterval.deprecated": {
+    "message": "This setting has been renamed to aspire.appHostsPollingInterval.",
+    "comment": [
+      "Warning shown in the Settings editor on a renamed setting. aspire.appHostsPollingInterval is a setting ID and must stay in English."
+    ]
+  },
+  "configuration.aspire.appHostDiscoveryTimeoutMs": {
+    "message": "Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor."
+    ]
+  },
+  "configuration.aspire.enableCodeLens": {
+    "message": "Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. CodeLens is a VS Code feature name."
+    ]
+  },
+  "configuration.aspire.enableGutterDecorations": {
+    "message": "Show colored status dots in the editor gutter next to resource declarations in AppHost files.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. The gutter is the margin to the left of the line numbers in the editor."
+    ]
+  },
+  "configuration.aspire.enableAutoRestore": {
+    "message": "Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.",
+    "comment": [
+      "Description of an Aspire setting in the VS Code Settings editor. 'aspire restore' is a command and aspire.config.json is a file name; both must stay in English."
+    ]
+  },
+  "command.runAppHost": {
+    "message": "Run AppHost",
+    "comment": [
+      "Action that runs an AppHost without the debugger. Shown in the Aspire panel, the Explorer context menu, and the editor's Run menu."
+    ]
+  },
+  "command.debugAppHost": {
+    "message": "Debug AppHost",
+    "comment": [
+      "Action that runs an AppHost with the debugger attached. Shown in the Aspire panel, the Explorer context menu, and the editor's Run menu."
+    ]
+  },
+  "command.deployAppHost": {
+    "message": "Deploy AppHost",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire deploy for that AppHost."
+    ]
+  },
+  "command.publishAppHost": {
+    "message": "Publish AppHost",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire publish for that AppHost."
+    ]
+  },
+  "command.runPipelineStepAppHost": {
+    "message": "Run pipeline step",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline."
+    ]
+  },
+  "command.debugPipelineStepAppHost": {
+    "message": "Debug pipeline step",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Runs one step of the AppHost's deployment pipeline with the debugger attached."
+    ]
+  },
+  "viewsContainers.aspirePanel.title": {
+    "message": "Aspire",
+    "comment": [
+      "Title of the Aspire panel in the Activity Bar. Product name; don't translate \"Aspire\"."
+    ]
+  },
+  "views.appHosts.name": {
+    "message": "AppHosts",
+    "comment": [
+      "Title of the AppHosts tree view in the Aspire panel. An AppHost is the Aspire project that defines the app."
+    ]
+  },
+  "views.appHosts.loading": {
+    "message": "Searching for AppHosts...",
+    "comment": [
+      "Message in the empty AppHosts view while the extension looks for AppHosts."
+    ]
+  },
   "views.appHosts.welcome": {
     "message": "No Aspire AppHosts detected in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)",
     "comment": [
@@ -86,117 +396,532 @@
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "command.refreshAppHosts": "Refresh AppHosts",
-  "command.globalRefreshAppHosts": "Refresh running AppHosts",
-  "command.openDashboard": "Open Aspire Dashboard",
-  "command.openAppHostSource": "Open AppHost source",
-  "command.openResourceSource": "Open resource source",
-  "command.stopAppHost": "Stop",
-  "command.stopResource": "Stop",
-  "command.startResource": "Start",
-  "command.restartResource": "Restart",
-  "command.attachDebuggerToResource": "Attach debugger",
-  "command.viewResourceLogs": "View logs",
-  "command.openResourceTerminal": "Open terminal",
-  "command.executeResourceCommand": "Execute resource command",
-  "command.executeResourceCommandItem": "Execute command",
-  "command.copyEndpointUrl": "Copy URL",
-  "command.openInExternalBrowser": "Open in browser",
-  "command.openInIntegratedBrowser": "Open in VS Code",
-  "command.copyAppHostPath": "Copy AppHost path",
-  "command.copyResourceName": "Copy resource name",
-  "command.viewAppHostSource": "View source",
-  "command.switchToGlobalView": "Show all running AppHosts",
-  "command.switchToWorkspaceView": "Show workspace AppHosts",
-  "command.installCli": "Install Aspire CLI",
-  "command.verifyCliInstalled": "Verify Aspire CLI installation",
-  "command.installDebuggerExtension": "Set up debugger support",
-  "command.codeLensDebugPipelineStep": "Debug Aspire pipeline step",
-  "command.codeLensResourceAction": "Aspire resource action",
-  "command.codeLensRevealResource": "Reveal resource in Aspire panel",
-  "command.codeLensRevealAppHost": "Reveal AppHost in Aspire panel",
-  "command.codeLensViewLogs": "View Aspire resource logs",
-  "command.codeLensOpenDashboard": "Open Aspire Dashboard",
-  "command.codeLensViewAppHostLogs": "View Aspire AppHost logs",
-  "command.viewAppHostLogFile": "Open AppHost logs file",
-  "command.copyLogFilePath": "Copy Path",
-  "command.expandAll": "Expand all resources",
-  "walkthrough.getStarted.title": "Get started with Aspire",
-  "walkthrough.getStarted.description": "Go from a workspace to a running, observable distributed app.",
-  "walkthrough.getStarted.welcome.title": "Your whole app, one F5 away",
-  "walkthrough.getStarted.welcome.description": "Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.",
-  "walkthrough.getStarted.installCli.title": "Install the Aspire CLI",
+  "command.refreshAppHosts": {
+    "message": "Refresh AppHosts",
+    "comment": [
+      "Refresh button in the AppHosts view title bar when it shows the AppHosts in this workspace."
+    ]
+  },
+  "command.globalRefreshAppHosts": {
+    "message": "Refresh running AppHosts",
+    "comment": [
+      "Refresh button in the AppHosts view title bar when it shows all AppHosts running on the machine."
+    ]
+  },
+  "command.openDashboard": {
+    "message": "Open Aspire Dashboard",
+    "comment": [
+      "Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard, a web page."
+    ]
+  },
+  "command.openAppHostSource": {
+    "message": "Open AppHost source",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor."
+    ]
+  },
+  "command.openResourceSource": {
+    "message": "Open resource source",
+    "comment": [
+      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Opens the code that declares the resource."
+    ]
+  },
+  "command.stopAppHost": {
+    "message": "Stop",
+    "comment": [
+      "Context-menu action on a running AppHost in the Aspire panel's AppHosts tree. Imperative verb."
+    ]
+  },
+  "command.stopResource": {
+    "message": "Stop",
+    "comment": [
+      "Context-menu action on a running resource in the Aspire panel's AppHosts tree. Imperative verb."
+    ]
+  },
+  "command.startResource": {
+    "message": "Start",
+    "comment": [
+      "Context-menu action on a stopped resource in the Aspire panel's AppHosts tree. Imperative verb."
+    ]
+  },
+  "command.restartResource": {
+    "message": "Restart",
+    "comment": [
+      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Imperative verb."
+    ]
+  },
+  "command.attachDebuggerToResource": {
+    "message": "Attach debugger",
+    "comment": [
+      "Context-menu action on a running resource in the Aspire panel's AppHosts tree. Attaches the VS Code debugger to its process."
+    ]
+  },
+  "command.viewResourceLogs": {
+    "message": "View logs",
+    "comment": [
+      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Shows the resource's console output."
+    ]
+  },
+  "command.openResourceTerminal": {
+    "message": "Open terminal",
+    "comment": [
+      "Context-menu action on a container resource in the Aspire panel's AppHosts tree. Opens a terminal inside the container."
+    ]
+  },
+  "command.executeResourceCommand": {
+    "message": "Execute resource command",
+    "comment": [
+      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Opens a list of custom commands that the resource defines."
+    ]
+  },
+  "command.executeResourceCommandItem": {
+    "message": "Execute command",
+    "comment": [
+      "Context-menu action on one custom resource command in the Aspire panel's AppHosts tree. Runs that command."
+    ]
+  },
+  "command.copyEndpointUrl": {
+    "message": "Copy URL",
+    "comment": [
+      "Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Copies the endpoint URL to the clipboard."
+    ]
+  },
+  "command.openInExternalBrowser": {
+    "message": "Open in browser",
+    "comment": [
+      "Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in the system's default browser."
+    ]
+  },
+  "command.openInIntegratedBrowser": {
+    "message": "Open in VS Code",
+    "comment": [
+      "Context-menu action on a resource endpoint in the Aspire panel's AppHosts tree. Opens the URL in VS Code's built-in browser."
+    ]
+  },
+  "command.copyAppHostPath": {
+    "message": "Copy AppHost path",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Copies the AppHost file path to the clipboard."
+    ]
+  },
+  "command.copyResourceName": {
+    "message": "Copy resource name",
+    "comment": [
+      "Context-menu action on a resource in the Aspire panel's AppHosts tree. Copies the resource name to the clipboard."
+    ]
+  },
+  "command.viewAppHostSource": {
+    "message": "View source",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor."
+    ]
+  },
+  "command.switchToGlobalView": {
+    "message": "Show all running AppHosts",
+    "comment": [
+      "Button in the AppHosts view title bar that switches to all AppHosts running on the machine."
+    ]
+  },
+  "command.switchToWorkspaceView": {
+    "message": "Show workspace AppHosts",
+    "comment": [
+      "Button in the AppHosts view title bar that switches back to the AppHosts in this workspace."
+    ]
+  },
+  "command.installCli": {
+    "message": "Install Aspire CLI",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. The Aspire CLI is the aspire command-line tool."
+    ]
+  },
+  "command.verifyCliInstalled": {
+    "message": "Verify Aspire CLI installation",
+    "comment": [
+      "Command title in the Command Palette, shown after the \"Aspire\" category. Checks that the aspire command-line tool can run."
+    ]
+  },
+  "command.installDebuggerExtension": {
+    "message": "Set up debugger support",
+    "comment": [
+      "Action from a prompt that installs the VS Code extension needed to debug a resource's language."
+    ]
+  },
+  "command.codeLensDebugPipelineStep": {
+    "message": "Debug Aspire pipeline step",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+    ]
+  },
+  "command.codeLensResourceAction": {
+    "message": "Aspire resource action",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+    ]
+  },
+  "command.codeLensRevealResource": {
+    "message": "Reveal resource in Aspire panel",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the resource in the Aspire panel."
+    ]
+  },
+  "command.codeLensRevealAppHost": {
+    "message": "Reveal AppHost in Aspire panel",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label. Selects the AppHost in the Aspire panel."
+    ]
+  },
+  "command.codeLensViewLogs": {
+    "message": "View Aspire resource logs",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+    ]
+  },
+  "command.codeLensOpenDashboard": {
+    "message": "Open Aspire Dashboard",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+    ]
+  },
+  "command.codeLensViewAppHostLogs": {
+    "message": "View Aspire AppHost logs",
+    "comment": [
+      "Command title shown only in the Keyboard Shortcuts editor; the CodeLens above the resource uses a separate label."
+    ]
+  },
+  "command.viewAppHostLogFile": {
+    "message": "Open AppHost logs file",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's log file in the editor."
+    ]
+  },
+  "command.copyLogFilePath": {
+    "message": "Copy Path",
+    "comment": [
+      "Context-menu action on an AppHost log file in the Aspire panel's AppHosts tree. Copies the file path to the clipboard."
+    ]
+  },
+  "command.expandAll": {
+    "message": "Expand all resources",
+    "comment": [
+      "Context-menu action on an AppHost in the Aspire panel's AppHosts tree. Expands every resource under it."
+    ]
+  },
+  "walkthrough.getStarted.title": {
+    "message": "Get started with Aspire",
+    "comment": [
+      "Title of the Aspire walkthrough on the VS Code Welcome page."
+    ]
+  },
+  "walkthrough.getStarted.description": {
+    "message": "Go from a workspace to a running, observable distributed app.",
+    "comment": [
+      "Subtitle of the Aspire walkthrough on the VS Code Welcome page. A distributed app is made of several services that work together."
+    ]
+  },
+  "walkthrough.getStarted.welcome.title": {
+    "message": "Your whole app, one F5 away",
+    "comment": [
+      "Title of the first walkthrough step. F5 is the keyboard key that starts debugging in VS Code; keep it as F5."
+    ]
+  },
+  "walkthrough.getStarted.welcome.description": {
+    "message": "Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.",
+    "comment": [
+      "Text of the first walkthrough step. Aspire Dashboard is a product feature name."
+    ]
+  },
+  "walkthrough.getStarted.installCli.title": {
+    "message": "Install the Aspire CLI",
+    "comment": [
+      "Title of the walkthrough step that installs the aspire command-line tool."
+    ]
+  },
   "walkthrough.getStarted.installCli.description": {
     "message": "Choose a package manager, install the Aspire CLI, and get ready to run your first app.\n\n[Install the Aspire CLI](command:aspire-vscode.installCli)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "walkthrough.getStarted.createProject.title": "Create your first Aspire app",
+  "walkthrough.getStarted.createProject.title": {
+    "message": "Create your first Aspire app",
+    "comment": [
+      "Title of the walkthrough step that creates a new Aspire app."
+    ]
+  },
   "walkthrough.getStarted.createProject.description": {
     "message": "Choose a starter for your stack, or begin with an empty AppHost.\n\n[Create a new Aspire project](command:aspire-vscode.new)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "walkthrough.getStarted.runApp.title": "Debug AppHost",
+  "walkthrough.getStarted.runApp.title": {
+    "message": "Debug AppHost",
+    "comment": [
+      "Title of the walkthrough step that runs the AppHost with the debugger attached. Imperative."
+    ]
+  },
   "walkthrough.getStarted.runApp.description": {
     "message": "Run or debug your AppHost and let Aspire start every resource in the right order.\n\n[Run AppHost](command:aspire-vscode.runAppHostCommand)\n\n[Debug AppHost](command:aspire-vscode.debugAppHostCommand)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "walkthrough.getStarted.dashboard.title": "See the whole system",
+  "walkthrough.getStarted.dashboard.title": {
+    "message": "See the whole system",
+    "comment": [
+      "Title of the walkthrough step about the Aspire Dashboard, which shows every service in the app."
+    ]
+  },
   "walkthrough.getStarted.dashboard.description": {
     "message": "Follow resources, endpoints, logs, traces, and metrics from one dashboard.\n\n[Open dashboard](command:aspire-vscode.openDashboard)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "walkthrough.getStarted.nextSteps.title": "Keep building",
+  "walkthrough.getStarted.nextSteps.title": {
+    "message": "Keep building",
+    "comment": [
+      "Title of the last walkthrough step, which links to more things to try."
+    ]
+  },
   "walkthrough.getStarted.nextSteps.description": {
     "message": "Add integrations, move toward production, or go deeper in the Aspire docs.\n\n[Add an integration](command:aspire-vscode.add)\n\n[Open Aspire docs](https://aspire.dev/docs/)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "mcpServerDefinitionProviders.aspire.label": "Aspire",
-  "languageModelTool.aspireAppHostStart.displayName": "Start Aspire AppHost",
-  "languageModelTool.aspireAppHostStart.modelDescription": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.",
-  "languageModelTool.aspireAppHostStart.userDescription": "Start an Aspire AppHost from this workspace in run or debug mode.",
-  "languageModelTool.aspireAppHostStart.mode.description": "How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.",
-  "languageModelTool.aspireAppHostStart.isolated.description": "When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.",
-  "languageModelTool.aspireAppHostStart.launchProfile.description": "Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.",
-  "languageModelTool.aspireAppHostStop.displayName": "Stop Aspire AppHost",
-  "languageModelTool.aspireAppHostStop.modelDescription": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.",
-  "languageModelTool.aspireAppHostStop.userDescription": "Stop a running Aspire AppHost from this workspace.",
-  "languageModelTool.aspireAppHost.appHostPath.description": "Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').",
-  "languageModelTool.aspireResourceDebug.displayName": "Debug Aspire resource",
-  "languageModelTool.aspireResourceDebug.modelDescription": "Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.",
-  "languageModelTool.aspireResourceDebug.userDescription": "Attach the debugger to a running Aspire resource.",
-  "languageModelTool.aspireResourceDebug.appHostPath.description": "Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.",
-  "languageModelTool.aspireResourceDebug.resourceName.description": "Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.",
-  "languageModelTool.aspireResourceDebug.strategy.description": "Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.",
-  "languageModelTool.aspireDebugSessionStatus.displayName": "Get Aspire debug session status",
-  "languageModelTool.aspireDebugSessionStatus.modelDescription": "Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.",
-  "languageModelTool.aspireDebugSessionStatus.userDescription": "Get bounded status for an Aspire AppHost or resource.",
-  "languageModelTool.aspireDebugSessionStatus.resourceName.description": "Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.",
-  "languageModelTool.aspireExplainLaunchFailure.displayName": "Explain Aspire launch failure",
-  "languageModelTool.aspireExplainLaunchFailure.modelDescription": "Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.",
-  "languageModelTool.aspireExplainLaunchFailure.userDescription": "Explain the latest safely recorded launch failure for an Aspire AppHost.",
-  "languageModelTool.aspireOpenDashboard.displayName": "Open Aspire Dashboard",
-  "languageModelTool.aspireOpenDashboard.modelDescription": "Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.",
-  "languageModelTool.aspireOpenDashboard.userDescription": "Open the Aspire Dashboard for an AppHost controlled by this editor.",
-  "languageModelTool.aspireOpenOutput.displayName": "Open Aspire Output",
-  "languageModelTool.aspireOpenOutput.modelDescription": "Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.",
-  "languageModelTool.aspireOpenOutput.userDescription": "Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.",
-  "languageModelTool.aspireListDebugSessions.displayName": "List Aspire debug sessions",
-  "languageModelTool.aspireListDebugSessions.modelDescription": "List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.",
-  "languageModelTool.aspireListDebugSessions.userDescription": "List bounded active Aspire AppHosts controlled by this editor.",
-  "languageModelTool.aspireHotReloadStatus.displayName": "Get Aspire Hot Reload status",
-  "languageModelTool.aspireHotReloadStatus.modelDescription": "Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.",
-  "languageModelTool.aspireHotReloadStatus.userDescription": "Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.",
-  "languageModelTool.aspireHotReloadStatus.resourceName.description": "Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.",
-  "languageModelTool.aspireHotReloadStatus.appHostPath.description": "Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.",
-  "command.openDashboardToSide": "Open Aspire Dashboard to the Side"
+  "mcpServerDefinitionProviders.aspire.label": {
+    "message": "Aspire",
+    "comment": [
+      "Name of the Aspire MCP server in VS Code's MCP server list. Product name; don't translate \"Aspire\"."
+    ]
+  },
+  "languageModelTool.aspireAppHostStart.displayName": {
+    "message": "Start Aspire AppHost",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireAppHostStart.modelDescription": {
+    "message": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireAppHostStart.userDescription": {
+    "message": "Start an Aspire AppHost from this workspace in run or debug mode.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireAppHostStart.mode.description": {
+    "message": "How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.",
+    "comment": [
+      "Description of the \"mode\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. 'run' and 'debug' are input values and must stay in English."
+    ]
+  },
+  "languageModelTool.aspireAppHostStart.isolated.description": {
+    "message": "When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.",
+    "comment": [
+      "Description of the \"isolated\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "languageModelTool.aspireAppHostStart.launchProfile.description": {
+    "message": "Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.",
+    "comment": [
+      "Description of the \"launchProfile\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. launchSettings.json is a file name."
+    ]
+  },
+  "languageModelTool.aspireAppHostStop.displayName": {
+    "message": "Stop Aspire AppHost",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireAppHostStop.modelDescription": {
+    "message": "Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireAppHostStop.userDescription": {
+    "message": "Stop a running Aspire AppHost from this workspace.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireAppHost.appHostPath.description": {
+    "message": "Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').",
+    "comment": [
+      "Description of the \"appHostPath\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "languageModelTool.aspireResourceDebug.displayName": {
+    "message": "Debug Aspire resource",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireResourceDebug.modelDescription": {
+    "message": "Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireResourceDebug.userDescription": {
+    "message": "Attach the debugger to a running Aspire resource.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireResourceDebug.appHostPath.description": {
+    "message": "Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.",
+    "comment": [
+      "Description of the \"appHostPath\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "languageModelTool.aspireResourceDebug.resourceName.description": {
+    "message": "Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.",
+    "comment": [
+      "Description of the \"resourceName\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "languageModelTool.aspireResourceDebug.strategy.description": {
+    "message": "Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.",
+    "comment": [
+      "Description of the \"strategy\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English. auto and attach are input values and must stay in English."
+    ]
+  },
+  "languageModelTool.aspireDebugSessionStatus.displayName": {
+    "message": "Get Aspire debug session status",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireDebugSessionStatus.modelDescription": {
+    "message": "Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireDebugSessionStatus.userDescription": {
+    "message": "Get bounded status for an Aspire AppHost or resource.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireDebugSessionStatus.resourceName.description": {
+    "message": "Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.",
+    "comment": [
+      "Description of the \"resourceName\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "languageModelTool.aspireExplainLaunchFailure.displayName": {
+    "message": "Explain Aspire launch failure",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireExplainLaunchFailure.modelDescription": {
+    "message": "Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireExplainLaunchFailure.userDescription": {
+    "message": "Explain the latest safely recorded launch failure for an Aspire AppHost.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireOpenDashboard.displayName": {
+    "message": "Open Aspire Dashboard",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireOpenDashboard.modelDescription": {
+    "message": "Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireOpenDashboard.userDescription": {
+    "message": "Open the Aspire Dashboard for an AppHost controlled by this editor.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireOpenOutput.displayName": {
+    "message": "Open Aspire Output",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireOpenOutput.modelDescription": {
+    "message": "Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English. Aspire Extension is the name of an Output channel."
+    ]
+  },
+  "languageModelTool.aspireOpenOutput.userDescription": {
+    "message": "Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker. Aspire Extension is the name of an Output channel."
+    ]
+  },
+  "languageModelTool.aspireListDebugSessions.displayName": {
+    "message": "List Aspire debug sessions",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs."
+    ]
+  },
+  "languageModelTool.aspireListDebugSessions.modelDescription": {
+    "message": "List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English."
+    ]
+  },
+  "languageModelTool.aspireListDebugSessions.userDescription": {
+    "message": "List bounded active Aspire AppHosts controlled by this editor.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker."
+    ]
+  },
+  "languageModelTool.aspireHotReloadStatus.displayName": {
+    "message": "Get Aspire Hot Reload status",
+    "comment": [
+      "Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs. Hot Reload is a feature name."
+    ]
+  },
+  "languageModelTool.aspireHotReloadStatus.modelDescription": {
+    "message": "Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.",
+    "comment": [
+      "Description that GitHub Copilot Chat reads to decide when to call this tool; users rarely see it. Keep quoted values, file names, and command lines in English. C# Dev Kit and Hot Reload are product and feature names."
+    ]
+  },
+  "languageModelTool.aspireHotReloadStatus.userDescription": {
+    "message": "Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.",
+    "comment": [
+      "Short description of the tool, shown to users in the GitHub Copilot Chat tool picker. Hot Reload is a feature name."
+    ]
+  },
+  "languageModelTool.aspireHotReloadStatus.resourceName.description": {
+    "message": "Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.",
+    "comment": [
+      "Description of the \"resourceName\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "languageModelTool.aspireHotReloadStatus.appHostPath.description": {
+    "message": "Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.",
+    "comment": [
+      "Description of the \"appHostPath\" input that GitHub Copilot Chat passes to this tool. Keep quoted values and example paths in English."
+    ]
+  },
+  "command.openDashboardToSide": {
+    "message": "Open Aspire Dashboard to the Side",
+    "comment": [
+      "Command Palette action and AppHosts tree context-menu action that opens the Aspire Dashboard in an editor tab beside the current one."
+    ]
+  }
 }
