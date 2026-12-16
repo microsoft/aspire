@@ -5,8 +5,10 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Git;
 using Aspire.Cli.Telemetry;
 using Aspire.Hosting.Backchannel;
@@ -25,7 +27,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
     ILogger<AuxiliaryBackchannelMonitor> logger,
     CliExecutionContext executionContext,
     TimeProvider timeProvider,
-    ProfilingTelemetry profilingTelemetry) : BackgroundService, IAuxiliaryBackchannelMonitor
+    ProfilingTelemetry profilingTelemetry,
+    FileLoggerProvider fileLoggerProvider) : BackgroundService, IAuxiliaryBackchannelMonitor, IAsyncDisposable
 {
     /// <summary>
     /// Identifies the log written on each connect attempt, so tests can observe attempts without
@@ -52,13 +55,35 @@ internal sealed class AuxiliaryBackchannelMonitor(
     private event Action? ConnectionsChanged;
 
     /// <summary>
-    /// Gets all active AppHost connections, flattened from all hashes.
+    /// Gets all active AppHost connections.
     /// </summary>
     public IEnumerable<IAppHostAuxiliaryBackchannel> Connections =>
         _connectionsBySocketPath.Values;
 
-    public async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> WatchConnectionsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> WatchConnectionsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default, bool readOnly = false)
     {
+        if (readOnly)
+        {
+            // Polling also observes directories created after an initially empty discovery, without
+            // creating those directories ourselves. This path owns no detached watcher tasks.
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), _timeProvider);
+            HashSet<IAppHostAuxiliaryBackchannel>? previousConnections = null;
+            do
+            {
+                await ScanAsync(cancellationToken, pruneOrphanedSockets: false, throwOnDiscoveryFailure: true).ConfigureAwait(false);
+                var connections = Connections.ToList();
+                if (previousConnections is null || !previousConnections.SetEquals(connections))
+                {
+                    // A new connection for the same AppHost must restart its resource subscription.
+                    // Unchanged polls must not trigger another round of dashboard enrichment RPCs.
+                    previousConnections = new(connections, ReferenceEqualityComparer.Instance);
+                    yield return connections;
+                }
+            }
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
+            yield break;
+        }
+
         var connectionChanges = Channel.CreateUnbounded<bool>(new UnboundedChannelOptions
         {
             SingleReader = true
@@ -70,8 +95,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
 
         try
         {
-            await ProcessDirectoryChangesAsync(cancellationToken).ConfigureAwait(false);
-            yield return Connections.ToList();
+            await ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
+            var initialConnections = Connections.ToList();
+            var previousConnections = new HashSet<IAppHostAuxiliaryBackchannel>(initialConnections, ReferenceEqualityComparer.Instance);
+            yield return initialConnections;
 
             fileProviders = CreateFileProviders();
 
@@ -95,7 +122,16 @@ internal sealed class AuxiliaryBackchannelMonitor(
 
             await foreach (var _ in connectionChanges.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                yield return Connections.ToList();
+                var connections = Connections.ToList();
+
+                // The initial scan and a filesystem change can both queue notifications for the
+                // same connection set. Suppress them before consumers perform enrichment RPCs,
+                // but preserve a replacement connection even when its AppHost path/PID matches.
+                if (!previousConnections.SetEquals(connections))
+                {
+                    previousConnections = new(connections, ReferenceEqualityComparer.Instance);
+                    yield return connections;
+                }
             }
         }
         finally
@@ -109,7 +145,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             await foreach (var _ in WatchForChangesAsync(fileProvider, watchPattern, cancellationToken).ConfigureAwait(false))
             {
-                await ProcessDirectoryChangesAsync(cancellationToken).ConfigureAwait(false);
+                await UpdateConnectionsAsync(cancellationToken).ConfigureAwait(false);
                 QueueConnectionChange();
             }
         }
@@ -168,16 +204,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
         // Check if a specific AppHost was selected
         if (!string.IsNullOrEmpty(selectedAppHostPath))
         {
-            // Hoisted out of the predicate because canonicalization walks the filesystem per
-            // path segment, and every writer of SelectedAppHostPath already stores a canonical
-            // path, so this normally resolves to itself.
-            var selectedCanonicalPath = PathNormalizer.ResolveToFilesystemPath(selectedAppHostPath);
+            var selectedPath = selectedAppHostPath;
             var selectedConnection = candidates.FirstOrDefault(c =>
-                c.AppHostInfo?.AppHostPath != null &&
-                string.Equals(
-                    PathNormalizer.ResolveToFilesystemPath(c.AppHostInfo.AppHostPath),
-                    selectedCanonicalPath,
-                    StringComparisons.FileSystemPath));
+                c.AppHostInfo?.AppHostPath is { } candidatePath &&
+                AppHostPathComparer.PathsEqual(candidatePath, selectedPath));
 
             if (selectedConnection != null)
             {
@@ -245,21 +275,18 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// <summary>
     /// Triggers an immediate scan of the backchannels directory for new/removed AppHosts.
     /// </summary>
-    public Task ScanAsync(CancellationToken cancellationToken = default)
+    public Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false)
     {
-        return UpdateConnectionsAsync(cancellationToken);
+        return ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets, throwOnDiscoveryFailure);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
-            // Wait for the command to be selected, with a timeout
-            // If timeout occurs or no command is set, monitoring is not needed
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-            using var combined = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, timeout.Token);
-
-            var command = await executionContext.CommandSelected.Task.WaitAsync(combined.Token).ConfigureAwait(false);
+            // First-run UI can delay command selection. Wait until selection or shutdown
+            // instead of permanently disabling monitoring after an arbitrary timeout.
+            var command = await executionContext.CommandSelected.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
 
             // Only monitor if the command is MCP start command (run --detach uses manual scanning)
             if (command is not McpStartCommand)
@@ -271,7 +298,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
             logger.LogInformation("Starting auxiliary backchannel monitor for {CommandType}", command.GetType().Name);
 
             // Scan for existing sockets on startup.
-            await ProcessDirectoryChangesAsync(stoppingToken).ConfigureAwait(false);
+            await ProcessDirectoryChangesAsync(stoppingToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
 
             var fileProviders = CreateFileProviders();
             try
@@ -290,11 +317,6 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             logger.LogInformation("Auxiliary backchannel monitor stopping");
         }
-        catch (OperationCanceledException)
-        {
-            // Timeout occurred - no command was selected, monitoring not needed
-            logger.LogDebug("No command selected within timeout. Auxiliary backchannel monitoring not needed.");
-        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Error in auxiliary backchannel monitor");
@@ -302,15 +324,24 @@ internal sealed class AuxiliaryBackchannelMonitor(
         finally
         {
             // Clean up all connections in parallel
-            var disconnectTasks = Connections.Select(DisconnectAsync);
-            await Task.WhenAll(disconnectTasks).ConfigureAwait(false);
-            _connectionsBySocketPath.Clear();
+            var connections = new List<IAppHostAuxiliaryBackchannel>();
+            foreach (var socketPath in _connectionsBySocketPath.Keys)
+            {
+                if (_connectionsBySocketPath.TryRemove(socketPath, out var connection))
+                {
+                    connections.Add(connection);
+                }
+            }
+
+            // DisposeAsync awaits ExecuteTask, including this cleanup, if the host's shutdown
+            // timeout expires and StopAsync returns before the AppHosts finish closing.
+            await Task.WhenAll(connections.Select(DisconnectAsync)).ConfigureAwait(false);
         }
     }
 
     private async Task UpdateConnectionsAsync(CancellationToken cancellationToken)
     {
-        await ProcessDirectoryChangesAsync(cancellationToken).ConfigureAwait(false);
+        await ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets: true, throwOnDiscoveryFailure: false).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -349,6 +380,58 @@ internal sealed class AuxiliaryBackchannelMonitor(
         return fileProviders;
     }
 
+    /// <summary>
+    /// Stops monitoring and closes the connections this monitor owns.
+    /// </summary>
+    /// <remarks>
+    /// One-shot commands such as <c>aspire ps</c> borrow these connections. Closing them here, when the
+    /// CLI host is disposed, lets each AppHost observe a clean disconnect instead of a reset at process exit.
+    /// </remarks>
+    public override void Dispose()
+    {
+        base.Dispose();
+
+        foreach (var socketPath in _connectionsBySocketPath.Keys)
+        {
+            if (_connectionsBySocketPath.TryRemove(socketPath, out var connection))
+            {
+                connection.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stops monitoring and closes the monitor-owned connections gracefully, so AppHosts see clean
+    /// disconnects when the CLI exits.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        base.Dispose();
+
+        if (ExecuteTask is { } executeTask)
+        {
+            try
+            {
+                await executeTask.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Error closing auxiliary backchannel connections during shutdown");
+            }
+        }
+
+        var connections = new List<AppHostAuxiliaryBackchannel>();
+        foreach (var socketPath in _connectionsBySocketPath.Keys)
+        {
+            if (_connectionsBySocketPath.TryRemove(socketPath, out var connection))
+            {
+                connections.Add(connection);
+            }
+        }
+
+        await Task.WhenAll(connections.Select(static connection => connection.DisposeAsync().AsTask())).ConfigureAwait(false);
+    }
+
     private static void DisposeFileProviders(List<PhysicalFileProvider>? fileProviders)
     {
         if (fileProviders is null)
@@ -362,15 +445,26 @@ internal sealed class AuxiliaryBackchannelMonitor(
         }
     }
 
-    private async Task<IReadOnlyList<Task>> ProcessDirectoryChangesAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<Task>> ProcessDirectoryChangesAsync(CancellationToken cancellationToken, bool pruneOrphanedSockets, bool throwOnDiscoveryFailure)
     {
         var connectTasks = new List<Task>();
         var failedSockets = new ConcurrentBag<string>();
+        Exception? discoveryFailure = null;
 
         await _scanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var currentSockets = AppHostSocketManager.FindSockets(executionContext.HomeDirectory.FullName, Environment.ProcessId, logger);
+            var currentSockets = AppHostSocketManager.FindSockets(
+                executionContext.HomeDirectory.FullName, Environment.ProcessId, logger,
+                throwOnDiscoveryFailure, out var orphanedSockets);
+            if (pruneOrphanedSockets)
+            {
+                foreach (var orphanedSocket in orphanedSockets)
+                {
+                    TryDeleteStaleSocket(orphanedSocket);
+                }
+            }
+
             var currentSocketPaths = currentSockets.Select(socket => socket.SocketPath).ToHashSet(StringComparers.FileSystemPath);
 
             // Find new sockets (files that exist now but weren't known before), plus previously
@@ -382,7 +476,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
             foreach (var newSocket in newSockets)
             {
                 logger.LogDebug("Socket created: {SocketPath}", newSocket.SocketPath);
-                connectTasks.Add(TryConnectToSocketAsync(newSocket, failedSockets, cancellationToken));
+                connectTasks.Add(TryConnectToSocketAsync(newSocket, failedSockets, pruneOrphanedSockets, cancellationToken));
             }
 
             // Find removed files (files that were known but no longer exist)
@@ -407,6 +501,10 @@ internal sealed class AuxiliaryBackchannelMonitor(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Error processing directory changes");
+            if (throwOnDiscoveryFailure)
+            {
+                discoveryFailure = ex;
+            }
         }
         finally
         {
@@ -417,6 +515,11 @@ internal sealed class AuxiliaryBackchannelMonitor(
         if (connectTasks.Count > 0)
         {
             await Task.WhenAll(connectTasks).ConfigureAwait(false);
+        }
+
+        if (discoveryFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(discoveryFailure).Throw();
         }
 
         // Remove failed sockets from known files so they can be retried on next scan.
@@ -444,7 +547,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
         return connectTasks;
     }
 
-    private async Task TryConnectToSocketAsync(IAppHostSocket appHostSocket, ConcurrentBag<string> failedSockets, CancellationToken cancellationToken)
+    internal async Task TryConnectToSocketAsync(IAppHostSocket appHostSocket, ConcurrentBag<string> failedSockets, bool pruneOrphanedSockets, CancellationToken cancellationToken)
     {
         var socketPath = appHostSocket.SocketPath;
 
@@ -496,7 +599,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 // so age is the only available signal: anything past the bind grace window is treated
                 // as stale and reclaimed.
                 //
-                // A refusal on a PID-qualified socket is retried instead. FindSockets already deleted
+                // A refusal on a PID-qualified socket is retried instead. FindSockets already excluded
                 // sockets whose owning process is gone, so reaching here usually means the AppHost is
                 // mid-startup. It can also mean the AppHost died and an unrelated process inherited its
                 // PID, but a refusal cannot distinguish the two: macOS also reports ECONNREFUSED for a
@@ -520,18 +623,41 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     }
 
                     logger.LogDebug("Socket connection refused (stale socket): {SocketPath}", socketPath);
-                    appHostSocket.TryDelete();
-                    failedSockets.Add(socketPath);
+                    if (pruneOrphanedSockets)
+                    {
+                        // Only age marked this socket stale, so explain successful removals as well.
+                        if (TryDeleteStaleSocket(appHostSocket))
+                        {
+                            fileLoggerProvider.RetainLogFile();
+                        }
+
+                        failedSockets.Add(socketPath);
+                    }
+                    else
+                    {
+                        // Read-only discovery cannot reclaim legacy sockets, but must retain the
+                        // same bounded retry cost as PID-qualified unreachable sockets.
+                        MarkUnreachable(socketPath, LogLevel.Debug);
+                    }
                     return;
                 }
 
                 logger.LogDebug("Socket not ready yet, will retry: {SocketPath}", socketPath);
                 isFirstAttempt = false;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                socket?.Dispose();
+                logger.LogDebug("Cancelled while connecting to socket: {SocketPath}", socketPath);
+                return;
+            }
             catch (Exception ex)
             {
                 socket?.Dispose();
-                logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+
+                // Persistent failures repeat on every run. For commands that may discard their log,
+                // keep the exception only on the first report, as for handshake failures below.
+                LogConnectionFailure(ex, socketPath, TryRecordFirstReport(socketPath, LogLevel.Error));
                 return;
             }
         }
@@ -541,12 +667,15 @@ internal sealed class AuxiliaryBackchannelMonitor(
             logger.LogDebug("Socket connection timed out after {ElapsedSeconds} seconds: {SocketPath}", maxElapsed.TotalSeconds, socketPath);
             if (pid is { } pidValue && !BackchannelConstants.ProcessExists(pidValue))
             {
-                appHostSocket.TryDelete();
+                if (pruneOrphanedSockets)
+                {
+                    TryDeleteStaleSocket(appHostSocket);
+                }
                 failedSockets.Add(socketPath);
                 return;
             }
 
-            MarkUnreachable(socketPath);
+            MarkUnreachable(socketPath, LogLevel.Debug);
             return;
         }
 
@@ -612,10 +741,58 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // _knownSocketPaths and make it look new again, so every later scan would pay a full
             // connect plus handshake, which is the unbounded-cost shape MarkUnreachable exists to
             // prevent. An AppHost that was merely mid-startup still recovers once the delay expires.
-            logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
-            MarkUnreachable(socketPath);
+            // Logging an exception keeps the log file, so discardable polling commands report the
+            // exception only on the first run that reports this socket.
+            LogConnectionFailure(ex, socketPath, MarkUnreachable(socketPath, LogLevel.Error));
         }
     }
+
+    // Only commands that may discard their logs need repeat failures downgraded. Other commands keep
+    // their logs anyway and should preserve the full exception, including when console logging is enabled.
+    private void LogConnectionFailure(Exception ex, string socketPath, bool isFirstReport)
+    {
+        if (ShouldReportFailure(isFirstReport))
+        {
+            logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+        }
+        else
+        {
+            logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
+        }
+    }
+
+    // Logging an exception keeps the log file, so a cleanup failure that repeats on every run is
+    // reported in full only once for commands that may discard their log.
+    private bool TryDeleteStaleSocket(IAppHostSocket socket)
+    {
+        if (socket.TryDelete(out var failure))
+        {
+            return true;
+        }
+
+        if (failure is null)
+        {
+            return false;
+        }
+
+        if (ShouldReportFailure(
+            CanSaveSocketReport(LogLevel.Debug)
+                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath)))
+        {
+            logger.LogDebug(failure, "Failed to clean up backchannel socket file: {SocketPath}", socket.SocketPath);
+        }
+        else
+        {
+            logger.LogDebug("Failed to clean up previously reported backchannel socket file {SocketPath}: {Message}", socket.SocketPath, failure.Message);
+        }
+
+        return false;
+    }
+
+    // Reports a socket failure at full severity unless it repeats an earlier report and would only
+    // make a discardable log worth keeping.
+    private bool ShouldReportFailure(bool isFirstReport)
+        => isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null;
 
     private bool IsAppHostInScope(string? appHostPath)
         => IsAppHostInScopeOfDirectory(appHostPath, executionContext.WorkingDirectory.FullName);
@@ -675,7 +852,13 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// across processes, it cannot produce a wrong liveness verdict.
     /// </para>
     /// </remarks>
-    private void MarkUnreachable(string socketPath)
+    /// <param name="socketPath">The unreachable socket.</param>
+    /// <param name="reportLevel">The level at which the caller reports why the socket is unreachable.</param>
+    /// <returns>
+    /// <see langword="true"/> when this run keeps its log for the socket: either it is the first to report it, or
+    /// an earlier report could not be confirmed because the marker could not be read or written.
+    /// </returns>
+    private bool MarkUnreachable(string socketPath, LogLevel reportLevel)
     {
         var now = _timeProvider.GetUtcNow();
         var state = _unreachableSockets.AddOrUpdate(
@@ -687,11 +870,30 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 return new UnreachableSocket(now + delay, delay);
             });
 
+        // A successful one-shot command such as `aspire ps` omits this socket from its results without
+        // saying why, and on most paths only Debug lines record the reason, so keep the log of the first run
+        // that reports this socket. Polling commands would otherwise keep a log on every run and evict older
+        // retained logs.
+        var isFirstReport = TryRecordFirstReport(socketPath, reportLevel);
+        if (isFirstReport)
+        {
+            fileLoggerProvider.RetainLogFile();
+        }
         logger.LogDebug(
             "Socket unreachable, deferring retry for {DelaySeconds}s: {SocketPath}",
             state.Delay.TotalSeconds,
             socketPath);
+        return isFirstReport;
     }
+
+    // The marker suppresses this report on later runs, so record it only when this run's log can hold the
+    // report. Otherwise a filtered `--log-level` run would suppress this socket's report in every later discardable run.
+    private bool TryRecordFirstReport(string socketPath, LogLevel reportLevel)
+        => CanSaveSocketReport(reportLevel)
+            && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+
+    private bool CanSaveSocketReport(LogLevel reportLevel)
+        => fileLoggerProvider.CanWrite && logger.IsEnabled(reportLevel);
 
     private void ClearUnreachable(string socketPath) => _unreachableSockets.TryRemove(socketPath, out _);
 
@@ -699,14 +901,19 @@ internal sealed class AuxiliaryBackchannelMonitor(
     {
         try
         {
-            connection.Dispose();
+            if (connection is IAsyncDisposable asyncDisposable)
+            {
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                connection.Dispose();
+            }
         }
         catch
         {
             // Ignore disposal errors
         }
-
-        await Task.CompletedTask.ConfigureAwait(false);
     }
 
     /// <summary>
@@ -718,7 +925,7 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             await foreach (var changed in WatchForChangesAsync(fileProvider, watchPattern, cancellationToken))
             {
-                await ProcessDirectoryChangesAsync(cancellationToken).ConfigureAwait(false);
+                await UpdateConnectionsAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

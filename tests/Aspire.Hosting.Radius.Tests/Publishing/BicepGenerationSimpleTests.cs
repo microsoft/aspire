@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-#pragma warning disable ASPIREDOTNETPROJECT001
 #pragma warning disable ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
@@ -150,7 +148,7 @@ public class BicepGenerationSimpleTests
         var bicep = context.GenerateBicep(model);
 
         Assert.Contains("'Radius.Compute/containers': {", bicep);
-        Assert.Contains("ghcr.io/radius-project/kube-recipes/containers:latest", bicep);
+        Assert.Contains("ghcr.io/radius-project/kube-recipes/containers:666357debde921c9405f7a55baf32b9792504187", bicep);
     }
 
     [Fact]
@@ -163,7 +161,9 @@ public class BicepGenerationSimpleTests
         // naming the missing prereq.
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         var env = builder.AddRadiusEnvironment("myenv");
+#pragma warning disable CS0618 // Retain legacy ProjectResource image and metadata interoperability with Radius.
         builder.AddProject<TestProjectMetadata>("webapp");
+#pragma warning restore CS0618
 
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
@@ -180,7 +180,9 @@ public class BicepGenerationSimpleTests
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         var env = builder.AddRadiusEnvironment("myenv");
+#pragma warning disable CS0618 // Retain legacy ProjectResource projection coverage.
         builder.AddProject<TestProjectMetadata>("webapp")
+#pragma warning restore CS0618
             .PublishAsDockerFile();
 
         using var app = builder.Build();
@@ -199,7 +201,9 @@ public class BicepGenerationSimpleTests
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         var env = builder.AddRadiusEnvironment("myenv");
+#pragma warning disable CS0618 // Retain legacy ProjectResource projection coverage.
         builder.AddProject<TestProjectMetadata>("webapp")
+#pragma warning restore CS0618
             .WithAnnotation(new ContainerImageAnnotation
             {
                 Image = "legacy",

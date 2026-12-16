@@ -4,7 +4,6 @@
 using Aspire.Components.ConformanceTests;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
-using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -17,7 +16,7 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
     // Roles: Key Vault Secrets User
     private const string VaultUri = ConformanceConstants.VaultUri;
 
-    private static readonly Lazy<bool> s_canConnectToServer = new(GetCanConnect);
+    private static readonly Lazy<bool> s_canConnectToServer = new(() => GetCanConnectToServer(GetCanConnect));
 
     protected override ServiceLifetime ServiceLifetime => ServiceLifetime.Singleton;
 
@@ -38,6 +37,8 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
                   "VaultUri": "http://YOUR_URI",
                   "DisableHealthChecks": true,
                   "DisableTracing": false,
+                  "HealthCheckSecretName": "health-probe",
+                  "HealthCheckCreateSecretWhenNotFound": true,
                   "ClientOptions": {
                     "DisableChallengeResourceVerification": true,
                     "Retry": {
@@ -56,6 +57,7 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
         {
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "YOUR_URI"}}}}}""", "Value does not match format \"uri\""),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "DisableHealthChecks": "true"}}}}}""", "Value is \"string\" but should be \"boolean\""),
+            ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "HealthCheckCreateSecretWhenNotFound": "true"}}}}}""", "Value is \"string\" but should be \"boolean\""),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "ClientOptions": {"Retry": {"Mode": "Fast"}}}}}}}""", "Value should match one of the values specified by the enum"),
             ("""{"Aspire": { "Azure": { "Security":{ "KeyVault": { "VaultUri": "http://YOUR_URI", "ClientOptions": {"Retry": {"NetworkTimeout": "3S"}}}}}}}""", "The string value is not a match for the indicated regular expression")
         };
@@ -96,6 +98,16 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
     protected override void SetMetrics(AzureSecurityKeyVaultSettings options, bool enabled)
         => throw new NotImplementedException();
 
+    // When the server isn't reachable, make TriggerActivity fail fast instead of letting the component fall back to
+    // DefaultAzureCredential, whose credential chain can take longer than the RemoteExecutor timeout.
+    protected override void ConfigureActivitySourceTestOptions(AzureSecurityKeyVaultSettings options)
+    {
+        if (!CanConnectToServer)
+        {
+            options.Credential = UnavailableTokenCredential.Instance;
+        }
+    }
+
     protected override void SetTracing(AzureSecurityKeyVaultSettings options, bool enabled)
         => options.DisableTracing = !enabled;
 
@@ -104,11 +116,11 @@ public class SecretClientConformanceTests : ConformanceTests<SecretClient, Azure
 
     [Fact]
     public void TracingEnablesTheRightActivitySource()
-        => RemoteExecutor.Invoke(() => ActivitySourceTest(key: null)).Dispose();
+        => RemoteInvokeWithLogging(() => ActivitySourceTest(key: null), Output);
 
     [Fact]
     public void TracingEnablesTheRightActivitySource_Keyed()
-        => RemoteExecutor.Invoke(() => ActivitySourceTest(key: "key")).Dispose();
+        => RemoteInvokeWithLogging(() => ActivitySourceTest(key: "key"), Output);
 
     private static bool GetCanConnect()
     {

@@ -114,7 +114,8 @@ public static class AzureCosmosExtensions
         CosmosClient? cosmosClient = null;
         builder.OnConnectionStringAvailable(async (cosmosDb, @event, ct) =>
         {
-            var connectionString = await cosmosDb.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(ct).ConfigureAwait(false);
+            var connectionString = await cosmosDb.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, cosmosDb), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -489,28 +490,25 @@ public static class AzureCosmosExtensions
         // exposing this endpoint does not silently depend on the image's default remaining "true".
         builder.WithEnvironment("ENABLE_EXPLORER", "true");
 
-        var result = builder.WithEndpoint(endpointName: KnownUrls.DataExplorer.EndpointName, endpoint =>
+        const string dataExplorerEndpointName = "data-explorer";
+
+        var result = builder.WithEndpoint(endpointName: dataExplorerEndpointName, endpoint =>
             {
                 endpoint.UriScheme = "http";
                 endpoint.TargetPort = 1234;
                 endpoint.Port = port;
             })
-            .WithUrls(context =>
+            .WithUrlForEndpoint(dataExplorerEndpointName, c =>
             {
-                var url = context.Urls.FirstOrDefault(u => u.Endpoint?.EndpointName == KnownUrls.DataExplorer.EndpointName);
-#pragma warning disable IDE0031 // Use null propagation (IDE0031)
-                if (url is not null)
-#pragma warning restore IDE0031
-                {
-                    url.DisplayText = KnownUrls.DataExplorer.DisplayText;
-                }
+                c.DisplayText = "Manage";
+                c.DisplayOrder = 1;
             });
 
         if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
         {
             builder.SubscribeHttpsEndpointsUpdate(ctx =>
             {
-                builder.WithEndpoint(KnownUrls.DataExplorer.EndpointName, ep =>
+                builder.WithEndpoint(dataExplorerEndpointName, ep =>
                 {
                     ep.UriScheme = "https";
                 });
@@ -534,7 +532,7 @@ public static class AzureCosmosExtensions
     /// var cosmosdb = builder.AddAzureCosmosDB("cache")
     ///     .WithAccessKeyAuthentication();
     ///
-    /// builder.AddProject&lt;Projects.ProductService&gt;()
+    /// builder.AddDotnetProject("productservice", "../ProductService/ProductService.csproj")
     ///     .WithReference(cosmosdb);
     ///
     /// builder.Build().Run();
@@ -617,6 +615,7 @@ public static class AzureCosmosExtensions
 
         // Check if this CosmosDB has a private endpoint (via annotation)
         var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+        var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
         var cosmosAccount = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
             (identifier, name) =>
@@ -651,8 +650,13 @@ public static class AzureCosmosExtensions
                     Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                 };
 
-                // When using private endpoints, disable public network access.
-                if (hasPrivateEndpoint)
+                // An Enforced perimeter association secures the account by perimeter, which still allows
+                // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                if (isSecuredByPerimeter)
+                {
+                    account.PublicNetworkAccess = CosmosDBPublicNetworkAccess.SecuredByPerimeter;
+                }
+                else if (hasPrivateEndpoint)
                 {
                     account.PublicNetworkAccess = CosmosDBPublicNetworkAccess.Disabled;
                 }

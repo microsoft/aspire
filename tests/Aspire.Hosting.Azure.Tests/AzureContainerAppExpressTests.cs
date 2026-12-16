@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREACAEXPRESS001
-#pragma warning disable ASPIREPIPELINES001
+#pragma warning disable ASPIREAZURE003
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
@@ -13,7 +13,7 @@ using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureContainerAppExpressTests
+public class AzureContainerAppExpressTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public void AsExpressValidatesBuilder()
@@ -28,7 +28,7 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressIsIdempotentAndDoesNotChangeRunResources()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var environment = builder.AddAzureContainerAppEnvironment("env").WithHttpsUpgrade(false);
         var resources = builder.Resources.ToArray();
 
@@ -48,7 +48,7 @@ public class AzureContainerAppExpressTests
     [InlineData(true, true)]
     public async Task AsExpressRejectsDisabledHttpsUpgradeWhenGeneratingBicep(bool expressFirst, bool existing)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var environment = builder.AddAzureContainerAppEnvironment("env");
         if (expressFirst)
         {
@@ -87,7 +87,7 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressDefaultsAreEnvironmentLocal()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var express = builder.AddAzureContainerAppEnvironment("express").AsExpress();
         var standard = builder.AddAzureContainerAppEnvironment("standard");
 
@@ -97,10 +97,48 @@ public class AzureContainerAppExpressTests
         await Verify(expressBicep, "bicep").AppendContentAsFile(standardBicep, "bicep", "standard");
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AsExpressRejectsInternalLoadBalancerWhenGeneratingBicep(bool expressFirst, bool existing)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var vnet = builder.AddAzureVirtualNetwork("vnet");
+        var subnet = vnet.AddSubnet("container-apps-subnet", "10.0.0.0/23");
+        var environment = builder.AddAzureContainerAppEnvironment("env");
+        if (expressFirst)
+        {
+            environment.AsExpress().WithDelegatedSubnet(subnet).WithInternalLoadBalancer(vnet);
+        }
+        else
+        {
+            environment.WithDelegatedSubnet(subnet).WithInternalLoadBalancer(vnet).AsExpress();
+        }
+        if (existing)
+        {
+            environment.AsExisting(builder.AddParameter("existing-name"), builder.AddParameter("existing-resource-group"));
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(environment.Resource.GetBicepTemplateString);
+
+        Assert.Equal(
+            "Azure Container Apps Express environment 'env' cannot use an internal load balancer because the required static IP output is unavailable for Express environments. " +
+            "Remove AsExpress() to use a workload profiles environment with internal networking.",
+            exception.Message);
+
+        using var application = builder.Build();
+        var pipelineException = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ExecuteBeforeStartHooksAsync(application, default));
+
+        Assert.Equal(exception.Message, pipelineException.Message);
+    }
+
     [Fact]
     public async Task AsExpressPublishesExistingEnvironment()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         // The new-environment module is covered by AsExpressDefaultsAreEnvironmentLocal; this
         // covers only the thin existing-environment module, which has a different shape.
         var environment = builder.AddAzureContainerAppEnvironment("env").AsExpress()
@@ -116,11 +154,11 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressPreservesExplicitDashboardRegardlessOfCallOrder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var expressFirst = builder.AddAzureContainerAppEnvironment("env");
         expressFirst.AsExpress().WithDashboard();
 
-        using var reversedBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var reversedBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var dashboardFirst = reversedBuilder.AddAzureContainerAppEnvironment("env");
         dashboardFirst.WithDashboard().AsExpress();
 
@@ -136,7 +174,7 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressSupportsResourcesWithoutEndpoints()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env").AsExpress();
         var worker = builder.AddContainer("worker", "myimage");
 
@@ -150,7 +188,7 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressPreservesEnvironmentCustomization()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var environment = builder.AddAzureContainerAppEnvironment("env").AsExpress()
             .ConfigureInfrastructure(infrastructure =>
             {
@@ -171,9 +209,11 @@ public class AzureContainerAppExpressTests
     [InlineData(3, 2)]
     public async Task AsExpressProjectPreservesExplicitReplicaSettings(int? replicas, int? customMinimum)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env").AsExpress();
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject("api", "api.csproj", options => options.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints();
         if (replicas is { } count)
@@ -197,11 +237,13 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressPreservesManualSecretsIdentityAndSupportedCustomization()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env").AsExpress();
         var secret = builder.AddParameter("api-key", secret: true);
         var storage = builder.AddAzureStorage("storage");
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject("api", "api.csproj", options => options.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
             .WithEnvironment("API_KEY", secret)
@@ -236,7 +278,7 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressPreservesParameterizedSettingsAndDisabledFeatures()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env").WithDashboard(false).AsExpress();
         var container = builder.AddContainer("api", "myimage")
             .WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints()
@@ -249,7 +291,7 @@ public class AzureContainerAppExpressTests
                 app.Template.Scale.MinReplicas = minimum;
                 app.Configuration.Ingress.TargetPort = port;
                 app.Configuration.Ingress.ClientCertificateMode = ContainerAppIngressClientCertificateMode.Ignore;
-                app.Configuration.Ingress.StickySessionsAffinity = StickySessionAffinity.None;
+                app.Configuration.Ingress.StickySessionAffinity = StickySessionAffinity.None;
                 app.Configuration.Dapr.IsEnabled = false;
                 app.Template.Scale.Rules.Add(new ContainerAppScaleRule
                 {
@@ -272,7 +314,7 @@ public class AzureContainerAppExpressTests
     [Fact]
     public async Task AsExpressPreservesKeyVaultSecretReferences()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         builder.AddAzureContainerAppEnvironment("env").AsExpress();
         var container = builder.AddContainer("api", "myimage")
             .WithHttpEndpoint(targetPort: 8080).WithExternalHttpEndpoints()

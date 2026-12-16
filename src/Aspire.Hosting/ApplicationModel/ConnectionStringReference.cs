@@ -1,5 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
 namespace Aspire.Hosting.ApplicationModel;
 
 /// <summary>
@@ -27,6 +28,20 @@ public enum ConnectionStringReferenceResolution
 /// </summary>
 public class ConnectionStringReference : IExpressionValue, IManifestExpressionProvider, IValueProvider, IValueWithReferences
 {
+    private readonly ReferenceExpression? _connectionStringExpression;
+
+    internal ConnectionStringReference(
+        IResourceWithConnectionString resource,
+        bool optional,
+        ConnectionStringEnvironmentVariableNames environmentVariableNames,
+        string valueName,
+        ReferenceExpression? connectionStringExpression) : this(resource, optional)
+    {
+        EnvironmentVariableNames = environmentVariableNames ?? throw new ArgumentNullException(nameof(environmentVariableNames));
+        ValueName = valueName ?? throw new ArgumentNullException(nameof(valueName));
+        _connectionStringExpression = connectionStringExpression;
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ConnectionStringReference"/> class.
     /// </summary>
@@ -81,16 +96,46 @@ public class ConnectionStringReference : IExpressionValue, IManifestExpressionPr
             preferOwner: Resolution is ConnectionStringReferenceResolution.PreferOwner) ??
         Resource;
 
-    string IManifestExpressionProvider.ValueExpression => Resource.ValueExpression;
+    /// <summary>
+    /// Gets the logical and physical environment-variable names when this reference represents
+    /// a generated connection-string injection, or <see langword="null"/> for a standalone value reference.
+    /// </summary>
+    public ConnectionStringEnvironmentVariableNames? EnvironmentVariableNames { get; }
 
-    IEnumerable<object> IValueWithReferences.References => [Resource.GetOwnerOrSelf(), Provider.ConnectionStringExpression];
+    /// <summary>
+    /// Gets the expression for the referenced connection-string value.
+    /// </summary>
+    /// <remarks>
+    /// Uses the connection-string expression of <see cref="Provider"/> unless the reference selects
+    /// another connection-string value, such as an HTTP connection on a resource with multiple protocols.
+    /// </remarks>
+    public ReferenceExpression ConnectionStringExpression => _connectionStringExpression ?? Provider.ConnectionStringExpression;
+
+    // Alias equivalence must not depend on mutable expression text or last-wins optionality.
+    internal string ValueName { get; } = nameof(IResourceWithConnectionString.ConnectionStringExpression);
+
+    // A resource can build a fresh expression on each read. Use the resource identity for its default
+    // expression, except for a parameter whose expression intentionally reads the parameter itself.
+    internal IValueProvider ResolutionIdentity =>
+        _connectionStringExpression is null && Resource is not ConnectionStringParameterResource ? Resource : this;
+
+    string IManifestExpressionProvider.ValueExpression => _connectionStringExpression?.ValueExpression ?? Resource.ValueExpression;
+
+    // The referenced resource reports its selected provider's dependencies through its own references, so only an
+    // explicitly selected expression needs to be listed here.
+    IEnumerable<object> IValueWithReferences.References =>
+        _connectionStringExpression is { } expression ? [Resource.GetOwnerOrSelf(), expression] : [Resource.GetOwnerOrSelf()];
 
     ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken) =>
-        ((IValueProvider)Provider).GetValueAsync(cancellationToken);
+        _connectionStringExpression is { } expression
+            ? expression.GetValueAsync(cancellationToken)
+            : ((IValueProvider)Provider).GetValueAsync(cancellationToken);
 
     async ValueTask<string?> IValueProvider.GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken)
     {
-        var value = await ((IValueProvider)Provider).GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+        var value = _connectionStringExpression is { } expression
+            ? await expression.GetValueAsync(context, cancellationToken).ConfigureAwait(false)
+            : await ((IValueProvider)Provider).GetValueAsync(context, cancellationToken).ConfigureAwait(false);
         EnsureValueAvailable(value);
 
         return value;

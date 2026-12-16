@@ -44,7 +44,8 @@ public static class OracleDatabaseBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(oracleDatabaseServer, async (@event, ct) =>
         {
-            connectionString = await oracleDatabaseServer.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await oracleDatabaseServer.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, oracleDatabaseServer), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {

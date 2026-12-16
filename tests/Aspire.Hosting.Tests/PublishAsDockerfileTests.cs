@@ -317,7 +317,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var path = workspace.WorkspaceRoot.FullName;
         var projectPath = Path.Combine(path, "project.csproj");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, o => o.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
                             .WithArgs("/usr/foo")
                             .PublishAsDockerFile(c =>
                              {
@@ -368,7 +370,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = CreateDirectoryWithDockerFile();
         var projectPath = Path.Combine(workspace.WorkspaceRoot.FullName, "project.csproj");
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, options => options.ExcludeLaunchProfile = true);
+#pragma warning restore CS0618
 
         project.WithContainerProjection(
             DistributedApplicationOperation.Publish,
@@ -393,7 +397,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var path = workspace.WorkspaceRoot.FullName;
         var projectPath = Path.Combine(path, "project.csproj");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, o => o.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
                               .PublishAsDockerFile();
 
         var container = GetContainerProjection(project.Resource);
@@ -410,7 +416,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var path = workspace.WorkspaceRoot.FullName;
         var projectPath = Path.Combine(path, "project.csproj");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, o => o.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
                              .WithHttpEndpoint()
                              .PublishAsDockerFile();
 
@@ -430,7 +438,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var path = workspace.WorkspaceRoot.FullName;
         var projectPath = Path.Combine(path, "project.csproj");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, o => o.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
                              .WithEndpoint("http", e =>
                              {
                                  e.UriScheme = "http";
@@ -453,7 +463,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var path = workspace.WorkspaceRoot.FullName;
         var projectPath = Path.Combine(path, "project.csproj");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject<TestProjectWithHttpAndHttpsProfile>("project", o => o.LaunchProfileName = "https")
+#pragma warning restore CS0618
                              .PublishAsDockerFile();
 
         var container = GetContainerProjection(project.Resource);
@@ -548,7 +560,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var path = workspace.WorkspaceRoot.FullName;
         var projectPath = Path.Combine(path, "project.csproj");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, o => o.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
             .WithArgs("before")
             .PublishAsDockerFile(container => container.WithArgs("first"))
             .WithArgs("between")
@@ -573,7 +587,9 @@ public class PublishAsDockerfileTests(ITestOutputHelper outputHelper)
         var projectPath = Path.Combine(path, "project.csproj");
 
         var callbackCount = 0;
+#pragma warning disable CS0618 // Retain legacy ProjectResource Dockerfile publishing and context behavior.
         var project = builder.AddProject("project", projectPath, o => o.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
             .PublishAsDockerFile(c =>
             {
                 callbackCount++;

@@ -11,8 +11,10 @@ using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Hosting.Backchannel;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using InvocationConfiguration = System.CommandLine.InvocationConfiguration;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -32,6 +34,33 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task ResourceCommand_WithExplicitAppHost_ClosesConnectionBeforeExit()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj"));
+        appHostFile.Directory!.Create();
+        File.WriteAllText(appHostFile.FullName, "<Project />");
+        using var server = TestResolverBackchannelServer.Start(appHostFile.FullName, processId: 1234);
+        Func<string, string, int, ILogger, IReadOnlyList<IAppHostSocket>> findSockets = (_, _, _, _) => [server.AppHostSocket];
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        services.AddTransient(sp => ActivatorUtilities.CreateInstance<AppHostConnectionResolver>(sp, findSockets));
+        await using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"resource api restart --apphost \"{appHostFile.FullName}\" --non-interactive");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        // The explicit --apphost connection is not owned by the backchannel monitor, so the command must
+        // close it. Otherwise it stays open until process exit, and the AppHost observes a reset.
+        var executed = Assert.Single(server.Target.ExecutedCommands);
+        Assert.Equal("api", executed.ResourceName);
+        await server.WaitForClientDisconnectAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -64,7 +93,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = helpWriter }).DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        await Verify(helpWriter.ToString(), extension: "txt");
+        await Verify(helpWriter.ToString(), extension: "txt").ScrubRootCommandName();
     }
 
     [Fact]
@@ -95,7 +124,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = helpWriter }).DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        await Verify(helpWriter.ToString(), extension: "txt");
+        await Verify(helpWriter.ToString(), extension: "txt").ScrubRootCommandName();
     }
 
     [Fact]
@@ -238,6 +267,48 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResourceCommand_HelpWithSymlinkedAppHostMatchesCanonicalRunningPath()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(),
+            "Symlink resolution test only runs on Linux/macOS where unprivileged symlink creation is reliable.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var helpWriter = new StringWriter();
+        var realDirectory = workspace.WorkspaceRoot.CreateSubdirectory("real");
+        var appHostProjectFile = new FileInfo(Path.Combine(realDirectory.FullName, "AppHost.csproj"));
+        File.WriteAllText(appHostProjectFile.FullName, "<Project />");
+        var symlinkDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "link");
+        Directory.CreateSymbolicLink(symlinkDirectory, realDirectory.FullName);
+        var symlinkedAppHostPath = Path.Combine(symlinkDirectory, appHostProjectFile.Name);
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = appHostProjectFile.FullName,
+                ProcessId = 1
+            },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web",
+                    CreateCommand("wait-for-browser", "Waits for text in the browser."))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"""resource web --apphost "{symlinkedAppHostPath}" --help""");
+
+        var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = helpWriter }).DefaultTimeout();
+        var helpOutput = helpWriter.ToString();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Contains("Available resource commands:", helpOutput);
+        Assert.Contains("wait-for-browser", helpOutput);
+    }
+
+    [Fact]
     public async Task ResourceCommand_HelpIncludesHiddenResourceCommandsWhenRequestedMatchesSnapshot()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -261,7 +332,7 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = helpWriter }).DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        await Verify(helpWriter.ToString(), extension: "txt");
+        await Verify(helpWriter.ToString(), extension: "txt").ScrubRootCommandName();
     }
 
     [Fact]

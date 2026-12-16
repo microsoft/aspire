@@ -15,6 +15,9 @@ namespace Aspire.Hosting.Azure;
 public class AzureCosmosDBEmulatorResource(AzureCosmosDBResource innerResource)
     : ContainerResource(innerResource.Name), IResourceWithConnectionString, IContainerProjection<AzureCosmosDBResource, AzureCosmosDBEmulatorResource>
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Cosmos DB Emulator";
+
     internal AzureCosmosDBResource InnerResource { get; } = innerResource ?? throw new ArgumentNullException(nameof(innerResource));
 
     /// <inheritdoc />

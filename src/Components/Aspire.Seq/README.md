@@ -47,6 +47,8 @@ The Aspire Seq component supports [Microsoft.Extensions.Configuration](https://l
 }
 ```
 
+For settings specific to a connection, use `Aspire:Seq:{connectionName}` (for example, `Aspire:Seq:seq` for `AddSeqEndpoint("seq")`). These settings override the legacy root-level section named after the connection, which in turn overrides `Aspire:Seq`. A configured connection string and the inline delegate still take precedence over these sections.
+
 ### Use inline delegates
 
 Also you can pass the `Action<SeqSettings> configureSettings` delegate to set up some or all the options inline, for example to disable health checks from code:
@@ -65,6 +67,7 @@ In your AppHost project, install the `Aspire.Hosting.Seq` library with [NuGet](h
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Seq
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, register a Seq server and propagate its configuration using the following methods (note that you must accept the [Seq End User License Agreement](https://datalust.co/doc/eula-current.pdf) for Seq to start):
@@ -72,7 +75,7 @@ Then, in the _AppHost.cs_ file of `AppHost`, register a Seq server and propagate
 ```csharp
 var seq = builder.AddSeq("seq");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(seq);
 ```
 

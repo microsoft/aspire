@@ -1,11 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // PipelineStepAnnotation is experimental; used to wire migration-bundle pipeline steps.
 #pragma warning disable ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
+using System.Globalization;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.EntityFrameworkCore.Resources;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -36,6 +37,15 @@ public static class EFMigrationResourceBuilderExtensions
     public static IResourceBuilder<EFMigrationResource> RunDatabaseUpdateOnStart(this IResourceBuilder<EFMigrationResource> builder)
     {
         var migrationResource = builder.Resource;
+
+        // AddEFMigrations marks migration resources as explicit-start because they otherwise only run from
+        // their commands. Migrations that run on startup do start automatically, so clients such as
+        // `aspire wait --all` must wait for them.
+        foreach (var annotation in migrationResource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray())
+        {
+            migrationResource.Annotations.Remove(annotation);
+        }
+
         builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, ct) =>
         {
             // Schedule the migration command to run asynchronously after startup completes to avoid deadlocks.
@@ -295,7 +305,7 @@ public static class EFMigrationResourceBuilderExtensions
         if (metadata.IsFileBasedApp)
         {
             throw new InvalidOperationException(
-                $"EF Core migrations require a project file. Resource '{projectResource.Name}' is a file-based app.");
+                string.Format(CultureInfo.CurrentCulture, MessageStrings.MigrationsRequireProjectFile, projectResource.Name));
         }
 
         builder.WithMigrationsProject(metadata.ProjectPath);
@@ -318,8 +328,6 @@ public static class EFMigrationResourceBuilderExtensions
     // Suffix appended to the image tag for Windows-based containers (nanoserver is the smallest
     // Windows image that includes cmd.exe for shell-form ENTRYPOINT env-var expansion).
     private const string WindowsImageTagSuffix = "-nanoserver-ltsc2022";
-    private const string ConnectionStringEnvVarPrefix = "ConnectionStrings__";
-
     // Mirrors Aspire.Dashboard.Model.KnownRelationshipTypes.Reference, which is internal to
     // Aspire.Hosting and not visible from this project. Kept in sync with that constant.
     private const string ReferenceRelationshipType = "Reference";
@@ -347,8 +355,9 @@ public static class EFMigrationResourceBuilderExtensions
         builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, _) =>
         {
             var connectionStringResource = GetSingleConnectionStringResource(migrationResource);
-            var envVar = new ConnectionStringReference(connectionStringResource, optional: false).Provider.ConnectionStringEnvironmentVariable
-                ?? ConnectionStringEnvVarPrefix + connectionStringResource.Name;
+            var envVar = ConnectionStringEnvironmentVariableNames
+                .Create(connectionStringResource.GetEffectiveCapability<IResourceWithConnectionString>() ?? connectionStringResource, connectionStringResource.Name)
+                .PortableName;
 
             migrationResource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
             {
@@ -533,8 +542,9 @@ public static class EFMigrationResourceBuilderExtensions
     {
         var primary = GetSingleConnectionStringResource(migrationResource);
 
-        var envVarName = new ConnectionStringReference(primary, optional: false).Provider.ConnectionStringEnvironmentVariable
-            ?? ConnectionStringEnvVarPrefix + primary.Name;
+        var envVarName = ConnectionStringEnvironmentVariableNames
+            .Create(primary.GetEffectiveCapability<IResourceWithConnectionString>() ?? primary, primary.Name)
+            .PortableName;
 
         var baseImage = ResolveBaseImage(migrationResource);
         var bundleFileName = EFResourceBuilderExtensions.GetBundleFileName(migrationResource);

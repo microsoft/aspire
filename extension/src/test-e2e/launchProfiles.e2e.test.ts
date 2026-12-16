@@ -2,11 +2,10 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProjectLaunchConfiguration } from '../dcp/types';
-import { getCommandInvocationCount, waitForCommandOutcome, waitForDebugSessionStartup, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForSelectedWorkspaceAppHost, waitForWorkspaceAppHost } from './helpers/assertions';
+import { getCommandInvocationCount, waitForCommandOutcome, waitForDebugSessionStartup, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForResourceState, waitForSelectedWorkspaceAppHost, waitForWorkspaceAppHost } from './helpers/assertions';
 import { executeE2eControlCommand, removePath, restoreWorkspaceAppHostConfig, runE2eTeardown, stopAppHostIfRunning, writeFileWithRetry, writeWorkspaceAppHostConfigForPath } from './helpers/fixtures';
-import { runProcess } from './helpers/process';
 import { getProcessEntry } from './helpers/processArguments';
-import { getCliPath, getPrimaryAppHostProjectPath, getWorkspaceRoot } from './helpers/paths';
+import { getPrimaryAppHostProjectPath, getWorkspaceRoot } from './helpers/paths';
 import { acceptModalDialog, openAspireView } from './helpers/vscode';
 
 suite('Aspire launch profiles E2E', function () {
@@ -17,10 +16,12 @@ suite('Aspire launch profiles E2E', function () {
     const launchSettingsDirectory = path.join(appHostDirectory, 'Properties');
     const launchSettingsPath = path.join(launchSettingsDirectory, 'launchSettings.json');
     const launchJsonPath = path.join(getWorkspaceRoot(), '.vscode', 'launch.json');
+    const appHostSourcePath = path.join(appHostDirectory, 'AppHost.cs');
     const denoAppHostDirectory = path.join(getWorkspaceRoot(), 'DenoAppHost');
     const denoAppHostPath = path.join(denoAppHostDirectory, 'apphost.mts');
     let originalLaunchSettings: FileSnapshot | undefined;
     let originalLaunchJson: FileSnapshot | undefined;
+    let originalAppHostSource: FileSnapshot | undefined;
     let launchSettingsDirectoryExisted: boolean | undefined;
 
     teardown(async () => {
@@ -34,6 +35,7 @@ suite('Aspire launch profiles E2E', function () {
             () => removePath(denoAppHostDirectory, { recursive: true, force: true }),
             () => restoreFile(launchSettingsPath, originalLaunchSettings),
             () => restoreFile(launchJsonPath, originalLaunchJson),
+            () => restoreFile(appHostSourcePath, originalAppHostSource),
             () => removeDirectoryIfCreated(launchSettingsDirectory, launchSettingsDirectoryExisted),
         ], 'Launch profiles E2E teardown failed.');
     });
@@ -42,19 +44,25 @@ suite('Aspire launch profiles E2E', function () {
         this.timeout(600000);
 
         fs.mkdirSync(denoAppHostDirectory, { recursive: true });
-        await runProcess(
-            getCliPath(),
-            ['init', '--language', 'typescript', '--non-interactive', '--suppress-agent-init'],
-            { cwd: denoAppHostDirectory, timeoutMs: 180000 });
-        const packageJsonPath = path.join(denoAppHostDirectory, 'package.json');
-        const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as Record<string, unknown>;
-        packageJson.packageManager = 'deno@2.9.0';
-        writeFileWithRetry(packageJsonPath, JSON.stringify(packageJson, undefined, 2));
-        await runProcess('deno', ['install'], { cwd: denoAppHostDirectory, timeoutMs: 180000 });
+        // Debug startup generates the SDK and restores its dependencies with Deno. Scaffolding
+        // via `aspire init` would first install npm tooling unrelated to the debugger.
+        writeFileWithRetry(path.join(denoAppHostDirectory, 'package.json'), JSON.stringify({
+            private: true,
+            packageManager: 'deno@2.9.0',
+            dependencies: { 'vscode-jsonrpc': '8.2.1' },
+            devDependencies: { '@types/node': '22.20.1' },
+        }, undefined, 2));
+        writeFileWithRetry(denoAppHostPath, `import { createBuilder } from './.aspire/modules/aspire.mjs';
+
+const builder = await createBuilder();
+await builder.build().run();
+`);
 
         writeWorkspaceAppHostConfigForPath(denoAppHostPath);
         await openAspireView();
         await waitForSelectedWorkspaceAppHost(denoAppHostPath, 180000);
+        // The wait above can open the workspace folder, which restarts the window with Explorer showing.
+        await openAspireView();
 
         const beforeDebug = getCommandInvocationCount('aspire-vscode.debugAppHost');
         await executeE2eControlCommand({ name: 'debugAppHost', appHostPath: denoAppHostPath }, { waitFor: 'started' });
@@ -147,6 +155,59 @@ suite('Aspire launch profiles E2E', function () {
             DOTNET_LAUNCH_PROFILE: 'H2',
             ASPNETCORE_URLS: 'http://localhost:15002',
         });
+    });
+
+    test('uses nested launch profiles for the actual AppHost resource graph without C#', async function () {
+        this.timeout(600000);
+        originalLaunchSettings = captureFile(launchSettingsPath);
+        originalLaunchJson = captureFile(launchJsonPath);
+        originalAppHostSource = captureFile(appHostSourcePath);
+        assert.ok(originalAppHostSource.exists, 'Expected generated AppHost source.');
+        launchSettingsDirectoryExisted = fs.existsSync(launchSettingsDirectory);
+
+        await openAspireView();
+        await waitForWorkspaceAppHost();
+        await waitForRepositoryIdle();
+        fs.mkdirSync(launchSettingsDirectory, { recursive: true });
+        writeFileWithRetry(launchSettingsPath, JSON.stringify({
+            profiles: {
+                h1: { commandName: 'Project', environmentVariables: { mode: '1' } },
+                h2: { commandName: 'Project', environmentVariables: { mode: '2' } },
+            },
+        }, undefined, 2));
+        const appHostSource = originalAppHostSource.content.replace(
+            'builder.Build().Run();',
+            `if (builder.Configuration["mode"] == "2")
+{
+    builder.AddExecutable("e2e-profile-two", "node", ".", "-e", "setInterval(() => {}, 1000)");
+}
+
+builder.Build().Run();`);
+        assert.notStrictEqual(appHostSource, originalAppHostSource.content, 'Expected generated AppHost source to contain builder.Build().Run().');
+        writeFileWithRetry(appHostSourcePath, appHostSource);
+        fs.mkdirSync(path.dirname(launchJsonPath), { recursive: true });
+        writeFileWithRetry(launchJsonPath, JSON.stringify({
+            version: '0.2.0',
+            configurations: [{
+                type: 'aspire',
+                request: 'launch',
+                name: 'Nested h2',
+                program: appHostProjectPath,
+                dashboardBrowser: 'none',
+                debuggers: { apphost: { launchProfile: 'h2' } },
+            }],
+        }, undefined, 2));
+
+        const status = await executeE2eControlCommand({
+            name: 'startDebugging',
+            configurationName: 'Nested h2',
+        }, { timeoutMs: 180000 });
+        assert.strictEqual(status.result, true);
+        await waitForDebugSessionStartup(appHostProjectPath, 180000);
+        await Promise.all([
+            waitForResourceState('e2e-worker', ['Running'], 120000),
+            waitForResourceState('e2e-profile-two', ['Running'], 120000),
+        ]);
     });
 
     test('forwards launch profiles from launch.json and the AppHost start tool to the selected CLI', async () => {

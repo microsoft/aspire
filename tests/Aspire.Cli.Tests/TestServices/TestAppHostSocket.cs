@@ -12,8 +12,19 @@ internal sealed class TestAppHostSocket(string socketPath) : IAppHostSocket
 
     public int? ProcessId { get; init; } = BackchannelConstants.ExtractPid(socketPath);
 
+    public Func<CancellationToken, ValueTask<Socket>>? ConnectAsyncCallback { get; init; }
+
+    public Exception? DeleteFailure { get; init; }
+
+    public int TryDeleteCallCount { get; private set; }
+
     public async ValueTask<Socket> ConnectAsync(CancellationToken cancellationToken)
     {
+        if (ConnectAsyncCallback is not null)
+        {
+            return await ConnectAsyncCallback(cancellationToken);
+        }
+
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {
@@ -27,9 +38,13 @@ internal sealed class TestAppHostSocket(string socketPath) : IAppHostSocket
         }
     }
 
-    public bool TryDelete()
+    public bool TryDelete() => TryDelete(out _);
+
+    public bool TryDelete(out Exception? failure)
     {
-        if (!File.Exists(SocketPath))
+        TryDeleteCallCount++;
+        failure = DeleteFailure;
+        if (failure is not null || !File.Exists(SocketPath))
         {
             return false;
         }

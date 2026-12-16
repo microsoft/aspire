@@ -155,6 +155,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var paramSnapshot = Assert.Single(result, r => r.Name == "myparam");
         Assert.Equal("myparam", paramSnapshot.DisplayName);
         Assert.Equal("Parameter", paramSnapshot.ResourceType);
+        Assert.Equal("Parameter", paramSnapshot.ResourceTypeDisplayName);
 
         // Resource with DcpInstancesAnnotation should return multiple instances
         Assert.Contains(result, r => r.Name == "myresource-abc123");
@@ -162,6 +163,60 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.All(result.Where(r => r.Name.StartsWith("myresource-")), r => Assert.Equal("myresource", r.DisplayName));
 
         await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task GetResourceSnapshotsAsync_ReportsExplicitStartAfterResourcesInitialize()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        builder.AddResource(new CustomResource("auto"));
+        var manual = builder.AddResource(new CustomResource("manual")).WithExplicitStart();
+        var manualChild = builder.AddResource(new CustomChildResource("manual-child", manual.Resource));
+        builder.AddResource(new CustomChildResource("manual-grandchild", manualChild.Resource));
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var initialized = await target.WaitForResourcesInitializedAsync().DefaultTimeout();
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.True(initialized.IsInitialized);
+        Assert.False(Assert.Single(result, r => r.Name == "auto").IsExplicitStart);
+        Assert.True(Assert.Single(result, r => r.Name == "manual").IsExplicitStart);
+        Assert.True(Assert.Single(result, r => r.Name == "manual-child").IsExplicitStart);
+        Assert.True(Assert.Single(result, r => r.Name == "manual-grandchild").IsExplicitStart);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public void IsExplicitStartResource_InheritsOnlyFromParentThatOwnsChildLifetime()
+    {
+        // Mirrors AddPostgres(...).WithExplicitStart().AddDatabase(...): the database has no lifetime of its own,
+        // so it cannot start until the server does. A container parented to the server runs on its own.
+        var server = new ContainerResource("server");
+        server.Annotations.Add(new ContainerImageAnnotation { Image = "server" });
+        server.Annotations.Add(new ExplicitStartupAnnotation());
+        var database = new CustomChildResource("database", server);
+        var sidecar = new CustomChildContainerResource("sidecar", server);
+        sidecar.Annotations.Add(new ContainerImageAnnotation { Image = "sidecar" });
+        var sidecarDatabase = new CustomChildResource("sidecar-database", sidecar);
+        var manualSidecar = new CustomChildContainerResource("manual-sidecar", server);
+        manualSidecar.Annotations.Add(new ContainerImageAnnotation { Image = "manual-sidecar" });
+        manualSidecar.Annotations.Add(new ExplicitStartupAnnotation());
+
+        Assert.True(AuxiliaryBackchannelRpcTarget.IsExplicitStartResource(server));
+        Assert.True(AuxiliaryBackchannelRpcTarget.IsExplicitStartResource(database));
+        Assert.False(AuxiliaryBackchannelRpcTarget.IsExplicitStartResource(sidecar));
+        Assert.False(AuxiliaryBackchannelRpcTarget.IsExplicitStartResource(sidecarDatabase));
+        Assert.True(AuxiliaryBackchannelRpcTarget.IsExplicitStartResource(manualSidecar));
     }
 
     [Fact]
@@ -180,6 +235,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
         await notificationService.PublishUpdateAsync(custom.Resource, s => s with
         {
+            ResourceTypeDisplayName = "Custom Service",
             State = new ResourceStateSnapshot("Running", KnownResourceStateStyles.Success),
             CreationTimeStamp = createdAt,
             StartTimeStamp = startedAt,
@@ -253,6 +309,9 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
 
         var snapshot = Assert.Single(result);
+
+        Assert.Equal("CustomResource", snapshot.ResourceType);
+        Assert.Equal("Custom Service", snapshot.ResourceTypeDisplayName);
 
         // State
         Assert.Equal("Running", snapshot.State);
@@ -375,6 +434,98 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await app.StopAsync().DefaultTimeout();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetResourceSnapshotsAsync_RedactsComposedSecretEnvironmentValues(bool secret)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var flags = builder.AddParameter("linker-flags", "-ldflags=-X=main.version=1.2.3", secret: secret);
+        var custom = builder.AddResource(new CustomResourceWithEnvironment("go"))
+            .WithEnvironment("GOFLAGS", ReferenceExpression.Create($"prefix {flags.Resource} suffix"))
+            .WithEnvironment("PUBLIC_FLAGS", "-tags=netgo");
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var executionConfiguration = await ExecutionConfigurationBuilder.Create(custom.Resource)
+            .WithEnvironmentVariablesConfig()
+            .BuildAsync(builder.ExecutionContext);
+        Assert.Null(executionConfiguration.Exception);
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+        {
+            EnvironmentVariables = [.. executionConfiguration.EnvironmentVariables
+                .Select(variable => new EnvironmentVariableSnapshot(variable.Key, variable.Value, true))]
+        }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+        var snapshot = Assert.Single(result, r => r.Name == "go");
+
+        Assert.Equal(
+            secret ? null : executionConfiguration.EnvironmentVariables.Single(e => e.Key == "GOFLAGS").Value,
+            Assert.Single(snapshot.EnvironmentVariables, e => e.Name == "GOFLAGS").Value);
+        Assert.Equal("-tags=netgo", Assert.Single(snapshot.EnvironmentVariables, e => e.Name == "PUBLIC_FLAGS").Value);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetResourceSnapshotsAsync_PreservesKeyVaultConnectionStringSensitivity(bool redirectToSecret)
+    {
+        const string vaultUri = "https://example.vault.azure.net/";
+        const string secret = "test-password";
+        const string composedConnectionString = "Password=" + secret;
+
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var vault = builder.AddAzureKeyVault("vault");
+        vault.Resource.Outputs[vault.Resource.VaultUri.Name] = vaultUri;
+
+        var expectedValue = vaultUri;
+        if (redirectToSecret)
+        {
+            var password = builder.AddParameter("password", secret, secret: true);
+            var target = builder.AddConnectionString("target", ReferenceExpression.Create($"Password={password.Resource}"));
+            vault.WithConnectionStringRedirection(target.Resource);
+            expectedValue = composedConnectionString;
+        }
+
+        var consumer = builder.AddResource(new CustomResourceWithEnvironment("consumer"))
+            .WithEnvironment("CONNECTION", vault);
+        using var app = builder.Build();
+
+        var configuration = await ExecutionConfigurationBuilder.Create(consumer.Resource)
+            .WithEnvironmentVariablesConfig()
+            .BuildAsync(builder.ExecutionContext);
+        Assert.Null(configuration.Exception);
+        var resolvedEnvironment = Assert.Single(configuration.EnvironmentVariables);
+        Assert.Equal(new("CONNECTION", expectedValue), resolvedEnvironment);
+
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.PublishUpdateAsync(consumer.Resource, snapshot => snapshot with
+        {
+            EnvironmentVariables = [new EnvironmentVariableSnapshot(resolvedEnvironment.Key, resolvedEnvironment.Value, true)]
+        }).DefaultTimeout();
+
+        var backchannel = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+        var snapshots = await backchannel.GetResourceSnapshotsAsync().DefaultTimeout();
+        var consumerSnapshot = Assert.Single(snapshots, resource => resource.Name == consumer.Resource.Name);
+        var connection = Assert.Single(consumerSnapshot.EnvironmentVariables, variable => variable.Name == "CONNECTION");
+        Assert.Equal(redirectToSecret ? null : vaultUri, connection.Value);
+    }
+
     [Fact]
     public async Task GetResourceSnapshotsAsync_RedactsSecretParameterReferencedByOwningResourceEnvironment()
     {
@@ -393,7 +544,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await app.StartAsync().DefaultTimeout();
 
         // Simulate the generated parameter having been resolved to its runtime value.
-        passwordParameter.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        passwordParameter.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         passwordParameter.WaitForValueTcs.SetResult("generated-s3cr3t");
 
         // Cache the env callback the way DCP does on start, so peek-only discovery can observe the reference.
@@ -440,9 +591,9 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         await app.StartAsync().DefaultTimeout();
 
-        topLevelParameter.Resource.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        topLevelParameter.Resource.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         topLevelParameter.Resource.WaitForValueTcs.SetResult("top-level-secret");
-        referencedParameter.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        referencedParameter.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         referencedParameter.WaitForValueTcs.SetResult("referenced-secret");
 
         // Cache the env callback the way DCP does on start, so peek-only discovery can observe the reference.
@@ -488,11 +639,11 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // callback result, and re-priming exactly as a restart does — and asserts the second call redacts the
         // newly referenced secret.
         var secretA = new ParameterResource("secret-a", _ => "value-a", secret: true);
-        secretA.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secretA.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secretA.WaitForValueTcs.SetResult("value-a");
 
         var secretB = new ParameterResource("secret-b", _ => "value-b", secret: true);
-        secretB.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secretB.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secretB.WaitForValueTcs.SetResult("value-b");
 
         // The environment callback references whichever secret this local points at when it is evaluated.
@@ -570,11 +721,11 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // set, the stale old value would be emitted in plaintext. The per-connection redaction set is add-only,
         // so a secret observed on an earlier pass stays redacted even after the resource stops referencing it.
         var secretA = new ParameterResource("secret-a", _ => "value-a", secret: true);
-        secretA.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secretA.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secretA.WaitForValueTcs.SetResult("value-a");
 
         var secretB = new ParameterResource("secret-b", _ => "value-b", secret: true);
-        secretB.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secretB.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secretB.WaitForValueTcs.SetResult("value-b");
 
         var referencedSecret = secretA;
@@ -645,7 +796,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // secret STRINGS add-only — retaining the parameter object alone is not enough because its value has been
         // overwritten in place. The owner keeps referencing the same parameter throughout; only its value changes.
         var secret = new ParameterResource("secret", _ => "value-a", secret: true);
-        secret.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secret.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secret.WaitForValueTcs.SetResult("value-a");
 
         var owner = builder.AddResource(new CustomResourceWithEnvironment("owner"))
@@ -682,7 +833,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // The runtime replaces the parameter's resolved value with value-b (as SetParameterValue does by swapping
         // the completed WaitForValueTcs), but a lagging snapshot still carries value-a. Re-resolving the same
         // parameter object now yields only value-b.
-        secret.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secret.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secret.WaitForValueTcs.SetResult("value-b");
 
         await notificationService.PublishUpdateAsync(owner.Resource, s => s with
@@ -716,7 +867,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // AppHost-scoped (the SecretRedactionHistory singleton) and shared by every target, so a value one
         // connection observed stays redacted for a later, independently constructed connection.
         var secret = new ParameterResource("secret", _ => "value-a", secret: true);
-        secret.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secret.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secret.WaitForValueTcs.SetResult("value-a");
 
         var owner = builder.AddResource(new CustomResourceWithEnvironment("owner"))
@@ -750,7 +901,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
         // The runtime replaces the parameter's resolved value with value-b (as SetParameterValue does by swapping
         // the completed WaitForValueTcs), but a lagging snapshot still carries value-a.
-        secret.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secret.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secret.WaitForValueTcs.SetResult("value-b");
 
         await notificationService.PublishUpdateAsync(owner.Resource, s => s with
@@ -812,7 +963,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
         // Start the secret UNRESOLVED; the MCP resolver completes it mid-loop while the "owner" snapshot is still to
         // be built. (A fresh uncompleted TCS also discards any startup resolution of the referenced parameter.)
-        secret.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secret.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await PrimeEnvironmentCallbackCacheAsync(owner.Resource, app.Services).DefaultTimeout();
 
@@ -873,7 +1024,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         // The value is replaced with value-b in place (as the runtime "Set parameter" path does). Peek-only discovery
         // on a first-ever connection would now resolve only value-b, so value-a can only stay redacted via the
         // assignment-time record captured at startup.
-        coldSecret.Resource.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        coldSecret.Resource.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         coldSecret.Resource.WaitForValueTcs.SetResult("value-b");
 
         var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
@@ -1023,7 +1174,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
         // Leave the secret unresolved: its completion source never completes. GetResolvedSecretParameterValues must
         // peek (not await) the task, so an unresolved secret cannot block the snapshot call.
-        secret.WaitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        secret.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // Cache the env callback the way DCP does on start, so peek-only discovery can observe (and then skip) the
         // unresolved secret reference.
@@ -1074,7 +1225,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await app.StartAsync().DefaultTimeout();
 
         // Begin with the secret unresolved so the watch starts before the value is known.
-        var waitForValueTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         secret.WaitForValueTcs = waitForValueTcs;
 
         // Cache the env callback the way DCP does on start, so peek-only discovery can observe the secret reference.
@@ -1239,6 +1390,51 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.False(result.TimedOut);
         Assert.Equal("Failed to Provision Roles", result.State);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData("healthy")]
+    [InlineData("up")]
+    public async Task WaitForResourceAsync_ReturnsStateAndExitCodeWhenResourceFinishes(string status)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var custom = builder.AddResource(new CustomResource("migrations"));
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+        {
+            State = new ResourceStateSnapshot(KnownResourceStates.Finished, KnownResourceStateStyles.Success),
+            ExitCode = 0
+        }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.WaitForResourceAsync(new WaitForResourceRequest
+        {
+            ResourceName = custom.Resource.Name,
+            Status = status,
+            TimeoutSeconds = 30
+        }).DefaultTimeout();
+
+        Assert.False(result.Success);
+        Assert.False(result.TimedOut);
+        Assert.Equal(KnownResourceStates.Finished, result.State);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            status == "healthy"
+                ? "Stopped waiting for resource 'migrations' to become healthy because it stopped in state 'Finished' with exit code 0."
+                : "Resource 'migrations' failed to reach 'Running' state. Current state: Finished.",
+            result.ErrorMessage);
 
         await app.StopAsync().DefaultTimeout();
     }
@@ -1584,6 +1780,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
         Assert.False(response.Success);
         Assert.False(response.ResourceNotFound);
+        Assert.True(response.ResourceAmbiguous);
         Assert.Equal("Resource 'myresource' is ambiguous because it has multiple replicas. Specify the exact instance name.", response.ErrorMessage);
 
         await app.StopAsync().DefaultTimeout();
@@ -1595,6 +1792,16 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
     private sealed class CustomResourceWithEnvironment(string name) : Resource(name), IResourceWithEnvironment
     {
+    }
+
+    private sealed class CustomChildResource(string name, IResource parent) : Resource(name), IResourceWithParent
+    {
+        public IResource Parent { get; } = parent;
+    }
+
+    private sealed class CustomChildContainerResource(string name, IResource parent) : ContainerResource(name), IResourceWithParent
+    {
+        public IResource Parent { get; } = parent;
     }
 
     private sealed class CustomResourceWithEndpoints(string name) : Resource(name), IResourceWithEndpoints
@@ -1632,6 +1839,83 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     private const string TestTimestamp = "2000-12-29T20:59:59.0000000Z";
+
+    private static readonly DateTimeOffset s_logStart = new(2000, 12, 29, 20, 59, 59, TimeSpan.Zero);
+
+    private static AuxiliaryBackchannelRpcTarget CreateRpcTarget(DistributedApplication app)
+    {
+        return new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+    }
+
+    // ResourceLoggerService prefixes each line with its timestamp, for example:
+    //   2000-12-29T21:00:00.0000000Z def starting
+    private static string StripTimestamp(string content) => content[(content.IndexOf(' ') + 1)..];
+
+    private static void AssertLogLine(string expectedResourceName, string expectedText, ResourceLogLine log)
+    {
+        Assert.Equal(expectedResourceName, log.ResourceName);
+        Assert.Equal(expectedText, StripTimestamp(log.Content));
+    }
+
+    private static async Task<List<ResourceLogBatch>> CollectBatchesAsync(IAsyncEnumerable<ResourceLogBatch> batches)
+    {
+        var result = new List<ResourceLogBatch>();
+        await foreach (var batch in batches.WithCancellation(CancellationToken.None))
+        {
+            result.Add(batch);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Starts an app whose resource has two replicas with interleaved logs. Each replica's lines are written in one go,
+    /// so the order they are stored in doesn't match the order of their timestamps:
+    /// <code>
+    /// +1s def starting
+    /// +2s abc ready
+    /// +3s def failed: connection refused
+    /// +4s abc request 1
+    /// +5s def retry
+    /// +6s abc request 2
+    /// </code>
+    /// </summary>
+    private async Task<ReplicatedLogsApp> StartReplicatedLogsAppAsync()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddResource(new CustomResource("myresource")).WithAnnotation(new DcpInstancesAnnotation([
+            new DcpInstance("myresource-abc123", "abc123", 0),
+            new DcpInstance("myresource-def456", "def456", 1)
+        ]));
+
+        var app = builder.Build();
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        void WriteLogs(string resourceName, params (int Seconds, string Text)[] lines)
+        {
+            var logger = resourceLoggerService.GetLogger(resourceName);
+            foreach (var (seconds, text) in lines)
+            {
+                time.UtcNow = s_logStart.AddSeconds(seconds);
+                logger.LogInformation("{Text}", text);
+            }
+
+            resourceLoggerService.Complete(resourceName);
+        }
+
+        WriteLogs("myresource-abc123", (2, "abc ready"), (4, "abc request 1"), (6, "abc request 2"));
+        WriteLogs("myresource-def456", (1, "def starting"), (3, "def failed: connection refused"), (5, "def retry"));
+
+        return new ReplicatedLogsApp(builder, app, CreateRpcTarget(app));
+    }
 
     [Fact]
     public async Task GetResourceLogsAsync_ReturnsLogs_ForSingleResource()
@@ -1747,7 +2031,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetConsoleLogsAsync_AppliesSearchAndTailForSingleResource()
+    public async Task GetConsoleLogsAsync_WithSearch_LeavesTailToTheClient()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
@@ -1786,6 +2070,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Collection(logs,
+            log => Assert.Equal($"{TestTimestamp} needle first", log.Content),
             log => Assert.Equal($"{TestTimestamp} needle second", log.Content),
             log => Assert.Equal($"{TestTimestamp} needle third", log.Content));
 
@@ -1835,7 +2120,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetConsoleLogBatchesAsync_AppliesSearchAndTailForSingleResource()
+    public async Task GetConsoleLogBatchesAsync_AppliesTailForSingleResource()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
@@ -1865,7 +2150,6 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await foreach (var batch in target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
         {
             ResourceName = "myresource",
-            Search = "needle",
             Tail = 2,
             IncludeHidden = true
         }))
@@ -1878,6 +2162,55 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             log => Assert.Equal($"{TestTimestamp} needle third", log.Content));
 
         await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_ConnectionClosed_UnsubscribesFromResourceLogs()
+    {
+        const string resourceName = "myresource";
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddResource(new CustomResource(resourceName));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var logger = resourceLoggerService.GetLogger(resourceName);
+        var unsubscribed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        resourceLoggerService.Loggers[resourceName].OnSubscribersChanged += hasSubscribers =>
+        {
+            if (!hasSubscribers)
+            {
+                unsubscribed.TrySetResult();
+            }
+        };
+        logger.LogInformation("first");
+
+        using var connectionClosed = new CancellationTokenSource();
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services)
+        {
+            ConnectionClosed = connectionClosed.Token
+        };
+        await using var batches = target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = resourceName,
+            Follow = true
+        }).GetAsyncEnumerator();
+
+        Assert.True(await batches.MoveNextAsync().AsTask().DefaultTimeout());
+        AssertLogLine(resourceName, "first", Assert.Single(batches.Current.Lines));
+
+        for (var i = 0; i < 2048; i++)
+        {
+            logger.LogInformation("pending {Index}", i);
+        }
+
+        // The client has stopped reading without canceling the request or disposing the enumerator.
+        await connectionClosed.CancelAsync();
+        await unsubscribed.Task.DefaultTimeout();
     }
 
     [Fact]
@@ -1924,6 +2257,232 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.Contains(logs, log => log.ResourceName == "resource2");
 
         await app.StopAsync().DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+    }
+
+    [Theory]
+    // A released CLI whose inventory still had another replica shows the lines as "api-abc", so the id must match.
+    [InlineData("api-abc", "api-abc", "ready")]
+    // One that shows "api" rejects "ready", which only matches with the id. It must still get the earlier match.
+    [InlineData("abc ready", "api", "abc ready")]
+    public async Task GetConsoleLogBatchesAsync_TailWithSearch_ReturnsTheLineAReleasedCliSelects(string search, string clientLabel, string expectedLine)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = builder.AddResource(new CustomResource("api")).WithAnnotation(new DcpInstancesAnnotation([
+            new DcpInstance("api-abc", "abc", 0)
+        ]));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        resourceLoggerService.TimeProvider = new FixedTimeProvider();
+
+        await app.StartAsync().DefaultTimeout();
+
+        // The AppHost knows a single instance, which the CLI shows as "api".
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(resource.Resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
+
+        var logger = resourceLoggerService.GetLogger("api-abc");
+        logger.LogInformation("abc ready");
+        logger.LogInformation("ready");
+        resourceLoggerService.Complete("api-abc");
+
+        // aspire logs api --tail 1 --search <search>
+        var batches = await CollectBatchesAsync(CreateRpcTarget(app).GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "api",
+            Search = search,
+            Tail = 1,
+            IncludeHidden = true
+        }));
+
+        // Released CLIs filter the lines with the label they show, which they don't send, and then apply the tail.
+        var selected = batches
+            .SelectMany(batch => batch.Lines)
+            .Last(line => search.Split(' ').All(word => line.Content.Contains(word, StringComparison.Ordinal) || clientLabel.Contains(word, StringComparison.Ordinal)));
+        AssertLogLine("api-abc", expectedLine, selected);
+        Assert.All(batches, batch => Assert.Null(batch.TotalMatchCount));
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_SnapshotAcrossResourcesExcludesResourcesInHiddenState()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        builder.AddResource(new CustomResource("visible"));
+        var hidden = builder.AddResource(new CustomResource("hidden"));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        // The CLI treats the legacy "Hidden" state as hidden and doesn't check a snapshot's lines again, so the AppHost
+        // must leave them out before choosing the tail.
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(hidden.Resource, snapshot => snapshot with
+        {
+            State = "Hidden"
+        }).DefaultTimeout();
+
+        var visibleLogger = resourceLoggerService.GetLogger("visible");
+        time.UtcNow = s_logStart.AddSeconds(1);
+        visibleLogger.LogInformation("visible log");
+        resourceLoggerService.Complete("visible");
+
+        var hiddenLogger = resourceLoggerService.GetLogger("hidden");
+        time.UtcNow = s_logStart.AddSeconds(2);
+        hiddenLogger.LogInformation("hidden log");
+        resourceLoggerService.Complete("hidden");
+
+        var batches = await CollectBatchesAsync(CreateRpcTarget(app).GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            IncludeHidden = false,
+            Snapshot = new ConsoleLogSnapshotOptions { Direction = ConsoleLogSnapshotDirection.Tail, Limit = 1 }
+        }));
+
+        AssertLogLine("visible", "visible log", Assert.Single(Assert.Single(batches).Lines));
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData("Head", 3, new[] { "def starting", "abc ready", "def failed: connection refused" })]
+    [InlineData("Tail", 2, new[] { "def retry", "abc request 2" })]
+    [InlineData("Head", int.MaxValue, new[] { "def starting", "abc ready", "def failed: connection refused", "abc request 1", "def retry", "abc request 2" })]
+    public async Task GetConsoleLogBatchesAsync_Snapshot_ReturnsLinesOrderedAcrossReplicas(string direction, int limit, string[] expectedLines)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            IncludeHidden = true,
+            Snapshot = new ConsoleLogSnapshotOptions { Direction = Enum.Parse<ConsoleLogSnapshotDirection>(direction), Limit = limit }
+        }));
+
+        var batch = Assert.Single(batches);
+        Assert.Equal(expectedLines, batch.Lines.Select(log => StripTimestamp(log.Content)));
+        Assert.Equal(6, batch.TotalMatchCount);
+    }
+
+    [Theory]
+    // The search is split into fragments like the CLI's --search, so "def refused" matches a line that contains both
+    // words even though the phrase itself doesn't appear.
+    [InlineData("def refused", new[] { "def failed: connection refused" })]
+    // An empty snapshot still sends one batch, whose count tells the client that the AppHost answered.
+    [InlineData("no such line", new string[0])]
+    public async Task GetConsoleLogBatchesAsync_SnapshotWithSearch_MatchesEveryFragmentAndCountsMatches(string search, string[] expectedLines)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = search,
+            IncludeHidden = true,
+            Snapshot = new ConsoleLogSnapshotOptions { Direction = ConsoleLogSnapshotDirection.Head, Limit = 5 }
+        }));
+
+        var batch = Assert.Single(batches);
+        Assert.Equal(expectedLines, batch.Lines.Select(log => StripTimestamp(log.Content)));
+        Assert.Equal(expectedLines.Length, batch.TotalMatchCount);
+    }
+
+    [Theory]
+    // The client only knew abc123 when it read its inventory and labels its lines "client-label", so they must not match
+    // on the id.
+    [InlineData("myresource", true, "abc123", 0)]
+    [InlineData("myresource", true, "client-label", 3)]
+    // def456 isn't in the client's map, so the client shows its id.
+    [InlineData("myresource", true, "def456", 3)]
+    // Without a map, every line of a named snapshot is labeled with the requested name, as MCP shows them.
+    [InlineData("myresource", false, "def456", 0)]
+    [InlineData("myresource", false, "myresource", 6)]
+    // Without a map or a name, lines are labeled with their id.
+    [InlineData(null, false, "def456", 3)]
+    public async Task GetConsoleLogBatchesAsync_SnapshotWithSearch_MatchesTheLabelTheClientShows(string? resourceName, bool sendLabels, string search, int expectedMatchCount)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = resourceName,
+            Search = search,
+            IncludeHidden = true,
+            Snapshot = new ConsoleLogSnapshotOptions
+            {
+                Direction = ConsoleLogSnapshotDirection.Head,
+                Limit = 1,
+                // The key uses a different case than the replica id: the client looks replicas up ignoring case.
+                ResourceLabels = sendLabels ? new Dictionary<string, string> { ["MYRESOURCE-ABC123"] = "client-label" } : null
+            }
+        }));
+
+        Assert.Equal(expectedMatchCount, Assert.Single(batches).TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_Snapshot_SetsCountOnLastBatchOnly()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddResource(new CustomResource("myresource"));
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        resourceLoggerService.TimeProvider = new FixedTimeProvider();
+        await app.StartAsync().DefaultTimeout();
+
+        // More lines than fit in one batch, and more than the producers can queue before the reader takes them.
+        const int lineCount = 1500;
+        var logger = resourceLoggerService.GetLogger("myresource");
+        for (var i = 0; i < lineCount; i++)
+        {
+            logger.LogInformation("line {Index}", i);
+        }
+        resourceLoggerService.Complete("myresource");
+
+        var batches = await CollectBatchesAsync(CreateRpcTarget(app).GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Snapshot = new ConsoleLogSnapshotOptions { Direction = ConsoleLogSnapshotDirection.Tail, Limit = 300 }
+        }));
+
+        Assert.Collection(batches,
+            batch =>
+            {
+                Assert.Equal("line 1200", StripTimestamp(batch.Lines[0].Content));
+                Assert.Equal(256, batch.Lines.Length);
+                Assert.Null(batch.TotalMatchCount);
+            },
+            batch =>
+            {
+                Assert.Equal("line 1499", StripTimestamp(batch.Lines[^1].Content));
+                Assert.Equal(44, batch.Lines.Length);
+                Assert.Equal(lineCount, batch.TotalMatchCount);
+            });
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task GetConsoleLogBatchesAsync_RejectsInvalidSnapshot(bool follow, int limit)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        Assert.ThrowsAny<ArgumentException>(() => replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Follow = follow,
+            Snapshot = new ConsoleLogSnapshotOptions { Direction = ConsoleLogSnapshotDirection.Head, Limit = limit }
+        }));
     }
 
     [Fact]
@@ -2876,5 +3435,24 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var result = await target.GetAppHostInfoAsync().DefaultTimeout();
 
         Assert.Equal("/logs/cli_session.log", result.CliLogFilePath);
+    }
+
+    private sealed class SettableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = s_logStart;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    private sealed class ReplicatedLogsApp(Aspire.Hosting.Testing.IDistributedApplicationTestingBuilder builder, DistributedApplication app, AuxiliaryBackchannelRpcTarget target) : IAsyncDisposable
+    {
+        public AuxiliaryBackchannelRpcTarget Target => target;
+
+        public async ValueTask DisposeAsync()
+        {
+            await app.StopAsync().DefaultTimeout();
+            await app.DisposeAsync();
+            builder.Dispose();
+        }
     }
 }

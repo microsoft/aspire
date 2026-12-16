@@ -167,7 +167,7 @@ public class AtsCapabilityScannerTests
     }
 
     [Fact]
-    public void ScanAssemblies_NullableHandleReturnsPreserveNullabilityWithoutChangingOtherReturns()
+    public void ScanAssemblies_NullableHandleReturnsPreserveNullability()
     {
         var result = AtsCapabilityScanner.ScanAssemblies(
             [typeof(global::Aspire.Hosting.ContainerResourceExtensions).Assembly, typeof(AtsCapabilityScannerTests).Assembly]);
@@ -178,8 +178,6 @@ public class AtsCapabilityScannerTests
             capability => capability.CapabilityId == "Aspire.Hosting/findResourceByName");
         var getEndpoint = Assert.Single(result.Capabilities,
             capability => capability.CapabilityId == "Aspire.Hosting.ApplicationModel/getEndpoint");
-        var getConfigValue = Assert.Single(result.Capabilities,
-            capability => capability.CapabilityId == "Aspire.Hosting/getConfigValue");
         var taskHandle = Assert.Single(result.Capabilities,
             capability => capability.CapabilityId.EndsWith("/testNullableTaskHandleReturn", StringComparison.Ordinal));
         var valueTaskHandle = Assert.Single(result.Capabilities,
@@ -191,8 +189,6 @@ public class AtsCapabilityScannerTests
         Assert.True(findResourceByName.ReturnType.IsNullable);
         Assert.Equal(AtsTypeCategory.Handle, getEndpoint.ReturnType.Category);
         Assert.True(getEndpoint.ReturnType.IsNullable);
-        Assert.Equal(AtsTypeCategory.Primitive, getConfigValue.ReturnType.Category);
-        Assert.Null(getConfigValue.ReturnType.IsNullable);
         Assert.Equal(AtsTypeCategory.Handle, taskHandle.ReturnType.Category);
         Assert.True(taskHandle.ReturnType.IsNullable);
         Assert.Equal(AtsTypeCategory.Handle, valueTaskHandle.ReturnType.Category);
@@ -427,6 +423,27 @@ public class AtsCapabilityScannerTests
         Assert.Contains(result.Capabilities, capability => capability.CapabilityId.EndsWith("/IUserSecretsManager.trySetSecret", StringComparison.Ordinal));
         Assert.Contains(result.Capabilities, capability => capability.CapabilityId.EndsWith("/PipelineStepContext.reportingStep", StringComparison.Ordinal));
         Assert.Contains(result.Capabilities, capability => capability.CapabilityId.EndsWith("/PipelineSummary.add", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ScanAssembly_HostingAssembly_CorePipelineCapabilitiesAreStable()
+    {
+        var result = AtsCapabilityScanner.ScanAssembly(typeof(DistributedApplication).Assembly);
+
+        (string TypeName, string MethodName)[] members =
+        [
+            ("PipelineEditor", "steps"),
+            ("PipelineEditor", "stepsByTag"),
+            ("PipelineStepContext", "reportingStep"),
+            ("PipelineSummary", "add")
+        ];
+
+        foreach (var (typeName, methodName) in members)
+        {
+            var capability = Assert.Single(result.Capabilities, capability => capability.OwningTypeName == typeName && capability.MethodName == methodName);
+
+            Assert.False(capability.IsExperimental);
+        }
     }
 
     [Fact]

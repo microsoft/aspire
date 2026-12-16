@@ -1,21 +1,28 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable AZPROVISION001 // Kusto provisioning APIs are experimental.
+
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Azure.Provisioning.Kusto;
 using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
 
-public class AzureKustoExtensionsTests
+public class AzureKustoExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
     public async Task AddAzureKustoCluster()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
-        var kusto = builder.AddAzureKustoCluster("kusto");
+        KustoCluster? cluster = null;
+        var kusto = builder.AddAzureKustoCluster("kusto").ConfigureInfrastructure(infrastructure =>
+        {
+            cluster = Assert.Single(infrastructure.GetProvisionableResources().OfType<KustoCluster>());
+        });
         kusto.AddReadWriteDatabase("testdb");
         kusto.Resource.Outputs["clusterUri"] = "https://kusto-cluster.eastus.kusto.windows.net";
         Assert.Equal("https://kusto-cluster.eastus.kusto.windows.net", await kusto.Resource.ConnectionStringExpression.GetValueAsync(default));
@@ -23,6 +30,9 @@ public class AzureKustoExtensionsTests
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var manifest = await GetManifestWithBicep(model, kusto.Resource);
+
+        Assert.NotNull(cluster);
+        Assert.Equal("take('kusto${uniqueString(resourceGroup().id)}', 24)", cluster.Name.Compile().ToString());
 
         var connectionStringResource = (IResourceWithConnectionString)kusto.Resource;
         Assert.Equal("https://kusto-cluster.eastus.kusto.windows.net", await connectionStringResource.GetConnectionStringAsync());
@@ -52,7 +62,7 @@ public class AzureKustoExtensionsTests
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureKustoClusterResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-kusto-name");
         var existingResourceGroup = builder.AddParameter("existing-kusto-rg");
 
@@ -73,7 +83,7 @@ public class AzureKustoExtensionsTests
     [Fact]
     public void AddAzureKustoCluster_ShouldAddResourceToBuilder()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var resourceBuilder = builder.AddAzureKustoCluster("myKusto");
         Assert.NotNull(resourceBuilder);
         var resource = Assert.Single(builder.Resources.OfType<AzureKustoClusterResource>());
@@ -83,7 +93,7 @@ public class AzureKustoExtensionsTests
     [Fact]
     public void AddAzureKustoCluster_RunAsEmulator()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var kusto = builder.AddAzureKustoCluster("kusto").RunAsEmulator();
         

@@ -1,0 +1,159 @@
+.meter-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(286px, 1fr));
+    gap: var(--spacingVerticalM);
+    max-width: 1400px;
+    /* The scroll container has no right padding, so without this the last column touches the edge. */
+    padding-right: var(--spacingHorizontalL);
+    padding-bottom: var(--spacingVerticalL);
+}
+
+.meter-card {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--aspire-radius-medium);
+}
+
+.meter-card:hover {
+    background-color: var(--colorNeutralBackground3);
+}
+
+.meter-card-link {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--spacingVerticalXS);
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: inherit;
+    color: var(--colorNeutralForeground1);
+    text-decoration: none;
+}
+
+.meter-card-link:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 1px;
+}
+
+::deep .meter-card-pin {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    transition: opacity 120ms ease;
+}
+
+/* Keep the pin reachable by keyboard and on touchscreens. */
+@media (hover: hover) {
+    .meter-card:not(:hover, :has(:focus-visible)) ::deep .meter-card-pin:not(.pinned) {
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+
+/* One line, leaving room for the pin button at the card's top right. The tags shrink, and cut their text, before
+   the line wraps. */
+.meter-card-tags {
+    display: flex;
+    gap: var(--aspire-space-1);
+    min-width: 0;
+    max-width: calc(100% - 24px);
+    margin-bottom: 4px;
+}
+
+.meter-card-resource,
+.meter-card-meter {
+    box-sizing: border-box;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 6px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--aspire-radius-small);
+    background: transparent;
+    font-size: var(--aspire-font-size-caption);
+    line-height: 16px;
+}
+
+.meter-card-resource {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aspire-space-1);
+    border-color: var(--meter-card-resource-color, var(--colorNeutralStroke2));
+}
+
+.meter-card-meter {
+    overflow: hidden;
+    color: var(--colorNeutralForeground3);
+    font-family: var(--aspire-font-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.meter-card-resource-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--meter-card-resource-color, var(--colorNeutralStroke2));
+}
+
+.meter-card-resource-name {
+    overflow: hidden;
+    padding-block: 2px;
+    font-size: var(--aspire-font-size-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.meter-card-header {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-1);
+    min-width: 0;
+    /* Leave room for the pin button in the top-right corner. */
+    padding-right: 24px;
+}
+
+.meter-card-icon {
+    display: inline-flex;
+    flex: none;
+}
+
+.meter-card-name {
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.meter-card-description {
+    display: -webkit-box;
+    overflow: hidden;
+    min-height: 2.6em;
+    color: var(--colorNeutralForeground3);
+    font-size: var(--aspire-font-size-secondary);
+    line-height: 1.3em;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.meter-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--aspire-space-1);
+    margin-top: auto;
+    padding-top: var(--spacingVerticalXS);
+}
+
+.meter-card-value-number {
+    font-family: var(--aspire-font-display);
+}
+
+.meter-card-no-data {
+    display: flex;
+    align-items: center;
+    height: 70px;
+    color: var(--colorNeutralForeground4);
+}
+
+.meter-card.no-data .meter-card-header {
+    color: var(--colorNeutralForeground3);
+}

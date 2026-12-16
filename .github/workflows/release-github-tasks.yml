@@ -77,9 +77,9 @@ concurrency:
   group: release-github-tasks
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  pull-requests: write
+# Disable every configurable permission on the automatic GITHUB_TOKEN by default.
+# Repository mutations use the separate App tokens minted within each job.
+permissions: {}
 
 jobs:
   # Three-job layout:
@@ -97,15 +97,19 @@ jobs:
   # `skip_*` inputs so partial-failure re-runs still behave the same way.
   release:
     name: Release Tasks
+    if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
+    # Authorization uses github.token; release operations use the App token.
+    permissions:
+      contents: read
     steps:
       # --- Authorize ---------------------------------------------------------
       - name: Authorize
         env:
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          ACTOR="${{ github.actor }}"
-          ACTOR_ID="${{ github.actor_id }}"
           echo "Checking if $ACTOR (id=$ACTOR_ID) is authorized to run releases..."
 
           # The AzDO release pipeline dispatches this workflow as the
@@ -148,13 +152,18 @@ jobs:
 
       # --- Validate ----------------------------------------------------------
       - name: Print Parameters
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           echo "=== Release Workflow Parameters ==="
-          echo "Release Version: ${{ inputs.release_version }}"
-          echo "Commit SHA: ${{ inputs.commit_sha }}"
-          echo "Release Branch: ${{ inputs.release_branch }}"
+          echo "Release Version: $RELEASE_VERSION"
+          echo "Commit SHA: $COMMIT_SHA"
+          echo "Release Branch: $RELEASE_BRANCH"
           echo "Is Prerelease: ${{ inputs.is_prerelease }}"
-          echo "Dry Run: ${{ inputs.dry_run }}"
+          echo "Dry Run: $DRY_RUN"
           echo "Skip Tagging: ${{ inputs.skip_tagging }}"
           echo "Skip GitHub Release: ${{ inputs.skip_github_release }}"
           echo "Skip Merge PR: ${{ inputs.skip_merge_pr }}"
@@ -162,7 +171,7 @@ jobs:
           echo "Defer Baseline PR: ${{ inputs.defer_baseline_pr }}"
           echo "==================================="
 
-          if [ "${{ inputs.dry_run }}" == "true" ]; then
+          if [ "$DRY_RUN" == "true" ]; then
             echo ""
             echo "⚠️  DRY RUN MODE ENABLED"
             echo "   All operations will be simulated - no actual changes will be made."
@@ -170,24 +179,37 @@ jobs:
           fi
 
       - name: Validate Version Format
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          VERSION="${{ inputs.release_version }}"
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9\.]+)?$ ]]; then
-            echo "❌ Invalid version format: $VERSION"
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9\.]+)?$ ]]; then
+            echo "❌ Invalid version format: $RELEASE_VERSION"
             echo "Expected format: major.minor.patch[-prerelease]"
             exit 1
           fi
-          echo "✓ Version format is valid: $VERSION"
+          echo "✓ Version format is valid: $RELEASE_VERSION"
 
       - name: Validate Commit SHA
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
         run: |
-          SHA="${{ inputs.commit_sha }}"
-          if [[ ! "$SHA" =~ ^[a-f0-9]{40}$ ]]; then
-            echo "❌ Invalid commit SHA format: $SHA"
+          if [[ ! "$COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "❌ Invalid commit SHA format: $COMMIT_SHA"
             echo "Expected a 40-character hex string"
             exit 1
           fi
-          echo "✓ Commit SHA format is valid: $SHA"
+          echo "✓ Commit SHA format is valid: $COMMIT_SHA"
+
+      - name: Validate Release Branch
+        env:
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+        run: |
+          if [[ "$RELEASE_BRANCH" != release/* ]] || ! git check-ref-format --branch "$RELEASE_BRANCH" >/dev/null; then
+            echo "❌ Invalid release branch: $RELEASE_BRANCH"
+            echo "Expected a valid Git branch name under release/."
+            exit 1
+          fi
+          echo "✓ Release branch is valid: $RELEASE_BRANCH"
 
       # --- App token and checkout (shared by all subsequent steps) ----------
       # Mint the aspire-repo-bot App installation token. Used by every step
@@ -198,16 +220,21 @@ jobs:
       # trigger further workflows).
       - name: Generate GitHub App Token
         id: app-token
-        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+          client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+          # actions dispatches release notes; contents pushes the tag and creates the draft release;
+          # workflows permits releases whose target commit changes workflow files relative to main.
+          permission-actions: write
+          permission-contents: write
+          permission-workflows: write
 
       # Single checkout with full history. The tag-creation step needs all
       # branches/tags reachable (fetch-depth: 0). The baseline-pr step
       # explicitly switches to main before modifying files.
       - name: Checkout Repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
@@ -216,18 +243,21 @@ jobs:
       - name: Check if Tag Exists
         id: check-tag
         if: inputs.skip_tagging != true
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
         run: |
-          TAG_NAME="v${{ inputs.release_version }}"
+          TAG_NAME="v${RELEASE_VERSION}"
           if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
             EXISTING_SHA=$(git rev-parse "$TAG_NAME")
-            if [ "$EXISTING_SHA" == "${{ inputs.commit_sha }}" ]; then
+            if [ "$EXISTING_SHA" == "${COMMIT_SHA}" ]; then
               echo "✓ Tag $TAG_NAME already exists and points to the correct commit"
               echo "tag_exists=true" >> $GITHUB_OUTPUT
               echo "tag_matches=true" >> $GITHUB_OUTPUT
             else
               echo "⚠️ Tag $TAG_NAME exists but points to different commit!"
               echo "   Existing: $EXISTING_SHA"
-              echo "   Expected: ${{ inputs.commit_sha }}"
+              echo "   Expected: ${COMMIT_SHA}"
               echo "tag_exists=true" >> $GITHUB_OUTPUT
               echo "tag_matches=false" >> $GITHUB_OUTPUT
             fi
@@ -245,18 +275,21 @@ jobs:
 
       - name: Create and Push Tag
         if: inputs.skip_tagging != true && steps.check-tag.outputs.tag_exists != 'true'
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
         run: |
-          TAG_NAME="v${{ inputs.release_version }}"
+          TAG_NAME="v${RELEASE_VERSION}"
           DRY_RUN="${{ inputs.dry_run }}"
 
           if [ "$DRY_RUN" == "true" ]; then
             echo "🔍 [DRY RUN] Would create and push tag:"
             echo "   Tag name: $TAG_NAME"
-            echo "   Target commit: ${{ inputs.commit_sha }}"
-            echo "   Command: git tag \"$TAG_NAME\" \"${{ inputs.commit_sha }}\""
+            echo "   Target commit: ${COMMIT_SHA}"
+            echo "   Command: git tag \"$TAG_NAME\" \"${COMMIT_SHA}\""
             echo "   Command: git push origin \"$TAG_NAME\""
           else
-            git tag "$TAG_NAME" "${{ inputs.commit_sha }}"
+            git tag "$TAG_NAME" "${COMMIT_SHA}"
             git push origin "$TAG_NAME"
             echo "✓ Created and pushed tag: $TAG_NAME"
           fi
@@ -266,10 +299,13 @@ jobs:
         id: check-release
         if: inputs.skip_github_release != true
         env:
-          # Read-only check, no event fired — github.token is fine.
-          GH_TOKEN: ${{ github.token }}
+          # Draft visibility requires push access; the read-only automatic token
+          # would miss an existing draft and break release retries.
+          # https://docs.github.com/en/rest/releases/releases#list-releases
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          TAG_NAME="v${{ inputs.release_version }}"
+          TAG_NAME="v${RELEASE_VERSION}"
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             echo "✓ Release $TAG_NAME already exists"
             echo "release_exists=true" >> $GITHUB_OUTPUT
@@ -281,6 +317,8 @@ jobs:
       - name: Generate Release Notes
         if: inputs.skip_github_release != true && steps.check-release.outputs.release_exists != 'true'
         id: release-notes
+        env:
+          COMMIT_SHA: ${{ inputs.commit_sha }}
         run: |
           # Write a short placeholder. The real release notes are generated
           # asynchronously by the release-notes-generate agentic workflow,
@@ -295,7 +333,7 @@ jobs:
           *This release is currently a draft. Release notes are being generated automatically and CLI assets are being uploaded — both will appear here within a few minutes. Once everything looks correct, the release manager will publish the draft. If notes or assets are missing after ~30 minutes, ping the Aspire team.*
 
           ---
-          *Full commit: [${{ inputs.commit_sha }}](https://github.com/${{ github.repository }}/commit/${{ inputs.commit_sha }})*
+          *Full commit: [${COMMIT_SHA}](https://github.com/${{ github.repository }}/commit/${COMMIT_SHA})*
           EOF
 
           echo "Placeholder release notes generated"
@@ -308,9 +346,11 @@ jobs:
           # (release-notes-generate is triggered by an explicit
           # workflow_dispatch in the next step, not by a release event —
           # draft releases don't fire release events.)
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          TAG_NAME="v${{ inputs.release_version }}"
+          TAG_NAME="v${RELEASE_VERSION}"
           DRY_RUN="${{ inputs.dry_run }}"
           PRERELEASE_FLAG=""
           if [ "${{ inputs.is_prerelease }}" == "true" ]; then
@@ -328,8 +368,8 @@ jobs:
           if [ "$DRY_RUN" == "true" ]; then
             echo "🔍 [DRY RUN] Would create DRAFT GitHub Release:"
             echo "   Tag: $TAG_NAME"
-            echo "   Title: Aspire ${{ inputs.release_version }}"
-            echo "   Target: ${{ inputs.commit_sha }}"
+            echo "   Title: Aspire ${RELEASE_VERSION}"
+            echo "   Target: ${COMMIT_SHA}"
             echo "   Prerelease: ${{ inputs.is_prerelease }}"
             echo "   Draft: true"
             echo ""
@@ -340,9 +380,9 @@ jobs:
           else
             gh release create "$TAG_NAME" \
               --draft \
-              --title "Aspire ${{ inputs.release_version }}" \
+              --title "Aspire ${RELEASE_VERSION}" \
               --notes-file release_notes.md \
-              --target "${{ inputs.commit_sha }}" \
+              --target "${COMMIT_SHA}" \
               $PRERELEASE_FLAG
 
             echo "✓ Created DRAFT GitHub Release: $TAG_NAME"
@@ -371,9 +411,10 @@ jobs:
           # GitHub App integration expect. Dispatching with GITHUB_TOKEN would
           # run it as github-actions[bot], which the workflow's activation gate
           # is not configured for.
+          RELEASE_VERSION: ${{ inputs.release_version }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          TAG_NAME="v${{ inputs.release_version }}"
+          TAG_NAME="v${RELEASE_VERSION}"
           echo "Dispatching release-notes-generate for $TAG_NAME"
           # The runnable workflow is the gh-aw-compiled lock file; dispatch it
           # on the default branch (where workflow_dispatch requires it to live).
@@ -390,21 +431,24 @@ jobs:
   merge-pr:
     name: Create Merge-Back PR
     needs: release
-    if: inputs.skip_merge_pr != true
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.skip_merge_pr != true }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
+    # Every GitHub operation in this job uses the App token minted below.
+    permissions: {}
     steps:
       - name: Generate GitHub App Token
         id: app-token
-        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+          client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+          # contents reads the release branch; pull-requests queries and creates
+          # the merge-back pull request and applies its label.
+          permission-contents: read
+          permission-pull-requests: write
 
       - name: Checkout Repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
@@ -413,8 +457,8 @@ jobs:
         id: check-merge-pr
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
         run: |
-          RELEASE_BRANCH="${{ inputs.release_branch }}"
           EXISTING_PR=$(gh pr list --head "$RELEASE_BRANCH" --base main --json number --jq '.[0].number // empty')
 
           if [ -n "$EXISTING_PR" ]; then
@@ -428,16 +472,19 @@ jobs:
 
       - name: Dry Run - Show Merge PR Details
         if: steps.check-merge-pr.outputs.pr_exists != 'true' && inputs.dry_run == true
+        env:
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           echo "🔍 [DRY RUN] Would create merge PR:"
-          echo "   Title: Merge ${{ inputs.release_branch }} to main after v${{ inputs.release_version }} release"
-          echo "   Head branch: ${{ inputs.release_branch }}"
+          echo "   Title: Merge $RELEASE_BRANCH to main after v$RELEASE_VERSION release"
+          echo "   Head branch: $RELEASE_BRANCH"
           echo "   Base branch: main"
           echo "   Labels: area-engineering-systems"
           echo ""
           echo "   PR body:"
           echo "   ─────────────────────────────────────"
-          echo "   This PR merges the \`${{ inputs.release_branch }}\` branch back to \`main\` after the v${{ inputs.release_version }} release."
+          echo "   This PR merges the \`$RELEASE_BRANCH\` branch back to \`main\` after the v$RELEASE_VERSION release."
           echo ""
           echo "   ## Checklist"
           echo "   - [ ] Verify all release-specific changes are appropriate for main"
@@ -473,24 +520,27 @@ jobs:
   baseline-pr:
     name: Create Baseline Version Branch/PR
     needs: release
-    if: inputs.skip_baseline_pr != true && inputs.is_prerelease != true
+    if: ${{ github.repository == 'microsoft/aspire' && inputs.skip_baseline_pr != true && inputs.is_prerelease != true }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
+    # Every GitHub operation in this job uses the App token minted below.
+    permissions: {}
     steps:
       - name: Generate GitHub App Token
         id: app-token
-        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+          client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+          # contents pushes the baseline branch; pull-requests queries and creates
+          # the baseline pull request and applies its label.
+          permission-contents: write
+          permission-pull-requests: write
 
       # Checkout main directly — the baseline-update branch is meant to be
       # branched off main, not off the release branch the workflow was
       # dispatched from.
       - name: Checkout main
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
@@ -499,9 +549,10 @@ jobs:
       - name: Check for Existing Baseline Branch and PR
         id: check-baseline-pr
         env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          BRANCH_NAME="update-baseline-${{ inputs.release_version }}"
+          BRANCH_NAME="update-baseline-${RELEASE_VERSION}"
           EXISTING_PR=$(gh pr list --head "$BRANCH_NAME" --json number --jq '.[0].number // empty')
 
           if [ -n "$EXISTING_PR" ]; then
@@ -523,15 +574,19 @@ jobs:
 
       - name: Checkout Existing Baseline Branch
         if: steps.check-baseline-pr.outputs.pr_exists != 'true' && steps.check-baseline-pr.outputs.branch_exists == 'true' && inputs.dry_run != true
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          BRANCH_NAME="update-baseline-${{ inputs.release_version }}"
+          BRANCH_NAME="update-baseline-${RELEASE_VERSION}"
           git fetch origin "$BRANCH_NAME:$BRANCH_NAME"
           git checkout "$BRANCH_NAME"
 
       - name: Update PackageValidationBaselineVersion
         if: steps.check-baseline-pr.outputs.pr_exists != 'true' && steps.check-baseline-pr.outputs.branch_exists != 'true'
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          VERSION="${{ inputs.release_version }}"
+          VERSION="${RELEASE_VERSION}"
           FILE="src/Directory.Build.props"
 
           echo "Updating PackageValidationBaselineVersion to $VERSION in $FILE"
@@ -551,8 +606,10 @@ jobs:
 
       - name: Dry Run - Show Baseline PR Details
         if: steps.check-baseline-pr.outputs.pr_exists != 'true' && inputs.dry_run == true
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          VERSION="${{ inputs.release_version }}"
+          VERSION="${RELEASE_VERSION}"
           BRANCH_NAME="update-baseline-$VERSION"
 
           echo "🔍 [DRY RUN] Would create baseline version PR:"
@@ -575,9 +632,11 @@ jobs:
 
       - name: Create Branch and Commit for Baseline PR
         if: steps.check-baseline-pr.outputs.pr_exists != 'true' && steps.check-baseline-pr.outputs.branch_exists != 'true' && inputs.dry_run != true
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          BRANCH_NAME="update-baseline-${{ inputs.release_version }}"
-          VERSION="${{ inputs.release_version }}"
+          BRANCH_NAME="update-baseline-${RELEASE_VERSION}"
+          VERSION="${RELEASE_VERSION}"
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -591,8 +650,10 @@ jobs:
 
       - name: Baseline PR Deferred
         if: steps.check-baseline-pr.outputs.pr_exists != 'true' && inputs.defer_baseline_pr == true && inputs.dry_run != true
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          echo "Baseline branch update-baseline-${{ inputs.release_version }} is ready."
+          echo "Baseline branch update-baseline-${RELEASE_VERSION} is ready."
           echo "PR creation is deferred until update-nix-cli-flake.yml commits eng/nix/versions.json to the same branch."
 
       - name: Create Baseline PR
@@ -626,13 +687,18 @@ jobs:
   summary:
     name: Summary
     needs: [release, merge-pr, baseline-pr]
-    if: always()
+    if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
     steps:
       - name: Print Summary
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           echo ""
-          if [ "${{ inputs.dry_run }}" == "true" ]; then
+          if [ "$DRY_RUN" == "true" ]; then
             echo "╔═══════════════════════════════════════════════════════════════╗"
             echo "║          🔍 DRY RUN - NO CHANGES WERE MADE 🔍                 ║"
             echo "╠═══════════════════════════════════════════════════════════════╣"
@@ -641,11 +707,11 @@ jobs:
             echo "║                  GITHUB RELEASE SUMMARY                       ║"
             echo "╠═══════════════════════════════════════════════════════════════╣"
           fi
-          echo "║ Version:        ${{ inputs.release_version }}"
-          echo "║ Commit SHA:     ${{ inputs.commit_sha }}"
-          echo "║ Release Branch: ${{ inputs.release_branch }}"
+          echo "║ Version:        $RELEASE_VERSION"
+          echo "║ Commit SHA:     $COMMIT_SHA"
+          echo "║ Release Branch: $RELEASE_BRANCH"
           echo "║ Is Prerelease:  ${{ inputs.is_prerelease }}"
-          echo "║ Dry Run:        ${{ inputs.dry_run }}"
+          echo "║ Dry Run:        $DRY_RUN"
           echo "║ Skip Tagging:        ${{ inputs.skip_tagging }}"
           echo "║ Skip GitHub Release: ${{ inputs.skip_github_release }}"
           echo "║ Skip Merge PR:       ${{ inputs.skip_merge_pr }}"
@@ -658,9 +724,19 @@ jobs:
           echo ""
 
       - name: Create Job Summary
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          IS_PRERELEASE: ${{ inputs.is_prerelease }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SKIP_TAGGING: ${{ inputs.skip_tagging }}
+          SKIP_GITHUB_RELEASE: ${{ inputs.skip_github_release }}
+          SKIP_MERGE_PR: ${{ inputs.skip_merge_pr }}
+          SKIP_BASELINE_PR: ${{ inputs.skip_baseline_pr }}
         run: |
           DRY_RUN_BANNER=""
-          if [ "${{ inputs.dry_run }}" == "true" ]; then
+          if [ "$DRY_RUN" == "true" ]; then
             DRY_RUN_BANNER="## 🔍 DRY RUN MODE - No changes were made
 
           This was a dry run execution. All validations and checks were performed, but no tags, releases, or PRs were created.
@@ -686,7 +762,7 @@ jobs:
           BASELINE_STATUS=$(render_status "${{ needs.baseline-pr.result }}")
 
           cat << EOF >> $GITHUB_STEP_SUMMARY
-          # Release Summary: v${{ inputs.release_version }}
+          # Release Summary: v${RELEASE_VERSION}
 
           ${DRY_RUN_BANNER}## Job results
 
@@ -708,7 +784,7 @@ jobs:
           The release manager must, after both notes and assets are in place:
 
           1. Open the [Releases page](https://github.com/${{ github.repository }}/releases)
-             and find the draft for \`v${{ inputs.release_version }}\` at the
+             and find the draft for \`v${RELEASE_VERSION}\` at the
              top (drafts are assigned a random \`untagged-<hash>\` URL by
              GitHub, so there is no stable deep link until publish).
           2. Confirm the auto-generated release notes look correct.
@@ -720,17 +796,17 @@ jobs:
           \`homebrew-validate-release\`.
 
           ## Details
-          - **Tag**: v${{ inputs.release_version }}
-          - **Commit**: \`${{ inputs.commit_sha }}\`
-          - **Branch**: ${{ inputs.release_branch }}
-          - **Prerelease**: ${{ inputs.is_prerelease }}
-          - **Dry Run**: ${{ inputs.dry_run }}
-          - **Skip Tagging**: ${{ inputs.skip_tagging }}
-          - **Skip GitHub Release**: ${{ inputs.skip_github_release }}
-          - **Skip Merge PR**: ${{ inputs.skip_merge_pr }}
-          - **Skip Baseline PR**: ${{ inputs.skip_baseline_pr }}
+          - **Tag**: v${RELEASE_VERSION}
+          - **Commit**: \`${COMMIT_SHA}\`
+          - **Branch**: ${RELEASE_BRANCH}
+          - **Prerelease**: ${IS_PRERELEASE}
+          - **Dry Run**: ${DRY_RUN}
+          - **Skip Tagging**: ${SKIP_TAGGING}
+          - **Skip GitHub Release**: ${SKIP_GITHUB_RELEASE}
+          - **Skip Merge PR**: ${SKIP_MERGE_PR}
+          - **Skip Baseline PR**: ${SKIP_BASELINE_PR}
 
           ## Links
           - [Releases page](https://github.com/${{ github.repository }}/releases)
-          - [Tag](https://github.com/${{ github.repository }}/tree/v${{ inputs.release_version }})
+          - [Tag](https://github.com/${{ github.repository }}/tree/v${RELEASE_VERSION})
           EOF

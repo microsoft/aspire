@@ -5,6 +5,7 @@ using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using TestConstants = Microsoft.AspNetCore.InternalTesting.TestConstants;
@@ -29,11 +30,24 @@ public class ExecutableResourceFailureLoggingTests(ITestOutputHelper testOutputH
         AddFakeLogging(executable);
 
         FakeLogCollector logCollector;
+        var expectedLogsForwarded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using (var app = builder.Build())
         {
             logCollector = app.Services.GetFakeLogCollector();
+            var logForwarder = app.Services.GetServices<IHostedService>().OfType<ResourceLoggerForwarderService>().Single();
+            logForwarder.OnResourceLog = _ =>
+            {
+                var lines = GetLogLines(logCollector);
+                if (lines.Any(x => x.EndsWith("Hello from Stdout")) &&
+                    lines.Any(x => x.EndsWith("Hello from Stderr")))
+                {
+                    expectedLogsForwarded.TrySetResult();
+                }
+            };
+
             await app.StartAsync(cts.Token).DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
             await app.ResourceNotifications.WaitForResourceAsync(executable.Resource.Name, KnownResourceStates.Finished, cts.Token).DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
+            await expectedLogsForwarded.Task.WaitAsync(cts.Token).DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
         }
 
         var logLines = GetLogLines(logCollector);
@@ -68,6 +82,34 @@ public class ExecutableResourceFailureLoggingTests(ITestOutputHelper testOutputH
                 x => x.Contains("[sys] The Executable failed to start:"),
                 "executable failed-to-start status");
         }
+    }
+
+    [Fact]
+    public async Task ExecutableWorkingDirectoryDoesNotExist()
+    {
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.DefaultOrchestratorTestLongTimeout);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var relativeWorkingDirectory = Path.Combine("missing-working-directories", Guid.NewGuid().ToString("N"));
+        var executable = builder.AddExecutable("exe", "dotnet", ".")
+            .WithArgs("--info")
+            .WithWorkingDirectory(relativeWorkingDirectory);
+        AddFakeLogging(executable);
+
+        Assert.False(Directory.Exists(executable.Resource.WorkingDirectory));
+
+        using var app = builder.Build();
+        var logCollector = app.Services.GetFakeLogCollector();
+        await app.StartAsync(cts.Token).DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
+        await app.ResourceNotifications.WaitForResourceAsync(executable.Resource.Name, KnownResourceStates.FailedToStart, cts.Token).DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
+
+        var logLines = GetLogLines(logCollector);
+        AssertSingleLogLine(
+            logLines,
+            line => line.Contains("[sys] Failed to start a process:")
+                && line.Contains($"WorkingDirectory = {executable.Resource.WorkingDirectory}")
+                && line.Contains("Error ="),
+            "process start failure with working directory");
     }
 
     private static void AddFakeLogging<T>(IResourceBuilder<T> builder)

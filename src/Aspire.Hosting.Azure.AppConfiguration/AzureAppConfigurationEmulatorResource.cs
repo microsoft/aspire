@@ -14,6 +14,9 @@ namespace Aspire.Hosting.Azure;
 public class AzureAppConfigurationEmulatorResource(AzureAppConfigurationResource innerResource)
     : ContainerResource(innerResource.Name), IResource, IResourceWithConnectionString, IContainerProjection<AzureAppConfigurationResource, AzureAppConfigurationEmulatorResource>
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure App Configuration Emulator";
+
     private readonly AzureAppConfigurationResource _innerResource = innerResource ?? throw new ArgumentNullException(nameof(innerResource));
 
     /// <inheritdoc/>

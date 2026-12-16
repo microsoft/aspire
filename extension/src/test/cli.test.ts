@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import * as sinon from 'sinon';
 import { terminateCliProcess } from '../utils/process/cliProcess';
+import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 
 suite('CLI process termination', () => {
     teardown(() => {
@@ -55,20 +56,21 @@ suite('CLI process termination', () => {
         await termination;
     });
 
-    test('rejects when a PID-less child cannot be signaled', async () => {
+    test('rejects when a PID-less child cannot be signaled', () => withScopedFakeTimers(async clock => {
         sinon.stub(process, 'platform').value('linux');
-        const clock = sinon.useFakeTimers();
         const childProcess = createFakeCliProcess(undefined, null);
         childProcess.kill.returns(false);
 
         const termination = terminateCliProcess(childProcess, 'Aspire CLI');
 
-        await assert.rejects(termination, /Could not terminate Aspire CLI because no process identifier was available/);
+        const rejection = assert.rejects(termination, /Could not terminate Aspire CLI because no process identifier was available/);
+        await clock.tickAsync(5000);
+        await rejection;
         sinon.assert.calledOnceWithExactly(childProcess.kill, undefined);
         assert.strictEqual(childProcess.listenerCount('close'), 0);
         assert.strictEqual(childProcess.listenerCount('exit'), 0);
         assert.strictEqual(clock.countTimers(), 0);
-    });
+    }));
 
     test('forcefully terminates a live process when graceful signaling throws', async () => {
         sinon.stub(process, 'platform').value('linux');
@@ -89,20 +91,21 @@ suite('CLI process termination', () => {
         await termination;
     });
 
-    test('rejects when signaling a PID-less child throws', async () => {
+    test('rejects when signaling a PID-less child throws', () => withScopedFakeTimers(async clock => {
         sinon.stub(process, 'platform').value('linux');
-        const clock = sinon.useFakeTimers();
         const childProcess = createFakeCliProcess(undefined, null);
         childProcess.kill.throws(new Error('signal failed'));
 
         const termination = terminateCliProcess(childProcess, 'Aspire CLI');
 
-        await assert.rejects(termination, /Could not terminate Aspire CLI because no process identifier was available/);
+        const rejection = assert.rejects(termination, /Could not terminate Aspire CLI because no process identifier was available/);
+        await clock.tickAsync(5000);
+        await rejection;
         sinon.assert.calledOnceWithExactly(childProcess.kill, undefined);
         assert.strictEqual(childProcess.listenerCount('close'), 0);
         assert.strictEqual(childProcess.listenerCount('exit'), 0);
         assert.strictEqual(clock.countTimers(), 0);
-    });
+    }));
 });
 
 function createFakeCliProcess(pid: number | undefined, exitCode: number | null): ChildProcessWithoutNullStreams & { kill: sinon.SinonStub } {

@@ -13,6 +13,7 @@ These instructions will get you ready to contribute to this project. If you just
   - [View Dashboard](#view-dashboard)
 - [Testing](#testing)
   - [Running tests](#running-tests)
+  - [Playwright browser tests](#playwright-browser-tests)
   - [Quarantined and outerloop tests](#quarantined-and-outerloop-tests)
   - [Testing pull request changes](#testing-pull-request-changes)
 - [Coding Agents](#coding-agents)
@@ -49,6 +50,8 @@ After restore, `dotnet` commands run from this repo use the repo-local SDK becau
 
 First run `./restore.sh` (macOS and Linux) or `.\restore.cmd` (Windows) to install the repo-local .NET SDK. Then build with `./build.sh` (macOS and Linux) or `.\build.cmd` (Windows).
 
+The repository uses the .NET 11 SDK pinned in `global.json` and .NET 10/11 runtimes. The default library target is `net10.0`; multitargeted libraries also target `net11.0`. The CLI targets `net11.0`. .NET 8/9 SDKs and runtimes are not needed for local builds or tests. MSBuild tasks retain a `net472` target for Visual Studio, and compiler-hosted analyzers retain `netstandard2.0`.
+
 Builds treat warnings as errors, except for the repository-wide `WarningsNotAsErrors` policy. The build entry points evaluate `eng/WarningPolicy.proj`, which imports `Directory.Build.props`, with the build's configuration and MSBuild property arguments. They forward the resulting exemptions through Arcade's `-warnNotAsError` option so they also apply to its standalone NuGet restore. Additional exemptions supplied with that option are merged with the evaluated policy; warning codes do not need to be duplicated in the scripts. Cleanup (`-clean`) skips this evaluation and does not require installing the SDK.
 
 NuGet auditing uses `https://data.nuget.org/v3/index.json` for vulnerability metadata, independently of the package download feeds. Vulnerability findings remain visible as warnings by default. Pass `/p:TreatNuGetAuditWarningsAsErrors=true` to make them errors instead. Arcade disables auditing for official builds; this behavior is unchanged. These exemptions do not remediate vulnerable dependencies.
@@ -65,6 +68,9 @@ In your shell or in VS Code:
 dotnet restore playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 dotnet run --project playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 ```
+
+`dotnet run` delegates to `aspire run` for local orchestration. To publish deployment
+artifacts, use `aspire publish` instead of passing `--operation publish` to `dotnet run`.
 
 Or, if you are using Visual Studio:
 
@@ -89,6 +95,30 @@ To run tests, use the build script:
 .\build.cmd --test # Windows
 ```
 
+### Playwright browser tests
+
+Local builds do not install Playwright browsers automatically, including on Windows.
+The Playwright NuGet package is still restored and the test projects are still
+compiled, but browser-based tests require the matching browser binaries to be
+installed before they can run on a clean machine.
+
+Opt in when building the relevant test project, for example:
+
+```powershell
+.\build.cmd -build -projects tests\Aspire.Dashboard.Playwright.Tests\Aspire.Dashboard.Playwright.Tests.csproj /p:InstallBrowsersForPlaywright=true
+```
+
+```bash
+./build.sh --build --projects tests/Aspire.Dashboard.Playwright.Tests/Aspire.Dashboard.Playwright.Tests.csproj /p:InstallBrowsersForPlaywright=true
+```
+
+Use the same property for the other Playwright-based test projects. Browsers are
+installed under `artifacts/bin/playwright-deps`; repeat the opt-in build after
+removing that directory or updating Playwright. Running tests with `--no-build`
+does not perform this setup. CI and Codespaces retain their existing browser
+provisioning behavior, and `InstallBrowsersForPlaywright=false` still explicitly
+disables it.
+
 ### Quarantined and outerloop tests
 
 Flaky tests may be marked as quarantined to prevent them from blocking CI while being investigated and fixed. See [quarantined-tests.md](/docs/quarantined-tests.md) for more information on working with quarantined tests.
@@ -108,6 +138,38 @@ dotnet test --no-launch-profile -- \
 To test changes from a specific pull request locally, see [dogfooding-pull-requests.md](/docs/dogfooding-pull-requests.md) for instructions on installing Aspire CLI and NuGet packages built by that PR's CI run.
 
 To validate how the CLI resolves `Aspire.*` packages for **staging** and **stable** release-branch builds (including making an installed PR build behave like a staging build), see [cli-staging-validation.md](/docs/cli-staging-validation.md).
+
+The Go CLI E2E scenarios in `GoCodegenValidationTests` cover interactive initialization,
+non-interactive initialization in an empty directory and alongside an existing Go application,
+SDK refresh, and Go build/vet checks. `GoStarterTemplateTests.RestoreAndBuildGoStarterFromStablePackages`
+requires a stable-shaped local hive; normal prerelease PR archives skip that test.
+
+**Prerequisite:** use an already-built stable-shaped local-hive archive containing the CLI
+and matching packages at an unpublished stable version. Building one with
+`localhive --version 17.0.99 --archive` currently fails during packing with `NU5104`
+because stable component packages depend on prerelease .NET 11 packages. This also
+affects Linux; changing the RID does not avoid the package-version restriction.
+The test command below does not prepare that archive or validate a stable native bundle.
+
+Given such an archive, exercise both classes on Linux with Docker:
+
+```bash
+ASPIRE_E2E_ARCHIVE="/path/to/stable-shaped-localhive.tar.gz" \
+  dotnet test --project tests/Aspire.Cli.EndToEnd.Tests/Aspire.Cli.EndToEnd.Tests.csproj --no-launch-profile -- \
+    --filter-class "*.GoCodegenValidationTests" --filter-class "*.GoStarterTemplateTests" \
+    --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
+```
+
+Use an unpublished stable version for the local hive. The stable starter test runs the CLI
+with a stable identity, an isolated NuGet cache and the hive as its package source. It checks
+the exact Go and Redis package pins, regenerates the SDK and compiles/vets it. The separate
+`CreateAndRunGoStarterProject` scenario verifies startup using the archive's normal channel.
+
+### NuGet configuration in CLI unit tests
+
+Use `NuGetTestHelper.CreateClient()` or `CreateService()` for tests that compose real NuGet configuration, and `NuGetTestHelper.LoadSettings()` for native settings assertions. These helpers preserve directory-level configuration inheritance while replacing the runner's user-wide settings with a controlled baseline and excluding machine-wide settings by default. Supply `TestMachineWideSettings` explicitly when testing machine-wide policy.
+
+`TemporaryWorkspace.CreateForCli()` isolates Aspire settings, not NuGet settings. Do not change process-wide environment variables to isolate NuGet configuration in parallel tests.
 
 ## Coding Agents
 
@@ -150,6 +212,8 @@ Make sure you [build the repo](#build-the-repo) from command line at least once 
 
 ### Localization
 
+Shared metadata in `Directory.Build.targets` automatically configures resource/designer pairs in each project's `Resources` and `Properties` directories. Add a neutral resource as `Name.resx` with its matching `Name.Designer.cs`; both files must exist before the shared generator metadata applies, and no per-file project entries are needed. Dotted neutral names such as `Errors.Validation.resx` are supported. Resource classes use `ResXFileCodeGenerator` (internal) by default. The Dashboard sets `ResxCodeGenerator` to `PublicResXFileCodeGenerator` to keep its resource classes public. Culture-specific files such as `Name.fr.resx` should not have checked-in designers and are not configured for designer generation. Unrelated designers such as `Settings.Designer.cs` and linked resources outside these project-local directories are unchanged. This is still Visual Studio custom-tool generation, not build-time source generation: keep the checked-in designer file synchronized with the neutral resource file.
+
 If you are contributing to Aspire.Dashboard, please ensure that all strings are localized. If necessary,
 create a new resx file under `src/Aspire.Dashboard/Resources`. To reference a string, ensure the `IStringLocalizer` for the resx file is
 injected. An example is below:
@@ -164,6 +228,60 @@ Note that injection doesn't happen until a component's `OnInitialized`, so if yo
 until `OnInitialized`.
 
 The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
+
+#### Translator notes
+
+Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.
+
+Use a `<comment>` on the English `.resx` entry:
+
+```xml
+<data name="StartResource" xml:space="preserve">
+  <value>Start</value>
+  <comment>Button in a Dashboard Resources row. "Start" is an action, not a status.</comment>
+</data>
+<data name="FollowLogsHint" xml:space="preserve">
+  <value>To follow logs for {0}, run {1}.</value>
+  <comment>CLI hint after a resource starts. {0} is the resource name (for example, api). {1} is the runnable command (for example, aspire logs api --follow); keep it unchanged.</comment>
+</data>
+```
+
+For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
+
+```json
+{
+  "command.restore": {
+    "message": "Restore packages",
+    "comment": ["Command Palette action that restores the AppHost's dependencies."]
+  }
+}
+```
+
+Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
+
+For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vscode.l10n.t('Run {0}', projectName)` call and put the note on the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`:
+
+```json
+{
+  "aspire-vscode.strings.runProject": {
+    "message": "Run {0}",
+    "comment": ["AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost)."]
+  }
+}
+```
+
+Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
+
+PR CI runs the RESX check when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
+
+```bash
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+dotnet run eng/scripts/check-resx-translator-notes.cs -- --base "$(git merge-base "$target" HEAD)"
+```
+
+Comparing against a different branch can report strings that are already on your target branch.
+
+By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/` and lists any changed RESX it skips because it has no designer. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
 ### Integrations
 
@@ -213,6 +331,10 @@ cd playground/rust
 ```
 
 On Windows, use `..\..\run-aspire.cmd` instead. Use [`localhive`](#creating-a-local-aspire-build-with-localhive) when you need to validate the complete locally built product, including packages and the bundle payload.
+
+To debug the CLI in VS Code, install the Microsoft C# extension, open the repository root, and select **Debug Aspire CLI** in **Run and Debug**. Set a breakpoint and press <kbd>F5</kbd>. The launch configuration builds the CLI in Debug mode and runs the managed assembly in the integrated terminal so interactive prompts work.
+
+The configuration defaults to `--help`. Edit `args` in [`.vscode/launch.json`](../.vscode/launch.json) to pass a command and its options as separate array entries. For app-specific commands such as `run`, also set `cwd` to the directory containing your AppHost. Follow the [VS Code setup instructions](#using-vs-code) if the repository SDK is not available.
 
 ### Generating local NuGet packages
 

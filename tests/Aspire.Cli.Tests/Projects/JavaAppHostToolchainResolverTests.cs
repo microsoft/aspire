@@ -6,6 +6,7 @@ using System.Diagnostics;
 using Aspire.Cli.Projects;
 using Aspire.TestUtilities;
 using Aspire.TypeSystem;
+using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Cli.Tests.Projects;
 
@@ -17,6 +18,14 @@ public class JavaAppHostToolchainResolverTests(ITestOutputHelper outputHelper)
         File.WriteAllText(path, "");
 
         return path;
+    }
+
+    // Only a bare file name needs ".\" so cmd.exe does not look it up by name.
+    private static string ExpectedRelativeWrapper(string appHostDirectory, string wrapperPath)
+    {
+        var relative = Path.GetRelativePath(appHostDirectory, wrapperPath);
+
+        return relative.Contains(Path.DirectorySeparatorChar) ? relative : $".{Path.DirectorySeparatorChar}{relative}";
     }
 
     /// <summary>
@@ -31,7 +40,7 @@ public class JavaAppHostToolchainResolverTests(ITestOutputHelper outputHelper)
             // "call" precedes the wrapper so the first token on the command line is never a quote,
             // which is what stops cmd.exe from stripping quotes around a path containing a space.
             Assert.Equal(
-                ["/c", "call", Path.GetRelativePath(appHostDirectory, wrapperPath), .. toolArgs],
+                ["/c", "call", ExpectedRelativeWrapper(appHostDirectory, wrapperPath), .. toolArgs],
                 actual.Args);
 
             return;
@@ -324,7 +333,7 @@ public class JavaAppHostToolchainResolverTests(ITestOutputHelper outputHelper)
             // wrapper is never the first token: cmd strips the first and last quote on the line when
             // the first token is quoted, which would mangle a path containing a space.
             Assert.Equal(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", invocation.Command);
-            Assert.Equal(["/c", "call", expectedWrapper], invocation.PrefixArgs);
+            Assert.Equal(["/c", "call", $".{Path.DirectorySeparatorChar}{expectedWrapper}"], invocation.PrefixArgs);
         }
         else
         {
@@ -650,8 +659,8 @@ public class JavaAppHostToolchainResolverTests(ITestOutputHelper outputHelper)
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Failed to start '{command.Command}'.");
         var standardOutput = process.StandardOutput.ReadToEndAsync();
         var standardError = process.StandardError.ReadToEndAsync();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        using var timeoutSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(milliseconds: 600_000);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken, timeoutSource.Token);
 
         try
         {

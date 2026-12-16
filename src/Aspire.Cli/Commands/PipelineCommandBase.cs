@@ -13,6 +13,8 @@ using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Secrets;
+using Aspire.Shared.UserSecrets;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.Markdown;
 using Aspire.Dashboard.Utils;
@@ -46,6 +48,8 @@ internal abstract class PipelineCommandBase : BaseCommand
     private readonly IConfiguration _configuration;
     private readonly IFeatures _features;
     private readonly ICliHostEnvironment _hostEnvironment;
+    private readonly AspireSecretsStoreResolver _aspireSecretsStoreResolver;
+    private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly IAnsiConsole _ansiConsole;
 
@@ -78,6 +82,24 @@ internal abstract class PipelineCommandBase : BaseCommand
         Description = SharedCommandStrings.PipelineListStepsOptionDescription
     };
 
+    protected static readonly Option<OutputFormat> s_listStepsFormatOption = new("--format")
+    {
+        Description = SharedCommandStrings.PipelineFormatOptionDescription,
+        CustomParser = result =>
+        {
+            // Enum binding also accepts numbers ("1") and composite names ("table,json").
+            // Use the same name-only parsing as forwarding commands' unmatched --format tokens.
+            if (result.Tokens.Count != 1 ||
+                !TryExtractListStepsFormat(["--format", result.Tokens[0].Value], out var format, out _))
+            {
+                result.AddError(InvalidListStepsFormatMessage);
+                return OutputFormat.Table;
+            }
+
+            return format;
+        }
+    };
+
     protected abstract string OperationCompletedPrefix { get; }
     protected abstract string OperationFailedPrefix { get; }
 
@@ -90,7 +112,7 @@ internal abstract class PipelineCommandBase : BaseCommand
     private static bool IsCompletionStateWarning(string completionState) =>
         completionState == CompletionStates.CompletedWithWarning;
 
-    protected PipelineCommandBase(string name, string description, IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, ILogger logger, IAnsiConsole ansiConsole, CommonCommandServices services)
+    protected PipelineCommandBase(string name, string description, IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger logger, IAnsiConsole ansiConsole, CommonCommandServices services)
         : base(name, description, services)
     {
         _runner = runner;
@@ -99,6 +121,8 @@ internal abstract class PipelineCommandBase : BaseCommand
         _configuration = configuration;
         _features = features;
         _projectFactory = projectFactory;
+        _aspireSecretsStoreResolver = aspireSecretsStoreResolver;
+        _environment = environment;
         _logger = logger;
         _ansiConsole = ansiConsole;
 
@@ -122,7 +146,6 @@ internal abstract class PipelineCommandBase : BaseCommand
 
     protected abstract string GetOutputPathDescription();
     protected abstract Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken);
-    protected abstract string GetCanceledMessage();
     protected abstract string GetProgressMessage(ParseResult parseResult);
 
     /// <summary>
@@ -268,6 +291,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             {
                 runArguments = [.. runArguments, "--operation", "inspect", "--list-steps", "true"];
             }
+            await AddAspireSecretsFileEnvironmentVariableAsync(effectiveAppHostFile, project, env, runArguments, cancellationToken);
 
             // Create the publish context and delegate to IAppHostProject
             publishContext = new PublishContext
@@ -283,7 +307,8 @@ internal abstract class PipelineCommandBase : BaseCommand
                 NoBuild = noBuild
             };
 
-            pendingRun = project.PublishAsync(publishContext, cancellationToken);
+            var runTask = project.PublishAsync(publishContext, cancellationToken);
+            pendingRun = runTask;
 
             // If we use the --wait-for-debugger option we print out the process ID
             // of the apphost so that the user can attach to it.
@@ -292,35 +317,10 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayMessage(KnownEmojis.Bug, InteractionServiceStrings.WaitingForDebuggerToAttachToAppHost);
             }
 
-            var backchannel = await InteractionService.ShowStatusAsync(GetProgressMessage(parseResult), (Func<Task<IAppHostCliBackchannel>>)(async () =>
-            {
-                var completedTask = await Task.WhenAny(backchannelCompletionSource.Task, pendingRun);
-                if (completedTask == backchannelCompletionSource.Task)
-                {
-                    return await backchannelCompletionSource.Task;
-                }
-
-                // Check if the task faulted with a known exception type that should be propagated directly
-                if (completedTask.IsFaulted && completedTask.Exception?.InnerException is DotNetSdkNotInstalledException sdkException)
-                {
-                    throw sdkException;
-                }
-
-                // When running in extension context, the extension takes over apphost management.
-                // DotNetCliRunner returns Success immediately after delegating to LaunchAppHostAsync,
-                // so pendingRun completes before the backchannel is established. In this case,
-                // continue waiting for the backchannel rather than throwing.
-                if (!completedTask.IsFaulted && await pendingRun == CliExitCodes.Success
-                    && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _))
-                {
-                    return await backchannelCompletionSource.Task;
-                }
-
-                // Throw an error if the run completed without returning a backchannel.
-                // Include possible error if the run task faulted.
-                var innerException = completedTask.IsFaulted ? completedTask.Exception : null;
-                throw new InvalidOperationException("Run completed without returning a backchannel.", innerException);
-            }), emoji: KnownEmojis.HammerAndWrench);
+            var backchannel = await InteractionService.ShowStatusAsync(
+                GetProgressMessage(parseResult),
+                (Func<Task<IAppHostCliBackchannel>>)(() => WaitForBackchannelAsync(backchannelCompletionSource.Task, runTask, cancellationToken)),
+                emoji: KnownEmojis.HammerAndWrench);
 
             // If --list-steps was specified, get pipeline steps and print them instead of executing
             if (listSteps)
@@ -416,15 +416,14 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence on cancellation
             StopTerminalProgressBar();
             _logger.LogDebug(ex, "Operation was cancelled.");
-            var canceledMessage = GetCanceledMessage();
-            Telemetry.RecordError(canceledMessage, ex);
-            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, canceledMessage);
+            // Pipeline cancellation uses the build-artifact failure exit code for compatibility.
+            return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
         }
         catch (ProjectLocatorException ex)
         {
             // Send terminal progress bar stop sequence on exception
             StopTerminalProgressBar();
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex);
         }
         catch (DotNetSdkNotInstalledException)
         {
@@ -439,24 +438,37 @@ internal abstract class PipelineCommandBase : BaseCommand
             Telemetry.RecordError($"AppHost is incompatible. Required capability: {ex.RequiredCapability}", ex);
             return CommandResult.Failure(CliExitCodes.AppHostIncompatible, ex.Message);
         }
+        catch (NonInteractiveException)
+        {
+            StopTerminalProgressBar();
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex) when (listSteps && HasLegacyInspectOperationError(publishContext?.OutputCollector))
         {
             StopTerminalProgressBar();
             Telemetry.RecordError($"AppHost is incompatible. Required capability: {ListStepsCapability}", ex);
             return CommandResult.Failure(CliExitCodes.AppHostIncompatible, ListStepsIncompatibleMessage);
         }
-        catch (FailedToConnectBackchannelConnection ex)
+        catch (AppHostCodeGenerationException ex)
         {
-            // Send terminal progress bar stop sequence on exception
+            // GuestAppHostProject already renders the actionable code-generation diagnostic.
+            // Record telemetry here without showing the generic pipeline error a second time.
             StopTerminalProgressBar();
-            Telemetry.RecordError("Failed to connect to AppHost backchannel.", ex);
-            var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ErrorConnectingToAppHost, ex.Message);
-            InteractionService.DisplayError(errorMessage);
+            Telemetry.RecordError("AppHost code generation failed.", ex);
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
+        }
+        catch (AppHostStartupException ex)
+        {
+            // The AppHost failed before the backchannel handshake. Report the failed phase once:
+            // the captured build/AppHost output is the actionable detail, so display it before
+            // the error that BaseCommand displays from the command result.
+            StopTerminalProgressBar();
+            Telemetry.RecordError($"The AppHost failed during startup. Phase: {ex.Phase}, exit code: {ex.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}.", ex);
             if (publishContext?.OutputCollector is { } outputCollector)
             {
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
-            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, GetAppHostStartupErrorMessage(ex));
         }
         catch (ConnectionLostException ex)
         {
@@ -483,6 +495,110 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the AppHost backchannel, converting each way the AppHost can fail before the handshake
+    /// into an <see cref="AppHostStartupException"/> that identifies the failed phase.
+    /// </summary>
+    private async Task<IAppHostCliBackchannel> WaitForBackchannelAsync(
+        Task<IAppHostCliBackchannel> backchannelTask,
+        Task<int> pendingRun,
+        CancellationToken cancellationToken)
+    {
+        await Task.WhenAny(backchannelTask, pendingRun);
+
+        // When the AppHost process exits before the handshake, the run task and the backchannel
+        // connection loop race to observe it. Prefer the backchannel result whenever it is available
+        // so failures the project already classified (such as a build failure) are reported as-is,
+        // and so both outcomes of the race below produce the same failure and exit code.
+        if (!backchannelTask.IsCompleted)
+        {
+            // Awaiting rethrows a faulted or canceled run as-is, e.g. DotNetSdkNotInstalledException.
+            var exitCode = await pendingRun;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // When running in extension context, the extension takes over apphost management.
+            // DotNetCliRunner returns Success immediately after delegating to LaunchAppHostAsync,
+            // so pendingRun completes before the backchannel is established. In this case,
+            // continue waiting for the backchannel rather than failing.
+            if (exitCode != CliExitCodes.Success || !ExtensionHelper.IsExtensionHost(InteractionService, out _, out _))
+            {
+                throw new AppHostStartupException(AppHostStartupPhase.ProcessExited, exitCode, innerException: null);
+            }
+        }
+
+        try
+        {
+            return await backchannelTask;
+        }
+        catch (FailedToConnectBackchannelConnection ex)
+        {
+            if (ex.RequiresProcessOutputDrain)
+            {
+                // This flag is set only when a local .NET AppHost process exited. Its run task also
+                // drains redirected output; guest/helper failures and extension-owned processes do
+                // not set it because their run tasks may still be active.
+                await pendingRun;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            throw new AppHostStartupException(AppHostStartupPhase.ProcessExited, ex.ExitCode, ex);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new AppHostStartupException(AppHostStartupPhase.ConnectionTimeout, exitCode: null, ex);
+        }
+    }
+
+    private static string GetAppHostStartupErrorMessage(AppHostStartupException ex) => ex switch
+    {
+        { Phase: AppHostStartupPhase.Build } => InteractionServiceStrings.PipelineAppHostBuildFailed,
+        { Phase: AppHostStartupPhase.DependencyInstall } => InteractionServiceStrings.PipelineAppHostDependencyInstallFailed,
+        { Phase: AppHostStartupPhase.ProcessExited, ExitCode: { } exitCode } => string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.PipelineAppHostExitedWithExitCode, exitCode),
+        { Phase: AppHostStartupPhase.ProcessExited } => InteractionServiceStrings.PipelineAppHostExited,
+        { Phase: AppHostStartupPhase.ConnectionTimeout } => InteractionServiceStrings.PipelineAppHostConnectionTimedOut,
+        _ => ex.Message
+    };
+
+    private async Task AddAspireSecretsFileEnvironmentVariableAsync(
+        FileInfo appHostFile,
+        IAppHostProject project,
+        IDictionary<string, string> environmentVariables,
+        string[] args,
+        CancellationToken cancellationToken)
+    {
+        // Pipeline commands run deployment-oriented operations, so default to Production while still
+        // honoring environment values supplied by the command line or ambient process. This keeps the
+        // CLI-selected Aspire secrets file aligned with the environment the AppHost will observe.
+        var effectiveEnvironment = AppHostEnvironmentDefaults.ResolveEffectiveEnvironment(
+            environmentVariables,
+            AppHostEnvironmentDefaults.ProductionEnvironmentName,
+            _environment.GetEnvironmentVariables().ToDictionary(pair => pair.Name, pair => pair.Value),
+            args);
+
+        // Keep existing custom host environments working, even if secret commands
+        // cannot address them. An explicit file also takes precedence over automatic selection.
+        environmentVariables.TryGetValue(KnownConfigNames.AspireSecretsFile, out var explicitSecretsFile);
+        explicitSecretsFile ??= _environment.GetEnvironmentVariable(KnownConfigNames.AspireSecretsFile);
+        if (!string.IsNullOrWhiteSpace(explicitSecretsFile))
+        {
+            environmentVariables[KnownConfigNames.AspireSecretsFile] = explicitSecretsFile;
+            return;
+        }
+
+        if (!AspireSecretsPathHelper.IsValidEnvironmentName(effectiveEnvironment))
+        {
+            return;
+        }
+
+        var result = await _aspireSecretsStoreResolver.ResolveAsync(appHostFile, project, effectiveEnvironment, cancellationToken);
+        if (result is not null)
+        {
+            // The secrets file may not exist yet; deployment parameter prompts can create it later.
+            // Passing the path up front lets the AppHost and any deployment steps share the same store.
+            environmentVariables[KnownConfigNames.AspireSecretsFile] = result.AspireSecretsFilePath;
         }
     }
 
@@ -573,6 +689,13 @@ internal abstract class PipelineCommandBase : BaseCommand
         if (!TryExtractListStepsFormat(unmatchedTokens, out outputFormat, out unmatchedTokens))
         {
             return false;
+        }
+
+        // Strict commands register --format so the parser can reject other unknown arguments.
+        // Forwarding commands leave it unmatched for the list-only extraction above.
+        if (parseResult.GetResult(s_listStepsFormatOption) is not null)
+        {
+            outputFormat = parseResult.GetValue(s_listStepsFormatOption);
         }
 
         if (formatTokenParsedAsTarget)

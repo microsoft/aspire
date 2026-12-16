@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable CS0618 // Projection coverage includes legacy ProjectResource owners.
 
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
@@ -1449,7 +1450,7 @@ public class ResourceProjectionTests
     }
 
     [Fact]
-    public async Task ConnectionStringReferencesEvaluateTheSelectedValueProvider()
+    public async Task ConnectionStringReferencesUseTheSelectedProvider()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
 
@@ -1466,7 +1467,8 @@ public class ResourceProjectionTests
 
         Assert.Equal("Host=projection-provider", await ((IValueProvider)reference).GetValueAsync());
         Assert.Equal("Host=projection-provider", await valueProvider.GetValueAsync());
-        Assert.Equal("Host=projection-provider-context", resolved.Value);
+        // Execution configuration resolves the selected provider's expression so nested waits and secrets are tracked.
+        Assert.Equal("Host=projection-expression", resolved.Value);
     }
 
     [Fact]

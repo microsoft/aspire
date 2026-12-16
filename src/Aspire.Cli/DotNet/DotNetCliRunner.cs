@@ -13,6 +13,7 @@ using Aspire.Cli.Caching;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
@@ -31,7 +32,7 @@ namespace Aspire.Cli.DotNet;
 internal interface IDotNetCliRunner
 {
     Task<(int ExitCode, bool IsAspireHost, string? AspireHostingVersion)> GetAppHostInformationAsync(FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken);
-    Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken);
+    Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> RunAppHostCommandAsync(FileInfo projectFile, string command, DirectoryInfo workingDirectory, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<(int ExitCode, string? TemplateVersion)> InstallTemplateAsync(string packageName, string version, FileInfo? nugetConfigFile, string? nugetSource, bool force, ProcessInvocationOptions options, CancellationToken cancellationToken);
@@ -41,11 +42,23 @@ internal interface IDotNetCliRunner
     Task<int> BuildAsync(FileInfo projectFilePath, bool noRestore, IDictionary<string, string>? env, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> AddPackageAsync(FileInfo projectFilePath, string packageName, string packageVersion, string? nugetSource, bool noRestore, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> AddProjectToSolutionAsync(FileInfo solutionFile, FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken);
-    Task<(int ExitCode, NuGetPackage[]? Packages)> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, CancellationToken cancellationToken);
+    Task<DotNetPackageSearchResult> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, INuGetClient nuGetClient, CancellationToken cancellationToken);
     Task<(int ExitCode, string[] ConfigPaths)> GetNuGetConfigPathsAsync(DirectoryInfo workingDirectory, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<(int ExitCode, IReadOnlyList<FileInfo> Projects)> GetSolutionProjectsAsync(FileInfo solutionFile, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> AddProjectReferenceAsync(FileInfo projectFile, FileInfo referencedProject, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> InitUserSecretsAsync(FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken);
+}
+
+// Packages carry feed locations; SDK source names are resolved before returning.
+internal sealed record DotNetPackageSearchResult(
+    int ExitCode,
+    NuGetPackage[]? Packages,
+    IReadOnlyList<string> FailedSources,
+    bool HasFullSourcePage);
+
+internal readonly record struct ProjectEvaluationResult(int ExitCode, JsonDocument? Output)
+{
+    public string? FailureStandardError { get; init; }
 }
 
 internal sealed class ProcessInvocationOptions
@@ -54,8 +67,32 @@ internal sealed class ProcessInvocationOptions
     public Action<string>? StandardErrorCallback { get; set; }
 
     public bool NoLaunchProfile { get; set; }
+
+    /// <summary>
+    /// Disables automatic MSBuild response files for CLI-generated projects without changing user project builds.
+    /// </summary>
+    public bool NoAutoResponse { get; set; }
+
+    /// <summary>
+    /// Suppresses implicit restore during single-file project property and target queries.
+    /// </summary>
+    public bool NoRestore { get; set; }
+
+    /// <summary>
+    /// Excludes generated package imports during MSBuild restore-settings inspection.
+    /// </summary>
+    public bool ExcludeRestorePackageImports { get; set; }
+
+    /// <summary>
+    /// Imports invocation-scoped NuGet restore targets for candidate graph validation.
+    /// </summary>
+    public FileInfo? NuGetRestoreTargetsFile { get; set; }
+
+    public DirectoryInfo? IsolatedRestorePackagesDirectory { get; set; }
+
     public string? LaunchProfile { get; set; }
     public bool StartDebugSession { get; set; }
+    public bool DisableExtensionLaunch { get; set; }
     public bool Debug { get; set; }
 
     /// <summary>
@@ -63,6 +100,17 @@ internal sealed class ProcessInvocationOptions
     /// Useful for background operations like NuGet package cache refreshes.
     /// </summary>
     public bool SuppressLogging { get; set; }
+
+    /// <summary>
+    /// Maximum idle time to wait for redirected output after the root process exits.
+    /// </summary>
+    public TimeSpan OutputDrainIdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <inheritdoc cref="ChildProcessOptions.StandardOutputCharacterLimit"/>
+    public int? StandardOutputCharacterLimit { get; set; }
+
+    /// <inheritdoc cref="ChildProcessOptions.DiscardStandardError"/>
+    public bool DiscardStandardError { get; set; }
 
     /// <summary>
     /// Controls whether cancellation should terminate the whole process tree or only the root process.
@@ -85,35 +133,36 @@ internal sealed class ProcessInvocationOptions
     public bool IsolateConsole { get; set; }
 
     /// <summary>
-    /// When <c>true</c>, the child is bound to the CLI's Windows kill-on-close job so the OS terminates
-    /// it when the CLI exits unexpectedly (crash / SIGKILL), even if the child does not react 
-    /// to cancellation request. This is an OS-level, Windows-only crash-time safety net
-    /// for background helpers that must never outlive their parent — the <c>aspire-managed</c> NuGet
-    /// helper, the standalone dashboard, and the profiling collector — and, unlike
-    /// <see cref="IsolateConsole"/>, it does not give the child a new console group.
+    /// Binds a child to its owner's lifetime, independently of cooperative cancellation.
     /// </summary>
     /// <remarks>
-    /// On non-Windows hosts this is a no-op; process-group signalling plus the in-child
-    /// parent-liveness watchdog (which self-terminates when <c>ASPIRE_CLI_PID</c> disappears) provide
-    /// the cross-platform equivalent. The two layers are complementary: the job is the instant,
-    /// guaranteed backstop on Windows, and the watchdog is the graceful, cross-platform mechanism.
+    /// Ordinary owned children use the shared guardian on every platform. AppHost children
+    /// retain the Windows breakaway job so DCP can finish cleanup after the AppHost exits.
     /// </remarks>
     public bool KillOnParentExit { get; set; }
+    public ChildProcessLifetime Lifetime { get; set; }
+    public string? CompletionPath { get; set; }
+    public Func<ProcessStartInfo, string?, TimeSpan, ProcessStartInfo> CreateSupervisorStartInfo { get; set; } = ProcessSupervisor.CreateStartInfo;
 
     /// <summary>
     /// When <c>true</c>, the process is launched as a detached child that survives the launching CLI.
+    /// Standard streams are connected to the null device and inherited handles are not passed to it.
     /// </summary>
+    /// <remarks>
+    /// On Unix the child starts in a new session (<see cref="System.Diagnostics.ProcessStartInfo.StartDetached"/>).
+    /// On Windows it keeps a console (hidden when <see cref="IsolateConsole"/> is set) so it can still receive CTRL+C.
+    /// </remarks>
     public bool Detached { get; set; }
-
-    /// <summary>
-    /// Test hook for overriding the DCP executable used to launch detached Unix processes.
-    /// </summary>
-    internal string? DetachedUnixLauncherPathOverride { get; set; }
 
     /// <summary>
     /// Optional predicate for inherited environment variable names that should be removed before applying caller-supplied variables.
     /// </summary>
     public Func<string, bool>? EnvironmentVariableFilter { get; set; }
+
+    /// <summary>
+    /// Environment variables to apply to the spawned process.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? EnvironmentVariables { get; set; }
 
     /// <summary>
     /// Index of the first argument that is user-supplied AppHost input rather than a CLI-owned
@@ -157,16 +206,28 @@ internal sealed class ProcessInvocationOptions
         StandardOutputCallback = StandardOutputCallback,
         StandardErrorCallback = StandardErrorCallback,
         NoLaunchProfile = NoLaunchProfile,
+        NoAutoResponse = NoAutoResponse,
+        NoRestore = NoRestore,
+        ExcludeRestorePackageImports = ExcludeRestorePackageImports,
+        NuGetRestoreTargetsFile = NuGetRestoreTargetsFile,
+        IsolatedRestorePackagesDirectory = IsolatedRestorePackagesDirectory,
         LaunchProfile = LaunchProfile,
         StartDebugSession = StartDebugSession,
+        DisableExtensionLaunch = DisableExtensionLaunch,
         Debug = Debug,
         SuppressLogging = SuppressLogging,
+        OutputDrainIdleTimeout = OutputDrainIdleTimeout,
+        StandardOutputCharacterLimit = StandardOutputCharacterLimit,
+        DiscardStandardError = DiscardStandardError,
         KillEntireProcessTreeOnCancel = KillEntireProcessTreeOnCancel,
         IsolateConsole = IsolateConsole,
         KillOnParentExit = KillOnParentExit,
+        Lifetime = Lifetime,
+        CompletionPath = CompletionPath,
+        CreateSupervisorStartInfo = CreateSupervisorStartInfo,
         Detached = Detached,
-        DetachedUnixLauncherPathOverride = DetachedUnixLauncherPathOverride,
         EnvironmentVariableFilter = EnvironmentVariableFilter,
+        EnvironmentVariables = EnvironmentVariables,
         AppHostArgumentStartIndex = AppHostArgumentStartIndex,
         GracefulShutdownSignaler = GracefulShutdownSignaler,
         ShutdownService = ShutdownService,
@@ -217,6 +278,13 @@ internal sealed class DotNetCliRunner(
 
         // Build the final environment variables by merging caller-provided env with dotnet-specific settings.
         var finalEnv = env?.ToDictionary() ?? new Dictionary<string, string>();
+        if (options.EnvironmentVariables is not null)
+        {
+            foreach (var (name, value) in options.EnvironmentVariables)
+            {
+                finalEnv[name] = value;
+            }
+        }
         ConfigureDotNetEnvironment(finalEnv);
         AddAspireCliPathEnvironment(finalEnv, projectFile);
         processActivity.AddContextToEnvironment(finalEnv);
@@ -267,7 +335,7 @@ internal sealed class DotNetCliRunner(
         finalEnv.TryGetValue(KnownConfigNames.UnixSocketPath, out socketPath);
 
         // Handle extension-based launch for app hosts with backchannel
-        if (backchannelCompletionSource is not null)
+        if (backchannelCompletionSource is not null && !options.DisableExtensionLaunch)
         {
             if (ExtensionHelper.IsExtensionHost(interactionService, out var extensionInteractionService, out var extensionBackchannel)
                 && projectFile is not null
@@ -392,6 +460,7 @@ internal sealed class DotNetCliRunner(
         {
             NoLaunchProfile = options.NoLaunchProfile,
             StartDebugSession = options.StartDebugSession,
+            DisableExtensionLaunch = options.DisableExtensionLaunch,
             Debug = options.Debug,
             SuppressLogging = options.SuppressLogging,
             KillEntireProcessTreeOnCancel = options.KillEntireProcessTreeOnCancel,
@@ -404,9 +473,12 @@ internal sealed class DotNetCliRunner(
             // and intentionally keep the force-kill path.
             IsolateConsole = options.IsolateConsole,
             KillOnParentExit = options.KillOnParentExit,
+            Lifetime = options.Lifetime,
+            CompletionPath = options.CompletionPath,
+            CreateSupervisorStartInfo = options.CreateSupervisorStartInfo,
             Detached = options.Detached,
-            DetachedUnixLauncherPathOverride = options.DetachedUnixLauncherPathOverride,
             EnvironmentVariableFilter = options.EnvironmentVariableFilter,
+            EnvironmentVariables = options.EnvironmentVariables,
             // Without this the redaction boundary is lost between the runner and the process
             // factory, and a direct AppHost launch would log its forwarded arguments verbatim.
             AppHostArgumentStartIndex = options.AppHostArgumentStartIndex,
@@ -541,6 +613,16 @@ internal sealed class DotNetCliRunner(
                 logger.LogDebug("Connected to AppHost backchannel at {SocketPath}", socketPath);
                 return;
             }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+            {
+                // Cancelling the run shuts the AppHost down, so an in-flight handshake can fail with a
+                // connection error (e.g. ConnectionLostException) instead of an OperationCanceledException.
+                // Report the cancellation rather than an AppHost crash so callers don't surface an
+                // unexpected startup error for a run they deliberately stopped.
+                logger.LogDebug(ex, "Stopped connecting to AppHost backchannel at {SocketPath} because the run was canceled.", socketPath);
+                backchannelCompletionSource.TrySetCanceled(cancellationToken);
+                return;
+            }
             catch (Exception ex) when ((ex is SocketException or RemoteRpcException) && execution is { HasExited: true })
             {
                 // Log at Debug level - this is expected when AppHost crashes, the real error is in AppHost output
@@ -548,7 +630,11 @@ internal sealed class DotNetCliRunner(
                 var message = execution.ExitCode == CliExitCodes.Success
                     ? "The AppHost process exited"
                     : $"The AppHost process exited unexpectedly with exit code {execution.ExitCode}";
-                var backchannelException = new FailedToConnectBackchannelConnection(message, ex);
+                var backchannelException = new FailedToConnectBackchannelConnection(
+                    message,
+                    ex,
+                    execution.ExitCode,
+                    requiresProcessOutputDrain: true);
                 backchannelCompletionSource.SetException(backchannelException);
                 return;
             }
@@ -638,7 +724,7 @@ internal sealed class DotNetCliRunner(
         }
 
         // Users often invoke the dogfood CLI through a symlink such as
-        // ~/bin/aspire -> artifacts/bin/Aspire.Cli/Debug/net10.0/aspire. Resolve the
+        // ~/bin/aspire -> artifacts/bin/Aspire.Cli/Debug/net11.0/aspire. Resolve the
         // link before forwarding so a symlinked raw build cannot stamp stale
         // bundle metadata through ResolveAspireCliBundle's AspireCliPath path.
         var resolvedProcessPath = PathNormalizer.ResolveSymlinks(processPath);
@@ -707,58 +793,11 @@ internal sealed class DotNetCliRunner(
 
         if (exitCode == 0 && jsonDocument != null)
         {
-            var rootElement = jsonDocument.RootElement;
-
-            if (!rootElement.TryGetProperty("Properties", out var properties))
+            using (jsonDocument)
             {
-                return (exitCode, false, null);
-            }
-
-            if (!properties.TryGetProperty("IsAspireHost", out var isAspireHostElement))
-            {
-                return (exitCode, false, null);
-            }
-
-            if (isAspireHostElement.GetString() == "true")
-            {
-                // Try to get Aspire.Hosting version from PackageReference items
-                string? aspireHostingVersion = null;
-
-                if (rootElement.TryGetProperty("Items", out var items))
-                {
-                    // Check PackageReference items first
-                    if (items.TryGetProperty("PackageReference", out var packageReferences))
-                    {
-                        aspireHostingVersion = GetPackageVersion(packageReferences, "Aspire.Hosting") ??
-                            GetPackageVersion(packageReferences, "Aspire.Hosting.AppHost");
-                    }
-
-                    // Fallback to AspireProjectOrPackageReference items if not found
-                    if (aspireHostingVersion == null && items.TryGetProperty("AspireProjectOrPackageReference", out var aspireProjectOrPackageReferences))
-                    {
-                        aspireHostingVersion = GetPackageVersion(aspireProjectOrPackageReferences, "Aspire.Hosting") ??
-                            GetPackageVersion(aspireProjectOrPackageReferences, "Aspire.Hosting.AppHost");
-                    }
-
-                    // Fallback to PackageVersion items for Central Package Management if not found
-                    if (aspireHostingVersion == null && items.TryGetProperty("PackageVersion", out var packageVersions))
-                    {
-                        aspireHostingVersion = GetPackageVersion(packageVersions, "Aspire.Hosting") ??
-                            GetPackageVersion(packageVersions, "Aspire.Hosting.AppHost");
-                    }
-                }
-
-                // If no package version found, fallback to SDK version
-                if (aspireHostingVersion == null && properties.TryGetProperty("AspireHostingSDKVersion", out var aspireHostingSdkVersionElement))
-                {
-                    aspireHostingVersion = aspireHostingSdkVersionElement.GetString();
-                }
-
-                return (exitCode, true, aspireHostingVersion);
-            }
-            else
-            {
-                return (exitCode, false, null);
+                var output = JsonSerializer.Deserialize(jsonDocument.RootElement, JsonSourceGenerationContext.Default.AppHostProjectInspectionOutput);
+                var info = Projects.AppHostInfoResolver.ParseAppHostInfo(output, exitCode);
+                return (exitCode, info.IsAspireHost, info.AspireHostingVersion);
             }
         }
         else
@@ -767,22 +806,7 @@ internal sealed class DotNetCliRunner(
         }
     }
 
-    private static string? GetPackageVersion(JsonElement items, string packageId)
-    {
-        foreach (var item in items.EnumerateArray())
-        {
-            if (item.TryGetProperty("Identity", out var identity) &&
-                identity.GetString() == packageId &&
-                item.TryGetProperty("Version", out var version))
-            {
-                return version.GetString();
-            }
-        }
-
-        return null;
-    }
-
-    public async Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
+    public async Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
     {
         using var activity = telemetry.StartDiagnosticActivity();
 
@@ -790,6 +814,14 @@ internal sealed class DotNetCliRunner(
 
         // If we are a single file app host then we use the build command instead of msbuild command.
         var cliArgsList = new List<string> { isSingleFileAppHost ? "build" : "msbuild" };
+        if (isSingleFileAppHost && options.NoRestore)
+        {
+            cliArgsList.Add("--no-restore");
+        }
+        if (options.ExcludeRestorePackageImports)
+        {
+            cliArgsList.Add("-property:ExcludeRestorePackageImports=true");
+        }
 
         if (properties.Length > 0)
         {
@@ -865,17 +897,21 @@ internal sealed class DotNetCliRunner(
 
             var stdout = stdoutBuilder.ToString();
             var stderr = stderrBuilder.ToString();
+            // Restore-setting probes can return credential-bearing source properties.
+            // Suppression must cover failure and retry diagnostics as well as process output.
+            var diagnosticStdout = options.SuppressLogging ? string.Empty : stdout;
+            var diagnosticStderr = options.SuppressLogging ? string.Empty : stderr;
 
             if (exitCode != 0)
             {
                 logger.LogError(
                     "Failed to get items and properties from project. Exit code was: {ExitCode}. See debug logs for more details. Stderr: {Stderr}, Stdout: {Stdout}",
                     exitCode,
-                    stderr,
-                    stdout
+                    diagnosticStderr,
+                    diagnosticStdout
                 );
 
-                return (exitCode, null);
+                return new(exitCode, null) { FailureStandardError = options.SuppressLogging ? null : diagnosticStderr };
             }
 
             if (string.IsNullOrWhiteSpace(stdout))
@@ -886,7 +922,7 @@ internal sealed class DotNetCliRunner(
                         "dotnet msbuild returned exit code 0 but produced no output (attempt {Attempt}/{MaxRetries}). Retrying after delay. Stderr: {Stderr}",
                         attempt + 1,
                         maxRetries,
-                        stderr);
+                        diagnosticStderr);
                     await Task.Delay(TimeSpan.FromSeconds(attempt + 1), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
@@ -894,16 +930,16 @@ internal sealed class DotNetCliRunner(
                 logger.LogWarning(
                     "dotnet msbuild returned exit code 0 but produced no output after {MaxRetries} attempts. Stderr: {Stderr}",
                     maxRetries,
-                    stderr);
-                return (exitCode, null);
+                    diagnosticStderr);
+                return new(exitCode, null);
             }
 
             var json = JsonDocument.Parse(stdout);
-            return (exitCode, json);
+            return new(exitCode, json);
         }
 
         // Should not be reached, but return failure as a safety net
-        return (1, null);
+        return new(1, null);
     }
 
     public async Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken)
@@ -926,6 +962,13 @@ internal sealed class DotNetCliRunner(
         string[] launchProfileSwitch = !string.IsNullOrEmpty(launchProfile)
             ? [$"--launch-profile={launchProfile}"]
             : [];
+        // dotnet run --environment wins over launchSettings.json, unlike its ambient environment.
+        // Keep the CLI's per-run destination authoritative even on the SDK fallback launch path.
+        // https://learn.microsoft.com/dotnet/core/tools/dotnet-run#options
+        string[] testOutputSwitch = !watch && options.DisableExtensionLaunch &&
+            env is not null && env.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath)
+                ? ["--environment", $"{KnownConfigNames.TestOutputPath}={testOutputPath}"]
+                : [];
         var suppressCliRunHookProperty = $"/p:{KnownConfigNames.SuppressCliRunHook}=true";
         // Add --non-interactive flag when using watch to prevent interactive prompts during automation
         var nonInteractiveSwitch = watch ? "--non-interactive" : string.Empty;
@@ -934,10 +977,10 @@ internal sealed class DotNetCliRunner(
 
         string[] cliOptions = isSingleFile switch
         {
-            false => [watchOrRunCommand, nonInteractiveSwitch, verboseSwitch, noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, "--project", projectFile.FullName],
+            false => [watchOrRunCommand, nonInteractiveSwitch, verboseSwitch, noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, "--project", projectFile.FullName],
             // BuildAsync applies the suppression property when it compiles file-based AppHosts, so
             // --no-build can reuse that output without recursively entering the CLI run hook.
-            true => ["run", noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, noBuild ? string.Empty : suppressCliRunHookProperty, "--file", projectFile.FullName]
+            true => ["run", noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, noBuild ? string.Empty : suppressCliRunHookProperty, "--file", projectFile.FullName]
         };
 
         // Empty extension-owned entries represent omitted optional switches, while empty or
@@ -1268,6 +1311,19 @@ internal sealed class DotNetCliRunner(
         using var activity = telemetry.StartDiagnosticActivity();
 
         string[] cliArgs = ["restore", projectFilePath.FullName];
+        if (options.IsolatedRestorePackagesDirectory is { } packagesDirectory)
+        {
+            cliArgs = [.. cliArgs, "--packages", packagesDirectory.FullName, "--no-http-cache", "--force"];
+        }
+        if (options.NoAutoResponse)
+        {
+            cliArgs = [.. cliArgs, "-noAutoResponse"];
+        }
+
+        if (options.NuGetRestoreTargetsFile is { } restoreTargets)
+        {
+            cliArgs = [.. cliArgs, $"-property:NuGetRestoreTargets={MSBuildEscaping.Escape(restoreTargets.FullName)}"];
+        }
 
         return await ExecuteAsync(
             args: cliArgs,
@@ -1289,6 +1345,10 @@ internal sealed class DotNetCliRunner(
         var noRestoreSwitch = noRestore ? "--no-restore" : string.Empty;
         string[] cliArgs = ["build", noRestoreSwitch, projectFilePath.FullName];
         cliArgs = [.. cliArgs.Where(arg => !string.IsNullOrWhiteSpace(arg))];
+        if (options.NoAutoResponse)
+        {
+            cliArgs = [.. cliArgs, "-noAutoResponse"];
+        }
 
         // File-based AppHosts derive their RunCommand during build. Persist suppression into that
         // generated command so the later dotnet run --no-build cannot recursively invoke Aspire CLI.
@@ -1460,12 +1520,13 @@ internal sealed class DotNetCliRunner(
         return result;
     }
 
-    public async Task<(int ExitCode, NuGetPackage[]? Packages)> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, CancellationToken cancellationToken)
+    public async Task<DotNetPackageSearchResult> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, INuGetClient nuGetClient, CancellationToken cancellationToken)
     {
         using var activity = telemetry.StartDiagnosticActivity();
 
         string? rawKey = null;
         var cacheEnabled = useCache;
+        var pageSize = exactMatch ? 0 : take;
         if (useCache)
         {
             try
@@ -1493,8 +1554,7 @@ internal sealed class DotNetCliRunner(
                 {
                     try
                     {
-                        var foundPackages = PackageUpdateHelpers.ParsePackageSearchResults(cached);
-                        return (0, foundPackages.ToArray());
+                        return ReadPackageSearchResults(cached, workingDirectory, nugetConfigFile, pageSize, nuGetClient);
                     }
                     catch (JsonException ex)
                     {
@@ -1610,19 +1670,19 @@ internal sealed class DotNetCliRunner(
                 stderr,
                 stdout);
 
-            return (result, null);
+            return new(result, null, [], HasFullSourcePage: false);
         }
         else
         {
             if (stdout is null)
             {
                 logger.LogError("Failed to read stdout from the process. This should never happen.");
-                return (CliExitCodes.FailedToAddPackage, null);
+                return new(CliExitCodes.FailedToAddPackage, null, [], HasFullSourcePage: false);
             }
 
             try
             {
-                var foundPackages = PackageUpdateHelpers.ParsePackageSearchResults(stdout);
+                var searchResults = ReadPackageSearchResults(stdout, workingDirectory, nugetConfigFile, pageSize, nuGetClient);
 
                 // Attempt to persist the raw stdout JSON for future lookups when cache enabled
                 if (cacheEnabled && rawKey is not null)
@@ -1630,15 +1690,33 @@ internal sealed class DotNetCliRunner(
                     await _diskCache.SetAsync(rawKey, stdout, cancellationToken).ConfigureAwait(false);
                 }
 
-                return (result, foundPackages.ToArray());
+                return searchResults;
             }
             catch (JsonException ex)
             {
                 logger.LogError($"Failed to read JSON returned by the package search. {ex.Message}");
-                return (CliExitCodes.FailedToAddPackage, null);
+                return new(CliExitCodes.FailedToAddPackage, null, [], HasFullSourcePage: false);
             }
 
         }
+    }
+
+    private static DotNetPackageSearchResult ReadPackageSearchResults(
+        string output, DirectoryInfo workingDirectory, FileInfo? nugetConfigFile, int pageSize, INuGetClient nuGetClient)
+    {
+        var packages = PackageUpdateHelpers.ParsePackageSearchResults(output, out var failedSources, packageId: null);
+        // The SDK pages each alias separately, even when aliases share a location.
+        // Determine page completeness before resolving aliases into locations.
+        var hasFullSourcePage = pageSize > 0 && packages.GroupBy(package => package.Source)
+            .Any(page => page.Count() >= pageSize);
+        var resolvedPackages = nuGetClient.ResolveSdkPackageSearchSourceNames(
+            packages, nugetConfigFile?.FullName, workingDirectory.FullName);
+
+        return new(
+            CliExitCodes.Success,
+            resolvedPackages.ToArray(),
+            failedSources.Select(PackageSourceRedactor.RedactForDisplay).ToArray(),
+            hasFullSourcePage);
     }
 
     public async Task<(int ExitCode, string[] ConfigPaths)> GetNuGetConfigPathsAsync(DirectoryInfo workingDirectory, ProcessInvocationOptions options, CancellationToken cancellationToken)

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using Aspire.Hosting.Analyzers.Infrastructure;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -231,11 +232,11 @@ public partial class AppHostAnalyzer
         }
 
         if (operation is IInvocationOperation invocation &&
-            ImplementsInterfaceMethod(invocation.TargetMethod, symbols.GetConnectionStringAsync))
+            symbols.GetConnectionStringAsyncMethods.Any(method => ImplementsInterfaceMethod(invocation.TargetMethod, method)))
         {
             instance = invocation.Instance;
             location = GetMemberLocation(invocation.Syntax);
-            memberName = nameof(symbols.GetConnectionStringAsync);
+            memberName = "GetConnectionStringAsync";
             remediation = GetConnectionStringAsyncRemediation;
             return true;
         }
@@ -320,19 +321,21 @@ public partial class AppHostAnalyzer
             .GetMembers("ConnectionStringExpression")
             .OfType<IPropertySymbol>()
             .SingleOrDefault();
-        var getConnectionStringAsync = connectionStringResource
+        // Every overload reads the connection string from the instance it is called on, so each one bypasses
+        // projection selection in the same way. Newer hosting versions add context-aware overloads.
+        var getConnectionStringAsyncMethods = connectionStringResource
             .GetMembers("GetConnectionStringAsync")
             .OfType<IMethodSymbol>()
-            .SingleOrDefault();
+            .ToImmutableArray();
 
-        if (connectionStringExpression is null || getConnectionStringAsync is null)
+        if (connectionStringExpression is null || getConnectionStringAsyncMethods.IsEmpty)
         {
             return false;
         }
 
         symbols = new(
             connectionStringExpression,
-            getConnectionStringAsync,
+            getConnectionStringAsyncMethods,
             resourceExtensions,
             connectionStringReference);
         return true;
@@ -406,13 +409,13 @@ public partial class AppHostAnalyzer
 
     private readonly struct ConnectionStringSymbols(
         IPropertySymbol connectionStringExpression,
-        IMethodSymbol getConnectionStringAsync,
+        ImmutableArray<IMethodSymbol> getConnectionStringAsyncMethods,
         INamedTypeSymbol resourceExtensions,
         INamedTypeSymbol connectionStringReference)
     {
         internal IPropertySymbol ConnectionStringExpression { get; } = connectionStringExpression;
 
-        internal IMethodSymbol GetConnectionStringAsync { get; } = getConnectionStringAsync;
+        internal ImmutableArray<IMethodSymbol> GetConnectionStringAsyncMethods { get; } = getConnectionStringAsyncMethods;
 
         internal INamedTypeSymbol ResourceExtensions { get; } = resourceExtensions;
 

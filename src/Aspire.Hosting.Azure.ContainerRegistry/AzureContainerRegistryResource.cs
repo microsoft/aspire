@@ -1,7 +1,6 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
@@ -15,8 +14,13 @@ namespace Aspire.Hosting.Azure;
 /// <summary>
 /// Represents an Azure Container Registry resource.
 /// </summary>
-public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget
+[AspireExport]
+public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureContainerRegistryResource, IAzurePrivateEndpointTarget,
+    IResourceWithConnectionString
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Container Registry";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureContainerRegistryResource"/> class.
     /// </summary>
@@ -27,9 +31,10 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     {
         Annotations.Add(new PipelineStepAnnotation((factoryContext) =>
         {
-            var loginStep = new PipelineStep
+            var loginStep = new AzureAuthenticatedPipelineStep
             {
                 Name = $"login-to-acr-{name}",
+                TokenScopes = [AcrLoginService.AcrScope],
                 Action = context => AzureContainerRegistryHelpers.LoginToRegistryAsync(this, context),
                 Tags = ["acr-login"],
                 RequiredBySteps = [WellKnownPipelineSteps.PushPrereq],
@@ -56,6 +61,21 @@ public class AzureContainerRegistryResource : AzureProvisioningResource, IAzureC
     /// The endpoint of the Azure Container Registry.
     /// </summary>
     public BicepOutputReference RegistryEndpoint => new("loginServer", this);
+
+    /// <summary>
+    /// Gets the connection string expression for the Azure Container Registry, which is the registry login server hostname.
+    /// </summary>
+    /// <remarks>
+    /// The value is the registry's <c>loginServer</c> property returned by Azure Resource Manager, so it reflects
+    /// the cloud the registry is deployed to (for example, <c>myregistry.azurecr.io</c> in Azure public cloud).
+    /// </remarks>
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{RegistryEndpoint}");
+
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties()
+    {
+        yield return new("Host", ReferenceExpression.Create($"{RegistryEndpoint}"));
+        yield return new("Uri", ReferenceExpression.Create($"https://{RegistryEndpoint}"));
+    }
 
     /// <summary>
     /// Gets the "id" output reference for the Azure Container Registry resource.

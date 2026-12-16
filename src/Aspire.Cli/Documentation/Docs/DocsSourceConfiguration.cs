@@ -63,6 +63,18 @@ internal static partial class DocsSourceConfiguration
         => DocumentationCacheKey.FromUrl(llmsTxtUrl, "llms");
 
     /// <summary>
+    /// Gets the docs site root (scheme and authority) that hosts the configured llms.txt source,
+    /// for example <c>https://aspire.dev/</c> for <c>https://aspire.dev/llms-full.txt</c>.
+    /// </summary>
+    /// <param name="llmsTxtUrl">The configured llms.txt URL.</param>
+    /// <returns>The site root, or <see langword="null"/> when the URL is not absolute.</returns>
+    public static Uri? GetSiteRoot(string llmsTxtUrl)
+        => Uri.TryCreate(llmsTxtUrl, UriKind.Absolute, out var llmsUri) &&
+           Uri.TryCreate(llmsUri.GetLeftPart(UriPartial.Authority), UriKind.Absolute, out var siteRoot)
+            ? siteRoot
+            : null;
+
+    /// <summary>
     /// Rewrites docs markdown links so site-relative links are clickable on the configured host
     /// and in-page bookmarks are reduced to plain text.
     /// </summary>
@@ -76,9 +88,7 @@ internal static partial class DocsSourceConfiguration
             return markdown;
         }
 
-        var siteRoot = Uri.TryCreate(llmsTxtUrl, UriKind.Absolute, out var llmsUri)
-            ? llmsUri.GetLeftPart(UriPartial.Authority).TrimEnd('/')
-            : null;
+        var siteRoot = GetSiteRoot(llmsTxtUrl)?.GetLeftPart(UriPartial.Authority).TrimEnd('/');
 
         return MarkdownLinkRegex().Replace(markdown, match =>
         {

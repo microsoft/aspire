@@ -4,12 +4,14 @@
 using System.Globalization;
 using System.Text;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -17,6 +19,89 @@ namespace Aspire.Cli.Tests.Interaction;
 
 public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PromptForStringAsync_Secret_UsesMaskedPrompt(bool hasSecretPromptsCapability, bool required)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = new TestAnsiConsoleWithInput(
+            AnsiConsole.Create(new AnsiConsoleSettings
+            {
+                Ansi = AnsiSupport.No,
+                ColorSystem = ColorSystemSupport.NoColors,
+                Interactive = InteractionSupport.Yes,
+                Out = new AnsiConsoleOutput(new StringWriter(output))
+            }),
+            new StringReader("y\n"));
+        var consoleInteractionService = new ConsoleInteractionService(
+            new ConsoleEnvironment(console, console, TextReader.Null),
+            workspace.CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance,
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
+        var secretPromptCalls = 0;
+        var regularPromptCalls = 0;
+        var backchannel = new TestExtensionBackchannel
+        {
+            HasCapabilityAsyncCallback = (capability, _) =>
+            {
+                Assert.Equal(KnownCapabilities.SecretPrompts, capability);
+                return Task.FromResult(hasSecretPromptsCapability);
+            },
+            PromptForSecretStringAsyncCallback = (_, _, promptRequired) =>
+            {
+                secretPromptCalls++;
+                Assert.Equal(required, promptRequired);
+                return Task.FromResult("y");
+            },
+            PromptForStringAsyncCallback = (_, _, _, _) =>
+            {
+                regularPromptCalls++;
+                return Task.FromResult("unmasked");
+            }
+        };
+        using var interactionService = new ExtensionInteractionService(
+            consoleInteractionService, backchannel, extensionPromptEnabled: true,
+            NullLogger<ExtensionInteractionService>.Instance);
+
+        var result = await interactionService.PromptForStringAsync("Secret:", isSecret: true, required: required).DefaultTimeout();
+
+        Assert.Equal("y", result);
+        Assert.Equal(0, regularPromptCalls);
+        Assert.Equal(hasSecretPromptsCapability ? 1 : 0, secretPromptCalls);
+        Assert.Equal(hasSecretPromptsCapability ? "" : $"Secret: *{Environment.NewLine}", output.ToString());
+    }
+
+    [Fact]
+    public async Task DisplaySourceTrustWarning_NotifiesExtensionOnlyOnce()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var messages = new List<string>();
+        var backchannel = new TestExtensionBackchannel
+        {
+            DisplayMessageAsyncCallback = (_, message) =>
+            {
+                messages.Add(message);
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+        var executionContext = workspace.CreateExecutionContext();
+
+        interaction.DisplaySourceTrustWarning(executionContext);
+        interaction.DisplaySourceTrustWarning(executionContext);
+        await interaction.FlushAsync();
+
+        Assert.Equal([SharedCommandStrings.SourceTrustWarning], messages);
+    }
+
     [Fact]
     public async Task DisplayMessage_DoesNotRenderTerminalHyperlinksToDebugConsoleCapturedOutput()
     {
@@ -35,12 +120,14 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "cli [extension].log");
         var executionContext = workspace.CreateExecutionContext(logFilePath: logFilePath);
         var consoleInteractionService = new ConsoleInteractionService(
-            new ConsoleEnvironment(console, console),
+            new ConsoleEnvironment(console, console, TextReader.Null),
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
         var extensionInteractionService = new ExtensionInteractionService(
             consoleInteractionService,
             new TestExtensionBackchannel(),
@@ -101,13 +188,19 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             });
     }
 
-    [Fact]
-    public async Task TryDisplayCommandFailureAsync_WithError_CombinesDiagnosticLogActions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryDisplayCommandFailureAsync_WithError_CombinesDiagnosticLogActions(bool allowMarkup)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var cliLogFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "aspire.cli.log");
         var appHostLogFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cli.log");
         string? capturedError = null;
+        const string expectedError = "The project could not be built.\nSee https://docs.example/help?team=[platform].";
+        var errorMessage = allowMarkup
+            ? "[bold]The project could not be built.[/]\nSee [link]https://docs.example/help?team=[[platform]][/]."
+            : expectedError;
         IReadOnlyList<InteractionMessageAction>? capturedActions = null;
         var displayedLogNotification = false;
         var backchannel = new TestExtensionBackchannel
@@ -128,14 +221,15 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         using var interactionService = CreateExtensionInteractionService(workspace, backchannel);
 
         var displayed = await interactionService.TryDisplayCommandFailureAsync(
-            "The project could not be built.",
+            errorMessage,
             cliLogFilePath,
             appHostLogFilePath,
+            allowMarkup,
             CancellationToken.None);
         await interactionService.FlushAsync();
 
         Assert.True(displayed);
-        Assert.Equal("The project could not be built.", capturedError);
+        Assert.Equal(expectedError, capturedError);
         Assert.Collection(
             Assert.IsAssignableFrom<IReadOnlyList<InteractionMessageAction>>(capturedActions),
             action =>
@@ -174,6 +268,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             errorMessage: null,
             logFilePath,
             appHostCliLogFilePath: null,
+            allowMarkup: false,
             CancellationToken.None);
         await interactionService.FlushAsync();
 
@@ -220,6 +315,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             "The project could not be built.",
             Path.Combine(workspace.WorkspaceRoot.FullName, "aspire.cli.log"),
             appHostCliLogFilePath: null,
+            allowMarkup: false,
             CancellationToken.None);
         await interactionService.FlushAsync();
 
@@ -278,12 +374,14 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executionContext = workspace.CreateExecutionContext();
         var consoleInteractionService = new ConsoleInteractionService(
-            new ConsoleEnvironment(console, console),
+            new ConsoleEnvironment(console, console, TextReader.Null),
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
         var cancellationMessageCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var displayMessageCalled = false;
         var backchannel = new TestExtensionBackchannel
@@ -306,6 +404,99 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
 
         Assert.True(cancellationMessageCalled.Task.IsCompletedSuccessfully);
         Assert.False(displayMessageCalled);
+    }
+
+    [Fact]
+    public async Task PromptForSelectionAsync_GroupingFallsBackToExistingFlatExtensionChoices()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        SelectionChoice[] choices = [new("Same (same) - first"), new("Same (same) - second")];
+        IReadOnlyList<string>? capturedChoices = null;
+        var backchannel = new TestExtensionBackchannel
+        {
+            PromptForSelectionAsyncCallback = (_, labels) =>
+            {
+                capturedChoices = labels;
+                return Task.FromResult(labels[1]);
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+
+        Assert.True(interaction.SupportsSelectionPrompts);
+        var selected = await interaction.PromptForSelectionAsync("Select:", choices, choice => $"[bold]{choice.Label}[/]",
+            _ => throw new InvalidOperationException("Flat extension fallback must not evaluate grouping."),
+            _ => throw new InvalidOperationException("Flat extension fallback must not evaluate terminal labels."));
+
+        Assert.Equal(["Same (same) - first", "Same (same) - second"], capturedChoices);
+        Assert.Same(choices[1], selected);
+    }
+
+    [Fact]
+    public async Task SelectionPrompts_UseExtensionWhenConsoleInputIsDisabled()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        SelectionChoice[] choices = [new("First"), new("Second")];
+        var singleSelections = 0;
+        var backchannel = new TestExtensionBackchannel
+        {
+            PromptForSelectionAsyncCallback = (_, labels) =>
+            {
+                singleSelections++;
+                return Task.FromResult(labels[1]);
+            },
+            PromptForSelectionsAsyncCallback = (_, labels, _) => Task.FromResult<IReadOnlyList<string>>([labels[0]])
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
+
+        Assert.True(interaction.SupportsSelectionPrompts);
+
+        var grouped = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label,
+            _ => null, choice => choice.Label);
+        var flat = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label);
+        var multiple = await interaction.PromptForSelectionsAsync("Select:", choices, choice => choice.Label);
+
+        Assert.Same(choices[1], grouped);
+        Assert.Same(choices[1], flat);
+        Assert.Equal(2, singleSelections);
+        Assert.Same(choices[0], Assert.Single(multiple));
+    }
+
+    [Fact]
+    public async Task PromptForSelectionAsync_DisabledExtensionPromptsRetainConsoleGrouping()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            Interactive = InteractionSupport.Yes,
+            Out = new AnsiConsoleOutput(new StringWriter()),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        var inputConsole = new TestAnsiConsoleWithInput(console,
+            [new('\0', ConsoleKey.DownArrow, false, false, false), new('\r', ConsoleKey.Enter, false, false, false)]);
+        var consoleInteraction = new ConsoleInteractionService(
+            new ConsoleEnvironment(inputConsole, inputConsole, TextReader.Null),
+            workspace.CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
+        var backchannel = new TestExtensionBackchannel
+        {
+            PromptForSelectionAsyncCallback = (_, _) => throw new InvalidOperationException("Console prompts must not use extension RPC.")
+        };
+        using var interaction = new ExtensionInteractionService(consoleInteraction, backchannel,
+            extensionPromptEnabled: false, logger: NullLogger<ExtensionInteractionService>.Instance);
+        SelectionChoice[] choices = [new("Same (same) - first"), new("Same (same) - second")];
+        var groupedChoices = 0;
+
+        var selected = await interaction.PromptForSelectionAsync("Select:", choices, choice => choice.Label,
+            choice =>
+            {
+                groupedChoices++;
+                return new SelectionChoiceGroup(choice.Label, "Source");
+            }, _ => "Same - Observable services");
+
+        Assert.Equal(2, groupedChoices);
+        Assert.Same(choices[1], selected);
     }
 
     [Fact]
@@ -446,6 +637,121 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DisplayError_RetainsAutomaticLogFile_WhenQueued()
+    {
+        Assert.Contains("Something went wrong", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Error, interactionService => interactionService.DisplayError("Something went wrong")));
+        Assert.Contains("Something went wrong", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Error, interactionService => interactionService.DisplayError(
+            "Something went wrong",
+            [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")])));
+    }
+
+    [Fact]
+    public async Task DisplayWarning_RetainsAutomaticLogFile_WhenQueued()
+    {
+        Assert.Contains("Check the configuration", await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning,
+            interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
+
+    [Fact]
+    public async Task DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        var log = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update"));
+        var logWithActions = await GetRetainedLogBeforeExtensionShowsMessage(LogLevel.Warning, interactionService => interactionService.DisplayMessage(
+            KnownEmojis.CrossMark,
+            "Status update",
+            [InteractionMessageAction.ExecuteCommand("Retry", "aspire-vscode.retry")]));
+
+        Assert.Null(log);
+        Assert.Null(logWithActions);
+    }
+
+    private async Task<string?> GetRetainedLogBeforeExtensionShowsMessage(LogLevel minimumLevel, Action<ExtensionInteractionService> display)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+
+        // Hold the extension call open while the log is checked, as if the extension stopped responding. The
+        // console write queued after it, which also keeps the log, has not run yet.
+        var displayStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDisplay = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task HoldDisplay()
+        {
+            displayStarted.SetResult();
+            return releaseDisplay.Task;
+        }
+
+        var backchannel = new TestExtensionBackchannel
+        {
+            DisplayErrorAsyncCallback = _ => HoldDisplay(),
+            DisplayErrorWithActionsAsyncCallback = (_, _) => HoldDisplay(),
+            DisplayMessageAsyncCallback = (_, _) => HoldDisplay(),
+            DisplayMessageWithActionsAsyncCallback = (_, _, _) => HoldDisplay()
+        };
+        using var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true);
+        using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(provider));
+        using var interactionService = CreateExtensionInteractionService(workspace, backchannel, provider, loggerFactory: loggerFactory);
+
+        try
+        {
+            display(interactionService);
+            await displayStarted.Task.DefaultTimeout();
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
+
+            Assert.Empty(errorWriter.MarkupLines);
+            return File.Exists(logFilePath) ? await File.ReadAllTextAsync(logFilePath) : null;
+        }
+        finally
+        {
+            releaseDisplay.TrySetResult();
+            await interactionService.FlushAsync().DefaultTimeout();
+        }
+    }
+
+    [Fact]
+    public async Task ShowDynamicStatusAsync_SkipsSupersededStatusUpdatesWhileBackchannelIsBusy()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statuses = new List<string?>();
+        var messages = new List<string>();
+        var firstStatusReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstStatus = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannel = new TestExtensionBackchannel
+        {
+            ShowStatusAsyncCallback = async status =>
+            {
+                statuses.Add(status);
+                if (statuses.Count == 1)
+                {
+                    firstStatusReceived.SetResult();
+                    await releaseFirstStatus.Task;
+                }
+            },
+            DisplayMessageAsyncCallback = (_, message) =>
+            {
+                messages.Add(message);
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel);
+
+        await interaction.ShowDynamicStatusAsync("Restoring and building", async updateStatus =>
+        {
+            await firstStatusReceived.Task.DefaultTimeout();
+            updateStatus("Restoring");
+            updateStatus("Building");
+            return 0;
+        });
+        interaction.DisplayMessage(KnownEmojis.PageFacingUp, "Build failed");
+
+        releaseFirstStatus.SetResult();
+        await interaction.FlushAsync().DefaultTimeout();
+
+        Assert.Equal(["Restoring and building", null], statuses);
+        Assert.Equal(["Build failed"], messages);
+    }
+
+    [Fact]
     public async Task Dispose_StopsBackgroundPump()
     {
         var output = new StringBuilder();
@@ -461,12 +767,14 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "cli [extension].log");
         var executionContext = workspace.CreateExecutionContext(logFilePath: logFilePath);
         var consoleInteractionService = new ConsoleInteractionService(
-            new ConsoleEnvironment(console, console),
+            new ConsoleEnvironment(console, console, TextReader.Null),
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
         var extensionInteractionService = new ExtensionInteractionService(
             consoleInteractionService,
             new TestExtensionBackchannel(),
@@ -481,7 +789,10 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
 
     private static ExtensionInteractionService CreateExtensionInteractionService(
         TemporaryWorkspace workspace,
-        TestExtensionBackchannel backchannel)
+        TestExtensionBackchannel backchannel,
+        FileLoggerProvider? fileLoggerProvider = null,
+        ICliHostEnvironment? hostEnvironment = null,
+        ILoggerFactory? loggerFactory = null)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -493,12 +804,14 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         console.Profile.Width = int.MaxValue;
 
         var consoleInteractionService = new ConsoleInteractionService(
-            new ConsoleEnvironment(console, console),
+            new ConsoleEnvironment(console, console, TextReader.Null),
             workspace.CreateExecutionContext(),
-            TestHelpers.CreateInteractiveHostEnvironment(),
+            hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
-            NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            loggerFactory ?? NullLoggerFactory.Instance,
+            new ConsoleLogBufferContext(),
+            fileLoggerProvider ?? FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
 
         return new ExtensionInteractionService(
             consoleInteractionService,

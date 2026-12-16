@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
-
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Threading.Channels;
@@ -440,7 +438,7 @@ internal sealed class PipelineActivityReporter : IPipelineActivityReporter, IAsy
                             }
                         }
 
-                        dtos = DashboardServiceData.CreateInputDtos(_fileUploadStore, interactionId, inputsInfo, dtos);
+                        dtos = DashboardServiceData.CreateInputDtos(_fileUploadStore, interactionId, inputsInfo, dtos, dependencyChange: false, _logger);
                         DashboardServiceData.ProcessInputs(
                             serviceProvider,
                             logger,

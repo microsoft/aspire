@@ -77,6 +77,11 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
     /// <inheritdoc />
     public event Action? Disconnected;
 
+    /// <summary>
+    /// Completes after the producer transport connects.
+    /// </summary>
+    public Task ConnectedTask => _connectedTcs.Task;
+
     public DcpUpstreamAdapter(
         Func<CancellationToken, Task<Stream>> streamFactory,
         ILogger<DcpUpstreamAdapter> logger)
@@ -165,25 +170,19 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
             return;
         }
 
-        // Coalesce: if we haven't accepted DCP's dial yet, stash the latest dims and let
-        // EnsureConnectedAsync apply them once the upstream stream is live. Avoids
-        // blocking the consumer-side OnResized callback indefinitely waiting for the
-        // upstream to dial in (which can take an arbitrary amount of time during
-        // recycle / DCP restart).
-        if (!_connectedTcs.Task.IsCompletedSuccessfully)
+        // Check under the same gate as startup so we cannot cache a resize after the drain.
+        // Before the producer dials in, coalesce without blocking the consumer's resize callback.
+        lock (_pendingResizeGate)
         {
-            lock (_pendingResizeGate)
+            if (!_connectedTcs.Task.IsCompletedSuccessfully)
             {
                 _pendingResizeWidth = width;
                 _pendingResizeHeight = height;
+                return;
             }
-            return;
         }
 
-        var payload = new byte[8];
-        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(0, 4), width);
-        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4, 4), height);
-        await WriteFrameAsync(FrameResize, payload, ct).ConfigureAwait(false);
+        await WriteResizeFrameAsync(width, height, ct).ConfigureAwait(false);
     }
 
     private async Task EnsureConnectedAsync(CancellationToken ct)
@@ -234,22 +233,19 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
             // is just for waiting on the connect lock and the streamFactory call.
             // The pump must outlive any single caller's token.
             _readPump = Task.Run(() => ReadPumpAsync(_disposeCts.Token), _disposeCts.Token);
-            _connectedTcs.TrySetResult();
 
-            // Apply any pending resize that arrived before we connected. Fire-and-forget
-            // because EnsureConnectedAsync may itself be on the read path; we don't want
-            // to make our caller wait on a write.
-            int pendingW, pendingH;
             lock (_pendingResizeGate)
             {
-                pendingW = _pendingResizeWidth;
-                pendingH = _pendingResizeHeight;
-                _pendingResizeWidth = 0;
-                _pendingResizeHeight = 0;
-            }
-            if (pendingW > 0 && pendingH > 0)
-            {
-                _ = ApplyPendingResizeAsync(pendingW, pendingH);
+                // Reserve the writer before publishing the connection so a live resize
+                // cannot overtake the cached size. The writer yields until publication.
+                if (_pendingResizeWidth > 0 && _pendingResizeHeight > 0)
+                {
+                    _ = ApplyPendingResizeAsync(_pendingResizeWidth, _pendingResizeHeight);
+                    _pendingResizeWidth = 0;
+                    _pendingResizeHeight = 0;
+                }
+
+                _connectedTcs.TrySetResult();
             }
         }
         finally
@@ -262,10 +258,7 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
     {
         try
         {
-            var payload = new byte[8];
-            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(0, 4), width);
-            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4, 4), height);
-            await WriteFrameAsync(FrameResize, payload, _disposeCts.Token).ConfigureAwait(false);
+            await WriteResizeFrameAsync(width, height, _disposeCts.Token).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -273,6 +266,14 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
                 "DcpUpstreamAdapter: applying coalesced post-connect resize ({Width}x{Height}) failed.",
                 width, height);
         }
+    }
+
+    private Task WriteResizeFrameAsync(int width, int height, CancellationToken ct)
+    {
+        var payload = new byte[8];
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(0, 4), width);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4, 4), height);
+        return WriteFrameAsync(FrameResize, payload, ct);
     }
 
     private async Task WriteFrameAsync(byte type, ReadOnlyMemory<byte> payload, CancellationToken ct)
@@ -287,6 +288,10 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // A cached resize acquires the writer first, then waits here so transport I/O
+            // cannot run inline on the connection/read path.
+            await _connectedTcs.Task.ConfigureAwait(false);
+
             var stream = _stream;
             if (stream is null || _disposed)
             {
@@ -468,6 +473,12 @@ internal sealed class DcpUpstreamAdapter : IHex1bTerminalWorkloadAdapter
         {
             _logger.LogDebug(ex, "DcpUpstreamAdapter: Disconnected handler threw (ignored).");
         }
+    }
+
+    internal void ReportConsumerListenerFailure(Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        Complete(error);
     }
 
     public async ValueTask DisposeAsync()

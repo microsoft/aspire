@@ -103,7 +103,8 @@ public static class AtsCapabilityScanner
                 var valueInfos = values.Select(value => new AtsEnumValueInfo
                 {
                     Name = value,
-                    Documentation = GetXmlDocumentation(enumType.GetField(value))
+                    Documentation = GetXmlDocumentation(enumType.GetField(value)),
+                    IsObsolete = enumType.GetField(value) is { } field && AttributeDataReader.GetObsoleteData(field) is not null
                 }).ToList();
 
                 _enums[typeId] = new AtsEnumTypeInfo
@@ -113,7 +114,8 @@ public static class AtsCapabilityScanner
                     ClrType = enumType,
                     Values = values,
                     ValueInfos = valueInfos,
-                    Documentation = GetXmlDocumentation(enumType)
+                    Documentation = GetXmlDocumentation(enumType),
+                    IsObsolete = AttributeDataReader.GetObsoleteData(enumType) is not null
                 };
             }
         }
@@ -342,7 +344,8 @@ public static class AtsCapabilityScanner
                     Values = enumType.Values,
                     ValueInfos = enumType.ValueInfos,
                     ClrType = enumType.ClrType,
-                    Documentation = enumType.Documentation
+                    Documentation = enumType.Documentation,
+                    IsObsolete = enumType.IsObsolete
                 }
                 : enumType)
         ];
@@ -569,7 +572,8 @@ public static class AtsCapabilityScanner
                 ImplementedInterfaces = implementedInterfaces,
                 BaseTypeHierarchy = baseTypeHierarchy,
                 HasExposeProperties = HasExposePropertiesAttribute(resourceType),
-                HasExposeMethods = HasExposeMethodsAttribute(resourceType)
+                HasExposeMethods = HasExposeMethodsAttribute(resourceType),
+                IsObsolete = AttributeDataReader.GetObsoleteData(resourceType) is not null
             });
         }
 
@@ -661,9 +665,11 @@ public static class AtsCapabilityScanner
                 ValueInfos = values.Select(value => new AtsEnumValueInfo
                 {
                     Name = value,
-                    Documentation = GetXmlDocumentation(enumType.GetField(value))
+                    Documentation = GetXmlDocumentation(enumType.GetField(value)),
+                    IsObsolete = enumType.GetField(value) is { } field && AttributeDataReader.GetObsoleteData(field) is not null
                 }).ToList(),
-                Documentation = GetXmlDocumentation(enumType)
+                Documentation = GetXmlDocumentation(enumType),
+                IsObsolete = AttributeDataReader.GetObsoleteData(enumType) is not null
             });
         }
 
@@ -1160,7 +1166,8 @@ public static class AtsCapabilityScanner
             BaseTypeHierarchy = baseTypeHierarchy,
             HasExposeProperties = exportAttr.ExposeProperties,
             HasExposeMethods = exportAttr.ExposeMethods,
-            Documentation = GetXmlDocumentation(type, exportAttr.Description)
+            Documentation = GetXmlDocumentation(type, exportAttr.Description),
+            IsObsolete = AttributeDataReader.GetObsoleteData(type) is not null
         };
     }
 
@@ -1232,7 +1239,8 @@ public static class AtsCapabilityScanner
                 CallbackReturnType = callbackReturnType,
                 IsOptional = isOptional,
                 Description = propDescription,
-                Documentation = propDocumentation
+                Documentation = propDocumentation,
+                IsObsolete = AttributeDataReader.GetObsoleteData(prop) is not null
             });
         }
 
@@ -1243,7 +1251,8 @@ public static class AtsCapabilityScanner
             ClrType = type,
             Description = typeDescription,
             Documentation = typeDocumentation,
-            Properties = properties
+            Properties = properties,
+            IsObsolete = AttributeDataReader.GetObsoleteData(type) is not null
         };
     }
 
@@ -1304,6 +1313,7 @@ public static class AtsCapabilityScanner
                 memberType: field.FieldType,
                 getValue: () => field.GetValue(null),
                 docMemberName: $"F:{type.FullName}.{field.Name}",
+                isObsolete: AttributeDataReader.GetObsoleteData(field) is not null,
                 assemblyExportedTypeCache,
                 xmlDoc,
                 exportedValues,
@@ -1341,6 +1351,7 @@ public static class AtsCapabilityScanner
                 memberType: property.PropertyType,
                 getValue: () => property.GetValue(null),
                 docMemberName: $"P:{type.FullName}.{property.Name}",
+                isObsolete: AttributeDataReader.GetObsoleteData(property) is not null,
                 assemblyExportedTypeCache,
                 xmlDoc,
                 exportedValues,
@@ -1355,6 +1366,7 @@ public static class AtsCapabilityScanner
         Type memberType,
         Func<object?> getValue,
         string docMemberName,
+        bool isObsolete,
         AssemblyExportedTypeCache assemblyExportedTypeCache,
         XDocument? xmlDoc,
         List<AtsExportedValueInfo> exportedValues,
@@ -1387,7 +1399,8 @@ public static class AtsCapabilityScanner
                 Type = typeRef!,
                 Value = SerializeExportedValue(getValue(), memberType),
                 Description = GetXmlDocSummary(xmlDoc, docMemberName),
-                Documentation = GetXmlDocumentation(xmlDoc, docMemberName)
+                Documentation = GetXmlDocumentation(xmlDoc, docMemberName),
+                IsObsolete = isObsolete
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -1998,8 +2011,7 @@ public static class AtsCapabilityScanner
                 }
 
                 // Get return type
-                var returnTypeRef = CreateTypeRef(method.ReturnType, enumCollector: null, assemblyExportedTypeCache);
-                returnTypeRef = WithNullableHandleReturn(method, returnTypeRef);
+                var returnTypeRef = CreateReturnTypeRef(method, assemblyExportedTypeCache);
 
                 var obsoleteData = AttributeDataReader.GetObsoleteData(method);
                 var isExperimental = AttributeDataReader.HasExperimentalData(method);
@@ -2176,8 +2188,7 @@ public static class AtsCapabilityScanner
         }
 
         // Get return type
-        var returnTypeRef = CreateTypeRef(method.ReturnType, enumCollector: null, assemblyExportedTypeCache);
-        returnTypeRef = WithNullableHandleReturn(method, returnTypeRef);
+        var returnTypeRef = CreateReturnTypeRef(method, assemblyExportedTypeCache);
         var returnTypeId = MapToAtsTypeId(method.ReturnType, assemblyExportedTypeCache);
 
         // Only set ReturnsBuilder if the return type is actually a resource builder type
@@ -2282,28 +2293,6 @@ public static class AtsCapabilityScanner
         }
 
         return property;
-    }
-
-    private static AtsTypeRef? WithNullableHandleReturn(MethodInfo method, AtsTypeRef? returnTypeRef)
-    {
-        if (returnTypeRef is not { Category: AtsTypeCategory.Handle })
-        {
-            return returnTypeRef;
-        }
-
-        var declaredType = method.ReturnType;
-        var nullability = new NullabilityInfoContext().Create(method.ReturnParameter);
-
-        // Task<T?> and ValueTask<T?> carry nullability on the generic result rather than the task itself.
-        while (declaredType.IsGenericType &&
-               declaredType.GetGenericTypeDefinition() is { } genericTypeDefinition &&
-               (genericTypeDefinition == typeof(Task<>) || genericTypeDefinition == typeof(ValueTask<>)))
-        {
-            declaredType = declaredType.GetGenericArguments()[0];
-            nullability = nullability.GenericTypeArguments[0];
-        }
-
-        return WithNullability(returnTypeRef, declaredType, nullability.ReadState);
     }
 
     private static AtsParameterInfo? CreateParameterInfo(
@@ -2802,6 +2791,27 @@ public static class AtsCapabilityScanner
         TypeId = AtsConstants.Void,
         Category = AtsTypeCategory.Primitive
     };
+
+    private static AtsTypeRef? CreateReturnTypeRef(MethodInfo method, AssemblyExportedTypeCache assemblyExportedTypeCache)
+    {
+        var typeRef = CreateTypeRef(method.ReturnType, enumCollector: null, assemblyExportedTypeCache);
+        if (typeRef is null)
+        {
+            return null;
+        }
+
+        var nullability = new NullabilityInfoContext().Create(method.ReturnParameter);
+        // CreateTypeRef unwraps async results. Read the matching T annotation, not the Task's
+        // nullability: Task<string?> is non-nullable, but its serialized result can be null.
+        while (nullability.Type.IsGenericType &&
+            (nullability.Type.GetGenericTypeDefinition() == typeof(Task<>) ||
+             nullability.Type.GetGenericTypeDefinition() == typeof(ValueTask<>)))
+        {
+            nullability = nullability.GenericTypeArguments[0];
+        }
+
+        return WithNullability(typeRef, nullability.Type, nullability.ReadState);
+    }
 
     private static AtsTypeRef WithNullability(AtsTypeRef typeRef, Type declaredType, NullabilityState nullabilityState)
     {

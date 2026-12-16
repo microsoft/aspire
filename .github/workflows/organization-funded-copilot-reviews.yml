@@ -4,6 +4,7 @@ name: Organization-funded Copilot reviews
 
 on:
   pull_request_target:
+    # zizmor: ignore[dangerous-triggers] - the workflow never checks out pull request code or consumes pull request artifacts
     branches: [main, 'release/**']
     # opened: a contributor creates a PR (including a draft); request its initial review.
     # synchronize: commits are pushed or force-pushed to the PR branch; review the new head.
@@ -44,7 +45,7 @@ jobs:
       # Dry-run gets read access only; the action revokes the token during job cleanup.
       - name: Create Aspire App token
         id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}

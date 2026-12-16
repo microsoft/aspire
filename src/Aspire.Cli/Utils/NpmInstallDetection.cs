@@ -35,22 +35,30 @@ internal static class NpmInstallDetection
     internal static string? GetNpmUpdateCommand()
     {
         var env = s_environmentOverride.Value ?? ProcessEnvironmentReader.Instance;
-        var packageName = env.GetEnvironmentVariable(PackageEnvironmentVariableName);
+        return GetNpmUpdateCommand(env.GetEnvironmentVariable(PackageEnvironmentVariableName));
+    }
 
-        if (string.IsNullOrWhiteSpace(packageName))
-        {
-            return null;
-        }
+    internal static string? GetNpmUpdateCommand(IEnvironment environment)
+    {
+        return GetNpmUpdateCommand(environment.GetEnvironmentVariable(PackageEnvironmentVariableName));
+    }
 
+    private static string? GetNpmUpdateCommand(string? packageName)
+    {
         // The launcher always writes the canonical "@microsoft/aspire-cli" package name.
         // Reject anything else so an unrelated env var collision does not flip the CLI
         // into the npm self-update path.
-        if (!string.Equals(packageName, ExpectedPackageName, StringComparison.Ordinal))
+        if (!IsNpmPackage(packageName))
         {
             return null;
         }
 
         return $"npm install -g {ExpectedPackageName}@latest";
+    }
+
+    internal static bool IsNpmPackage(string? packageName)
+    {
+        return string.Equals(packageName, ExpectedPackageName, StringComparison.Ordinal);
     }
 
     internal static string? GetNpmPackageVersion()

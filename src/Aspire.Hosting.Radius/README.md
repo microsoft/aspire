@@ -6,7 +6,7 @@ Use this integration to publish and deploy an Aspire AppHost's applications to a
 `AddKubernetesEnvironment`, `AddDockerComposeEnvironment`, and `AddAzureContainerAppEnvironment`.
 Add it to your AppHost, keep your existing resource graph unchanged, and target it with the standard
 `aspire publish` / `aspire deploy` lifecycle — Radius becomes just another target you
-deploy to, with no changes to how you declare `AddContainer`, `AddProject`, `AddRedis`, and friends.
+deploy to, with no changes to how you declare `AddContainer`, `AddDotnetProject`, `AddRedis`, and friends.
 Radius participates only at publish/deploy time; `aspire run` continues to run your app locally as usual.
 
 > **Preview / prototype.** This integration is an early prototype. The public API surface and the generated Bicep contract may change in future versions. Pin the integration version in `AppHost.csproj` and avoid taking dependencies on any internal types.
@@ -22,11 +22,16 @@ This README is layered by intent:
 
 ### Prerequisites
 
-* **Radius v0.60.0 or later.** This integration is developed and verified against Radius **v0.60.0** and up; the generated Bicep (resource types, `secretStores`, and `recipeConfig`) targets the schemas shipped in that release. **Radius v0.59 and earlier are not supported**, and the incompatibility is silent: v0.60 renamed the `Radius.Core/recipePacks` fields `recipeKind`/`recipeLocation` to `kind`/`source`, and the Radius API server drops fields it does not recognize instead of rejecting them. Deploying these artifacts to a v0.59 cluster therefore produces an *empty* recipe pack with no error, and every backing resource then fails to resolve a recipe. Because that failure is silent, `aspire deploy` checks the control plane version before deploying and fails with `ASPIRERADIUS091` rather than producing a non-functional app. The check reads `rad version` against the cluster your active `rad` workspace targets (set `ASPIRE_RADIUS_KUBE_CONTEXT` to override), so it is not affected by which context `kubectl` currently points at; a version it cannot read is allowed through.
+* **Radius v0.60.0 or later; v0.60.2 recommended.** The integration's E2E installation pins target [Radius v0.60.2](https://github.com/radius-project/radius/releases/tag/v0.60.2). The minimum supported control-plane version remains v0.60; the generated Bicep (resource types, `secretStores`, and `recipeConfig`) targets the schemas shipped in v0.60.0. **Radius v0.59 and earlier are not supported**, and the incompatibility is silent: v0.60 renamed the `Radius.Core/recipePacks` fields `recipeKind`/`recipeLocation` to `kind`/`source`, and the Radius API server drops fields it does not recognize instead of rejecting them. Deploying these artifacts to a v0.59 cluster therefore produces an *empty* recipe pack with no error, and every backing resource then fails to resolve a recipe. Because that failure is silent, `aspire deploy` checks the control plane version before deploying and fails with `ASPIRERADIUS091` rather than producing a non-functional app. The check reads `rad version` against the cluster your active `rad` workspace targets (set `ASPIRE_RADIUS_KUBE_CONTEXT` to override), so it is not affected by which context `kubectl` currently points at; a version it cannot read is allowed through.
 * If you are upgrading an existing cluster, run `rad upgrade kubernetes` before deploying, so the control plane and the registered resource types match the version this integration targets.
 * A Kubernetes cluster (for example `kind`, `minikube`, AKS) with [Radius](https://docs.radapp.io/installation/) installed.
-* The `rad` CLI on PATH. Version must match the pinned Radius Bicep extension this integration emits (currently `0.60`). Run `rad version` to check.
+* The `rad` CLI on PATH. Use v0.60.2 with the pinned Radius Bicep extension this integration emits (`0.60`, the published major.minor tag for this release). Run `rad version` to check.
 * `rad init` has been run against the target cluster so the workspace and environment exist.
+
+The default Kubernetes container recipe is pinned to the immutable `Radius.Compute/v0.2.1`
+source revision shipped with Radius v0.60.2, rather than the moving `:latest` recipe.
+This keeps container deployments compatible with the targeted control plane when upstream
+publishes recipes for newer Radius releases.
 
 ### Add the integration
 
@@ -89,6 +94,11 @@ builder.AddContainer("api", "myorg/api", "1.0")
 ```
 
 Untargeted resources surface a clear error from the core pipeline instead of being silently claimed by one environment.
+
+Browser-origin references to external HTTP(S) workload endpoints use required deployment inputs rather than cluster-local service DNS. Internal, non-HTTP(S), and recipe-backed resource endpoints are rejected.
+For example, `web.GetEndpoint("http").BrowserOrigins` reads `Parameters:web-http-BrowserOrigins`.
+The input accepts a comma-separated origin list and uses the normal Radius deployment-parameter file.
+`web.GetEndpoint("http").PrimaryBrowserOrigin` instead reads `Parameters:web-http-PrimaryBrowserOrigin`, a separate required input containing a single origin.
 
 ## Deploying to a cloud
 
@@ -225,7 +235,7 @@ radius.WithSecretStore("db-creds", RadiusSecretStoreType.BasicAuthentication, s 
 ### Supported resources
 
 * `AddContainer(...)` — published as a Radius container workload (`Radius.Compute/containers`).
-* `AddProject<T>(...)` — published as a Radius container workload only when the project has a pre-built image attached with `WithContainerImage("<registry>/<image>:<tag>")`. Without one, `aspire publish` fails with a remediation message to build and push an image the cluster can pull. The attached image is treated as final, so files requested through `PublishWithContainerFiles` must be included when the image is built externally.
+* `AddDotnetProject("api", "../Api/Api.csproj")` from `Aspire.Hosting.Dotnet` (and retained legacy project resources) — published as a Radius container workload only when the project has a pre-built image attached with `WithContainerImage("<registry>/<image>:<tag>")`. Without one, `aspire publish` fails with a remediation message to build and push an image the cluster can pull. The attached image is treated as final, so files requested through `PublishWithContainerFiles` must be included when the image is built externally. Add the .NET integration with `aspire add Aspire.Hosting.Dotnet`. Radius's own experimental APIs remain experimental.
 * Selected resources with a Radius mapping emit a Radius resource type via the resource type mapper. Redis, PostgreSQL, and RabbitMQ emit the current `Radius.*` user-defined types; MongoDB, SQL Server, and the Dapr building blocks still emit the older `Applications.*` portable types, because their UDT equivalents have no published Kubernetes recipe. Child database resources (for example `AddSqlServer("sql").AddDatabase("appdb")`) are collapsed onto the parent today.
 
 Other Aspire resource types are not emitted; only the resources listed above appear in the generated Bicep.
@@ -325,6 +335,8 @@ Runtime validation codes:
 | `ASPIRERADIUS094` | Publish | A `Radius.Security/secrets` resource carrying a credential — either a backing resource's recipe credential or a container's environment variables — was built with no Radius environment to scope it to, and `properties.environment` is required by the type. Like `ASPIRERADIUS071` this is an internal invariant an AppHost cannot trigger: both callers are reached only for resources that force the UDT environment to be emitted (a `Radius.*` backing type, or a compute workload). It is asserted rather than assumed because emitting the secret without its required scope would produce an artifact Radius rejects at deploy time with nothing naming the cause. |
 
 A variable that `WithReference` itself injected is exempt from `ASPIRERADIUS070` — receiving the recipe's credential is the whole point of the reference. That exemption is decided from the variable name the connection-property splat produces for a reference the resource actually declares (`CACHE_PASSWORD`, or `ADMIN_PASSWORD` for `WithReference(cache, "admin")`), not from the value: an AppHost author can construct a value identical to an injected connection property, and such a variable *is* silently replaced by the recipe credential, so it is reported rather than exempted.
+
+Connection-property prefixes use the reference's logical name, independently of portable connection-string aliases. For example, `WithReference(sql, "db__primary")` emits `DB__PRIMARY_PASSWORD` alongside `ConnectionStrings__db_primary`; a user-authored `DB_PRIMARY_PASSWORD` is not an injected property of that reference.
 
 ### Known limitations
 

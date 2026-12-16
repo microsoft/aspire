@@ -96,6 +96,9 @@ type TestRedisResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.
 /** Test context type with exposed instance methods. Verifies [AspireExport(ExposeMethods=true)] generates async methods. */
 type TestResourceContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext'>;
 
+/** Handle to TestReturnValueContext */
+type TestReturnValueContextHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext'>;
+
 /** Handle to TestVaultResource */
 type TestVaultResourceHandle = Handle<'Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestVaultResource'>;
 
@@ -317,7 +320,11 @@ type ReferenceExpressionBuilderHandle = Handle<'Aspire.Hosting/Aspire.Hosting.Ap
 /** Provides context for validating a required command. */
 type RequiredCommandValidationContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationContext'>;
 
-/** Represents the result of validating a required command. */
+/**
+ * Represents the result of validating a required command.
+ *
+ * Failed validation logs a warning but does not prevent the resource from attempting to start.
+ */
 type RequiredCommandValidationResultHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationResult'>;
 
 /** A service to execute resource commands. */
@@ -326,7 +333,12 @@ type ResourceCommandServiceHandle = Handle<'Aspire.Hosting/Aspire.Hosting.Applic
 /**
  * This event is raised by orchestrators to signal to resources that their endpoints have been allocated.
  *
- * Any resources that customize their URLs via a `ResourceUrlsCallbackAnnotation` will have their callbacks invoked during this event.
+ * Resources that customize their URLs via a `ResourceUrlsCallbackAnnotation` have their callbacks
+ * invoked before event handlers run. Browser URL references contain the finalized values at that point.
+ * Endpoint and URL configuration must be registered before this event is published.
+ * Browser-facing resource allocators should complete allocation through
+ * `PublishResourceEndpointsAllocatedAsync`
+ * so URL customization completes before the notification is dispatched.
  */
 type ResourceEndpointsAllocatedEventHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceEndpointsAllocatedEvent'>;
 
@@ -350,11 +362,28 @@ type ResourceReadyEventHandle = Handle<'Aspire.Hosting/Aspire.Hosting.Applicatio
  */
 type ResourceStoppedEventHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent'>;
 
+/**
+ * Publishes collected test results for one logical resource into the containing test run.
+ *
+ * The resource output path is established internally before startup and made available to the
+ * runtime collector. Results are accepted only while the collector is active.
+ * Framework integrations are responsible for reading and translating their own result formats.
+ */
+type ResourceTestingContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext'>;
+
 /** Represents a callback context for resource URLs. */
 type ResourceUrlsCallbackContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext'>;
 
 /** Provides an ATS-first editor for resource URLs within polyglot callbacks. */
 type ResourceUrlsEditorHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor'>;
+
+/**
+ * Provides the output destination for the current `aspire test` invocation.
+ *
+ * The CLI creates the directory before launching the AppHost. Runtime collectors use their own isolated output paths
+ * beneath this run directory. This is a host filesystem path, not an in-container path.
+ */
+type TestingContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext'>;
 
 /** Context for {@link ResourceCommandAnnotation.UpdateState}. */
 type UpdateCommandStateContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.UpdateCommandStateContext'>;
@@ -613,6 +642,10 @@ export enum EndpointProperty {
     HostAndPort = "HostAndPort",
     /** Whether TLS is enabled on the endpoint. Returns `TrueString` or `FalseString`. */
     TlsEnabled = "TlsEnabled",
+    /** Comma-separated browser-facing origins for this endpoint. */
+    BrowserOrigins = "BrowserOrigins",
+    /** The primary browser-facing origin for this endpoint. */
+    PrimaryBrowserOrigin = "PrimaryBrowserOrigin",
 }
 
 /** Enum type for HealthStatus */
@@ -737,6 +770,30 @@ export enum ResourceCommandVisibility {
     UI = "UI",
     /** The command is exposed through resource command API discovery. */
     Api = "Api",
+}
+
+/**
+ * Defines the outcomes that a resource test collector can publish.
+ *
+ * Only `Passed` and `Skipped` are non-failing outcomes.
+ * The default is `Failed`. A published timeout or cancellation fails testing;
+ * it does not cancel the containing command or change its deadline.
+ */
+export enum TestOutcome {
+    /** The test failed. */
+    Failed = "Failed",
+    /** The test passed. */
+    Passed = "Passed",
+    /** The test was skipped. */
+    Skipped = "Skipped",
+    /** The test did not reach a conclusive result. */
+    Inconclusive = "Inconclusive",
+    /** The test encountered an execution error. */
+    Error = "Error",
+    /** The test exceeded its runner's time limit. */
+    TimedOut = "TimedOut",
+    /** The test was cancelled by its runner. */
+    Cancelled = "Cancelled",
 }
 
 /** Test persistence mode enum. */
@@ -1316,6 +1373,8 @@ export interface ResourceUrlAnnotation {
     displayText?: string | null;
     /** The endpoint associated with this URL. Can be `null` if this URL is not associated with an endpoint. */
     endpoint?: EndpointReference;
+    /** Gets or sets the display order of the URL. Higher values mean sort higher in the list. */
+    displayOrder?: number | null;
     /** Locations where this URL should be shown on the dashboard. Defaults to `SummaryAndDetails`. */
     displayLocation?: UrlDisplayLocation;
 }
@@ -1334,6 +1393,22 @@ export interface RunConfiguration {
      * This is a hint: integrations that cannot watch their resources should start them in normal fashion.
      */
     watchEnabled?: boolean;
+}
+
+/** Options for configuring a terminal session. */
+export interface TerminalOptions {
+    /**
+     * Gets or sets the initial number of columns for the terminal. The value must be greater than zero. Defaults to 132.
+     *
+     * Setting either dimension makes the dashboard's Terminals page adopt the producer's current grid instead of automatically fitting it to the view.
+     */
+    columns?: number;
+    /**
+     * Gets or sets the initial number of rows for the terminal. The value must be greater than zero. Defaults to 50.
+     *
+     * Setting either dimension makes the dashboard's Terminals page adopt the producer's current grid instead of automatically fitting it to the view.
+     */
+    rows?: number;
 }
 
 /** Test DTO to verify [AspireDto] generates TypeScript interfaces. */
@@ -1362,6 +1437,24 @@ export interface TestNestedDto {
     config?: TestConfigDto;
     tags?: string[];
     counts?: Record<string, number>;
+}
+
+/**
+ * Describes an individual result published by a framework-neutral resource collector.
+ *
+ * Collectors translate their framework's results into this shape. Resource identity is supplied
+ * by the collection context, not by the result. A result does not replace the resource's process
+ * completion outcome, and no individual results are inferred from a process exit code.
+ */
+export interface TestResult {
+    /** Gets the framework-provided name of the result. */
+    name?: string;
+    /** Gets the observed outcome of the test. */
+    outcome?: TestOutcome;
+    /** Gets the observed duration, or null when the framework does not provide one. */
+    duration?: number | null;
+    /** Gets an optional framework diagnostic, such as a failure or skip reason. */
+    message?: string | null;
 }
 
 /** Resource snapshot data exposed to polyglot command state callbacks. */
@@ -1695,11 +1788,23 @@ export interface SaveStateJsonOptions {
     cancellationToken?: AbortSignal | CancellationToken;
 }
 
+export interface SetValueAsyncOptions {
+    /** The value to use for this parameter. */
+    value?: string;
+    /** The cancellation token to observe while applying the value. */
+    cancellationToken?: AbortSignal | CancellationToken;
+}
+
 export interface UpdateTaskMarkdownOptions {
     cancellationToken?: AbortSignal | CancellationToken;
 }
 
 export interface UpdateTaskOptions {
+    cancellationToken?: AbortSignal | CancellationToken;
+}
+
+export interface WaitForCompletionAsyncOptions {
+    /** An optional token that cancels only this wait, in addition to test-run cancellation. */
     cancellationToken?: AbortSignal | CancellationToken;
 }
 
@@ -1727,6 +1832,11 @@ export interface WaitForStartOptions {
 export interface WithBindMountOptions {
     /** A flag that indicates if this is a read-only mount. */
     isReadOnly?: boolean;
+}
+
+export interface WithCertificateTrustEnvironmentOptions {
+    /** The optional environment variable that receives the certificate directories path. */
+    certificateDirectoriesEnvironmentVariable?: string;
 }
 
 export interface WithCommandOptions {
@@ -1798,6 +1908,18 @@ export interface WithEndpointOptions {
     isExternal?: boolean | null;
     /** Network protocol: TCP or UDP are supported today, others possibly in future. */
     protocol?: ProtocolType | null;
+}
+
+export interface WithExecutableDebugSupportOptions {
+    /** The optional runtime executable to use in the launch configuration. */
+    runtimeExecutable?: string;
+    /** The optional launch method to use in the launch configuration. */
+    launchMethod?: string;
+}
+
+export interface WithExecutableVolumeOptions {
+    /** Whether the published volume is read-only. */
+    isReadOnly?: boolean;
 }
 
 export interface WithHiddenOnCompletionOptions {
@@ -1878,9 +2000,9 @@ export interface WithImageOptions {
 }
 
 export interface WithMcpServerOptions {
-    /** An optional path to append to the endpoint URL when forming the MCP server address. Defaults to `"/mcp"`. */
+    /** An optional path to append to the endpoint URL when forming the MCP server address. Defaults to `"/mcp"`. A leading slash is added if missing. A null or empty value uses the endpoint URL without an additional path. */
     path?: string;
-    /** An optional name of the endpoint that hosts the MCP server. If not specified, defaults to the first HTTPS or HTTP endpoint. */
+    /** An optional name of the endpoint that hosts the MCP server. If not specified, selects the endpoint named `https`, falling back to the endpoint named `http`. Names are matched case-insensitively; endpoints with other names must be selected explicitly, regardless of their URI scheme. */
     endpointName?: string;
 }
 
@@ -1907,6 +2029,15 @@ export interface WithOtlpExporterOptions {
     protocol?: OtlpProtocol | null;
 }
 
+export interface WithOutputDiffingOptions {
+    /** The step whose completed output is compared. Defaults to `publish`. */
+    targetStep?: string;
+    /** The comparison target name. When null, uses the target name followed by `-and-diff`. */
+    diffStepName?: string;
+    /** An optional description of the comparison target. */
+    description?: string;
+}
+
 export interface WithPersistenceOptions {
     mode?: TestPersistenceMode;
 }
@@ -1920,6 +2051,11 @@ export interface WithPipelineStepFactoryOptions {
     tags?: string[];
     /** An optional human-readable description of the step. */
     description?: string;
+}
+
+export interface WithProjectVolumeOptions {
+    /** Whether the published volume is read-only. */
+    isReadOnly?: boolean;
 }
 
 export interface WithReferenceOptions {
@@ -1938,15 +2074,25 @@ export interface WithRequiredCommandValidationOptions {
     helpLink?: string;
 }
 
+export interface WithTerminalOptions {
+    /** An optional callback to configure the terminal options. */
+    configure?: (obj: TerminalOptions) => Promise<void>;
+}
+
+export interface WithTestingOptions {
+    /** An optional asynchronous result collector that runs alongside resource execution during testing. */
+    callback?: (arg: ResourceTestingContext) => Promise<void>;
+}
+
 export interface WithUrlOptions {
     displayText?: string;
 }
 
 export interface WithVolumeOptions {
-    /** Whether the published volume is read-only. */
-    isReadOnly?: boolean;
     /** The volume name. If null, an anonymous volume is created. */
     name?: string;
+    /** Whether the volume is read-only. */
+    isReadOnly?: boolean;
 }
 
 // ============================================================================
@@ -2398,6 +2544,8 @@ const CommandLineArgsCallbackContextPromiseImpl = $aspireCreateFluentPromiseClas
 /** Provides an ATS-first editor for command-line arguments within polyglot callbacks. */
 export interface CommandLineArgsEditor {
     toJSON(): MarshalledHandle;
+    /** Clears all command-line arguments. */
+    clear(): CommandLineArgsEditorPromise;
     /**
      * Adds a command-line argument.
      * @param value The argument to add.
@@ -2406,6 +2554,8 @@ export interface CommandLineArgsEditor {
 }
 
 export interface CommandLineArgsEditorPromise extends PromiseLike<CommandLineArgsEditor> {
+    /** Clears all command-line arguments. */
+    clear(): CommandLineArgsEditorPromise;
     /**
      * Adds a command-line argument.
      * @param value The argument to add.
@@ -2423,6 +2573,21 @@ class CommandLineArgsEditorImpl implements CommandLineArgsEditor {
 
     /** Serialize for JSON-RPC transport */
     toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    /** @internal */
+    async _clearInternal(): Promise<CommandLineArgsEditor> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        await this._client.invokeCapability<void>(
+            'Aspire.Hosting.ApplicationModel/clear',
+            rpcArgs
+        );
+        return this;
+    }
+
+    /** Clears all command-line arguments. */
+    clear(): CommandLineArgsEditorPromise {
+        return new CommandLineArgsEditorPromiseImpl(this._clearInternal(), this._client);
+    }
 
     /** @internal */
     async _addInternal(value: string | ReferenceExpression | EndpointReference | ParameterResource | ResourceWithConnectionString | TestRedisResource | EndpointReferenceExpression | Awaitable<EndpointReference | ParameterResource | ResourceWithConnectionString | TestRedisResource | EndpointReferenceExpression>): Promise<CommandLineArgsEditor> {
@@ -2447,6 +2612,7 @@ class CommandLineArgsEditorImpl implements CommandLineArgsEditor {
 
 /** @internal */
 const CommandLineArgsEditorPromiseImpl = $aspireCreateFluentPromiseClass<CommandLineArgsEditor, CommandLineArgsEditorPromise>((): $aspireFluentPromiseTransitions => ({
+    ["clear"]: () => CommandLineArgsEditorPromiseImpl,
     ["add"]: () => CommandLineArgsEditorPromiseImpl,
 }));
 
@@ -2558,10 +2724,11 @@ export interface ContainerBuildOptionsCallbackContext {
     /**
      * Gets or sets the output path for the container archive.
      *
-     * For .NET SDK publishing, a non-existent path with any filename extension is an archive filename.
-     * End a directory path with the platform's directory separator to make directory intent explicit,
-     * especially when its name contains a period. Prefer an explicit archive filename to avoid ambiguity.
-     * Other container image builders may interpret this path as an output directory.
+     * A non-existent path with any filename extension is an archive filename; otherwise the path is a
+     * directory that receives an archive named after the image. This applies to .NET SDK publishing and
+     * to Dockerfile builds. End a directory path with the platform's directory separator to make directory
+     * intent explicit, especially when its name contains a period. Prefer an explicit archive filename to
+     * avoid ambiguity.
      * @experimental
      */
     outputPath: {
@@ -2586,6 +2753,11 @@ export interface ContainerBuildOptionsCallbackContext {
     };
     /**
      * Gets or sets the local image name for the built container.
+     *
+     * For Dockerfile builds, this name applies when the image is written to an archive
+     * (`OutputPath` is set). It names the built image, the archive file and the image reference
+     * recorded in the archive. Builds that load the image into the container runtime keep the resource's
+     * container image name, which deployment and push steps rely on.
      * @experimental
      */
     localImageName: {
@@ -2594,6 +2766,8 @@ export interface ContainerBuildOptionsCallbackContext {
     };
     /**
      * Gets or sets the local image tag for the built container.
+     *
+     * For Dockerfile builds, this tag applies under the same conditions as `LocalImageName`.
      * @experimental
      */
     localImageTag: {
@@ -3773,48 +3947,24 @@ const DockerfileBuilderPromiseImpl = $aspireCreateFluentPromiseClass<DockerfileB
 /** Provides context information for Dockerfile build callbacks. */
 export interface DockerfileBuilderCallbackContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the resource being built.
-     * @experimental
-     */
+    /** Gets the resource being built. */
     resource(): ResourcePromise;
-    /**
-     * Gets the Dockerfile builder instance.
-     * @experimental
-     */
+    /** Gets the Dockerfile builder instance. */
     builder(): DockerfileBuilderPromise;
-    /**
-     * Gets the service provider for dependency injection.
-     * @experimental
-     */
+    /** Gets the service provider for dependency injection. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets the cancellation token to observe while waiting for the task to complete.
-     * @experimental
-     */
+    /** Gets the cancellation token to observe while waiting for the task to complete. */
     cancellationToken(): Promise<CancellationToken>;
 }
 
 export interface DockerfileBuilderCallbackContextPromise extends PromiseLike<DockerfileBuilderCallbackContext> {
-    /**
-     * Gets the resource being built.
-     * @experimental
-     */
+    /** Gets the resource being built. */
     resource(): ResourcePromise;
-    /**
-     * Gets the Dockerfile builder instance.
-     * @experimental
-     */
+    /** Gets the Dockerfile builder instance. */
     builder(): DockerfileBuilderPromise;
-    /**
-     * Gets the service provider for dependency injection.
-     * @experimental
-     */
+    /** Gets the service provider for dependency injection. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets the cancellation token to observe while waiting for the task to complete.
-     * @experimental
-     */
+    /** Gets the cancellation token to observe while waiting for the task to complete. */
     cancellationToken(): Promise<CancellationToken>;
 }
 
@@ -4297,6 +4447,24 @@ export interface EndpointReference {
     resource(): ResourceWithEndpointsPromise;
     /** Gets the name of the endpoint associated with the endpoint reference. */
     endpointName(): Promise<string>;
+    /**
+     * Gets a deferred comma-separated list of browser-facing origins associated with this endpoint.
+     *
+     * Origins use finalized URL customization and are independent of this reference's service-discovery
+     * network context. Origins are distinct and ordered by display preference. The allocated
+     * HTTP(S) endpoint origin is included after display origins, even if its display links are removed.
+     * An endpoint without HTTP(S) origins resolves to an empty string.
+     */
+    browserOrigins(): EndpointReferenceExpressionPromise;
+    /**
+     * Gets the deferred primary browser-facing origin associated with this endpoint.
+     *
+     * Returns the first origin in `BrowserOrigins`, following finalized URL display ordering.
+     * The allocated HTTP(S) endpoint origin is used when no display origins remain.
+     * An endpoint without HTTP(S) origins resolves to an empty string. This value is independent
+     * of this reference's service-discovery network context.
+     */
+    primaryBrowserOrigin(): EndpointReferenceExpressionPromise;
     /** Gets or sets a custom error message to be thrown when the endpoint annotation is not found. */
     errorMessage(): Promise<string | null>;
     /** Gets a value indicating whether the endpoint is allocated. */
@@ -4338,7 +4506,7 @@ export interface EndpointReference {
      * @param options Additional options.
      * @returns The URL of the endpoint.
      */
-    getValueAsync(options?: GetValueAsyncOptions): Promise<string>;
+    getValueAsync(options?: GetValueAsyncOptions): Promise<string | null>;
     /**
      * Gets the specified property expression of the endpoint.
      * @param property The `EndpointProperty` enum value to use in the reference.
@@ -4370,6 +4538,24 @@ export interface EndpointReferencePromise extends PromiseLike<EndpointReference>
     resource(): ResourceWithEndpointsPromise;
     /** Gets the name of the endpoint associated with the endpoint reference. */
     endpointName(): Promise<string>;
+    /**
+     * Gets a deferred comma-separated list of browser-facing origins associated with this endpoint.
+     *
+     * Origins use finalized URL customization and are independent of this reference's service-discovery
+     * network context. Origins are distinct and ordered by display preference. The allocated
+     * HTTP(S) endpoint origin is included after display origins, even if its display links are removed.
+     * An endpoint without HTTP(S) origins resolves to an empty string.
+     */
+    browserOrigins(): EndpointReferenceExpressionPromise;
+    /**
+     * Gets the deferred primary browser-facing origin associated with this endpoint.
+     *
+     * Returns the first origin in `BrowserOrigins`, following finalized URL display ordering.
+     * The allocated HTTP(S) endpoint origin is used when no display origins remain.
+     * An endpoint without HTTP(S) origins resolves to an empty string. This value is independent
+     * of this reference's service-discovery network context.
+     */
+    primaryBrowserOrigin(): EndpointReferenceExpressionPromise;
     /** Gets or sets a custom error message to be thrown when the endpoint annotation is not found. */
     errorMessage(): Promise<string | null>;
     /** Gets a value indicating whether the endpoint is allocated. */
@@ -4411,7 +4597,7 @@ export interface EndpointReferencePromise extends PromiseLike<EndpointReference>
      * @param options Additional options.
      * @returns The URL of the endpoint.
      */
-    getValueAsync(options?: GetValueAsyncOptions): Promise<string>;
+    getValueAsync(options?: GetValueAsyncOptions): Promise<string | null>;
     /**
      * Gets the specified property expression of the endpoint.
      * @param property The `EndpointProperty` enum value to use in the reference.
@@ -4459,6 +4645,28 @@ class EndpointReferenceImpl implements EndpointReference {
             'Aspire.Hosting.ApplicationModel/EndpointReference.endpointName',
             { context: this._handle }
         );
+    }
+
+    browserOrigins(): EndpointReferenceExpressionPromise {
+        const promise = (async () => {
+            const handle = await this._client.invokeCapability<EndpointReferenceExpressionHandle>(
+                'Aspire.Hosting.ApplicationModel/EndpointReference.browserOrigins',
+                { context: this._handle }
+            );
+            return new EndpointReferenceExpressionImpl(handle, this._client);
+        })();
+        return new EndpointReferenceExpressionPromiseImpl(promise, this._client, false);
+    }
+
+    primaryBrowserOrigin(): EndpointReferenceExpressionPromise {
+        const promise = (async () => {
+            const handle = await this._client.invokeCapability<EndpointReferenceExpressionHandle>(
+                'Aspire.Hosting.ApplicationModel/EndpointReference.primaryBrowserOrigin',
+                { context: this._handle }
+            );
+            return new EndpointReferenceExpressionImpl(handle, this._client);
+        })();
+        return new EndpointReferenceExpressionPromiseImpl(promise, this._client, false);
     }
 
     async errorMessage(): Promise<string | null> {
@@ -4557,11 +4765,11 @@ class EndpointReferenceImpl implements EndpointReference {
      * @param options Additional options.
      * @returns The URL of the endpoint.
      */
-    async getValueAsync(options?: GetValueAsyncOptions): Promise<string> {
+    async getValueAsync(options?: GetValueAsyncOptions): Promise<string | null> {
         const cancellationToken = options?.cancellationToken;
         const rpcArgs: Record<string, unknown> = { context: this._handle };
         if (cancellationToken !== undefined) rpcArgs.cancellationToken = CancellationToken.fromValue(cancellationToken);
-        return await this._client.invokeCapability<string>(
+        return await this._client.invokeCapability<string | null>(
             'Aspire.Hosting.ApplicationModel/EndpointReference.getValueAsync',
             rpcArgs
         );
@@ -4611,6 +4819,8 @@ class EndpointReferenceImpl implements EndpointReference {
 const EndpointReferencePromiseImpl = $aspireCreateFluentPromiseClass<EndpointReference, EndpointReferencePromise>((): $aspireFluentPromiseTransitions => ({
     ["resource"]: [() => ResourceWithEndpointsPromiseImpl, false] as const,
     ["endpointName"]: null,
+    ["browserOrigins"]: [() => EndpointReferenceExpressionPromiseImpl, false] as const,
+    ["primaryBrowserOrigin"]: [() => EndpointReferenceExpressionPromiseImpl, false] as const,
     ["errorMessage"]: null,
     ["isAllocated"]: null,
     ["exists"]: null,
@@ -6644,41 +6854,27 @@ const LogFacadePromiseImpl = $aspireCreateFluentPromiseClass<LogFacade, LogFacad
 /** Provides contextual information for pipeline configuration callbacks. */
 export interface PipelineConfigurationContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the pipeline editor used by polyglot callbacks.
-     * @experimental
-     */
+    /** Gets the pipeline editor used by polyglot callbacks. */
     pipeline(): PipelineEditorPromise;
-    /**
-     * Gets the logger facade used by polyglot callbacks.
-     * @experimental
-     */
+    /** Gets the logger facade used by polyglot callbacks. */
     log(): LogFacadePromise;
     /**
      * Gets all pipeline steps with the specified tag.
      * @param tag The tag to search for.
      * @returns A collection of steps that have the specified tag.
-     * @experimental
      */
     getSteps(tag: string): Promise<PipelineStep[]>;
 }
 
 export interface PipelineConfigurationContextPromise extends PromiseLike<PipelineConfigurationContext> {
-    /**
-     * Gets the pipeline editor used by polyglot callbacks.
-     * @experimental
-     */
+    /** Gets the pipeline editor used by polyglot callbacks. */
     pipeline(): PipelineEditorPromise;
-    /**
-     * Gets the logger facade used by polyglot callbacks.
-     * @experimental
-     */
+    /** Gets the logger facade used by polyglot callbacks. */
     log(): LogFacadePromise;
     /**
      * Gets all pipeline steps with the specified tag.
      * @param tag The tag to search for.
      * @returns A collection of steps that have the specified tag.
-     * @experimental
      */
     getSteps(tag: string): Promise<PipelineStep[]>;
 }
@@ -6720,7 +6916,6 @@ class PipelineConfigurationContextImpl implements PipelineConfigurationContext {
      * Gets all pipeline steps with the specified tag.
      * @param tag The tag to search for.
      * @returns A collection of steps that have the specified tag.
-     * @experimental
      */
     async getSteps(tag: string): Promise<PipelineStep[]> {
         const rpcArgs: Record<string, unknown> = { context: this._handle, tag };
@@ -6746,30 +6941,15 @@ const PipelineConfigurationContextPromiseImpl = $aspireCreateFluentPromiseClass<
 /** Provides contextual information and services for the pipeline execution process of a distributed application. */
 export interface PipelineContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the distributed application model to be deployed.
-     * @experimental
-     */
+    /** Gets the distributed application model to be deployed. */
     model(): DistributedApplicationModelPromise;
-    /**
-     * Gets the execution context for the distributed application.
-     * @experimental
-     */
+    /** Gets the execution context for the distributed application. */
     executionContext(): DistributedApplicationExecutionContextPromise;
-    /**
-     * Gets the service provider for dependency resolution.
-     * @experimental
-     */
+    /** Gets the service provider for dependency resolution. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets the logger for pipeline operations.
-     * @experimental
-     */
+    /** Gets the logger for pipeline operations. */
     logger(): LoggerPromise;
-    /**
-     * Gets the cancellation token for the pipeline operation.
-     * @experimental
-     */
+    /** Gets the cancellation token for the pipeline operation. */
     cancellationToken: {
         get: () => Promise<CancellationToken>;
         set: (value: AbortSignal | CancellationToken) => Promise<void>;
@@ -6779,38 +6959,24 @@ export interface PipelineContext {
      *
      * Pipeline steps can add key-value pairs to the summary to provide useful information
      * about the pipeline execution, such as deployment targets, resource names, URLs, etc.
-     * @experimental
      */
     summary(): PipelineSummaryPromise;
 }
 
 export interface PipelineContextPromise extends PromiseLike<PipelineContext> {
-    /**
-     * Gets the distributed application model to be deployed.
-     * @experimental
-     */
+    /** Gets the distributed application model to be deployed. */
     model(): DistributedApplicationModelPromise;
-    /**
-     * Gets the execution context for the distributed application.
-     * @experimental
-     */
+    /** Gets the execution context for the distributed application. */
     executionContext(): DistributedApplicationExecutionContextPromise;
-    /**
-     * Gets the service provider for dependency resolution.
-     * @experimental
-     */
+    /** Gets the service provider for dependency resolution. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets the logger for pipeline operations.
-     * @experimental
-     */
+    /** Gets the logger for pipeline operations. */
     logger(): LoggerPromise;
     /**
      * Gets the pipeline summary that steps can add information to. The summary will be displayed to users after pipeline execution completes.
      *
      * Pipeline steps can add key-value pairs to the summary to provide useful information
      * about the pipeline execution, such as deployment targets, resource names, URLs, etc.
-     * @experimental
      */
     summary(): PipelineSummaryPromise;
 }
@@ -6918,14 +7084,12 @@ export interface PipelineEditor {
     /**
      * Gets all configured pipeline steps.
      * @returns The configured pipeline steps.
-     * @experimental
      */
     steps(): Promise<PipelineStep[]>;
     /**
      * Gets all pipeline steps that have the specified tag.
      * @param tag The tag to search for.
      * @returns The matching pipeline steps.
-     * @experimental
      */
     stepsByTag(tag: string): Promise<PipelineStep[]>;
 }
@@ -6934,14 +7098,12 @@ export interface PipelineEditorPromise extends PromiseLike<PipelineEditor> {
     /**
      * Gets all configured pipeline steps.
      * @returns The configured pipeline steps.
-     * @experimental
      */
     steps(): Promise<PipelineStep[]>;
     /**
      * Gets all pipeline steps that have the specified tag.
      * @param tag The tag to search for.
      * @returns The matching pipeline steps.
-     * @experimental
      */
     stepsByTag(tag: string): Promise<PipelineStep[]>;
 }
@@ -6960,7 +7122,6 @@ class PipelineEditorImpl implements PipelineEditor {
     /**
      * Gets all configured pipeline steps.
      * @returns The configured pipeline steps.
-     * @experimental
      */
     async steps(): Promise<PipelineStep[]> {
         const rpcArgs: Record<string, unknown> = { context: this._handle };
@@ -6974,7 +7135,6 @@ class PipelineEditorImpl implements PipelineEditor {
      * Gets all pipeline steps that have the specified tag.
      * @param tag The tag to search for.
      * @returns The matching pipeline steps.
-     * @experimental
      */
     async stepsByTag(tag: string): Promise<PipelineStep[]> {
         const rpcArgs: Record<string, unknown> = { context: this._handle, tag };
@@ -6999,99 +7159,67 @@ const PipelineEditorPromiseImpl = $aspireCreateFluentPromiseClass<PipelineEditor
 /** Represents a step in the deployment pipeline. */
 export interface PipelineStep {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets or initializes the unique name of the step.
-     * @experimental
-     */
+    /** Gets or initializes the unique name of the step. */
     name(): Promise<string>;
     /**
      * Gets or initializes the description of the step.
      *
      * The description provides human-readable context about what the step does,
      * helping users and tools understand the purpose of the step.
-     * @experimental
      */
     description(): Promise<string | null>;
-    /**
-     * Gets or initializes the list of step names that this step depends on.
-     * @experimental
-     */
+    /** Gets or initializes the list of step names that this step depends on. */
     dependsOnSteps(): Promise<AspireList<string>>;
-    /**
-     * Gets or initializes the list of step names that require this step to complete before they can finish. This is used internally during pipeline construction and is converted to DependsOn relationships.
-     * @experimental
-     */
+    /** Gets or initializes the list of step names that require this step to complete before they can finish. This is used internally during pipeline construction and is converted to DependsOn relationships. */
     requiredBySteps(): Promise<AspireList<string>>;
-    /**
-     * Gets or initializes the list of tags that categorize this step.
-     * @experimental
-     */
+    /** Gets or initializes the list of tags that categorize this step. */
     tags(): Promise<AspireList<string>>;
     /**
      * Adds a dependency on another step.
      * @param stepName The name of the step to depend on.
-     * @experimental
      */
     dependsOn(stepName: string): PipelineStepPromise;
     /**
      * Specifies that this step is required by another step. This creates the inverse relationship where the other step will depend on this step.
      * @param stepName The name of the step that requires this step.
-     * @experimental
      */
     requiredBy(stepName: string): PipelineStepPromise;
     /**
      * Adds a tag to the step.
      * @param tag The tag to add.
-     * @experimental
      */
     addTag(tag: string): PipelineStepPromise;
 }
 
 export interface PipelineStepPromise extends PromiseLike<PipelineStep> {
-    /**
-     * Gets or initializes the unique name of the step.
-     * @experimental
-     */
+    /** Gets or initializes the unique name of the step. */
     name(): Promise<string>;
     /**
      * Gets or initializes the description of the step.
      *
      * The description provides human-readable context about what the step does,
      * helping users and tools understand the purpose of the step.
-     * @experimental
      */
     description(): Promise<string | null>;
-    /**
-     * Gets or initializes the list of step names that this step depends on.
-     * @experimental
-     */
+    /** Gets or initializes the list of step names that this step depends on. */
     dependsOnSteps(): Promise<AspireList<string>>;
-    /**
-     * Gets or initializes the list of step names that require this step to complete before they can finish. This is used internally during pipeline construction and is converted to DependsOn relationships.
-     * @experimental
-     */
+    /** Gets or initializes the list of step names that require this step to complete before they can finish. This is used internally during pipeline construction and is converted to DependsOn relationships. */
     requiredBySteps(): Promise<AspireList<string>>;
-    /**
-     * Gets or initializes the list of tags that categorize this step.
-     * @experimental
-     */
+    /** Gets or initializes the list of tags that categorize this step. */
     tags(): Promise<AspireList<string>>;
     /**
      * Adds a dependency on another step.
      * @param stepName The name of the step to depend on.
-     * @experimental
      */
     dependsOn(stepName: string): PipelineStepPromise;
     /**
      * Specifies that this step is required by another step. This creates the inverse relationship where the other step will depend on this step.
      * @param stepName The name of the step that requires this step.
-     * @experimental
      */
     requiredBy(stepName: string): PipelineStepPromise;
     /**
      * Adds a tag to the step.
      * @param tag The tag to add.
-     * @experimental
      */
     addTag(tag: string): PipelineStepPromise;
 }
@@ -7173,7 +7301,6 @@ class PipelineStepImpl implements PipelineStep {
     /**
      * Adds a dependency on another step.
      * @param stepName The name of the step to depend on.
-     * @experimental
      */
     dependsOn(stepName: string): PipelineStepPromise {
         return new PipelineStepPromiseImpl(this._dependsOnInternal(stepName), this._client);
@@ -7192,7 +7319,6 @@ class PipelineStepImpl implements PipelineStep {
     /**
      * Specifies that this step is required by another step. This creates the inverse relationship where the other step will depend on this step.
      * @param stepName The name of the step that requires this step.
-     * @experimental
      */
     requiredBy(stepName: string): PipelineStepPromise {
         return new PipelineStepPromiseImpl(this._requiredByInternal(stepName), this._client);
@@ -7211,7 +7337,6 @@ class PipelineStepImpl implements PipelineStep {
     /**
      * Adds a tag to the step.
      * @param tag The tag to add.
-     * @experimental
      */
     addTag(tag: string): PipelineStepPromise {
         return new PipelineStepPromiseImpl(this._addTagInternal(tag), this._client);
@@ -7243,93 +7368,49 @@ const PipelineStepPromiseImpl = $aspireCreateFluentPromiseClass<PipelineStep, Pi
  */
 export interface PipelineStepContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the pipeline context shared across all steps.
-     * @experimental
-     */
+    /** Gets the pipeline context shared across all steps. */
     pipelineContext(): PipelineContextPromise;
-    /**
-     * Gets the publishing step associated with this specific step execution.
-     * @experimental
-     */
+    /** Gets the publishing step associated with this specific step execution. */
     reportingStep(): ReportingStepPromise;
-    /**
-     * Gets the distributed application model to be deployed.
-     * @experimental
-     */
+    /** Gets the distributed application model to be deployed. */
     model(): DistributedApplicationModelPromise;
-    /**
-     * Gets the execution context for the distributed application.
-     * @experimental
-     */
+    /** Gets the execution context for the distributed application. */
     executionContext(): DistributedApplicationExecutionContextPromise;
-    /**
-     * Gets the service provider for dependency resolution.
-     * @experimental
-     */
+    /** Gets the service provider for dependency resolution. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets the logger for pipeline operations that writes to both the pipeline logger and the step logger.
-     * @experimental
-     */
+    /** Gets the logger for pipeline operations that writes to both the pipeline logger and the step logger. */
     logger(): LoggerPromise;
-    /**
-     * Gets the cancellation token for the pipeline operation.
-     * @experimental
-     */
+    /** Gets the cancellation token for the pipeline operation. */
     cancellationToken(): Promise<CancellationToken>;
     /**
      * Gets the pipeline summary that steps can add information to. The summary will be displayed to users after pipeline execution completes.
      *
      * Pipeline steps can add key-value pairs to the summary to provide useful information
      * about the pipeline execution, such as deployment targets, resource names, URLs, etc.
-     * @experimental
      */
     summary(): PipelineSummaryPromise;
 }
 
 export interface PipelineStepContextPromise extends PromiseLike<PipelineStepContext> {
-    /**
-     * Gets the pipeline context shared across all steps.
-     * @experimental
-     */
+    /** Gets the pipeline context shared across all steps. */
     pipelineContext(): PipelineContextPromise;
-    /**
-     * Gets the publishing step associated with this specific step execution.
-     * @experimental
-     */
+    /** Gets the publishing step associated with this specific step execution. */
     reportingStep(): ReportingStepPromise;
-    /**
-     * Gets the distributed application model to be deployed.
-     * @experimental
-     */
+    /** Gets the distributed application model to be deployed. */
     model(): DistributedApplicationModelPromise;
-    /**
-     * Gets the execution context for the distributed application.
-     * @experimental
-     */
+    /** Gets the execution context for the distributed application. */
     executionContext(): DistributedApplicationExecutionContextPromise;
-    /**
-     * Gets the service provider for dependency resolution.
-     * @experimental
-     */
+    /** Gets the service provider for dependency resolution. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets the logger for pipeline operations that writes to both the pipeline logger and the step logger.
-     * @experimental
-     */
+    /** Gets the logger for pipeline operations that writes to both the pipeline logger and the step logger. */
     logger(): LoggerPromise;
-    /**
-     * Gets the cancellation token for the pipeline operation.
-     * @experimental
-     */
+    /** Gets the cancellation token for the pipeline operation. */
     cancellationToken(): Promise<CancellationToken>;
     /**
      * Gets the pipeline summary that steps can add information to. The summary will be displayed to users after pipeline execution completes.
      *
      * Pipeline steps can add key-value pairs to the summary to provide useful information
      * about the pipeline execution, such as deployment targets, resource names, URLs, etc.
-     * @experimental
      */
     summary(): PipelineSummaryPromise;
 }
@@ -7456,28 +7537,16 @@ const PipelineStepContextPromiseImpl = $aspireCreateFluentPromiseClass<PipelineS
 /** Provides contextual information for creating pipeline steps from a {@link PipelineStepAnnotation}. */
 export interface PipelineStepFactoryContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the pipeline context that has the model and other properties.
-     * @experimental
-     */
+    /** Gets the pipeline context that has the model and other properties. */
     pipelineContext(): PipelineContextPromise;
-    /**
-     * Gets the resource that this factory is associated with.
-     * @experimental
-     */
+    /** Gets the resource that this factory is associated with. */
     resource(): ResourcePromise;
 }
 
 export interface PipelineStepFactoryContextPromise extends PromiseLike<PipelineStepFactoryContext> {
-    /**
-     * Gets the pipeline context that has the model and other properties.
-     * @experimental
-     */
+    /** Gets the pipeline context that has the model and other properties. */
     pipelineContext(): PipelineContextPromise;
-    /**
-     * Gets the resource that this factory is associated with.
-     * @experimental
-     */
+    /** Gets the resource that this factory is associated with. */
     resource(): ResourcePromise;
 }
 
@@ -7544,7 +7613,6 @@ export interface PipelineSummary {
      * Adds a key-value pair to the pipeline summary with a plain-text value.
      * @param key The key or label for the item (e.g., "Namespace", "URL").
      * @param value The plain-text value for the item.
-     * @experimental
      */
     add(key: string, value: string): PipelineSummaryPromise;
     /**
@@ -7560,7 +7628,6 @@ export interface PipelineSummaryPromise extends PromiseLike<PipelineSummary> {
      * Adds a key-value pair to the pipeline summary with a plain-text value.
      * @param key The key or label for the item (e.g., "Namespace", "URL").
      * @param value The plain-text value for the item.
-     * @experimental
      */
     add(key: string, value: string): PipelineSummaryPromise;
     /**
@@ -7607,7 +7674,6 @@ class PipelineSummaryImpl implements PipelineSummary {
      * Adds a key-value pair to the pipeline summary with a plain-text value.
      * @param key The key or label for the item (e.g., "Namespace", "URL").
      * @param value The plain-text value for the item.
-     * @experimental
      */
     add(key: string, value: string): PipelineSummaryPromise {
         return new PipelineSummaryPromiseImpl(this._addInternal(key, value), this._client);
@@ -7929,63 +7995,41 @@ const ReferenceExpressionBuilderPromiseImpl = $aspireCreateFluentPromiseClass<Re
 /** Provides context for validating a required command. */
 export interface RequiredCommandValidationContext {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets the resolved full path to the command executable.
-     * @experimental
-     */
+    /** Gets the resolved full path to the command executable. */
     resolvedPath(): Promise<string>;
-    /**
-     * Gets the service provider for accessing application services.
-     * @experimental
-     */
+    /** Gets the service provider for accessing application services. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets a cancellation token that can be used to cancel the validation.
-     * @experimental
-     */
+    /** Gets a cancellation token that can be used to cancel the validation. */
     cancellationToken(): Promise<CancellationToken>;
     /**
      * Creates a successful validation result.
      * @returns A `RequiredCommandValidationResult` indicating the command is valid.
-     * @experimental
      */
     success(): RequiredCommandValidationResultPromise;
     /**
      * Creates a failed validation result with the specified message.
      * @param validationMessage A message describing why validation failed.
      * @returns A `RequiredCommandValidationResult` indicating the command is invalid.
-     * @experimental
      */
     failure(validationMessage: string): RequiredCommandValidationResultPromise;
 }
 
 export interface RequiredCommandValidationContextPromise extends PromiseLike<RequiredCommandValidationContext> {
-    /**
-     * Gets the resolved full path to the command executable.
-     * @experimental
-     */
+    /** Gets the resolved full path to the command executable. */
     resolvedPath(): Promise<string>;
-    /**
-     * Gets the service provider for accessing application services.
-     * @experimental
-     */
+    /** Gets the service provider for accessing application services. */
     services(): ServiceProviderPromise;
-    /**
-     * Gets a cancellation token that can be used to cancel the validation.
-     * @experimental
-     */
+    /** Gets a cancellation token that can be used to cancel the validation. */
     cancellationToken(): Promise<CancellationToken>;
     /**
      * Creates a successful validation result.
      * @returns A `RequiredCommandValidationResult` indicating the command is valid.
-     * @experimental
      */
     success(): RequiredCommandValidationResultPromise;
     /**
      * Creates a failed validation result with the specified message.
      * @param validationMessage A message describing why validation failed.
      * @returns A `RequiredCommandValidationResult` indicating the command is invalid.
-     * @experimental
      */
     failure(validationMessage: string): RequiredCommandValidationResultPromise;
 }
@@ -8040,7 +8084,6 @@ class RequiredCommandValidationContextImpl implements RequiredCommandValidationC
     /**
      * Creates a successful validation result.
      * @returns A `RequiredCommandValidationResult` indicating the command is valid.
-     * @experimental
      */
     success(): RequiredCommandValidationResultPromise {
         return new RequiredCommandValidationResultPromiseImpl(this._successInternal(), this._client);
@@ -8060,7 +8103,6 @@ class RequiredCommandValidationContextImpl implements RequiredCommandValidationC
      * Creates a failed validation result with the specified message.
      * @param validationMessage A message describing why validation failed.
      * @returns A `RequiredCommandValidationResult` indicating the command is invalid.
-     * @experimental
      */
     failure(validationMessage: string): RequiredCommandValidationResultPromise {
         return new RequiredCommandValidationResultPromiseImpl(this._failureInternal(validationMessage), this._client);
@@ -8081,31 +8123,23 @@ const RequiredCommandValidationContextPromiseImpl = $aspireCreateFluentPromiseCl
 // RequiredCommandValidationResult
 // ============================================================================
 
-/** Represents the result of validating a required command. */
+/**
+ * Represents the result of validating a required command.
+ *
+ * Failed validation logs a warning but does not prevent the resource from attempting to start.
+ */
 export interface RequiredCommandValidationResult {
     toJSON(): MarshalledHandle;
-    /**
-     * Gets a value indicating whether the command validation succeeded.
-     * @experimental
-     */
+    /** Gets a value indicating whether the command validation succeeded. */
     isValid(): Promise<boolean>;
-    /**
-     * Gets an optional validation message describing why validation failed.
-     * @experimental
-     */
+    /** Gets an optional validation message describing why validation failed. */
     validationMessage(): Promise<string | null>;
 }
 
 export interface RequiredCommandValidationResultPromise extends PromiseLike<RequiredCommandValidationResult> {
-    /**
-     * Gets a value indicating whether the command validation succeeded.
-     * @experimental
-     */
+    /** Gets a value indicating whether the command validation succeeded. */
     isValid(): Promise<boolean>;
-    /**
-     * Gets an optional validation message describing why validation failed.
-     * @experimental
-     */
+    /** Gets an optional validation message describing why validation failed. */
     validationMessage(): Promise<string | null>;
 }
 
@@ -8113,7 +8147,11 @@ export interface RequiredCommandValidationResultPromise extends PromiseLike<Requ
 // RequiredCommandValidationResultImpl
 // ============================================================================
 
-/** Represents the result of validating a required command. */
+/**
+ * Represents the result of validating a required command.
+ *
+ * Failed validation logs a warning but does not prevent the resource from attempting to start.
+ */
 class RequiredCommandValidationResultImpl implements RequiredCommandValidationResult {
     constructor(private _handle: RequiredCommandValidationResultHandle, private _client: AspireClientRpc) {}
 
@@ -8215,7 +8253,12 @@ const ResourceCommandServicePromiseImpl = $aspireCreateFluentPromiseClass<Resour
 /**
  * This event is raised by orchestrators to signal to resources that their endpoints have been allocated.
  *
- * Any resources that customize their URLs via a `ResourceUrlsCallbackAnnotation` will have their callbacks invoked during this event.
+ * Resources that customize their URLs via a `ResourceUrlsCallbackAnnotation` have their callbacks
+ * invoked before event handlers run. Browser URL references contain the finalized values at that point.
+ * Endpoint and URL configuration must be registered before this event is published.
+ * Browser-facing resource allocators should complete allocation through
+ * `PublishResourceEndpointsAllocatedAsync`
+ * so URL customization completes before the notification is dispatched.
  */
 export interface ResourceEndpointsAllocatedEvent {
     toJSON(): MarshalledHandle;
@@ -8239,7 +8282,12 @@ export interface ResourceEndpointsAllocatedEventPromise extends PromiseLike<Reso
 /**
  * This event is raised by orchestrators to signal to resources that their endpoints have been allocated.
  *
- * Any resources that customize their URLs via a `ResourceUrlsCallbackAnnotation` will have their callbacks invoked during this event.
+ * Resources that customize their URLs via a `ResourceUrlsCallbackAnnotation` have their callbacks
+ * invoked before event handlers run. Browser URL references contain the finalized values at that point.
+ * Endpoint and URL configuration must be registered before this event is published.
+ * Browser-facing resource allocators should complete allocation through
+ * `PublishResourceEndpointsAllocatedAsync`
+ * so URL customization completes before the notification is dispatched.
  */
 class ResourceEndpointsAllocatedEventImpl implements ResourceEndpointsAllocatedEvent {
     constructor(private _handle: ResourceEndpointsAllocatedEventHandle, private _client: AspireClientRpc) {}
@@ -8640,6 +8688,228 @@ class ResourceStoppedEventImpl implements ResourceStoppedEvent {
 const ResourceStoppedEventPromiseImpl = $aspireCreateFluentPromiseClass<ResourceStoppedEvent, ResourceStoppedEventPromise>((): $aspireFluentPromiseTransitions => ({
     ["resource"]: [() => ResourcePromiseImpl, false] as const,
     ["services"]: [() => ServiceProviderPromiseImpl, false] as const,
+}));
+
+// ============================================================================
+// ResourceTestingContext
+// ============================================================================
+
+/**
+ * Publishes collected test results for one logical resource into the containing test run.
+ *
+ * The resource output path is established internally before startup and made available to the
+ * runtime collector. Results are accepted only while the collector is active.
+ * Framework integrations are responsible for reading and translating their own result formats.
+ */
+export interface ResourceTestingContext {
+    toJSON(): MarshalledHandle;
+    /**
+     * Gets the context for the containing testing invocation.
+     * @experimental
+     */
+    testingContext(): TestingContextPromise;
+    /**
+     * Gets the logical resource name associated with every result published through this context.
+     * @experimental
+     */
+    resourceName(): Promise<string>;
+    /**
+     * Gets the absolute host path to this resource's private output directory.
+     *
+     * Named after the logical resource directly beneath the run directory and shared by its replicas.
+     * Configure runner report paths independently and stage artifacts here during collection.
+     * Repeated `WithTesting` calls preserve this destination.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+    /**
+     * Gets the token used to cancel collection.
+     * @experimental
+     */
+    cancellationToken(): Promise<CancellationToken>;
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * Collection starts alongside execution. Use this helper before harvesting files written at
+     * process completion. It shares the run's completion tracking, handles resources that already
+     * finished, and waits for late exit-code notifications. Collector completion itself is not awaited.
+     * The default token still observes `CancellationToken`, including command deadlines
+     * and interruption, as well as any configured collector timeout. A supplied token cannot disable
+     * this cancellation, and cancelling this wait
+     * does not cancel the shared resource-completion task or other waiters.
+     * @param options Additional options.
+     * @returns True if resource execution passed; otherwise false. Published test results do not affect this value.
+     * @experimental
+     */
+    waitForCompletionAsync(options?: WaitForCompletionAsyncOptions): Promise<boolean>;
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * Results are associated with the resource by the context. Publishing does not infer any
+     * other test results, and a passing result cannot override a resource execution failure.
+     * @param result The framework-neutral result.
+     * @experimental
+     */
+    publishResult(result: TestResult): ResourceTestingContextPromise;
+}
+
+export interface ResourceTestingContextPromise extends PromiseLike<ResourceTestingContext> {
+    /**
+     * Gets the context for the containing testing invocation.
+     * @experimental
+     */
+    testingContext(): TestingContextPromise;
+    /**
+     * Gets the logical resource name associated with every result published through this context.
+     * @experimental
+     */
+    resourceName(): Promise<string>;
+    /**
+     * Gets the absolute host path to this resource's private output directory.
+     *
+     * Named after the logical resource directly beneath the run directory and shared by its replicas.
+     * Configure runner report paths independently and stage artifacts here during collection.
+     * Repeated `WithTesting` calls preserve this destination.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+    /**
+     * Gets the token used to cancel collection.
+     * @experimental
+     */
+    cancellationToken(): Promise<CancellationToken>;
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * Collection starts alongside execution. Use this helper before harvesting files written at
+     * process completion. It shares the run's completion tracking, handles resources that already
+     * finished, and waits for late exit-code notifications. Collector completion itself is not awaited.
+     * The default token still observes `CancellationToken`, including command deadlines
+     * and interruption, as well as any configured collector timeout. A supplied token cannot disable
+     * this cancellation, and cancelling this wait
+     * does not cancel the shared resource-completion task or other waiters.
+     * @param options Additional options.
+     * @returns True if resource execution passed; otherwise false. Published test results do not affect this value.
+     * @experimental
+     */
+    waitForCompletionAsync(options?: WaitForCompletionAsyncOptions): Promise<boolean>;
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * Results are associated with the resource by the context. Publishing does not infer any
+     * other test results, and a passing result cannot override a resource execution failure.
+     * @param result The framework-neutral result.
+     * @experimental
+     */
+    publishResult(result: TestResult): ResourceTestingContextPromise;
+}
+
+// ============================================================================
+// ResourceTestingContextImpl
+// ============================================================================
+
+/**
+ * Publishes collected test results for one logical resource into the containing test run.
+ *
+ * The resource output path is established internally before startup and made available to the
+ * runtime collector. Results are accepted only while the collector is active.
+ * Framework integrations are responsible for reading and translating their own result formats.
+ */
+class ResourceTestingContextImpl implements ResourceTestingContext {
+    constructor(private _handle: ResourceTestingContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    testingContext(): TestingContextPromise {
+        const promise = (async () => {
+            const handle = await this._client.invokeCapability<TestingContextHandle>(
+                'Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext',
+                { context: this._handle }
+            );
+            return new TestingContextImpl(handle, this._client);
+        })();
+        return new TestingContextPromiseImpl(promise, this._client, false);
+    }
+
+    async resourceName(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName',
+            { context: this._handle }
+        );
+    }
+
+    async outputPath(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath',
+            { context: this._handle }
+        );
+    }
+
+    async cancellationToken(): Promise<CancellationToken> {
+        const result = await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken',
+            { context: this._handle }
+        );
+        return CancellationToken.fromValue(result);
+    }
+
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * Collection starts alongside execution. Use this helper before harvesting files written at
+     * process completion. It shares the run's completion tracking, handles resources that already
+     * finished, and waits for late exit-code notifications. Collector completion itself is not awaited.
+     * The default token still observes `CancellationToken`, including command deadlines
+     * and interruption, as well as any configured collector timeout. A supplied token cannot disable
+     * this cancellation, and cancelling this wait
+     * does not cancel the shared resource-completion task or other waiters.
+     * @param options Additional options.
+     * @returns True if resource execution passed; otherwise false. Published test results do not affect this value.
+     * @experimental
+     */
+    async waitForCompletionAsync(options?: WaitForCompletionAsyncOptions): Promise<boolean> {
+        const cancellationToken = options?.cancellationToken;
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        if (cancellationToken !== undefined) rpcArgs.cancellationToken = CancellationToken.fromValue(cancellationToken);
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting.ApplicationModel/waitForCompletionAsync',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    async _publishResultInternal(result: TestResult): Promise<ResourceTestingContext> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, result };
+        await this._client.invokeCapability<void>(
+            'Aspire.Hosting.ApplicationModel/publishResult',
+            rpcArgs
+        );
+        return this;
+    }
+
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * Results are associated with the resource by the context. Publishing does not infer any
+     * other test results, and a passing result cannot override a resource execution failure.
+     * @param result The framework-neutral result.
+     * @experimental
+     */
+    publishResult(result: TestResult): ResourceTestingContextPromise {
+        return new ResourceTestingContextPromiseImpl(this._publishResultInternal(result), this._client);
+    }
+
+}
+
+/** @internal */
+const ResourceTestingContextPromiseImpl = $aspireCreateFluentPromiseClass<ResourceTestingContext, ResourceTestingContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["testingContext"]: [() => TestingContextPromiseImpl, false] as const,
+    ["resourceName"]: null,
+    ["outputPath"]: null,
+    ["cancellationToken"]: null,
+    ["waitForCompletionAsync"]: null,
+    ["publishResult"]: () => ResourceTestingContextPromiseImpl,
 }));
 
 // ============================================================================
@@ -9281,6 +9551,63 @@ const TestHandlePropertyContextPromiseImpl = $aspireCreateFluentPromiseClass<Tes
 }));
 
 // ============================================================================
+// TestingContext
+// ============================================================================
+
+/**
+ * Provides the output destination for the current `aspire test` invocation.
+ *
+ * The CLI creates the directory before launching the AppHost. Runtime collectors use their own isolated output paths
+ * beneath this run directory. This is a host filesystem path, not an in-container path.
+ */
+export interface TestingContext {
+    toJSON(): MarshalledHandle;
+    /**
+     * Gets the absolute host path to the unique output directory for this invocation.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+}
+
+export interface TestingContextPromise extends PromiseLike<TestingContext> {
+    /**
+     * Gets the absolute host path to the unique output directory for this invocation.
+     * @experimental
+     */
+    outputPath(): Promise<string>;
+}
+
+// ============================================================================
+// TestingContextImpl
+// ============================================================================
+
+/**
+ * Provides the output destination for the current `aspire test` invocation.
+ *
+ * The CLI creates the directory before launching the AppHost. Runtime collectors use their own isolated output paths
+ * beneath this run directory. This is a host filesystem path, not an in-container path.
+ */
+class TestingContextImpl implements TestingContext {
+    constructor(private _handle: TestingContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    async outputPath(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/TestingContext.outputPath',
+            { context: this._handle }
+        );
+    }
+
+}
+
+/** @internal */
+const TestingContextPromiseImpl = $aspireCreateFluentPromiseClass<TestingContext, TestingContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["outputPath"]: null,
+}));
+
+// ============================================================================
 // TestMutableCollectionContext
 // ============================================================================
 
@@ -9449,6 +9776,202 @@ const TestResourceContextPromiseImpl = $aspireCreateFluentPromiseClass<TestResou
 }));
 
 // ============================================================================
+// TestReturnValueContext
+// ============================================================================
+
+export interface TestReturnValueContext {
+    toJSON(): MarshalledHandle;
+    /** Invokes the GetNullableString method */
+    getNullableString(): Promise<string | null>;
+    /** Invokes the GetNullableStringTaskAsync method */
+    getNullableStringTaskAsync(): Promise<string | null>;
+    /** Invokes the GetNullableStringValueTaskAsync method */
+    getNullableStringValueTaskAsync(): Promise<string | null>;
+    /** Invokes the GetString method */
+    getString(): Promise<string>;
+    /** Invokes the GetStringTaskAsync method */
+    getStringTaskAsync(): Promise<string>;
+    /** Invokes the GetStringValueTaskAsync method */
+    getStringValueTaskAsync(): Promise<string>;
+    /** Invokes the GetNullableInt method */
+    getNullableInt(): Promise<number | null>;
+    /** Invokes the GetNullableIntTaskAsync method */
+    getNullableIntTaskAsync(): Promise<number | null>;
+    /** Invokes the GetNullableIntValueTaskAsync method */
+    getNullableIntValueTaskAsync(): Promise<number | null>;
+    /** Invokes the GetInt method */
+    getInt(): Promise<number>;
+    /** Invokes the GetIntTaskAsync method */
+    getIntTaskAsync(): Promise<number>;
+    /** Invokes the GetIntValueTaskAsync method */
+    getIntValueTaskAsync(): Promise<number>;
+}
+
+export interface TestReturnValueContextPromise extends PromiseLike<TestReturnValueContext> {
+    /** Invokes the GetNullableString method */
+    getNullableString(): Promise<string | null>;
+    /** Invokes the GetNullableStringTaskAsync method */
+    getNullableStringTaskAsync(): Promise<string | null>;
+    /** Invokes the GetNullableStringValueTaskAsync method */
+    getNullableStringValueTaskAsync(): Promise<string | null>;
+    /** Invokes the GetString method */
+    getString(): Promise<string>;
+    /** Invokes the GetStringTaskAsync method */
+    getStringTaskAsync(): Promise<string>;
+    /** Invokes the GetStringValueTaskAsync method */
+    getStringValueTaskAsync(): Promise<string>;
+    /** Invokes the GetNullableInt method */
+    getNullableInt(): Promise<number | null>;
+    /** Invokes the GetNullableIntTaskAsync method */
+    getNullableIntTaskAsync(): Promise<number | null>;
+    /** Invokes the GetNullableIntValueTaskAsync method */
+    getNullableIntValueTaskAsync(): Promise<number | null>;
+    /** Invokes the GetInt method */
+    getInt(): Promise<number>;
+    /** Invokes the GetIntTaskAsync method */
+    getIntTaskAsync(): Promise<number>;
+    /** Invokes the GetIntValueTaskAsync method */
+    getIntValueTaskAsync(): Promise<number>;
+}
+
+// ============================================================================
+// TestReturnValueContextImpl
+// ============================================================================
+
+/** Type class for TestReturnValueContext. */
+class TestReturnValueContextImpl implements TestReturnValueContext {
+    constructor(private _handle: TestReturnValueContextHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    /** Invokes the GetNullableString method */
+    async getNullableString(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableString',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableStringTaskAsync method */
+    async getNullableStringTaskAsync(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableStringValueTaskAsync method */
+    async getNullableStringValueTaskAsync(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringValueTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetString method */
+    async getString(): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getString',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetStringTaskAsync method */
+    async getStringTaskAsync(): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetStringValueTaskAsync method */
+    async getStringValueTaskAsync(): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringValueTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableInt method */
+    async getNullableInt(): Promise<number | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableInt',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableIntTaskAsync method */
+    async getNullableIntTaskAsync(): Promise<number | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetNullableIntValueTaskAsync method */
+    async getNullableIntValueTaskAsync(): Promise<number | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number | null>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntValueTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetInt method */
+    async getInt(): Promise<number> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getInt',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetIntTaskAsync method */
+    async getIntTaskAsync(): Promise<number> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntTaskAsync',
+            rpcArgs
+        );
+    }
+
+    /** Invokes the GetIntValueTaskAsync method */
+    async getIntValueTaskAsync(): Promise<number> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<number>(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntValueTaskAsync',
+            rpcArgs
+        );
+    }
+
+}
+
+/** @internal */
+const TestReturnValueContextPromiseImpl = $aspireCreateFluentPromiseClass<TestReturnValueContext, TestReturnValueContextPromise>((): $aspireFluentPromiseTransitions => ({
+    ["getNullableString"]: null,
+    ["getNullableStringTaskAsync"]: null,
+    ["getNullableStringValueTaskAsync"]: null,
+    ["getString"]: null,
+    ["getStringTaskAsync"]: null,
+    ["getStringValueTaskAsync"]: null,
+    ["getNullableInt"]: null,
+    ["getNullableIntTaskAsync"]: null,
+    ["getNullableIntValueTaskAsync"]: null,
+    ["getInt"]: null,
+    ["getIntTaskAsync"]: null,
+    ["getIntValueTaskAsync"]: null,
+}));
+
+// ============================================================================
 // UpdateCommandStateContext
 // ============================================================================
 
@@ -9598,13 +10121,13 @@ export interface Configuration {
      * @param key The configuration key (e.g., "ConnectionStrings:Default").
      * @returns The configuration value, or null if not found.
      */
-    getConfigValue(key: string): Promise<string>;
+    getConfigValue(key: string): Promise<string | null>;
     /**
      * Gets a connection string by name.
      * @param name The connection string name.
      * @returns The connection string value, or null if not found.
      */
-    getConnectionString(name: string): Promise<string>;
+    getConnectionString(name: string): Promise<string | null>;
     /**
      * Gets a configuration section by key.
      * @param key The configuration key.
@@ -9630,13 +10153,13 @@ export interface ConfigurationPromise extends PromiseLike<Configuration> {
      * @param key The configuration key (e.g., "ConnectionStrings:Default").
      * @returns The configuration value, or null if not found.
      */
-    getConfigValue(key: string): Promise<string>;
+    getConfigValue(key: string): Promise<string | null>;
     /**
      * Gets a connection string by name.
      * @param name The connection string name.
      * @returns The connection string value, or null if not found.
      */
-    getConnectionString(name: string): Promise<string>;
+    getConnectionString(name: string): Promise<string | null>;
     /**
      * Gets a configuration section by key.
      * @param key The configuration key.
@@ -9672,9 +10195,9 @@ class ConfigurationImpl implements Configuration {
      * @param key The configuration key (e.g., "ConnectionStrings:Default").
      * @returns The configuration value, or null if not found.
      */
-    async getConfigValue(key: string): Promise<string> {
+    async getConfigValue(key: string): Promise<string | null> {
         const rpcArgs: Record<string, unknown> = { configuration: this._handle, key };
-        return await this._client.invokeCapability<string>(
+        return await this._client.invokeCapability<string | null>(
             'Aspire.Hosting/getConfigValue',
             rpcArgs
         );
@@ -9685,9 +10208,9 @@ class ConfigurationImpl implements Configuration {
      * @param name The connection string name.
      * @returns The connection string value, or null if not found.
      */
-    async getConnectionString(name: string): Promise<string> {
+    async getConnectionString(name: string): Promise<string | null> {
         const rpcArgs: Record<string, unknown> = { configuration: this._handle, name };
-        return await this._client.invokeCapability<string>(
+        return await this._client.invokeCapability<string | null>(
             'Aspire.Hosting/getConnectionString',
             rpcArgs
         );
@@ -9845,7 +10368,6 @@ export interface DistributedApplicationBuilder {
      *
      * The pipeline allows adding custom deployment steps that execute during the deploy process.
      * Steps can declare dependencies on other steps to control execution order.
-     * @experimental
      */
     pipeline(): DistributedApplicationPipelinePromise;
     /**
@@ -9853,7 +10375,6 @@ export interface DistributedApplicationBuilder {
      *
      * The `UserSecretsManager` provides a centralized way to manage user secrets
      * used by Aspire, enabling testability and consistent secret management.
-     * @experimental
      */
     userSecretsManager(): UserSecretsManagerPromise;
     /**
@@ -9904,36 +10425,22 @@ export interface DistributedApplicationBuilder {
     /**
      * Adds a container resource built from a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddDockerfileBuilder("mycontainer", "path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Use the callback's Dockerfile builder to define the image's stages and instructions.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param name The name of the resource.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     addDockerfileBuilder(name: string, contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: AddDockerfileBuilderOptions): ContainerResourcePromise;
     /**
      * Adds a .NET tool resource to the application model.
      * @param name The name of the resource.
-     * @param packageId The package id of the tool.
+     * @param packageId The package ID of the tool.
      * @returns The resource builder.
      * @experimental
+     * @deprecated Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
      */
     addDotnetTool(name: string, packageId: string): DotnetToolResourcePromise;
     /**
@@ -9975,14 +10482,22 @@ export interface DistributedApplicationBuilder {
      */
     addConnectionString(name: string, options?: AddConnectionStringOptions): ResourceWithConnectionStringPromise;
     /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     * @param options Additional options.
+     * @returns The `IDistributedApplicationBuilder` for chaining.
+     * @experimental
+     */
+    withOutputDiffing(options?: WithOutputDiffingOptions): DistributedApplicationBuilderPromise;
+    /**
      * Adds a .NET project resource
      * @param options Additional options.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addProject(name: string, projectPath: string, options?: AddProjectOptions): ProjectResourcePromise;
     /**
      * Adds a C# application resource
      * @param options Additional options.
-     * @experimental
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
     /**
@@ -10078,7 +10593,6 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      *
      * The pipeline allows adding custom deployment steps that execute during the deploy process.
      * Steps can declare dependencies on other steps to control execution order.
-     * @experimental
      */
     pipeline(): DistributedApplicationPipelinePromise;
     /**
@@ -10086,7 +10600,6 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      *
      * The `UserSecretsManager` provides a centralized way to manage user secrets
      * used by Aspire, enabling testability and consistent secret management.
-     * @experimental
      */
     userSecretsManager(): UserSecretsManagerPromise;
     /**
@@ -10137,36 +10650,22 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
     /**
      * Adds a container resource built from a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddDockerfileBuilder("mycontainer", "path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Use the callback's Dockerfile builder to define the image's stages and instructions.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param name The name of the resource.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     addDockerfileBuilder(name: string, contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: AddDockerfileBuilderOptions): ContainerResourcePromise;
     /**
      * Adds a .NET tool resource to the application model.
      * @param name The name of the resource.
-     * @param packageId The package id of the tool.
+     * @param packageId The package ID of the tool.
      * @returns The resource builder.
      * @experimental
+     * @deprecated Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
      */
     addDotnetTool(name: string, packageId: string): DotnetToolResourcePromise;
     /**
@@ -10208,14 +10707,22 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      */
     addConnectionString(name: string, options?: AddConnectionStringOptions): ResourceWithConnectionStringPromise;
     /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     * @param options Additional options.
+     * @returns The `IDistributedApplicationBuilder` for chaining.
+     * @experimental
+     */
+    withOutputDiffing(options?: WithOutputDiffingOptions): DistributedApplicationBuilderPromise;
+    /**
      * Adds a .NET project resource
      * @param options Additional options.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addProject(name: string, projectPath: string, options?: AddProjectOptions): ProjectResourcePromise;
     /**
      * Adds a C# application resource
      * @param options Additional options.
-     * @experimental
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
     /**
@@ -10510,28 +11017,13 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a container resource built from a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddDockerfileBuilder("mycontainer", "path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Use the callback's Dockerfile builder to define the image's stages and instructions.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param name The name of the resource.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     addDockerfileBuilder(name: string, contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: AddDockerfileBuilderOptions): ContainerResourcePromise {
         const stage = options?.stage;
@@ -10551,9 +11043,10 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a .NET tool resource to the application model.
      * @param name The name of the resource.
-     * @param packageId The package id of the tool.
+     * @param packageId The package ID of the tool.
      * @returns The resource builder.
      * @experimental
+     * @deprecated Use addDotnetCliTool from the Aspire.Hosting.Dotnet package instead.
      */
     addDotnetTool(name: string, packageId: string): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._addDotnetToolInternal(name, packageId), this._client);
@@ -10691,6 +11184,32 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     }
 
     /** @internal */
+    async _withOutputDiffingInternal(targetStep?: string, diffStepName?: string, description?: string): Promise<DistributedApplicationBuilder> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (targetStep !== undefined) rpcArgs.targetStep = targetStep;
+        if (diffStepName !== undefined) rpcArgs.diffStepName = diffStepName;
+        if (description !== undefined) rpcArgs.description = description;
+        const result = await this._client.invokeCapability<IDistributedApplicationBuilderHandle>(
+            'Aspire.Hosting/withOutputDiffing',
+            rpcArgs
+        );
+        return new DistributedApplicationBuilderImpl(result, this._client);
+    }
+
+    /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     * @param options Additional options.
+     * @returns The `IDistributedApplicationBuilder` for chaining.
+     * @experimental
+     */
+    withOutputDiffing(options?: WithOutputDiffingOptions): DistributedApplicationBuilderPromise {
+        const targetStep = options?.targetStep;
+        const diffStepName = options?.diffStepName;
+        const description = options?.description;
+        return new DistributedApplicationBuilderPromiseImpl(this._withOutputDiffingInternal(targetStep, diffStepName, description), this._client);
+    }
+
+    /** @internal */
     async _addProjectInternal(name: string, projectPath: string, launchProfileOrOptions?: string | ProjectResourceOptions | Awaitable<ProjectResourceOptions>): Promise<ProjectResource> {
         launchProfileOrOptions = isPromiseLike(launchProfileOrOptions) ? await launchProfileOrOptions : launchProfileOrOptions;
         const rpcArgs: Record<string, unknown> = { builder: this._handle, name, projectPath };
@@ -10705,6 +11224,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a .NET project resource
      * @param options Additional options.
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addProject(name: string, projectPath: string, options?: AddProjectOptions): ProjectResourcePromise {
         let launchProfileOrOptions = options?.launchProfileOrOptions;
@@ -10726,7 +11246,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     /**
      * Adds a C# application resource
      * @param optionsBag Additional options.
-     * @experimental
+     * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, optionsBag?: AddCSharpAppOptions): CSharpAppResourcePromise {
         let options = optionsBag?.options;
@@ -10982,6 +11502,7 @@ const DistributedApplicationBuilderPromiseImpl = $aspireCreateFluentPromiseClass
     ["addParameterFromConfiguration"]: () => ParameterResourcePromiseImpl,
     ["addParameterWithGeneratedValue"]: () => ParameterResourcePromiseImpl,
     ["addConnectionString"]: () => ResourceWithConnectionStringPromiseImpl,
+    ["withOutputDiffing"]: () => DistributedApplicationBuilderPromiseImpl,
     ["addProject"]: () => ProjectResourcePromiseImpl,
     ["addCSharpApp"]: () => CSharpAppResourcePromiseImpl,
     ["getConfiguration"]: () => ConfigurationPromiseImpl,
@@ -11069,7 +11590,6 @@ export interface DistributedApplicationPipeline {
      * for a particular app. Prefer wiring build-only containers through `PublishWithContainerFiles` or
      * `PublishWithStaticFiles` when possible.
      * @returns The distributed application pipeline for chaining.
-     * @experimental
      */
     disableBuildOnlyContainerValidation(): DistributedApplicationPipelinePromise;
     /**
@@ -11094,7 +11614,6 @@ export interface DistributedApplicationPipelinePromise extends PromiseLike<Distr
      * for a particular app. Prefer wiring build-only containers through `PublishWithContainerFiles` or
      * `PublishWithStaticFiles` when possible.
      * @returns The distributed application pipeline for chaining.
-     * @experimental
      */
     disableBuildOnlyContainerValidation(): DistributedApplicationPipelinePromise;
     /**
@@ -11139,7 +11658,6 @@ class DistributedApplicationPipelineImpl implements DistributedApplicationPipeli
      * for a particular app. Prefer wiring build-only containers through `PublishWithContainerFiles` or
      * `PublishWithStaticFiles` when possible.
      * @returns The distributed application pipeline for chaining.
-     * @experimental
      */
     disableBuildOnlyContainerValidation(): DistributedApplicationPipelinePromise {
         return new DistributedApplicationPipelinePromiseImpl(this._disableBuildOnlyContainerValidationInternal(), this._client);
@@ -12946,20 +13464,15 @@ export interface UserSecretsManager {
      * Gets a value indicating whether user secrets are available.
      *
      * Returns `true` if the project has a user secrets ID configured; otherwise, `false`.
-     * @experimental
      */
     isAvailable(): Promise<boolean>;
-    /**
-     * Gets the path to the user secrets file.
-     * @experimental
-     */
+    /** Gets the path to the user secrets file. */
     filePath(): Promise<string>;
     /**
      * Attempts to set a user secret value synchronously.
      * @param name The name of the secret.
      * @param value The value of the secret.
      * @returns True if the secret was set successfully; otherwise, false.
-     * @experimental
      */
     trySetSecret(name: string, value: string): Promise<boolean>;
     /**
@@ -12968,7 +13481,6 @@ export interface UserSecretsManager {
      * The default implementation returns `false` so existing implementations remain compatible.
      * @param name The name of the secret.
      * @returns True if the secret was deleted successfully; otherwise, false.
-     * @experimental
      */
     tryDeleteSecret(name: string): Promise<boolean>;
     /**
@@ -12991,20 +13503,15 @@ export interface UserSecretsManagerPromise extends PromiseLike<UserSecretsManage
      * Gets a value indicating whether user secrets are available.
      *
      * Returns `true` if the project has a user secrets ID configured; otherwise, `false`.
-     * @experimental
      */
     isAvailable(): Promise<boolean>;
-    /**
-     * Gets the path to the user secrets file.
-     * @experimental
-     */
+    /** Gets the path to the user secrets file. */
     filePath(): Promise<string>;
     /**
      * Attempts to set a user secret value synchronously.
      * @param name The name of the secret.
      * @param value The value of the secret.
      * @returns True if the secret was set successfully; otherwise, false.
-     * @experimental
      */
     trySetSecret(name: string, value: string): Promise<boolean>;
     /**
@@ -13013,7 +13520,6 @@ export interface UserSecretsManagerPromise extends PromiseLike<UserSecretsManage
      * The default implementation returns `false` so existing implementations remain compatible.
      * @param name The name of the secret.
      * @returns True if the secret was deleted successfully; otherwise, false.
-     * @experimental
      */
     tryDeleteSecret(name: string): Promise<boolean>;
     /**
@@ -13061,7 +13567,6 @@ class UserSecretsManagerImpl implements UserSecretsManager {
      * @param name The name of the secret.
      * @param value The value of the secret.
      * @returns True if the secret was set successfully; otherwise, false.
-     * @experimental
      */
     async trySetSecret(name: string, value: string): Promise<boolean> {
         const rpcArgs: Record<string, unknown> = { context: this._handle, name, value };
@@ -13077,7 +13582,6 @@ class UserSecretsManagerImpl implements UserSecretsManager {
      * The default implementation returns `false` so existing implementations remain compatible.
      * @param name The name of the secret.
      * @returns True if the secret was deleted successfully; otherwise, false.
-     * @experimental
      */
     async tryDeleteSecret(name: string): Promise<boolean> {
         const rpcArgs: Record<string, unknown> = { context: this._handle, name };
@@ -13160,20 +13664,10 @@ export interface ContainerRegistryResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ContainerRegistryResourcePromise;
     /**
@@ -13204,19 +13698,16 @@ export interface ContainerRegistryResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerRegistryResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ContainerRegistryResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ContainerRegistryResourcePromise;
     /**
@@ -13226,16 +13717,33 @@ export interface ContainerRegistryResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ContainerRegistryResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -13283,10 +13791,7 @@ export interface ContainerRegistryResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerRegistryResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerRegistryResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -13333,6 +13838,16 @@ export interface ContainerRegistryResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ContainerRegistryResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -13375,22 +13890,74 @@ export interface ContainerRegistryResource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ContainerRegistryResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ContainerRegistryResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ContainerRegistryResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ContainerRegistryResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ContainerRegistryResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ContainerRegistryResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerRegistryResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerRegistryResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ContainerRegistryResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ContainerRegistryResourcePromise;
     /**
@@ -13510,20 +14077,10 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ContainerRegistryResourcePromise;
     /**
@@ -13554,19 +14111,16 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerRegistryResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ContainerRegistryResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ContainerRegistryResourcePromise;
     /**
@@ -13576,16 +14130,33 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ContainerRegistryResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -13633,10 +14204,7 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerRegistryResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerRegistryResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -13683,6 +14251,16 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ContainerRegistryResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -13725,22 +14303,74 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ContainerRegistryResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ContainerRegistryResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ContainerRegistryResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ContainerRegistryResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ContainerRegistryResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ContainerRegistryResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerRegistryResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerRegistryResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ContainerRegistryResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ContainerRegistryResourcePromise;
     /**
@@ -13894,20 +14524,10 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ContainerRegistryResourcePromise {
         const buildImage = options?.buildImage;
@@ -13982,7 +14602,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerRegistryResourcePromise {
         const helpLink = options?.helpLink;
@@ -14002,7 +14621,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -14021,7 +14639,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -14045,7 +14662,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -14065,10 +14681,53 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
     }
 
     /** @internal */
@@ -14296,10 +14955,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
         return new ContainerRegistryResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -14456,6 +15112,29 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<ContainerRegistryResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -14577,8 +15256,74 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<ContainerRegistryResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ContainerRegistryResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -14586,9 +15331,75 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
         return new ContainerRegistryResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ContainerRegistryResourcePromise {
-        return new ContainerRegistryResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ContainerRegistryResourcePromise {
+        const configure = options?.configure;
+        return new ContainerRegistryResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ContainerRegistryResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerRegistryResourcePromise {
+        const callback = options?.callback;
+        return new ContainerRegistryResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -14616,7 +15427,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ContainerRegistryResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -14645,7 +15455,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ContainerRegistryResourcePromise {
         return new ContainerRegistryResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -15190,6 +15999,9 @@ const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<Con
     ["withPersistentLifetime"]: () => ContainerRegistryResourcePromiseImpl,
     ["withLifetimeOf"]: () => ContainerRegistryResourcePromiseImpl,
     ["withParentProcessLifetime"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
     ["withUrls"]: () => ContainerRegistryResourcePromiseImpl,
     ["withUrl"]: () => ContainerRegistryResourcePromiseImpl,
     ["withUrlForEndpoint"]: () => ContainerRegistryResourcePromiseImpl,
@@ -15203,12 +16015,18 @@ const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<Con
     ["withRelationship"]: () => ContainerRegistryResourcePromiseImpl,
     ["withParentRelationship"]: () => ContainerRegistryResourcePromiseImpl,
     ["withChildRelationship"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ContainerRegistryResourcePromiseImpl,
     ["withIconName"]: () => ContainerRegistryResourcePromiseImpl,
     ["excludeFromMcp"]: () => ContainerRegistryResourcePromiseImpl,
     ["withHidden"]: () => ContainerRegistryResourcePromiseImpl,
     ["withHiddenOnCompletion"]: () => ContainerRegistryResourcePromiseImpl,
     ["runAsContainerImage"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withTrait"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withTags"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTerminal"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withTesting"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ContainerRegistryResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ContainerRegistryResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ContainerRegistryResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -15419,49 +16237,22 @@ export interface ContainerResource {
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): ContainerResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ContainerResourcePromise;
     /**
@@ -15485,9 +16276,12 @@ export interface ContainerResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ContainerResourcePromise;
     /**
@@ -15526,19 +16320,16 @@ export interface ContainerResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ContainerResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ContainerResourcePromise;
     /**
@@ -15548,14 +16339,12 @@ export interface ContainerResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ContainerResourcePromise;
     /** Sets an environment variable */
@@ -15572,6 +16361,31 @@ export interface ContainerResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): ContainerResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ContainerResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -15725,10 +16539,7 @@ export interface ContainerResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -15757,7 +16568,7 @@ export interface ContainerResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -15787,6 +16598,13 @@ export interface ContainerResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): ContainerResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ContainerResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -15796,7 +16614,6 @@ export interface ContainerResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ContainerResourcePromise;
     /**
@@ -15808,7 +16625,6 @@ export interface ContainerResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ContainerResourcePromise;
     /**
@@ -15867,6 +16683,16 @@ export interface ContainerResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ContainerResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -15884,7 +16710,6 @@ export interface ContainerResource {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ContainerResourcePromise;
     /**
@@ -15941,22 +16766,74 @@ export interface ContainerResource {
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): ContainerResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ContainerResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ContainerResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ContainerResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ContainerResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ContainerResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ContainerResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ContainerResourcePromise;
     /**
@@ -16257,49 +17134,22 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): ContainerResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ContainerResourcePromise;
     /**
@@ -16323,9 +17173,12 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ContainerResourcePromise;
     /**
@@ -16364,19 +17217,16 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ContainerResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ContainerResourcePromise;
     /**
@@ -16386,14 +17236,12 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ContainerResourcePromise;
     /** Sets an environment variable */
@@ -16410,6 +17258,31 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @returns The resource builder.
      */
     withArgs(args: string[]): ContainerResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ContainerResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -16563,10 +17436,7 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ContainerResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -16595,7 +17465,7 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -16625,6 +17495,13 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      */
     withCertificateTrustScope(scope: CertificateTrustScope): ContainerResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ContainerResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -16634,7 +17511,6 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ContainerResourcePromise;
     /**
@@ -16646,7 +17522,6 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ContainerResourcePromise;
     /**
@@ -16705,6 +17580,16 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ContainerResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -16722,7 +17607,6 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ContainerResourcePromise;
     /**
@@ -16779,22 +17663,74 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): ContainerResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ContainerResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ContainerResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ContainerResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ContainerResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ContainerResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ContainerResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ContainerResourcePromise;
     /**
@@ -17399,30 +18335,13 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): ContainerResourcePromise {
         const stage = options?.stage;
@@ -17444,20 +18363,10 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ContainerResourcePromise {
         const buildImage = options?.buildImage;
@@ -17519,9 +18428,12 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ContainerResourcePromise {
         const path = options?.path;
@@ -17624,7 +18536,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ContainerResourcePromise {
         const helpLink = options?.helpLink;
@@ -17644,7 +18555,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -17663,7 +18573,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -17687,7 +18596,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -17707,7 +18615,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -17770,6 +18677,69 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      */
     withArgs(args: string[]): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -18410,10 +19380,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
         return new ContainerResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -18553,7 +19520,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -18599,6 +19566,28 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ContainerResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new ContainerResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<ContainerResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -18620,7 +19609,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ContainerResourcePromise {
         let password = options?.password;
@@ -18646,7 +19634,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -18786,6 +19773,29 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<ContainerResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -18849,7 +19859,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ContainerResourcePromise {
         const path = options?.path;
@@ -19004,8 +20013,74 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<ContainerResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ContainerResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<ContainerResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -19013,9 +20088,75 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
         return new ContainerResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ContainerResourcePromise {
-        return new ContainerResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ContainerResourcePromise {
+        const configure = options?.configure;
+        return new ContainerResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ContainerResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ContainerResourcePromise {
+        const callback = options?.callback;
+        return new ContainerResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -19043,7 +20184,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ContainerResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -19072,7 +20212,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ContainerResourcePromise {
         return new ContainerResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -19733,6 +20872,10 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withEnvironment"]: () => ContainerResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => ContainerResourcePromiseImpl,
     ["withArgs"]: () => ContainerResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => ContainerResourcePromiseImpl,
     ["withArgsCallback"]: () => ContainerResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => ContainerResourcePromiseImpl,
     ["withReference"]: () => ContainerResourcePromiseImpl,
@@ -19762,6 +20905,7 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withHttpCommand"]: () => ContainerResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => ContainerResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => ContainerResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => ContainerResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => ContainerResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => ContainerResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => ContainerResourcePromiseImpl,
@@ -19769,6 +20913,7 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withRelationship"]: () => ContainerResourcePromiseImpl,
     ["withParentRelationship"]: () => ContainerResourcePromiseImpl,
     ["withChildRelationship"]: () => ContainerResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ContainerResourcePromiseImpl,
     ["withIconName"]: () => ContainerResourcePromiseImpl,
     ["withComputeEnvironment"]: () => ContainerResourcePromiseImpl,
     ["withHttpProbe"]: () => ContainerResourcePromiseImpl,
@@ -19778,7 +20923,12 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withImagePushOptions"]: () => ContainerResourcePromiseImpl,
     ["withRemoteImageName"]: () => ContainerResourcePromiseImpl,
     ["withRemoteImageTag"]: () => ContainerResourcePromiseImpl,
+    ["withTrait"]: () => ContainerResourcePromiseImpl,
+    ["withTags"]: () => ContainerResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ContainerResourcePromiseImpl,
     ["withTerminal"]: () => ContainerResourcePromiseImpl,
+    ["withTesting"]: () => ContainerResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ContainerResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ContainerResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ContainerResourcePromiseImpl,
     ["withVolume"]: () => ContainerResourcePromiseImpl,
@@ -19835,20 +20985,10 @@ export interface CSharpAppResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): CSharpAppResourcePromise;
     /**
@@ -19861,9 +21001,12 @@ export interface CSharpAppResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): CSharpAppResourcePromise;
     /**
@@ -19915,19 +21058,16 @@ export interface CSharpAppResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): CSharpAppResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): CSharpAppResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): CSharpAppResourcePromise;
     /**
@@ -19937,14 +21077,12 @@ export interface CSharpAppResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): CSharpAppResourcePromise;
     /** Sets an environment variable */
@@ -19961,6 +21099,31 @@ export interface CSharpAppResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): CSharpAppResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): CSharpAppResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -20120,10 +21283,7 @@ export interface CSharpAppResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): CSharpAppResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): CSharpAppResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -20152,7 +21312,7 @@ export interface CSharpAppResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -20182,6 +21342,13 @@ export interface CSharpAppResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): CSharpAppResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): CSharpAppResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -20191,7 +21358,6 @@ export interface CSharpAppResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): CSharpAppResourcePromise;
     /**
@@ -20203,7 +21369,6 @@ export interface CSharpAppResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): CSharpAppResourcePromise;
     /**
@@ -20262,6 +21427,16 @@ export interface CSharpAppResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): CSharpAppResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -20279,7 +21454,6 @@ export interface CSharpAppResource {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): CSharpAppResourcePromise;
     /**
@@ -20349,22 +21523,74 @@ export interface CSharpAppResource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): CSharpAppResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): CSharpAppResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): CSharpAppResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): CSharpAppResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): CSharpAppResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): CSharpAppResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): CSharpAppResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): CSharpAppResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): CSharpAppResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): CSharpAppResourcePromise;
     /**
@@ -20375,7 +21601,7 @@ export interface CSharpAppResource {
      * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): CSharpAppResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): CSharpAppResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -20509,20 +21735,10 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): CSharpAppResourcePromise;
     /**
@@ -20535,9 +21751,12 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): CSharpAppResourcePromise;
     /**
@@ -20589,19 +21808,16 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): CSharpAppResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): CSharpAppResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): CSharpAppResourcePromise;
     /**
@@ -20611,14 +21827,12 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): CSharpAppResourcePromise;
     /** Sets an environment variable */
@@ -20635,6 +21849,31 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns The resource builder.
      */
     withArgs(args: string[]): CSharpAppResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): CSharpAppResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -20794,10 +22033,7 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): CSharpAppResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): CSharpAppResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -20826,7 +22062,7 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -20856,6 +22092,13 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      */
     withCertificateTrustScope(scope: CertificateTrustScope): CSharpAppResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): CSharpAppResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -20865,7 +22108,6 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): CSharpAppResourcePromise;
     /**
@@ -20877,7 +22119,6 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): CSharpAppResourcePromise;
     /**
@@ -20936,6 +22177,16 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): CSharpAppResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -20953,7 +22204,6 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): CSharpAppResourcePromise;
     /**
@@ -21023,22 +22273,74 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): CSharpAppResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): CSharpAppResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): CSharpAppResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): CSharpAppResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): CSharpAppResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): CSharpAppResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): CSharpAppResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): CSharpAppResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): CSharpAppResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): CSharpAppResourcePromise;
     /**
@@ -21049,7 +22351,7 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): CSharpAppResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): CSharpAppResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -21217,20 +22519,10 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): CSharpAppResourcePromise {
         const buildImage = options?.buildImage;
@@ -21268,9 +22560,12 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): CSharpAppResourcePromise {
         const path = options?.path;
@@ -21419,7 +22714,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): CSharpAppResourcePromise {
         const helpLink = options?.helpLink;
@@ -21439,7 +22733,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -21458,7 +22751,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -21482,7 +22774,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -21502,7 +22793,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -21565,6 +22855,69 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      */
     withArgs(args: string[]): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -22225,10 +23578,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
         return new CSharpAppResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -22368,7 +23718,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -22414,6 +23764,28 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): CSharpAppResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new CSharpAppResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<CSharpAppResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -22435,7 +23807,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): CSharpAppResourcePromise {
         let password = options?.password;
@@ -22461,7 +23832,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -22601,6 +23971,29 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<CSharpAppResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -22664,7 +24057,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): CSharpAppResourcePromise {
         const path = options?.path;
@@ -22852,8 +24244,74 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<CSharpAppResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<CSharpAppResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -22861,9 +24319,75 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
         return new CSharpAppResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): CSharpAppResourcePromise {
-        return new CSharpAppResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): CSharpAppResourcePromise {
+        const configure = options?.configure;
+        return new CSharpAppResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<CSharpAppResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): CSharpAppResourcePromise {
+        const callback = options?.callback;
+        return new CSharpAppResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -22891,7 +24415,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): CSharpAppResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -22920,7 +24443,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): CSharpAppResourcePromise {
         return new CSharpAppResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -22945,7 +24467,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): CSharpAppResourcePromise {
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): CSharpAppResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new CSharpAppResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -23575,6 +25097,10 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withEnvironment"]: () => CSharpAppResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => CSharpAppResourcePromiseImpl,
     ["withArgs"]: () => CSharpAppResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => CSharpAppResourcePromiseImpl,
     ["withArgsCallback"]: () => CSharpAppResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => CSharpAppResourcePromiseImpl,
     ["withReference"]: () => CSharpAppResourcePromiseImpl,
@@ -23605,6 +25131,7 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withHttpCommand"]: () => CSharpAppResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => CSharpAppResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => CSharpAppResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => CSharpAppResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => CSharpAppResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => CSharpAppResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => CSharpAppResourcePromiseImpl,
@@ -23612,6 +25139,7 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withRelationship"]: () => CSharpAppResourcePromiseImpl,
     ["withParentRelationship"]: () => CSharpAppResourcePromiseImpl,
     ["withChildRelationship"]: () => CSharpAppResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => CSharpAppResourcePromiseImpl,
     ["withIconName"]: () => CSharpAppResourcePromiseImpl,
     ["withComputeEnvironment"]: () => CSharpAppResourcePromiseImpl,
     ["withHttpProbe"]: () => CSharpAppResourcePromiseImpl,
@@ -23622,7 +25150,12 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withRemoteImageName"]: () => CSharpAppResourcePromiseImpl,
     ["withRemoteImageTag"]: () => CSharpAppResourcePromiseImpl,
     ["runAsContainerImage"]: () => CSharpAppResourcePromiseImpl,
+    ["withTrait"]: () => CSharpAppResourcePromiseImpl,
+    ["withTags"]: () => CSharpAppResourcePromiseImpl,
+    ["withDisplayOrder"]: () => CSharpAppResourcePromiseImpl,
     ["withTerminal"]: () => CSharpAppResourcePromiseImpl,
+    ["withTesting"]: () => CSharpAppResourcePromiseImpl,
+    ["withTestingTimeout"]: () => CSharpAppResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => CSharpAppResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => CSharpAppResourcePromiseImpl,
     ["withVolume"]: () => CSharpAppResourcePromiseImpl,
@@ -23680,20 +25213,10 @@ export interface DotnetToolResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): DotnetToolResourcePromise;
     /**
@@ -23767,9 +25290,12 @@ export interface DotnetToolResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): DotnetToolResourcePromise;
     /**
@@ -23800,19 +25326,16 @@ export interface DotnetToolResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): DotnetToolResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): DotnetToolResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): DotnetToolResourcePromise;
     /**
@@ -23822,14 +25345,12 @@ export interface DotnetToolResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): DotnetToolResourcePromise;
     /** Sets an environment variable */
@@ -23846,6 +25367,31 @@ export interface DotnetToolResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): DotnetToolResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): DotnetToolResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -23999,10 +25545,7 @@ export interface DotnetToolResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): DotnetToolResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): DotnetToolResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -24031,7 +25574,7 @@ export interface DotnetToolResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -24061,6 +25604,13 @@ export interface DotnetToolResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): DotnetToolResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): DotnetToolResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -24070,7 +25620,6 @@ export interface DotnetToolResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): DotnetToolResourcePromise;
     /**
@@ -24082,7 +25631,6 @@ export interface DotnetToolResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): DotnetToolResourcePromise;
     /**
@@ -24141,6 +25689,16 @@ export interface DotnetToolResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): DotnetToolResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -24156,9 +25714,16 @@ export interface DotnetToolResource {
      */
     withComputeEnvironment(computeEnvironmentResource: Awaitable<ComputeEnvironmentResource>): DotnetToolResourcePromise;
     /**
+     * Adds VS Code-compatible debug metadata for an executable resource.
+     * @param launchConfigurationType The launch configuration type understood by the extension.
+     * @param scriptPath The script path, relative to the executable working directory when not rooted.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withExecutableDebugSupport(launchConfigurationType: string, scriptPath: string, options?: WithExecutableDebugSupportOptions): DotnetToolResourcePromise;
+    /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): DotnetToolResourcePromise;
     /**
@@ -24228,22 +25793,74 @@ export interface DotnetToolResource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): DotnetToolResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): DotnetToolResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): DotnetToolResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): DotnetToolResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): DotnetToolResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): DotnetToolResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): DotnetToolResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): DotnetToolResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): DotnetToolResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): DotnetToolResourcePromise;
     /**
@@ -24254,7 +25871,7 @@ export interface DotnetToolResource {
      * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): DotnetToolResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): DotnetToolResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -24382,20 +25999,10 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): DotnetToolResourcePromise;
     /**
@@ -24469,9 +26076,12 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): DotnetToolResourcePromise;
     /**
@@ -24502,19 +26112,16 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): DotnetToolResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): DotnetToolResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): DotnetToolResourcePromise;
     /**
@@ -24524,14 +26131,12 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): DotnetToolResourcePromise;
     /** Sets an environment variable */
@@ -24548,6 +26153,31 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns The resource builder.
      */
     withArgs(args: string[]): DotnetToolResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): DotnetToolResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -24701,10 +26331,7 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): DotnetToolResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): DotnetToolResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -24733,7 +26360,7 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -24763,6 +26390,13 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      */
     withCertificateTrustScope(scope: CertificateTrustScope): DotnetToolResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): DotnetToolResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -24772,7 +26406,6 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): DotnetToolResourcePromise;
     /**
@@ -24784,7 +26417,6 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): DotnetToolResourcePromise;
     /**
@@ -24843,6 +26475,16 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): DotnetToolResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -24858,9 +26500,16 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      */
     withComputeEnvironment(computeEnvironmentResource: Awaitable<ComputeEnvironmentResource>): DotnetToolResourcePromise;
     /**
+     * Adds VS Code-compatible debug metadata for an executable resource.
+     * @param launchConfigurationType The launch configuration type understood by the extension.
+     * @param scriptPath The script path, relative to the executable working directory when not rooted.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withExecutableDebugSupport(launchConfigurationType: string, scriptPath: string, options?: WithExecutableDebugSupportOptions): DotnetToolResourcePromise;
+    /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): DotnetToolResourcePromise;
     /**
@@ -24930,22 +26579,74 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): DotnetToolResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): DotnetToolResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): DotnetToolResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): DotnetToolResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): DotnetToolResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): DotnetToolResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): DotnetToolResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): DotnetToolResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): DotnetToolResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): DotnetToolResourcePromise;
     /**
@@ -24956,7 +26657,7 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): DotnetToolResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): DotnetToolResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -25118,20 +26819,10 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): DotnetToolResourcePromise {
         const buildImage = options?.buildImage;
@@ -25352,9 +27043,12 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): DotnetToolResourcePromise {
         const path = options?.path;
@@ -25436,7 +27130,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): DotnetToolResourcePromise {
         const helpLink = options?.helpLink;
@@ -25456,7 +27149,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -25475,7 +27167,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -25499,7 +27190,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -25519,7 +27209,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -25582,6 +27271,69 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      */
     withArgs(args: string[]): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -26222,10 +27974,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
         return new DotnetToolResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -26365,7 +28114,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -26411,6 +28160,28 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): DotnetToolResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new DotnetToolResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<DotnetToolResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -26432,7 +28203,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): DotnetToolResourcePromise {
         let password = options?.password;
@@ -26458,7 +28228,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -26598,6 +28367,29 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<DotnetToolResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -26642,6 +28434,31 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
+    private async _withExecutableDebugSupportInternal(launchConfigurationType: string, scriptPath: string, runtimeExecutable?: string, launchMethod?: string): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, launchConfigurationType, scriptPath };
+        if (runtimeExecutable !== undefined) rpcArgs.runtimeExecutable = runtimeExecutable;
+        if (launchMethod !== undefined) rpcArgs.launchMethod = launchMethod;
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withExecutableDebugSupport',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds VS Code-compatible debug metadata for an executable resource.
+     * @param launchConfigurationType The launch configuration type understood by the extension.
+     * @param scriptPath The script path, relative to the executable working directory when not rooted.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withExecutableDebugSupport(launchConfigurationType: string, scriptPath: string, options?: WithExecutableDebugSupportOptions): DotnetToolResourcePromise {
+        const runtimeExecutable = options?.runtimeExecutable;
+        const launchMethod = options?.launchMethod;
+        return new DotnetToolResourcePromiseImpl(this._withExecutableDebugSupportInternal(launchConfigurationType, scriptPath, runtimeExecutable, launchMethod), this._client);
+    }
+
+    /** @internal */
     private async _withHttpProbeInternal(probeType: ProbeType, path?: string, initialDelaySeconds?: number | null, periodSeconds?: number | null, timeoutSeconds?: number | null, failureThreshold?: number | null, successThreshold?: number | null, endpointName?: string): Promise<DotnetToolResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, probeType };
         if (path !== undefined) rpcArgs.path = path;
@@ -26661,7 +28478,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): DotnetToolResourcePromise {
         const path = options?.path;
@@ -26849,8 +28665,74 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<DotnetToolResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<DotnetToolResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -26858,9 +28740,75 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
         return new DotnetToolResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): DotnetToolResourcePromise {
-        return new DotnetToolResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): DotnetToolResourcePromise {
+        const configure = options?.configure;
+        return new DotnetToolResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<DotnetToolResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): DotnetToolResourcePromise {
+        const callback = options?.callback;
+        return new DotnetToolResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -26888,7 +28836,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): DotnetToolResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -26917,7 +28864,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): DotnetToolResourcePromise {
         return new DotnetToolResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -26942,7 +28888,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): DotnetToolResourcePromise {
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): DotnetToolResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new DotnetToolResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -27559,6 +29505,10 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withEnvironment"]: () => DotnetToolResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => DotnetToolResourcePromiseImpl,
     ["withArgs"]: () => DotnetToolResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => DotnetToolResourcePromiseImpl,
     ["withArgsCallback"]: () => DotnetToolResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => DotnetToolResourcePromiseImpl,
     ["withReference"]: () => DotnetToolResourcePromiseImpl,
@@ -27588,6 +29538,7 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withHttpCommand"]: () => DotnetToolResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => DotnetToolResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => DotnetToolResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => DotnetToolResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => DotnetToolResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => DotnetToolResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => DotnetToolResourcePromiseImpl,
@@ -27595,8 +29546,10 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withRelationship"]: () => DotnetToolResourcePromiseImpl,
     ["withParentRelationship"]: () => DotnetToolResourcePromiseImpl,
     ["withChildRelationship"]: () => DotnetToolResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => DotnetToolResourcePromiseImpl,
     ["withIconName"]: () => DotnetToolResourcePromiseImpl,
     ["withComputeEnvironment"]: () => DotnetToolResourcePromiseImpl,
+    ["withExecutableDebugSupport"]: () => DotnetToolResourcePromiseImpl,
     ["withHttpProbe"]: () => DotnetToolResourcePromiseImpl,
     ["excludeFromMcp"]: () => DotnetToolResourcePromiseImpl,
     ["withHidden"]: () => DotnetToolResourcePromiseImpl,
@@ -27605,7 +29558,12 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withRemoteImageName"]: () => DotnetToolResourcePromiseImpl,
     ["withRemoteImageTag"]: () => DotnetToolResourcePromiseImpl,
     ["runAsContainerImage"]: () => DotnetToolResourcePromiseImpl,
+    ["withTrait"]: () => DotnetToolResourcePromiseImpl,
+    ["withTags"]: () => DotnetToolResourcePromiseImpl,
+    ["withDisplayOrder"]: () => DotnetToolResourcePromiseImpl,
     ["withTerminal"]: () => DotnetToolResourcePromiseImpl,
+    ["withTesting"]: () => DotnetToolResourcePromiseImpl,
+    ["withTestingTimeout"]: () => DotnetToolResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => DotnetToolResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => DotnetToolResourcePromiseImpl,
     ["withVolume"]: () => DotnetToolResourcePromiseImpl,
@@ -27669,20 +29627,10 @@ export interface ExecutableResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ExecutableResourcePromise;
     /**
@@ -27717,9 +29665,12 @@ export interface ExecutableResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ExecutableResourcePromise;
     /**
@@ -27750,19 +29701,16 @@ export interface ExecutableResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExecutableResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ExecutableResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ExecutableResourcePromise;
     /**
@@ -27772,14 +29720,12 @@ export interface ExecutableResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ExecutableResourcePromise;
     /** Sets an environment variable */
@@ -27796,6 +29742,31 @@ export interface ExecutableResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): ExecutableResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ExecutableResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -27949,10 +29920,7 @@ export interface ExecutableResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExecutableResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExecutableResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -27981,7 +29949,7 @@ export interface ExecutableResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -28011,6 +29979,13 @@ export interface ExecutableResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): ExecutableResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ExecutableResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -28020,7 +29995,6 @@ export interface ExecutableResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ExecutableResourcePromise;
     /**
@@ -28032,7 +30006,6 @@ export interface ExecutableResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ExecutableResourcePromise;
     /**
@@ -28091,6 +30064,16 @@ export interface ExecutableResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ExecutableResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -28106,9 +30089,16 @@ export interface ExecutableResource {
      */
     withComputeEnvironment(computeEnvironmentResource: Awaitable<ComputeEnvironmentResource>): ExecutableResourcePromise;
     /**
+     * Adds VS Code-compatible debug metadata for an executable resource.
+     * @param launchConfigurationType The launch configuration type understood by the extension.
+     * @param scriptPath The script path, relative to the executable working directory when not rooted.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withExecutableDebugSupport(launchConfigurationType: string, scriptPath: string, options?: WithExecutableDebugSupportOptions): ExecutableResourcePromise;
+    /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ExecutableResourcePromise;
     /**
@@ -28178,22 +30168,74 @@ export interface ExecutableResource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ExecutableResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ExecutableResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ExecutableResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ExecutableResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ExecutableResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ExecutableResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExecutableResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExecutableResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ExecutableResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ExecutableResourcePromise;
     /**
@@ -28204,7 +30246,7 @@ export interface ExecutableResource {
      * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -28332,20 +30374,10 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ExecutableResourcePromise;
     /**
@@ -28380,9 +30412,12 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ExecutableResourcePromise;
     /**
@@ -28413,19 +30448,16 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExecutableResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ExecutableResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ExecutableResourcePromise;
     /**
@@ -28435,14 +30467,12 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ExecutableResourcePromise;
     /** Sets an environment variable */
@@ -28459,6 +30489,31 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns The resource builder.
      */
     withArgs(args: string[]): ExecutableResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ExecutableResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -28612,10 +30667,7 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExecutableResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExecutableResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -28644,7 +30696,7 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -28674,6 +30726,13 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      */
     withCertificateTrustScope(scope: CertificateTrustScope): ExecutableResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ExecutableResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -28683,7 +30742,6 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ExecutableResourcePromise;
     /**
@@ -28695,7 +30753,6 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ExecutableResourcePromise;
     /**
@@ -28754,6 +30811,16 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ExecutableResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -28769,9 +30836,16 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      */
     withComputeEnvironment(computeEnvironmentResource: Awaitable<ComputeEnvironmentResource>): ExecutableResourcePromise;
     /**
+     * Adds VS Code-compatible debug metadata for an executable resource.
+     * @param launchConfigurationType The launch configuration type understood by the extension.
+     * @param scriptPath The script path, relative to the executable working directory when not rooted.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withExecutableDebugSupport(launchConfigurationType: string, scriptPath: string, options?: WithExecutableDebugSupportOptions): ExecutableResourcePromise;
+    /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ExecutableResourcePromise;
     /**
@@ -28841,22 +30915,74 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ExecutableResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ExecutableResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ExecutableResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ExecutableResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ExecutableResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ExecutableResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExecutableResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExecutableResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ExecutableResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ExecutableResourcePromise;
     /**
@@ -28867,7 +30993,7 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -29036,20 +31162,10 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ExecutableResourcePromise {
         const buildImage = options?.buildImage;
@@ -29153,9 +31269,12 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ExecutableResourcePromise {
         const path = options?.path;
@@ -29237,7 +31356,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExecutableResourcePromise {
         const helpLink = options?.helpLink;
@@ -29257,7 +31375,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -29276,7 +31393,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -29300,7 +31416,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -29320,7 +31435,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -29383,6 +31497,69 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      */
     withArgs(args: string[]): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -30023,10 +32200,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
         return new ExecutableResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -30166,7 +32340,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -30212,6 +32386,28 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ExecutableResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new ExecutableResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<ExecutableResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -30233,7 +32429,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ExecutableResourcePromise {
         let password = options?.password;
@@ -30259,7 +32454,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -30399,6 +32593,29 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<ExecutableResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -30443,6 +32660,31 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
+    private async _withExecutableDebugSupportInternal(launchConfigurationType: string, scriptPath: string, runtimeExecutable?: string, launchMethod?: string): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, launchConfigurationType, scriptPath };
+        if (runtimeExecutable !== undefined) rpcArgs.runtimeExecutable = runtimeExecutable;
+        if (launchMethod !== undefined) rpcArgs.launchMethod = launchMethod;
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withExecutableDebugSupport',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds VS Code-compatible debug metadata for an executable resource.
+     * @param launchConfigurationType The launch configuration type understood by the extension.
+     * @param scriptPath The script path, relative to the executable working directory when not rooted.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withExecutableDebugSupport(launchConfigurationType: string, scriptPath: string, options?: WithExecutableDebugSupportOptions): ExecutableResourcePromise {
+        const runtimeExecutable = options?.runtimeExecutable;
+        const launchMethod = options?.launchMethod;
+        return new ExecutableResourcePromiseImpl(this._withExecutableDebugSupportInternal(launchConfigurationType, scriptPath, runtimeExecutable, launchMethod), this._client);
+    }
+
+    /** @internal */
     private async _withHttpProbeInternal(probeType: ProbeType, path?: string, initialDelaySeconds?: number | null, periodSeconds?: number | null, timeoutSeconds?: number | null, failureThreshold?: number | null, successThreshold?: number | null, endpointName?: string): Promise<ExecutableResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, probeType };
         if (path !== undefined) rpcArgs.path = path;
@@ -30462,7 +32704,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ExecutableResourcePromise {
         const path = options?.path;
@@ -30650,8 +32891,74 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<ExecutableResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ExecutableResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<ExecutableResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -30659,9 +32966,75 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
         return new ExecutableResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ExecutableResourcePromise {
-        return new ExecutableResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ExecutableResourcePromise {
+        const configure = options?.configure;
+        return new ExecutableResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ExecutableResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExecutableResourcePromise {
+        const callback = options?.callback;
+        return new ExecutableResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -30689,7 +33062,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ExecutableResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -30718,7 +33090,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ExecutableResourcePromise {
         return new ExecutableResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -30743,7 +33114,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * @param options Additional options.
      * @returns The same executable resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ExecutableResourcePromise {
+    withVolume(target: string, name: string, env: string, options?: WithExecutableVolumeOptions): ExecutableResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new ExecutableResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -31354,6 +33725,10 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withEnvironment"]: () => ExecutableResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => ExecutableResourcePromiseImpl,
     ["withArgs"]: () => ExecutableResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => ExecutableResourcePromiseImpl,
     ["withArgsCallback"]: () => ExecutableResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => ExecutableResourcePromiseImpl,
     ["withReference"]: () => ExecutableResourcePromiseImpl,
@@ -31383,6 +33758,7 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withHttpCommand"]: () => ExecutableResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => ExecutableResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => ExecutableResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => ExecutableResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => ExecutableResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => ExecutableResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => ExecutableResourcePromiseImpl,
@@ -31390,8 +33766,10 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withRelationship"]: () => ExecutableResourcePromiseImpl,
     ["withParentRelationship"]: () => ExecutableResourcePromiseImpl,
     ["withChildRelationship"]: () => ExecutableResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ExecutableResourcePromiseImpl,
     ["withIconName"]: () => ExecutableResourcePromiseImpl,
     ["withComputeEnvironment"]: () => ExecutableResourcePromiseImpl,
+    ["withExecutableDebugSupport"]: () => ExecutableResourcePromiseImpl,
     ["withHttpProbe"]: () => ExecutableResourcePromiseImpl,
     ["excludeFromMcp"]: () => ExecutableResourcePromiseImpl,
     ["withHidden"]: () => ExecutableResourcePromiseImpl,
@@ -31400,7 +33778,12 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withRemoteImageName"]: () => ExecutableResourcePromiseImpl,
     ["withRemoteImageTag"]: () => ExecutableResourcePromiseImpl,
     ["runAsContainerImage"]: () => ExecutableResourcePromiseImpl,
+    ["withTrait"]: () => ExecutableResourcePromiseImpl,
+    ["withTags"]: () => ExecutableResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ExecutableResourcePromiseImpl,
     ["withTerminal"]: () => ExecutableResourcePromiseImpl,
+    ["withTesting"]: () => ExecutableResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ExecutableResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ExecutableResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ExecutableResourcePromiseImpl,
     ["withVolume"]: () => ExecutableResourcePromiseImpl,
@@ -31457,20 +33840,10 @@ export interface ExternalServiceResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ExternalServiceResourcePromise;
     /**
@@ -31506,19 +33879,16 @@ export interface ExternalServiceResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExternalServiceResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ExternalServiceResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ExternalServiceResourcePromise;
     /**
@@ -31528,16 +33898,33 @@ export interface ExternalServiceResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ExternalServiceResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -31585,10 +33972,7 @@ export interface ExternalServiceResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExternalServiceResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExternalServiceResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -31635,6 +34019,16 @@ export interface ExternalServiceResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ExternalServiceResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -31677,22 +34071,74 @@ export interface ExternalServiceResource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ExternalServiceResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ExternalServiceResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ExternalServiceResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ExternalServiceResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ExternalServiceResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ExternalServiceResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExternalServiceResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExternalServiceResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ExternalServiceResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ExternalServiceResourcePromise;
     /**
@@ -31812,20 +34258,10 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ExternalServiceResourcePromise;
     /**
@@ -31861,19 +34297,16 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExternalServiceResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ExternalServiceResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ExternalServiceResourcePromise;
     /**
@@ -31883,16 +34316,33 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ExternalServiceResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -31940,10 +34390,7 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ExternalServiceResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExternalServiceResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -31990,6 +34437,16 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ExternalServiceResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -32032,22 +34489,74 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ExternalServiceResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ExternalServiceResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ExternalServiceResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ExternalServiceResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ExternalServiceResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ExternalServiceResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExternalServiceResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExternalServiceResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ExternalServiceResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ExternalServiceResourcePromise;
     /**
@@ -32201,20 +34710,10 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ExternalServiceResourcePromise {
         const buildImage = options?.buildImage;
@@ -32313,7 +34812,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ExternalServiceResourcePromise {
         const helpLink = options?.helpLink;
@@ -32333,7 +34831,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -32352,7 +34849,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -32376,7 +34872,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -32396,10 +34891,53 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
     }
 
     /** @internal */
@@ -32627,10 +35165,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
         return new ExternalServiceResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -32787,6 +35322,29 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<ExternalServiceResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -32908,8 +35466,74 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<ExternalServiceResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ExternalServiceResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -32917,9 +35541,75 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
         return new ExternalServiceResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ExternalServiceResourcePromise {
-        return new ExternalServiceResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ExternalServiceResourcePromise {
+        const configure = options?.configure;
+        return new ExternalServiceResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ExternalServiceResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ExternalServiceResourcePromise {
+        const callback = options?.callback;
+        return new ExternalServiceResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -32947,7 +35637,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ExternalServiceResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -32976,7 +35665,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ExternalServiceResourcePromise {
         return new ExternalServiceResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -33522,6 +36210,9 @@ const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<Exter
     ["withPersistentLifetime"]: () => ExternalServiceResourcePromiseImpl,
     ["withLifetimeOf"]: () => ExternalServiceResourcePromiseImpl,
     ["withParentProcessLifetime"]: () => ExternalServiceResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
     ["withUrls"]: () => ExternalServiceResourcePromiseImpl,
     ["withUrl"]: () => ExternalServiceResourcePromiseImpl,
     ["withUrlForEndpoint"]: () => ExternalServiceResourcePromiseImpl,
@@ -33535,12 +36226,18 @@ const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<Exter
     ["withRelationship"]: () => ExternalServiceResourcePromiseImpl,
     ["withParentRelationship"]: () => ExternalServiceResourcePromiseImpl,
     ["withChildRelationship"]: () => ExternalServiceResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ExternalServiceResourcePromiseImpl,
     ["withIconName"]: () => ExternalServiceResourcePromiseImpl,
     ["excludeFromMcp"]: () => ExternalServiceResourcePromiseImpl,
     ["withHidden"]: () => ExternalServiceResourcePromiseImpl,
     ["withHiddenOnCompletion"]: () => ExternalServiceResourcePromiseImpl,
     ["runAsContainerImage"]: () => ExternalServiceResourcePromiseImpl,
+    ["withTrait"]: () => ExternalServiceResourcePromiseImpl,
+    ["withTags"]: () => ExternalServiceResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ExternalServiceResourcePromiseImpl,
     ["withTerminal"]: () => ExternalServiceResourcePromiseImpl,
+    ["withTesting"]: () => ExternalServiceResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ExternalServiceResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ExternalServiceResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ExternalServiceResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -33594,20 +36291,10 @@ export interface ParameterResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ParameterResourcePromise;
     /**
@@ -33622,6 +36309,22 @@ export interface ParameterResource {
      * @returns Resource builder for the parameter.
      */
     withDescription(description: string, options?: WithDescriptionOptions): ParameterResourcePromise;
+    /**
+     * Marks the parameter resource as optional.
+     *
+     * Optional parameters that do not have values are not prompted for during run or publish operations.
+     * When referenced as environment variables or other value providers, unset optional parameters resolve to `null`.
+     * The manifest publisher does not currently support optional parameters and throws a `DistributedApplicationException`.
+     * @returns The configured resource builder.
+     */
+    asOptional(): ParameterResourcePromise;
+    /**
+     * Marks the parameter resource as required.
+     *
+     * Parameters are required by default. Use this method to make a parameter required again after it was marked with `AsOptional`.
+     * @returns The configured resource builder.
+     */
+    asRequired(): ParameterResourcePromise;
     /**
      * Sets a custom input for the parameter resource from a polyglot app host.
      * @param options Options used to customize the input for the parameter.
@@ -33651,19 +36354,16 @@ export interface ParameterResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ParameterResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ParameterResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ParameterResourcePromise;
     /**
@@ -33673,16 +36373,33 @@ export interface ParameterResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ParameterResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -33730,10 +36447,7 @@ export interface ParameterResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ParameterResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ParameterResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -33780,6 +36494,16 @@ export interface ParameterResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ParameterResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -33809,22 +36533,74 @@ export interface ParameterResource {
      * @returns The resource builder.
      */
     withHiddenOnCompletion(options?: WithHiddenOnCompletionOptions): ParameterResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ParameterResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ParameterResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ParameterResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ParameterResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ParameterResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ParameterResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ParameterResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ParameterResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ParameterResourcePromise;
     /**
@@ -33865,6 +36641,25 @@ export interface ParameterResource {
      * @returns The execution configuration builder.
      */
     createExecutionConfiguration(): ExecutionConfigurationBuilderPromise;
+    /**
+     * Gets the current value for this parameter without waiting for unresolved input.
+     *
+     * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
+     * parameters that resolved without a value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
+     */
+    tryGetCurrentValue(): Promise<string | null>;
+    /**
+     * Sets or replaces the value for this parameter.
+     *
+     * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
+     * It does not save the value to deployment state. Required parameters set to `null`
+     * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
+     * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
+     * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
+     * @param options Additional options.
+     */
+    setValueAsync(options?: SetValueAsyncOptions): Promise<void>;
     /**
      * Configures container build options for a compute resource using an async callback.
      * @param callback An async callback to configure container build options.
@@ -33944,20 +36739,10 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ParameterResourcePromise;
     /**
@@ -33972,6 +36757,22 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns Resource builder for the parameter.
      */
     withDescription(description: string, options?: WithDescriptionOptions): ParameterResourcePromise;
+    /**
+     * Marks the parameter resource as optional.
+     *
+     * Optional parameters that do not have values are not prompted for during run or publish operations.
+     * When referenced as environment variables or other value providers, unset optional parameters resolve to `null`.
+     * The manifest publisher does not currently support optional parameters and throws a `DistributedApplicationException`.
+     * @returns The configured resource builder.
+     */
+    asOptional(): ParameterResourcePromise;
+    /**
+     * Marks the parameter resource as required.
+     *
+     * Parameters are required by default. Use this method to make a parameter required again after it was marked with `AsOptional`.
+     * @returns The configured resource builder.
+     */
+    asRequired(): ParameterResourcePromise;
     /**
      * Sets a custom input for the parameter resource from a polyglot app host.
      * @param options Options used to customize the input for the parameter.
@@ -34001,19 +36802,16 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ParameterResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ParameterResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ParameterResourcePromise;
     /**
@@ -34023,16 +36821,33 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ParameterResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -34080,10 +36895,7 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ParameterResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ParameterResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -34130,6 +36942,16 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ParameterResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -34159,22 +36981,74 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns The resource builder.
      */
     withHiddenOnCompletion(options?: WithHiddenOnCompletionOptions): ParameterResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ParameterResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ParameterResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ParameterResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ParameterResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ParameterResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ParameterResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ParameterResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ParameterResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ParameterResourcePromise;
     /**
@@ -34215,6 +37089,25 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @returns The execution configuration builder.
      */
     createExecutionConfiguration(): ExecutionConfigurationBuilderPromise;
+    /**
+     * Gets the current value for this parameter without waiting for unresolved input.
+     *
+     * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
+     * parameters that resolved without a value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
+     */
+    tryGetCurrentValue(): Promise<string | null>;
+    /**
+     * Sets or replaces the value for this parameter.
+     *
+     * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
+     * It does not save the value to deployment state. Required parameters set to `null`
+     * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
+     * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
+     * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
+     * @param options Additional options.
+     */
+    setValueAsync(options?: SetValueAsyncOptions): Promise<void>;
     /**
      * Configures container build options for a compute resource using an async callback.
      * @param callback An async callback to configure container build options.
@@ -34329,20 +37222,10 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ParameterResourcePromise {
         const buildImage = options?.buildImage;
@@ -34383,6 +37266,48 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     withDescription(description: string, options?: WithDescriptionOptions): ParameterResourcePromise {
         const enableMarkdown = options?.enableMarkdown;
         return new ParameterResourcePromiseImpl(this._withDescriptionInternal(description, enableMarkdown), this._client);
+    }
+
+    /** @internal */
+    private async _asOptionalInternal(): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/asOptional',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks the parameter resource as optional.
+     *
+     * Optional parameters that do not have values are not prompted for during run or publish operations.
+     * When referenced as environment variables or other value providers, unset optional parameters resolve to `null`.
+     * The manifest publisher does not currently support optional parameters and throws a `DistributedApplicationException`.
+     * @returns The configured resource builder.
+     */
+    asOptional(): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._asOptionalInternal(), this._client);
+    }
+
+    /** @internal */
+    private async _asRequiredInternal(): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/asRequired',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks the parameter resource as required.
+     *
+     * Parameters are required by default. Use this method to make a parameter required again after it was marked with `AsOptional`.
+     * @returns The configured resource builder.
+     */
+    asRequired(): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._asRequiredInternal(), this._client);
     }
 
     /** @internal */
@@ -34458,7 +37383,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ParameterResourcePromise {
         const helpLink = options?.helpLink;
@@ -34478,7 +37402,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -34497,7 +37420,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -34521,7 +37443,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -34541,10 +37462,53 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
     }
 
     /** @internal */
@@ -34772,10 +37736,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
         return new ParameterResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -34932,6 +37893,29 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<ParameterResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -35020,8 +38004,74 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<ParameterResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ParameterResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<ParameterResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -35029,9 +38079,75 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
         return new ParameterResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ParameterResourcePromise {
-        return new ParameterResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ParameterResourcePromise {
+        const configure = options?.configure;
+        return new ParameterResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ParameterResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ParameterResourcePromise {
+        const callback = options?.callback;
+        return new ParameterResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -35059,7 +38175,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ParameterResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -35088,7 +38203,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ParameterResourcePromise {
         return new ParameterResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -35220,6 +38334,43 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
             return new ExecutionConfigurationBuilderImpl(handle, this._client);
         })();
         return new ExecutionConfigurationBuilderPromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets the current value for this parameter without waiting for unresolved input.
+     *
+     * This method returns `null` for unresolved parameters, parameters with initialization errors, and optional
+     * parameters that resolved without a value.
+     * @returns The current value, including an empty string, or `null` if no value is available.
+     */
+    async tryGetCurrentValue(): Promise<string | null> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.ApplicationModel/ParameterResource.tryGetCurrentValue',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Sets or replaces the value for this parameter.
+     *
+     * Setting a value directly on the resource updates dashboard state after the resource has been observed by the host.
+     * It does not save the value to deployment state. Required parameters set to `null`
+     * are faulted with `MissingParameterValueException`, while optional parameters can be cleared to `null`.
+     * Cancellation is checked before assignment. After assignment, cancellation does not roll back the value or
+     * prevent the host from synchronizing dashboard and parameter-resolution state, even if another observer reports cancellation.
+     * @param options Additional options.
+     */
+    async setValueAsync(options?: SetValueAsyncOptions): Promise<void> {
+        const value = options?.value;
+        const cancellationToken = options?.cancellationToken;
+        const rpcArgs: Record<string, unknown> = { context: this._handle };
+        if (value !== undefined) rpcArgs.value = value;
+        if (cancellationToken !== undefined) rpcArgs.cancellationToken = CancellationToken.fromValue(cancellationToken);
+        return await this._client.invokeCapability<void>(
+            'Aspire.Hosting.ApplicationModel/ParameterResource.setValueAsync',
+            rpcArgs
+        );
     }
 
     /** @internal */
@@ -35628,6 +38779,8 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withDockerfileBaseImage"]: () => ParameterResourcePromiseImpl,
     ["asContainer"]: null,
     ["withDescription"]: () => ParameterResourcePromiseImpl,
+    ["asOptional"]: () => ParameterResourcePromiseImpl,
+    ["asRequired"]: () => ParameterResourcePromiseImpl,
     ["withCustomInput"]: () => ParameterResourcePromiseImpl,
     ["withRequiredCommand"]: () => ParameterResourcePromiseImpl,
     ["withRequiredCommandValidation"]: () => ParameterResourcePromiseImpl,
@@ -35635,6 +38788,9 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withPersistentLifetime"]: () => ParameterResourcePromiseImpl,
     ["withLifetimeOf"]: () => ParameterResourcePromiseImpl,
     ["withParentProcessLifetime"]: () => ParameterResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
     ["withUrls"]: () => ParameterResourcePromiseImpl,
     ["withUrl"]: () => ParameterResourcePromiseImpl,
     ["withUrlForEndpoint"]: () => ParameterResourcePromiseImpl,
@@ -35648,11 +38804,17 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withRelationship"]: () => ParameterResourcePromiseImpl,
     ["withParentRelationship"]: () => ParameterResourcePromiseImpl,
     ["withChildRelationship"]: () => ParameterResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ParameterResourcePromiseImpl,
     ["withIconName"]: () => ParameterResourcePromiseImpl,
     ["excludeFromMcp"]: () => ParameterResourcePromiseImpl,
     ["withHidden"]: () => ParameterResourcePromiseImpl,
     ["withHiddenOnCompletion"]: () => ParameterResourcePromiseImpl,
+    ["withTrait"]: () => ParameterResourcePromiseImpl,
+    ["withTags"]: () => ParameterResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ParameterResourcePromiseImpl,
     ["withTerminal"]: () => ParameterResourcePromiseImpl,
+    ["withTesting"]: () => ParameterResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ParameterResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ParameterResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ParameterResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -35661,6 +38823,8 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["onInitializeResource"]: () => ParameterResourcePromiseImpl,
     ["onResourceReady"]: () => ParameterResourcePromiseImpl,
     ["createExecutionConfiguration"]: () => ExecutionConfigurationBuilderPromiseImpl,
+    ["tryGetCurrentValue"]: null,
+    ["setValueAsync"]: null,
     ["withContainerBuildOptions"]: () => ParameterResourcePromiseImpl,
     ["withOptionalString"]: () => ParameterResourcePromiseImpl,
     ["withConfig"]: () => ParameterResourcePromiseImpl,
@@ -35706,20 +38870,10 @@ export interface ProjectResource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ProjectResourcePromise;
     /**
@@ -35732,9 +38886,12 @@ export interface ProjectResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ProjectResourcePromise;
     /**
@@ -35786,19 +38943,16 @@ export interface ProjectResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ProjectResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ProjectResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ProjectResourcePromise;
     /**
@@ -35808,14 +38962,12 @@ export interface ProjectResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ProjectResourcePromise;
     /** Sets an environment variable */
@@ -35832,6 +38984,31 @@ export interface ProjectResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): ProjectResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ProjectResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -35991,10 +39168,7 @@ export interface ProjectResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ProjectResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ProjectResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -36023,7 +39197,7 @@ export interface ProjectResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -36053,6 +39227,13 @@ export interface ProjectResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): ProjectResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ProjectResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -36062,7 +39243,6 @@ export interface ProjectResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ProjectResourcePromise;
     /**
@@ -36074,7 +39254,6 @@ export interface ProjectResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ProjectResourcePromise;
     /**
@@ -36133,6 +39312,16 @@ export interface ProjectResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ProjectResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -36150,7 +39339,6 @@ export interface ProjectResource {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ProjectResourcePromise;
     /**
@@ -36220,22 +39408,74 @@ export interface ProjectResource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ProjectResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ProjectResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ProjectResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ProjectResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ProjectResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ProjectResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ProjectResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ProjectResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ProjectResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ProjectResourcePromise;
     /**
@@ -36246,7 +39486,7 @@ export interface ProjectResource {
      * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -36380,20 +39620,10 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ProjectResourcePromise;
     /**
@@ -36406,9 +39636,12 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ProjectResourcePromise;
     /**
@@ -36460,19 +39693,16 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ProjectResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ProjectResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ProjectResourcePromise;
     /**
@@ -36482,14 +39712,12 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ProjectResourcePromise;
     /** Sets an environment variable */
@@ -36506,6 +39734,31 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns The resource builder.
      */
     withArgs(args: string[]): ProjectResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ProjectResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -36665,10 +39918,7 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ProjectResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ProjectResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -36697,7 +39947,7 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -36727,6 +39977,13 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): ProjectResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ProjectResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -36736,7 +39993,6 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ProjectResourcePromise;
     /**
@@ -36748,7 +40004,6 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ProjectResourcePromise;
     /**
@@ -36807,6 +40062,16 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ProjectResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -36824,7 +40089,6 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ProjectResourcePromise;
     /**
@@ -36894,22 +40158,74 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ProjectResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ProjectResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ProjectResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ProjectResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ProjectResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ProjectResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ProjectResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ProjectResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ProjectResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ProjectResourcePromise;
     /**
@@ -36920,7 +40236,7 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise;
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise;
     /**
      * Gets the name of the resource from a builder.
      *
@@ -37089,20 +40405,10 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ProjectResourcePromise {
         const buildImage = options?.buildImage;
@@ -37140,9 +40446,12 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ProjectResourcePromise {
         const path = options?.path;
@@ -37291,7 +40600,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ProjectResourcePromise {
         const helpLink = options?.helpLink;
@@ -37311,7 +40619,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -37330,7 +40637,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -37354,7 +40660,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -37374,7 +40679,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -37437,6 +40741,69 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      */
     withArgs(args: string[]): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -38097,10 +41464,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
         return new ProjectResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -38240,7 +41604,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -38286,6 +41650,28 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ProjectResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new ProjectResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<ProjectResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -38307,7 +41693,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ProjectResourcePromise {
         let password = options?.password;
@@ -38333,7 +41718,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -38473,6 +41857,29 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<ProjectResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -38536,7 +41943,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ProjectResourcePromise {
         const path = options?.path;
@@ -38724,8 +42130,74 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<ProjectResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ProjectResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<ProjectResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -38733,9 +42205,75 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
         return new ProjectResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ProjectResourcePromise {
-        return new ProjectResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ProjectResourcePromise {
+        const configure = options?.configure;
+        return new ProjectResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<ProjectResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ProjectResourcePromise {
+        const callback = options?.callback;
+        return new ProjectResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -38763,7 +42301,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ProjectResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -38792,7 +42329,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ProjectResourcePromise {
         return new ProjectResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -38817,7 +42353,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * @param options Additional options.
      * @returns The same project resource builder handle for chaining.
      */
-    withVolume(target: string, name: string, env: string, options?: WithVolumeOptions): ProjectResourcePromise {
+    withVolume(target: string, name: string, env: string, options?: WithProjectVolumeOptions): ProjectResourcePromise {
         const isReadOnly = options?.isReadOnly;
         return new ProjectResourcePromiseImpl(this._withVolumeInternal(target, name, env, isReadOnly), this._client);
     }
@@ -39447,6 +42983,10 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withEnvironment"]: () => ProjectResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => ProjectResourcePromiseImpl,
     ["withArgs"]: () => ProjectResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => ProjectResourcePromiseImpl,
     ["withArgsCallback"]: () => ProjectResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => ProjectResourcePromiseImpl,
     ["withReference"]: () => ProjectResourcePromiseImpl,
@@ -39477,6 +43017,7 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withHttpCommand"]: () => ProjectResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => ProjectResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => ProjectResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => ProjectResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => ProjectResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => ProjectResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => ProjectResourcePromiseImpl,
@@ -39484,6 +43025,7 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withRelationship"]: () => ProjectResourcePromiseImpl,
     ["withParentRelationship"]: () => ProjectResourcePromiseImpl,
     ["withChildRelationship"]: () => ProjectResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ProjectResourcePromiseImpl,
     ["withIconName"]: () => ProjectResourcePromiseImpl,
     ["withComputeEnvironment"]: () => ProjectResourcePromiseImpl,
     ["withHttpProbe"]: () => ProjectResourcePromiseImpl,
@@ -39494,7 +43036,12 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withRemoteImageName"]: () => ProjectResourcePromiseImpl,
     ["withRemoteImageTag"]: () => ProjectResourcePromiseImpl,
     ["runAsContainerImage"]: () => ProjectResourcePromiseImpl,
+    ["withTrait"]: () => ProjectResourcePromiseImpl,
+    ["withTags"]: () => ProjectResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ProjectResourcePromiseImpl,
     ["withTerminal"]: () => ProjectResourcePromiseImpl,
+    ["withTesting"]: () => ProjectResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ProjectResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ProjectResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ProjectResourcePromiseImpl,
     ["withVolume"]: () => ProjectResourcePromiseImpl,
@@ -39709,49 +43256,22 @@ export interface TestDatabaseResource {
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestDatabaseResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestDatabaseResourcePromise;
     /**
@@ -39775,9 +43295,12 @@ export interface TestDatabaseResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestDatabaseResourcePromise;
     /**
@@ -39816,19 +43339,16 @@ export interface TestDatabaseResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestDatabaseResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestDatabaseResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestDatabaseResourcePromise;
     /**
@@ -39838,14 +43358,12 @@ export interface TestDatabaseResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestDatabaseResourcePromise;
     /** Sets an environment variable */
@@ -39862,6 +43380,31 @@ export interface TestDatabaseResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): TestDatabaseResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestDatabaseResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -40015,10 +43558,7 @@ export interface TestDatabaseResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestDatabaseResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestDatabaseResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -40047,7 +43587,7 @@ export interface TestDatabaseResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -40077,6 +43617,13 @@ export interface TestDatabaseResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): TestDatabaseResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestDatabaseResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -40086,7 +43633,6 @@ export interface TestDatabaseResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestDatabaseResourcePromise;
     /**
@@ -40098,7 +43644,6 @@ export interface TestDatabaseResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestDatabaseResourcePromise;
     /**
@@ -40157,6 +43702,16 @@ export interface TestDatabaseResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestDatabaseResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -40174,7 +43729,6 @@ export interface TestDatabaseResource {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestDatabaseResourcePromise;
     /**
@@ -40231,22 +43785,74 @@ export interface TestDatabaseResource {
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): TestDatabaseResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestDatabaseResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestDatabaseResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestDatabaseResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestDatabaseResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestDatabaseResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestDatabaseResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestDatabaseResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestDatabaseResourcePromise;
     /**
@@ -40547,49 +44153,22 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestDatabaseResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestDatabaseResourcePromise;
     /**
@@ -40613,9 +44192,12 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestDatabaseResourcePromise;
     /**
@@ -40654,19 +44236,16 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestDatabaseResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestDatabaseResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestDatabaseResourcePromise;
     /**
@@ -40676,14 +44255,12 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestDatabaseResourcePromise;
     /** Sets an environment variable */
@@ -40700,6 +44277,31 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @returns The resource builder.
      */
     withArgs(args: string[]): TestDatabaseResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestDatabaseResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -40853,10 +44455,7 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestDatabaseResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestDatabaseResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -40885,7 +44484,7 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -40915,6 +44514,13 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      */
     withCertificateTrustScope(scope: CertificateTrustScope): TestDatabaseResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestDatabaseResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -40924,7 +44530,6 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestDatabaseResourcePromise;
     /**
@@ -40936,7 +44541,6 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestDatabaseResourcePromise;
     /**
@@ -40995,6 +44599,16 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestDatabaseResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -41012,7 +44626,6 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestDatabaseResourcePromise;
     /**
@@ -41069,22 +44682,74 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): TestDatabaseResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestDatabaseResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestDatabaseResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestDatabaseResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestDatabaseResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestDatabaseResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestDatabaseResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestDatabaseResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestDatabaseResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestDatabaseResourcePromise;
     /**
@@ -41688,30 +45353,13 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestDatabaseResourcePromise {
         const stage = options?.stage;
@@ -41733,20 +45381,10 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestDatabaseResourcePromise {
         const buildImage = options?.buildImage;
@@ -41808,9 +45446,12 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestDatabaseResourcePromise {
         const path = options?.path;
@@ -41913,7 +45554,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestDatabaseResourcePromise {
         const helpLink = options?.helpLink;
@@ -41933,7 +45573,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -41952,7 +45591,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -41976,7 +45614,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -41996,7 +45633,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -42059,6 +45695,69 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      */
     withArgs(args: string[]): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -42699,10 +46398,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -42842,7 +46538,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -42888,6 +46584,28 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestDatabaseResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new TestDatabaseResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<TestDatabaseResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -42909,7 +46627,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestDatabaseResourcePromise {
         let password = options?.password;
@@ -42935,7 +46652,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -43075,6 +46791,29 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<TestDatabaseResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -43138,7 +46877,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestDatabaseResourcePromise {
         const path = options?.path;
@@ -43293,8 +47031,74 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<TestDatabaseResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestDatabaseResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -43302,9 +47106,75 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
         return new TestDatabaseResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestDatabaseResourcePromise {
+        const configure = options?.configure;
+        return new TestDatabaseResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<TestDatabaseResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestDatabaseResourcePromise {
+        const callback = options?.callback;
+        return new TestDatabaseResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -43332,7 +47202,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestDatabaseResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -43361,7 +47230,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestDatabaseResourcePromise {
         return new TestDatabaseResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -44022,6 +47890,10 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withEnvironment"]: () => TestDatabaseResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => TestDatabaseResourcePromiseImpl,
     ["withArgs"]: () => TestDatabaseResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => TestDatabaseResourcePromiseImpl,
     ["withArgsCallback"]: () => TestDatabaseResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => TestDatabaseResourcePromiseImpl,
     ["withReference"]: () => TestDatabaseResourcePromiseImpl,
@@ -44051,6 +47923,7 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withHttpCommand"]: () => TestDatabaseResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => TestDatabaseResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => TestDatabaseResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => TestDatabaseResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => TestDatabaseResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => TestDatabaseResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => TestDatabaseResourcePromiseImpl,
@@ -44058,6 +47931,7 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withRelationship"]: () => TestDatabaseResourcePromiseImpl,
     ["withParentRelationship"]: () => TestDatabaseResourcePromiseImpl,
     ["withChildRelationship"]: () => TestDatabaseResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => TestDatabaseResourcePromiseImpl,
     ["withIconName"]: () => TestDatabaseResourcePromiseImpl,
     ["withComputeEnvironment"]: () => TestDatabaseResourcePromiseImpl,
     ["withHttpProbe"]: () => TestDatabaseResourcePromiseImpl,
@@ -44067,7 +47941,12 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withImagePushOptions"]: () => TestDatabaseResourcePromiseImpl,
     ["withRemoteImageName"]: () => TestDatabaseResourcePromiseImpl,
     ["withRemoteImageTag"]: () => TestDatabaseResourcePromiseImpl,
+    ["withTrait"]: () => TestDatabaseResourcePromiseImpl,
+    ["withTags"]: () => TestDatabaseResourcePromiseImpl,
+    ["withDisplayOrder"]: () => TestDatabaseResourcePromiseImpl,
     ["withTerminal"]: () => TestDatabaseResourcePromiseImpl,
+    ["withTesting"]: () => TestDatabaseResourcePromiseImpl,
+    ["withTestingTimeout"]: () => TestDatabaseResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => TestDatabaseResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => TestDatabaseResourcePromiseImpl,
     ["withVolume"]: () => TestDatabaseResourcePromiseImpl,
@@ -44281,49 +48160,22 @@ export interface TestRedisResource {
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestRedisResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestRedisResourcePromise;
     /**
@@ -44347,9 +48199,12 @@ export interface TestRedisResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestRedisResourcePromise;
     /**
@@ -44388,19 +48243,16 @@ export interface TestRedisResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestRedisResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestRedisResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestRedisResourcePromise;
     /**
@@ -44410,14 +48262,12 @@ export interface TestRedisResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestRedisResourcePromise;
     /** Sets an environment variable */
@@ -44441,6 +48291,31 @@ export interface TestRedisResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): TestRedisResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestRedisResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -44603,10 +48478,7 @@ export interface TestRedisResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestRedisResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestRedisResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -44635,7 +48507,7 @@ export interface TestRedisResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -44665,6 +48537,13 @@ export interface TestRedisResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): TestRedisResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestRedisResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -44674,7 +48553,6 @@ export interface TestRedisResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestRedisResourcePromise;
     /**
@@ -44686,7 +48564,6 @@ export interface TestRedisResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestRedisResourcePromise;
     /**
@@ -44745,6 +48622,16 @@ export interface TestRedisResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestRedisResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -44762,7 +48649,6 @@ export interface TestRedisResource {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestRedisResourcePromise;
     /**
@@ -44819,22 +48705,74 @@ export interface TestRedisResource {
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): TestRedisResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestRedisResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestRedisResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestRedisResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestRedisResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestRedisResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestRedisResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestRedisResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestRedisResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestRedisResourcePromise;
     /**
@@ -45203,49 +49141,22 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestRedisResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestRedisResourcePromise;
     /**
@@ -45269,9 +49180,12 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestRedisResourcePromise;
     /**
@@ -45310,19 +49224,16 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestRedisResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestRedisResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestRedisResourcePromise;
     /**
@@ -45332,14 +49243,12 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestRedisResourcePromise;
     /** Sets an environment variable */
@@ -45363,6 +49272,31 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @returns The resource builder.
      */
     withArgs(args: string[]): TestRedisResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestRedisResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -45525,10 +49459,7 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestRedisResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestRedisResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -45557,7 +49488,7 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -45587,6 +49518,13 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      */
     withCertificateTrustScope(scope: CertificateTrustScope): TestRedisResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestRedisResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -45596,7 +49534,6 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestRedisResourcePromise;
     /**
@@ -45608,7 +49545,6 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestRedisResourcePromise;
     /**
@@ -45667,6 +49603,16 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestRedisResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -45684,7 +49630,6 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestRedisResourcePromise;
     /**
@@ -45741,22 +49686,74 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): TestRedisResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestRedisResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestRedisResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestRedisResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestRedisResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestRedisResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestRedisResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestRedisResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestRedisResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestRedisResourcePromise;
     /**
@@ -46428,30 +50425,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestRedisResourcePromise {
         const stage = options?.stage;
@@ -46473,20 +50453,10 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestRedisResourcePromise {
         const buildImage = options?.buildImage;
@@ -46548,9 +50518,12 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestRedisResourcePromise {
         const path = options?.path;
@@ -46653,7 +50626,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestRedisResourcePromise {
         const helpLink = options?.helpLink;
@@ -46673,7 +50645,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -46692,7 +50663,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -46716,7 +50686,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -46736,7 +50705,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -46819,6 +50787,69 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      */
     withArgs(args: string[]): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -47475,10 +51506,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -47618,7 +51646,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -47664,6 +51692,28 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestRedisResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new TestRedisResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<TestRedisResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -47685,7 +51735,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestRedisResourcePromise {
         let password = options?.password;
@@ -47711,7 +51760,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -47851,6 +51899,29 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -47914,7 +51985,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestRedisResourcePromise {
         const path = options?.path;
@@ -48069,8 +52139,74 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<TestRedisResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestRedisResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -48078,9 +52214,75 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
         return new TestRedisResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestRedisResourcePromise {
+        const configure = options?.configure;
+        return new TestRedisResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<TestRedisResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestRedisResourcePromise {
+        const callback = options?.callback;
+        return new TestRedisResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -48108,7 +52310,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestRedisResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -48137,7 +52338,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestRedisResourcePromise {
         return new TestRedisResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -49074,6 +53274,10 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withEnvironmentCallback"]: () => TestRedisResourcePromiseImpl,
     ["withConnectionProperty"]: () => TestRedisResourcePromiseImpl,
     ["withArgs"]: () => TestRedisResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => TestRedisResourcePromiseImpl,
     ["withArgsCallback"]: () => TestRedisResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => TestRedisResourcePromiseImpl,
     ["withReference"]: () => TestRedisResourcePromiseImpl,
@@ -49104,6 +53308,7 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withHttpCommand"]: () => TestRedisResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => TestRedisResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => TestRedisResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => TestRedisResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => TestRedisResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => TestRedisResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => TestRedisResourcePromiseImpl,
@@ -49111,6 +53316,7 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withRelationship"]: () => TestRedisResourcePromiseImpl,
     ["withParentRelationship"]: () => TestRedisResourcePromiseImpl,
     ["withChildRelationship"]: () => TestRedisResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => TestRedisResourcePromiseImpl,
     ["withIconName"]: () => TestRedisResourcePromiseImpl,
     ["withComputeEnvironment"]: () => TestRedisResourcePromiseImpl,
     ["withHttpProbe"]: () => TestRedisResourcePromiseImpl,
@@ -49120,7 +53326,12 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withImagePushOptions"]: () => TestRedisResourcePromiseImpl,
     ["withRemoteImageName"]: () => TestRedisResourcePromiseImpl,
     ["withRemoteImageTag"]: () => TestRedisResourcePromiseImpl,
+    ["withTrait"]: () => TestRedisResourcePromiseImpl,
+    ["withTags"]: () => TestRedisResourcePromiseImpl,
+    ["withDisplayOrder"]: () => TestRedisResourcePromiseImpl,
     ["withTerminal"]: () => TestRedisResourcePromiseImpl,
+    ["withTesting"]: () => TestRedisResourcePromiseImpl,
+    ["withTestingTimeout"]: () => TestRedisResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => TestRedisResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => TestRedisResourcePromiseImpl,
     ["withVolume"]: () => TestRedisResourcePromiseImpl,
@@ -49350,49 +53561,22 @@ export interface TestVaultResource {
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestVaultResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestVaultResourcePromise;
     /**
@@ -49416,9 +53600,12 @@ export interface TestVaultResource {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestVaultResourcePromise;
     /**
@@ -49457,19 +53644,16 @@ export interface TestVaultResource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestVaultResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestVaultResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestVaultResourcePromise;
     /**
@@ -49479,14 +53663,12 @@ export interface TestVaultResource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestVaultResourcePromise;
     /** Sets an environment variable */
@@ -49503,6 +53685,31 @@ export interface TestVaultResource {
      * @returns The resource builder.
      */
     withArgs(args: string[]): TestVaultResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestVaultResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -49656,10 +53863,7 @@ export interface TestVaultResource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestVaultResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestVaultResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -49688,7 +53892,7 @@ export interface TestVaultResource {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -49718,6 +53922,13 @@ export interface TestVaultResource {
      */
     withCertificateTrustScope(scope: CertificateTrustScope): TestVaultResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestVaultResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -49727,7 +53938,6 @@ export interface TestVaultResource {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestVaultResourcePromise;
     /**
@@ -49739,7 +53949,6 @@ export interface TestVaultResource {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestVaultResourcePromise;
     /**
@@ -49798,6 +54007,16 @@ export interface TestVaultResource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestVaultResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -49815,7 +54034,6 @@ export interface TestVaultResource {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestVaultResourcePromise;
     /**
@@ -49872,22 +54090,74 @@ export interface TestVaultResource {
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): TestVaultResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestVaultResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestVaultResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestVaultResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestVaultResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestVaultResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestVaultResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestVaultResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestVaultResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestVaultResourcePromise;
     /**
@@ -50190,49 +54460,22 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestVaultResourcePromise;
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestVaultResourcePromise;
     /**
@@ -50256,9 +54499,12 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestVaultResourcePromise;
     /**
@@ -50297,19 +54543,16 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestVaultResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestVaultResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestVaultResourcePromise;
     /**
@@ -50319,14 +54562,12 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestVaultResourcePromise;
     /** Sets an environment variable */
@@ -50343,6 +54584,31 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @returns The resource builder.
      */
     withArgs(args: string[]): TestVaultResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestVaultResourcePromise;
     /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
@@ -50496,10 +54762,7 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): TestVaultResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestVaultResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -50528,7 +54791,7 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -50558,6 +54821,13 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      */
     withCertificateTrustScope(scope: CertificateTrustScope): TestVaultResourcePromise;
     /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestVaultResourcePromise;
+    /**
      * Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration.
      *
      * Use the developer certificate for HTTPS/TLS endpoints on a container resource:
@@ -50567,7 +54837,6 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestVaultResourcePromise;
     /**
@@ -50579,7 +54848,6 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestVaultResourcePromise;
     /**
@@ -50638,6 +54906,16 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestVaultResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -50655,7 +54933,6 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestVaultResourcePromise;
     /**
@@ -50712,22 +54989,74 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @experimental
      */
     withRemoteImageTag(remoteImageTag: string): TestVaultResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestVaultResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestVaultResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestVaultResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestVaultResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestVaultResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestVaultResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestVaultResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestVaultResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestVaultResourcePromise;
     /**
@@ -51333,30 +55662,13 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     /**
      * Configures the resource to use a programmatically generated Dockerfile
      *
-     * This method provides a programmatic way to build Dockerfiles using the `DockerfileBuilder` API
-     * instead of string manipulation. Callbacks can be composed by calling this method multiple times - each callback will be invoked
-     * in order to build up the final Dockerfile.
-     * The `contextPath` is relative to the AppHost directory unless it is fully qualified.
-     * Creates a container with a programmatically built Dockerfile using fluent API:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddContainer("mycontainer", "myimage")
-     * .WithDockerfileBuilder("path/to/context", context =>
-     * {
-     * context.Builder.From("alpine:latest")
-     * .WorkDir("/app")
-     * .Run("apk add curl")
-     * .Copy(".", ".")
-     * .Cmd(["./myapp"]);
-     * return Task.CompletedTask;
-     * });
-     * builder.Build().Run();
-     * ```
+     * Calling this method multiple times composes callbacks, which are invoked in registration order
+     * to build the final Dockerfile.
+     * The build context path is relative to the AppHost directory unless it is fully qualified.
      * @param contextPath Path to be used as the context for the container image build.
      * @param callback A callback that uses the `DockerfileBuilder` API to construct the Dockerfile.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBuilder(contextPath: string, callback: (arg: DockerfileBuilderCallbackContext) => Promise<void>, options?: WithDockerfileBuilderOptions): TestVaultResourcePromise {
         const stage = options?.stage;
@@ -51378,20 +55690,10 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): TestVaultResourcePromise {
         const buildImage = options?.buildImage;
@@ -51453,9 +55755,12 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): TestVaultResourcePromise {
         const path = options?.path;
@@ -51558,7 +55863,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): TestVaultResourcePromise {
         const helpLink = options?.helpLink;
@@ -51578,7 +55882,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -51597,7 +55900,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -51621,7 +55923,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -51641,7 +55942,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
@@ -51704,6 +56004,69 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      */
     withArgs(args: string[]): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withArgsInternal(args), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withArgsReplaceInternal(args), this._client);
     }
 
     /** @internal */
@@ -52344,10 +56707,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -52487,7 +56847,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -52533,6 +56893,28 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): TestVaultResourcePromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new TestVaultResourcePromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
+    /** @internal */
     private async _withHttpsDeveloperCertificateInternal(password?: Awaitable<ParameterResource>): Promise<TestVaultResource> {
         password = isPromiseLike(password) ? await password : password;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
@@ -52554,7 +56936,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): TestVaultResourcePromise {
         let password = options?.password;
@@ -52580,7 +56961,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -52720,6 +57100,29 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<TestVaultResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -52783,7 +57186,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): TestVaultResourcePromise {
         const path = options?.path;
@@ -52938,8 +57340,74 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<TestVaultResource> {
+    private async _withTraitInternal(name: string, value: string): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestVaultResource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<TestVaultResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -52947,9 +57415,75 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
         return new TestVaultResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): TestVaultResourcePromise {
+        const configure = options?.configure;
+        return new TestVaultResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<TestVaultResource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): TestVaultResourcePromise {
+        const callback = options?.callback;
+        return new TestVaultResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -52977,7 +57511,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): TestVaultResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -53006,7 +57539,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): TestVaultResourcePromise {
         return new TestVaultResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -53682,6 +58214,10 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withEnvironment"]: () => TestVaultResourcePromiseImpl,
     ["withEnvironmentCallback"]: () => TestVaultResourcePromiseImpl,
     ["withArgs"]: () => TestVaultResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
+    ["withArgsReplace"]: () => TestVaultResourcePromiseImpl,
     ["withArgsCallback"]: () => TestVaultResourcePromiseImpl,
     ["withReferenceEnvironment"]: () => TestVaultResourcePromiseImpl,
     ["withReference"]: () => TestVaultResourcePromiseImpl,
@@ -53711,6 +58247,7 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withHttpCommand"]: () => TestVaultResourcePromiseImpl,
     ["withDeveloperCertificateTrust"]: () => TestVaultResourcePromiseImpl,
     ["withCertificateTrustScope"]: () => TestVaultResourcePromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => TestVaultResourcePromiseImpl,
     ["withHttpsDeveloperCertificate"]: () => TestVaultResourcePromiseImpl,
     ["withoutHttpsCertificate"]: () => TestVaultResourcePromiseImpl,
     ["withHttpsCertificateConfiguration"]: () => TestVaultResourcePromiseImpl,
@@ -53718,6 +58255,7 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withRelationship"]: () => TestVaultResourcePromiseImpl,
     ["withParentRelationship"]: () => TestVaultResourcePromiseImpl,
     ["withChildRelationship"]: () => TestVaultResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => TestVaultResourcePromiseImpl,
     ["withIconName"]: () => TestVaultResourcePromiseImpl,
     ["withComputeEnvironment"]: () => TestVaultResourcePromiseImpl,
     ["withHttpProbe"]: () => TestVaultResourcePromiseImpl,
@@ -53727,7 +58265,12 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withImagePushOptions"]: () => TestVaultResourcePromiseImpl,
     ["withRemoteImageName"]: () => TestVaultResourcePromiseImpl,
     ["withRemoteImageTag"]: () => TestVaultResourcePromiseImpl,
+    ["withTrait"]: () => TestVaultResourcePromiseImpl,
+    ["withTags"]: () => TestVaultResourcePromiseImpl,
+    ["withDisplayOrder"]: () => TestVaultResourcePromiseImpl,
     ["withTerminal"]: () => TestVaultResourcePromiseImpl,
+    ["withTesting"]: () => TestVaultResourcePromiseImpl,
+    ["withTestingTimeout"]: () => TestVaultResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => TestVaultResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => TestVaultResourcePromiseImpl,
     ["withVolume"]: () => TestVaultResourcePromiseImpl,
@@ -54069,20 +58612,10 @@ export interface Resource {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ResourcePromise;
     /**
@@ -54113,19 +58646,16 @@ export interface Resource {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ResourcePromise;
     /**
@@ -54135,16 +58665,33 @@ export interface Resource {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -54192,10 +58739,7 @@ export interface Resource {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -54242,6 +58786,16 @@ export interface Resource {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -54284,22 +58838,74 @@ export interface Resource {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ResourcePromise;
     /**
@@ -54419,20 +59025,10 @@ export interface ResourcePromise extends PromiseLike<Resource> {
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ResourcePromise;
     /**
@@ -54463,19 +59059,16 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ResourcePromise;
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ResourcePromise;
     /**
@@ -54485,16 +59078,33 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ResourcePromise;
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise;
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    getSerializedAnnotation(annotationId: string): Promise<string>;
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    hasSerializedAnnotation(annotationId: string): Promise<boolean>;
     /**
      * Registers a callback to customize the URLs displayed for the resource.
      * @param callback The callback that will customize URLs for the resource.
@@ -54542,10 +59152,7 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @returns The resource builder.
      */
     withCommand(name: string, displayName: string, executeCommand: (arg: ExecuteCommandContext) => Promise<ExecuteCommandResult>, options?: WithCommandOptions): ResourcePromise;
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ResourcePromise;
     /**
      * Adds a command to the resource that starts a local process created by a callback when invoked.
@@ -54592,6 +59199,16 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      */
     withChildRelationship(child: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ResourcePromise;
+    /**
      * Specifies the icon to use when displaying the resource in the dashboard.
      * @param iconName The name of the FluentUI icon to use. See https://aka.ms/fluentui-system-icons for available icons.
      * @param options Additional options.
@@ -54634,22 +59251,74 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @returns The resource builder.
      */
     runAsContainerImage(image: string, options?: RunAsContainerImageOptions): ResourcePromise;
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ResourcePromise;
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ResourcePromise;
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ResourcePromise;
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ResourcePromise;
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ResourcePromise;
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ResourcePromise;
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ResourcePromise;
     /**
      * Adds a pipeline step to the resource that will be executed during deployment.
      * @param stepName The unique name of the pipeline step.
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ResourcePromise;
     /**
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ResourcePromise;
     /**
@@ -54804,20 +59473,10 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     /**
      * Configures custom base images for generated Dockerfiles.
      *
-     * This extension method allows customization of the base images used in generated Dockerfiles.
-     * For multi-stage Dockerfiles (e.g., Python with UV), you can specify separate build and runtime images.
-     * Specify custom base images for a Python application:
-     * ```
-     * var builder = DistributedApplication.CreateBuilder(args);
-     * builder.AddPythonApp("myapp", "path/to/app", "main.py")
-     * .WithDockerfileBaseImage(
-     * buildImage: "ghcr.io/astral-sh/uv:python3.12-bookworm-slim",
-     * runtimeImage: "python:3.12-slim-bookworm");
-     * builder.Build().Run();
-     * ```
+     * For multi-stage Dockerfiles, specify separate build and runtime base images.
+     * Images that are not specified use the integration's defaults. At least one base image must be specified.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withDockerfileBaseImage(options?: WithDockerfileBaseImageOptions): ResourcePromise {
         const buildImage = options?.buildImage;
@@ -54892,7 +59551,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * @param validationCallback A callback that validates the resolved command path. Receives a `RequiredCommandValidationContext` and returns a `RequiredCommandValidationResult`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withRequiredCommandValidation(command: string, validationCallback: (arg: RequiredCommandValidationContext) => Promise<RequiredCommandValidationResult>, options?: WithRequiredCommandValidationOptions): ResourcePromise {
         const helpLink = options?.helpLink;
@@ -54912,7 +59570,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     /**
      * Configures a resource to use a session lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withSessionLifetime(): ResourcePromise {
         return new ResourcePromiseImpl(this._withSessionLifetimeInternal(), this._client);
@@ -54931,7 +59588,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     /**
      * Configures a resource to use a persistent lifetime.
      * @returns The resource builder.
-     * @experimental
      */
     withPersistentLifetime(): ResourcePromise {
         return new ResourcePromiseImpl(this._withPersistentLifetimeInternal(), this._client);
@@ -54955,7 +59611,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * changes to the source resource are reflected by this resource.
      * @param sourceBuilder The resource builder whose lifetime should be used.
      * @returns The resource builder.
-     * @experimental
      */
     withLifetimeOf(sourceBuilder: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise {
         return new ResourcePromiseImpl(this._withLifetimeOfInternal(sourceBuilder), this._client);
@@ -54975,10 +59630,53 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * Configures a resource to use a persistent lifetime that ends when a parent process exits.
      * @param parentProcessId The ID of the parent process to monitor.
      * @returns The resource builder.
-     * @experimental
      */
     withParentProcessLifetime(parentProcessId: number): ResourcePromise {
         return new ResourcePromiseImpl(this._withParentProcessLifetimeInternal(parentProcessId), this._client);
+    }
+
+    /**
+     * Stores a serialized ATS annotation payload on a resource, replacing any existing annotation with the same ID.
+     * @param annotationId The stable annotation identifier.
+     * @param json The serialized JSON payload.
+     * @returns The resource.
+     */
+    withSerializedAnnotation(annotationId: string, json: string): ResourcePromise {
+        const promise = (async () => {
+            const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId, json };
+            const handle = await this._client.invokeCapability<IResourceHandle>(
+                'Aspire.Hosting/withSerializedAnnotation',
+                rpcArgs
+            );
+            return new ResourceImpl(handle, this._client);
+        })();
+        return new ResourcePromiseImpl(promise, this._client);
+    }
+
+    /**
+     * Gets a serialized ATS annotation payload from a resource.
+     * @param annotationId The stable annotation identifier.
+     * @returns The serialized JSON payload.
+     */
+    async getSerializedAnnotation(annotationId: string): Promise<string> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting/getSerializedAnnotation',
+            rpcArgs
+        );
+    }
+
+    /**
+     * Determines whether a resource has a serialized ATS annotation with the specified ID.
+     * @param annotationId The stable annotation identifier.
+     * @returns `true` if the annotation exists; otherwise, `false`.
+     */
+    async hasSerializedAnnotation(annotationId: string): Promise<boolean> {
+        const rpcArgs: Record<string, unknown> = { resource: this._handle, annotationId };
+        return await this._client.invokeCapability<boolean>(
+            'Aspire.Hosting/hasSerializedAnnotation',
+            rpcArgs
+        );
     }
 
     /** @internal */
@@ -55206,10 +59904,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /**
-     * Adds a command to the resource that starts a local process when invoked.
-     * @experimental
-     */
+    /** Adds a command to the resource that starts a local process when invoked. */
     withProcessCommand(commandName: string, displayName: string, options: ProcessCommandExportOptions): ResourcePromise {
         return new ResourcePromiseImpl(this._withProcessCommandInternal(commandName, displayName, options), this._client);
     }
@@ -55366,6 +60061,29 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** @internal */
+    private async _withResourceTypeDisplayNameInternal(resourceTypeDisplayName: string): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resourceTypeDisplayName };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withResourceTypeDisplayName',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Overrides the human-readable resource type label.
+     *
+     * When not specified, the resource class supplies the default label, falling back to the resource type.
+     * This setting affects the dashboard and CLI output, not resource identity, service discovery, or OpenTelemetry identity.
+     * Repeated calls replace the previous override.
+     * @param resourceTypeDisplayName The type label, such as Redis or PostgreSQL Server.
+     * @returns The resource builder.
+     */
+    withResourceTypeDisplayName(resourceTypeDisplayName: string): ResourcePromise {
+        return new ResourcePromiseImpl(this._withResourceTypeDisplayNameInternal(resourceTypeDisplayName), this._client);
+    }
+
+    /** @internal */
     private async _withIconNameInternal(iconName: string, iconVariant?: IconVariant): Promise<Resource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, iconName };
         if (iconVariant !== undefined) rpcArgs.iconVariant = iconVariant;
@@ -55487,8 +60205,74 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** @internal */
-    private async _withTerminalInternal(): Promise<Resource> {
+    private async _withTraitInternal(name: string, value: string): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name, value };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withTrait',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     * @param name The case-sensitive trait name.
+     * @param value The trait value. Do not include secrets.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTrait(name: string, value: string): ResourcePromise {
+        return new ResourcePromiseImpl(this._withTraitInternal(name, value), this._client);
+    }
+
+    /** @internal */
+    private async _withTagsInternal(tags: string[]): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, tags };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withTags',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     * @param tags The tags, each up to 50 characters with single spaces between words.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTags(tags: string[]): ResourcePromise {
+        return new ResourcePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+    /** @internal */
+    private async _withDisplayOrderInternal(order: number): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, order };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withDisplayOrder',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     * @param order A relative sort key. Higher values appear first, consistent with `DisplayOrder`. Resources without a display order are treated as having an order of 0, so a negative value moves a resource after them.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withDisplayOrder(order: number): ResourcePromise {
+        return new ResourcePromiseImpl(this._withDisplayOrderInternal(order), this._client);
+    }
+
+    /** @internal */
+    private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<Resource> {
+        const configureId = configure ? registerCallback(async (objData: unknown) => {
+            const obj = wrapIfHandle(objData) as TerminalOptions;
+            await configure(obj);
+        }) : undefined;
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (configure !== undefined) rpcArgs.configure = configureId;
         const result = await this._client.invokeCapability<IResourceHandle>(
             'Aspire.Hosting/withTerminal',
             rpcArgs
@@ -55496,9 +60280,75 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
         return new ResourceImpl(result, this._client);
     }
 
-    /** Adds an interactive terminal session to a resource using the default terminal options. */
-    withTerminal(): ResourcePromise {
-        return new ResourcePromiseImpl(this._withTerminalInternal(), this._client);
+    /**
+     * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
+     * @param options Additional options.
+     * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
+     */
+    withTerminal(options?: WithTerminalOptions): ResourcePromise {
+        const configure = options?.configure;
+        return new ResourcePromiseImpl(this._withTerminalInternal(configure), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingInternal(callback?: (arg: ResourceTestingContext) => Promise<void>): Promise<Resource> {
+        const callbackId = callback ? registerCallback(async (argData: unknown) => {
+            const argHandle = wrapIfHandle(argData) as ResourceTestingContextHandle;
+            const arg = new ResourceTestingContextImpl(argHandle, this._client);
+            await callback(arg);
+        }) : undefined;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        if (callback !== undefined) rpcArgs.callback = callbackId;
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withTesting',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * Waits for every marked resource, including replicas, and all collectors before completion.
+     * The application shuts down unless keep-alive was requested.
+     * Exit code zero passes. Startup failure, a nonzero exit code, or an unknown terminal exit code fails.
+     * This does not change the lifetime of aspire run.
+     * The callback runs at runtime alongside the resource, not during model definition or ordinary runs.
+     * The context supplies a private resource output destination. Configure runner report paths independently
+     * and stage collected artifacts into this destination at runtime.
+     * Repeated calls replace the collector while preserving the existing timeout, run context and output directory.
+     * @param options Additional options.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTesting(options?: WithTestingOptions): ResourcePromise {
+        const callback = options?.callback;
+        return new ResourcePromiseImpl(this._withTestingInternal(callback), this._client);
+    }
+
+    /** @internal */
+    private async _withTestingTimeoutInternal(timeout: number): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, timeout };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withTestingTimeout',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * Call after `WithTesting``1` or a framework helper that marks the resource for testing.
+     * The existing collector and output context are preserved. The default is no collector deadline.
+     * A finite deadline starts when the collector is scheduled, including any wait for resource completion
+     * inside it. It does not limit resource startup or execution, and overall run cancellation still applies.
+     * @param timeout The collector timeout in milliseconds; -1 disables the collector deadline.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withTestingTimeout(timeout: number): ResourcePromise {
+        return new ResourcePromiseImpl(this._withTestingTimeoutInternal(timeout), this._client);
     }
 
     /** @internal */
@@ -55526,7 +60376,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * @param callback The callback to execute when the step runs.
      * @param options Additional options.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineStepFactory(stepName: string, callback: (arg: PipelineStepContext) => Promise<void>, options?: WithPipelineStepFactoryOptions): ResourcePromise {
         const dependsOn = options?.dependsOn;
@@ -55555,7 +60404,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * Registers a callback to be executed during the pipeline configuration phase, allowing modification of step dependencies and relationships.
      * @param callback The callback function to execute during the configuration phase.
      * @returns The resource builder for chaining.
-     * @experimental
      */
     withPipelineConfiguration(callback: (obj: PipelineConfigurationContext) => Promise<void>): ResourcePromise {
         return new ResourcePromiseImpl(this._withPipelineConfigurationInternal(callback), this._client);
@@ -56100,6 +60948,9 @@ const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePr
     ["withPersistentLifetime"]: () => ResourcePromiseImpl,
     ["withLifetimeOf"]: () => ResourcePromiseImpl,
     ["withParentProcessLifetime"]: () => ResourcePromiseImpl,
+    ["withSerializedAnnotation"]: () => ResourcePromiseImpl,
+    ["getSerializedAnnotation"]: null,
+    ["hasSerializedAnnotation"]: null,
     ["withUrls"]: () => ResourcePromiseImpl,
     ["withUrl"]: () => ResourcePromiseImpl,
     ["withUrlForEndpoint"]: () => ResourcePromiseImpl,
@@ -56113,12 +60964,18 @@ const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePr
     ["withRelationship"]: () => ResourcePromiseImpl,
     ["withParentRelationship"]: () => ResourcePromiseImpl,
     ["withChildRelationship"]: () => ResourcePromiseImpl,
+    ["withResourceTypeDisplayName"]: () => ResourcePromiseImpl,
     ["withIconName"]: () => ResourcePromiseImpl,
     ["excludeFromMcp"]: () => ResourcePromiseImpl,
     ["withHidden"]: () => ResourcePromiseImpl,
     ["withHiddenOnCompletion"]: () => ResourcePromiseImpl,
     ["runAsContainerImage"]: () => ResourcePromiseImpl,
+    ["withTrait"]: () => ResourcePromiseImpl,
+    ["withTags"]: () => ResourcePromiseImpl,
+    ["withDisplayOrder"]: () => ResourcePromiseImpl,
     ["withTerminal"]: () => ResourcePromiseImpl,
+    ["withTesting"]: () => ResourcePromiseImpl,
+    ["withTestingTimeout"]: () => ResourcePromiseImpl,
     ["withPipelineStepFactory"]: () => ResourcePromiseImpl,
     ["withPipelineConfiguration"]: () => ResourcePromiseImpl,
     ["getResourceName"]: null,
@@ -56166,11 +61023,24 @@ export interface ResourceWithArgs {
      */
     withArgs(args: string[]): ResourceWithArgsPromise;
     /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ResourceWithArgsPromise;
+    /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
      * @returns The resource builder.
      */
     withArgsCallback(callback: (obj: CommandLineArgsCallbackContext) => Promise<void>): ResourceWithArgsPromise;
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ResourceWithArgsPromise;
 }
 
 export interface ResourceWithArgsPromise extends PromiseLike<ResourceWithArgs> {
@@ -56181,11 +61051,24 @@ export interface ResourceWithArgsPromise extends PromiseLike<ResourceWithArgs> {
      */
     withArgs(args: string[]): ResourceWithArgsPromise;
     /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ResourceWithArgsPromise;
+    /**
      * Adds a callback to be executed with a list of command-line arguments when a resource is started.
      * @param callback A callback that allows for deferred execution for computing arguments. This runs after resources have been allocated by the orchestrator and allows access to other resources to resolve computed data, e.g. connection strings, ports.
      * @returns The resource builder.
      */
     withArgsCallback(callback: (obj: CommandLineArgsCallbackContext) => Promise<void>): ResourceWithArgsPromise;
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ResourceWithArgsPromise;
 }
 
 // ============================================================================
@@ -56218,6 +61101,25 @@ class ResourceWithArgsImpl extends ResourceBuilderBase<IResourceWithArgsHandle> 
     }
 
     /** @internal */
+    private async _withArgsReplaceInternal(args: string[]): Promise<ResourceWithArgs> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, args };
+        const result = await this._client.invokeCapability<IResourceWithArgsHandle>(
+            'Aspire.Hosting/withArgsReplace',
+            rpcArgs
+        );
+        return new ResourceWithArgsImpl(result, this._client);
+    }
+
+    /**
+     * Replaces the arguments to be passed to a resource that supports arguments when it is launched.
+     * @param args The arguments to be passed to the resource when it is started.
+     * @returns The resource builder.
+     */
+    withArgsReplace(args: string[]): ResourceWithArgsPromise {
+        return new ResourceWithArgsPromiseImpl(this._withArgsReplaceInternal(args), this._client);
+    }
+
+    /** @internal */
     private async _withArgsCallbackInternal(callback: (obj: CommandLineArgsCallbackContext) => Promise<void>): Promise<ResourceWithArgs> {
         const callbackId = registerCallback(async (objData: unknown) => {
             const objHandle = wrapIfHandle(objData) as CommandLineArgsCallbackContextHandle;
@@ -56241,12 +61143,36 @@ class ResourceWithArgsImpl extends ResourceBuilderBase<IResourceWithArgsHandle> 
         return new ResourceWithArgsPromiseImpl(this._withArgsCallbackInternal(callback), this._client);
     }
 
+    /** @internal */
+    private async _withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable: string, certificateDirectoriesEnvironmentVariable?: string): Promise<ResourceWithArgs> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, certificateBundleEnvironmentVariable };
+        if (certificateDirectoriesEnvironmentVariable !== undefined) rpcArgs.certificateDirectoriesEnvironmentVariable = certificateDirectoriesEnvironmentVariable;
+        const result = await this._client.invokeCapability<IResourceWithArgsHandle>(
+            'Aspire.Hosting/withCertificateTrustEnvironment',
+            rpcArgs
+        );
+        return new ResourceWithArgsImpl(result, this._client);
+    }
+
+    /**
+     * Configures environment variables that point to Aspire-managed certificate trust paths.
+     * @param certificateBundleEnvironmentVariable The environment variable that receives the certificate bundle path.
+     * @param options Additional options.
+     * @returns The resource builder.
+     */
+    withCertificateTrustEnvironment(certificateBundleEnvironmentVariable: string, options?: WithCertificateTrustEnvironmentOptions): ResourceWithArgsPromise {
+        const certificateDirectoriesEnvironmentVariable = options?.certificateDirectoriesEnvironmentVariable;
+        return new ResourceWithArgsPromiseImpl(this._withCertificateTrustEnvironmentInternal(certificateBundleEnvironmentVariable, certificateDirectoriesEnvironmentVariable), this._client);
+    }
+
 }
 
 /** @internal */
 const ResourceWithArgsPromiseImpl = $aspireCreateFluentPromiseClass<ResourceWithArgs, ResourceWithArgsPromise>((): $aspireFluentPromiseTransitions => ({
     ["withArgs"]: () => ResourceWithArgsPromiseImpl,
+    ["withArgsReplace"]: () => ResourceWithArgsPromiseImpl,
     ["withArgsCallback"]: () => ResourceWithArgsPromiseImpl,
+    ["withCertificateTrustEnvironment"]: () => ResourceWithArgsPromiseImpl,
 }));
 
 // ============================================================================
@@ -56523,9 +61449,12 @@ export interface ResourceWithEndpoints {
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ResourceWithEndpointsPromise;
     /**
@@ -56608,7 +61537,6 @@ export interface ResourceWithEndpoints {
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ResourceWithEndpointsPromise;
     /**
@@ -56625,9 +61553,12 @@ export interface ResourceWithEndpointsPromise extends PromiseLike<ResourceWithEn
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ResourceWithEndpointsPromise;
     /**
@@ -56710,7 +61641,6 @@ export interface ResourceWithEndpointsPromise extends PromiseLike<ResourceWithEn
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ResourceWithEndpointsPromise;
     /**
@@ -56748,9 +61678,12 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
      *
      * This method adds an `McpServerEndpointAnnotation` to the resource, enabling the Aspire tooling
      * to discover and proxy the MCP server exposed by the resource.
+     * It does not create an endpoint, start an MCP server, or configure its transport or authentication.
+     * The resource must already expose an MCP server at the selected endpoint and path.
+     * Endpoint selection and URL resolution occur when tooling consumes the annotation, not when this method is called.
+     * A missing selected endpoint causes resolution to throw a `DistributedApplicationException`.
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withMcpServer(options?: WithMcpServerOptions): ResourceWithEndpointsPromise {
         const path = options?.path;
@@ -57114,7 +62047,6 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
     /**
      * Adds an HTTP health probe to the resource
      * @param options Additional options.
-     * @experimental
      */
     withHttpProbe(probeType: ProbeType, options?: WithHttpProbeOptions): ResourceWithEndpointsPromise {
         const path = options?.path;
@@ -57218,7 +62150,7 @@ export interface ResourceWithEnvironment {
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -57257,7 +62189,6 @@ export interface ResourceWithEnvironment {
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ResourceWithEnvironmentPromise;
     /**
@@ -57269,7 +62200,6 @@ export interface ResourceWithEnvironment {
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ResourceWithEnvironmentPromise;
     /**
@@ -57336,7 +62266,7 @@ export interface ResourceWithEnvironmentPromise extends PromiseLike<ResourceWith
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -57375,7 +62305,6 @@ export interface ResourceWithEnvironmentPromise extends PromiseLike<ResourceWith
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ResourceWithEnvironmentPromise;
     /**
@@ -57387,7 +62316,6 @@ export interface ResourceWithEnvironmentPromise extends PromiseLike<ResourceWith
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ResourceWithEnvironmentPromise;
     /**
@@ -57553,7 +62481,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
      * Args = args,
      * TrustDeveloperCertificate = false,
      * });
-     * var project = builder.AddProject<MyService>("my-service")
+     * var project = builder.AddDotnetProject("my-service", "../MyService/MyService.csproj")
      * .WithDeveloperCertificateTrust(true);
      * ```
      * @param trust Indicates whether the developer certificate should be treated as trusted.
@@ -57620,7 +62548,6 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
      * ```
      * @param options Additional options.
      * @returns The resource builder.
-     * @experimental
      */
     withHttpsDeveloperCertificate(options?: WithHttpsDeveloperCertificateOptions): ResourceWithEnvironmentPromise {
         let password = options?.password;
@@ -57646,7 +62573,6 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
      * .WithoutHttpsCertificate();
      * ```
      * @returns The resource builder.
-     * @experimental
      */
     withoutHttpsCertificate(): ResourceWithEnvironmentPromise {
         return new ResourceWithEnvironmentPromiseImpl(this._withoutHttpsCertificateInternal(), this._client);
@@ -57996,6 +62922,18 @@ class TestPromiseCollisionResourcePromiseImpl extends ResourceBuilderBase<ITestP
 }
 
 // ============================================================================
+// Entry Point Functions
+// ============================================================================
+
+export async function getStaticNullableStringAsync(client: AspireClientRpc): Promise<string | null> {
+    const rpcArgs: Record<string, unknown> = {  };
+    return await client.invokeCapability<string | null>(
+        'Aspire.Hosting.CodeGeneration.TypeScript.Tests/getStaticNullableStringAsync',
+        rpcArgs
+    );
+}
+
+// ============================================================================
 // Connection Helper
 // ============================================================================
 
@@ -58181,14 +63119,17 @@ registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceLo
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceNotificationService', (handle, client) => new ResourceNotificationServiceImpl(handle as ResourceNotificationServiceHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceReadyEvent', (handle, client) => new ResourceReadyEventImpl(handle as ResourceReadyEventHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent', (handle, client) => new ResourceStoppedEventImpl(handle as ResourceStoppedEventHandle, client));
+registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext', (handle, client) => new ResourceTestingContextImpl(handle as ResourceTestingContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext', (handle, client) => new ResourceUrlsCallbackContextImpl(handle as ResourceUrlsCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor', (handle, client) => new ResourceUrlsEditorImpl(handle as ResourceUrlsEditorHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext', (handle, client) => new TestCallbackContextImpl(handle as TestCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext', (handle, client) => new TestCollectionContextImpl(handle as TestCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext', (handle, client) => new TestEnvironmentContextImpl(handle as TestEnvironmentContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestHandlePropertyContext', (handle, client) => new TestHandlePropertyContextImpl(handle as TestHandlePropertyContextHandle, client));
+registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext', (handle, client) => new TestingContextImpl(handle as TestingContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext', (handle, client) => new TestMutableCollectionContextImpl(handle as TestMutableCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext', (handle, client) => new TestResourceContextImpl(handle as TestResourceContextHandle, client));
+registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext', (handle, client) => new TestReturnValueContextImpl(handle as TestReturnValueContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.UpdateCommandStateContext', (handle, client) => new UpdateCommandStateContextImpl(handle as UpdateCommandStateContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.IAspireStore', (handle, client) => new AspireStoreImpl(handle as IAspireStoreHandle, client));
 registerHandleWrapper('Microsoft.Extensions.Configuration.Abstractions/Microsoft.Extensions.Configuration.IConfiguration', (handle, client) => new ConfigurationImpl(handle as IConfigurationHandle, client));

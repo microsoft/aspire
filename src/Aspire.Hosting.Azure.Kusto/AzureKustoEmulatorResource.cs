@@ -12,6 +12,9 @@ namespace Aspire.Hosting.Azure;
 /// </summary>
 public class AzureKustoEmulatorResource : ContainerResource, IResourceWithConnectionString, IContainerProjection<AzureKustoClusterResource, AzureKustoEmulatorResource>
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Data Explorer Emulator";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureKustoEmulatorResource"/> class.
     /// </summary>

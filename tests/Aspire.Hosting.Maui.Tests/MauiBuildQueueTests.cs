@@ -6,6 +6,8 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Maui.Annotations;
 using Aspire.Hosting.Maui.Lifecycle;
+using Aspire.Hosting.Tests;
+using Aspire.Hosting.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -20,7 +22,7 @@ namespace Aspire.Hosting.Maui.Tests;
 /// <see cref="MauiBuildQueueEventSubscriber.RunBuildAsync"/> with a
 /// controllable <see cref="TaskCompletionSource"/> per resource.
 /// </summary>
-public class MauiBuildQueueTests
+public class MauiBuildQueueTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public void BuildQueueAnnotation_SemaphoreInitializedToOne()
@@ -121,27 +123,13 @@ public class MauiBuildQueueTests
 
         await env.Subscriber.WaitForBuildStartedAsync(env.Android);
 
-        var queuedSeen = new TaskCompletionSource<bool>();
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-
-        _ = Task.Run(async () =>
-        {
-            await foreach (var evt in env.NotificationService.WatchAsync(cts.Token))
-            {
-                if (evt.Resource.Name == env.MacCatalyst.Name && evt.Snapshot.State?.Text == "Queued")
-                {
-                    queuedSeen.TrySetResult(true);
-                    return;
-                }
-            }
-        }, cts.Token);
+        var queuedSeen = WaitForStateAsync(env, env.MacCatalyst, "Queued");
 
         var task2 = Task.Run(() => env.Eventing.PublishAsync(
             new BeforeResourceStartedEvent(env.MacCatalyst, env.Services),
             CancellationToken.None));
 
-        var result = await queuedSeen.Task.DefaultTimeout();
-        Assert.True(result);
+        await queuedSeen;
 
         // Clean up: complete both builds and await their tasks.
         env.Subscriber.CompleteBuild(env.Android);
@@ -155,27 +143,13 @@ public class MauiBuildQueueTests
     {
         await using var env = await BuildQueueTestEnvironment.CreateAsync();
 
-        var buildingSeen = new TaskCompletionSource<bool>();
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-
-        _ = Task.Run(async () =>
-        {
-            await foreach (var evt in env.NotificationService.WatchAsync(cts.Token))
-            {
-                if (evt.Resource.Name == env.Android.Name && evt.Snapshot.State?.Text == "Building")
-                {
-                    buildingSeen.TrySetResult(true);
-                    return;
-                }
-            }
-        }, cts.Token);
+        var buildingSeen = WaitForStateAsync(env, env.Android, "Building");
 
         var eventTask = Task.Run(() => env.Eventing.PublishAsync(
             new BeforeResourceStartedEvent(env.Android, env.Services),
             CancellationToken.None));
 
-        var result = await buildingSeen.Task.DefaultTimeout();
-        Assert.True(result);
+        await buildingSeen;
 
         env.Subscriber.CompleteBuild(env.Android);
         await eventTask.DefaultTimeout();
@@ -548,6 +522,57 @@ public class MauiBuildQueueTests
         Assert.Equal(0, annotation!.BuildSemaphore.CurrentCount);
 
         // Clean up: complete Android build.
+        env.Subscriber.CompleteBuild(env.Android);
+        await task1.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task CancelQueuedResource_BeforeSemaphoreWait_ThrowsOperationCanceledException()
+    {
+        await using var env = await BuildQueueTestEnvironment.CreateAsync();
+
+        // Hold the semaphore with Android.
+        var task1 = Task.Run(() => env.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(env.Android, env.Services),
+            CancellationToken.None));
+
+        await env.Subscriber.WaitForBuildStartedAsync(env.Android);
+
+        // Command state callbacks run synchronously while the "Queued" snapshot is published, which is
+        // after the handler registers its cancellation source but before it waits on the semaphore.
+        // Cancelling from there deterministically hits the already-cancelled SemaphoreSlim.WaitAsync path.
+        var cancelledWhileQueued = false;
+        env.MacCatalyst.Annotations.Add(new ResourceCommandAnnotation(
+            name: "cancel-when-queued",
+            displayName: "Cancel when queued",
+            updateState: context =>
+            {
+                if (context.ResourceSnapshot.State?.Text == "Queued" && !cancelledWhileQueued)
+                {
+                    cancelledWhileQueued = env.CancelResource(env.MacCatalyst.Name);
+                }
+
+                return ResourceCommandState.Hidden;
+            },
+            executeCommand: _ => Task.FromResult(CommandResults.Success()),
+            displayDescription: null,
+            parameter: null,
+            confirmationMessage: null,
+            iconName: null,
+            iconVariant: null,
+            isHighlighted: false));
+
+        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => env.Eventing.PublishAsync(
+                new BeforeResourceStartedEvent(env.MacCatalyst, env.Services),
+                CancellationToken.None).DefaultTimeout());
+
+        Assert.True(cancelledWhileQueued);
+        Assert.IsType<OperationCanceledException>(ex);
+
+        Assert.True(env.Parent.TryGetLastAnnotation<MauiBuildQueueAnnotation>(out var annotation));
+        Assert.Equal(0, annotation!.BuildSemaphore.CurrentCount);
+
         env.Subscriber.CompleteBuild(env.Android);
         await task1.DefaultTimeout();
     }
@@ -1107,6 +1132,48 @@ public class MauiBuildQueueTests
         Assert.Equal(1, annotation!.BuildSemaphore.CurrentCount);
     }
 
+    [Fact]
+    public async Task SelectedTargetArgument_IsAppliedToSerializedBuildAndLaunch()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
+        File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
+
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
+        var android = maui.AddAndroidEmulator("android").Resource;
+        var selection = Assert.Single(android.Annotations.OfType<SelectedEmulatorAnnotation>());
+        selection.SelectedId = "emulator-5556";
+
+        var buildInfo = Assert.Single(android.Annotations.OfType<MauiBuildInfoAnnotation>());
+        var buildArgs = MauiBuildQueueEventSubscriber.GetBuildArguments(android, buildInfo);
+        var launchArgs = await ArgumentEvaluator.GetArgumentListAsync(android);
+
+        Assert.Equal(["build", tempFile, "-f", "net10.0-android", "--configuration", "Debug", "-p:AdbTarget=-s emulator-5556"], buildArgs);
+        Assert.Equal(["run", "-f", "net10.0-android", "-p:AdbTarget=-s emulator-5556"], launchArgs);
+    }
+
+    [Fact]
+    public async Task SelectedIOSSimulatorArgument_IsAppliedToSerializedBuildAndLaunch()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
+        File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
+
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
+        var iosSimulator = maui.AddiOSSimulator("ios-simulator").Resource;
+        var selection = Assert.Single(iosSimulator.Annotations.OfType<SelectedEmulatorAnnotation>());
+        selection.SelectedId = "E25BBE37-69BA-4720-B6FD-D54C97791E79";
+
+        var buildInfo = Assert.Single(iosSimulator.Annotations.OfType<MauiBuildInfoAnnotation>());
+        var buildArgs = MauiBuildQueueEventSubscriber.GetBuildArguments(iosSimulator, buildInfo);
+        var launchArgs = await ArgumentEvaluator.GetArgumentListAsync(iosSimulator);
+
+        Assert.Equal(["build", tempFile, "-f", "net10.0-ios", "--configuration", "Debug", "-p:_DeviceName=:v2:udid=E25BBE37-69BA-4720-B6FD-D54C97791E79"], buildArgs);
+        Assert.Equal(["run", "-f", "net10.0-ios", "-p:_DeviceName=:v2:udid=E25BBE37-69BA-4720-B6FD-D54C97791E79"], launchArgs);
+    }
+
     private static void AddOriginalStopCommand(IResource resource, Action? onExecute = null)
     {
         AddOriginalStopCommand(resource, _ =>
@@ -1157,17 +1224,10 @@ public class MauiBuildQueueTests
         };
     }
 
-    private static async Task WaitForStateAsync(BuildQueueTestEnvironment env, IResource resource, string state)
-    {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await foreach (var evt in env.NotificationService.WatchAsync(cts.Token))
-        {
-            if (evt.Resource.Name == resource.Name && evt.Snapshot.State?.Text == state)
-            {
-                return;
-            }
-        }
-    }
+    // Bound only by DefaultTimeout (30s on CI). A separate wall-clock budget for the watch would
+    // expire before the state is published when a CI runner is starved.
+    private static Task WaitForStateAsync(BuildQueueTestEnvironment env, IResource resource, string state) =>
+        env.NotificationService.WaitForResourceAsync(resource.Name, evt => evt.Snapshot.State?.Text == state).DefaultTimeout();
 
     private static FakeTimeProvider ConfigureLaunchHandoffTimeout(MauiBuildQueueEventSubscriber subscriber)
     {

@@ -124,12 +124,17 @@ To configure `Confluent.Kafka` builders (for example to setup custom serializers
 
 You can refer to [`ProducerBuilder<TKey, TValue>`](https://docs.confluent.io/platform/current/clients/confluent-kafka-dotnet/_site/api/Confluent.Kafka.ProducerBuilder-2.html) and [`ConsumerBuilder<TKey, TValue>`](https://docs.confluent.io/platform/current/clients/confluent-kafka-dotnet/_site/api/Confluent.Kafka.ConsumerBuilder-2.html) api documentation for more information.
 
+## Kafka telemetry changes
+
+The Kafka client instrumentation follows [OpenTelemetry messaging semantic conventions v1.45.0](https://github.com/open-telemetry/semantic-conventions/tree/v1.45.0/docs/messaging). Upgrading to this schema introduces **breaking changes to Kafka metric names, attributes, and span names and kinds**. Existing dashboards, alerts, and queries may need updating. Public .NET registration APIs and settings are unchanged.
+
 ## AppHost extensions
 
 In your AppHost project, install the `Aspire.Hosting.Kafka` library with [NuGet](https://www.nuget.org):
 
 ```dotnetcli
 dotnet add package Aspire.Hosting.Kafka
+dotnet add package Aspire.Hosting.Dotnet
 ```
 
 Then, in the _AppHost.cs_ file of `AppHost`, register an Apache Kafka container and consume the connection using the following methods:
@@ -137,7 +142,7 @@ Then, in the _AppHost.cs_ file of `AppHost`, register an Apache Kafka container 
 ```csharp
 var messaging = builder.AddKafka("messaging");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(messaging);
 ```
 

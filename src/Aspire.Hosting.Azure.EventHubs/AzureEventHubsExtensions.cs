@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Text;
 using System.Text.Json;
@@ -56,6 +55,7 @@ public static class AzureEventHubsExtensions
 
             // Check if this Event Hubs has a private endpoint (via annotation)
             var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+            var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
             var eventHubsNamespace = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
                 (identifier, name) =>
@@ -79,10 +79,13 @@ public static class AzureEventHubsExtensions
                         {
                             Name = skuParameter
                         },
-                        // When using private endpoints, disable public network access.
-                        PublicNetworkAccess = hasPrivateEndpoint
-                            ? AzureProvisioning.EventHubsPublicNetworkAccess.Disabled
-                            : AzureProvisioning.EventHubsPublicNetworkAccess.Enabled,
+                        // An Enforced perimeter association secures the namespace by perimeter, which still allows
+                        // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                        PublicNetworkAccess = isSecuredByPerimeter
+                            ? AzureProvisioning.EventHubsPublicNetworkAccess.SecuredByPerimeter
+                            : hasPrivateEndpoint
+                                ? AzureProvisioning.EventHubsPublicNetworkAccess.Disabled
+                                : AzureProvisioning.EventHubsPublicNetworkAccess.Enabled,
                         Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                     };
                     return resource;
@@ -224,6 +227,7 @@ public static class AzureEventHubsExtensions
     /// </summary>
     /// <ats-summary>Configures the Azure Event Hubs resource to run with the local emulator</ats-summary>
     /// <remarks>
+    /// The emulator starts after its backing Azurite instance is healthy.
     /// This version of the package defaults to the <inheritdoc cref="EventHubsEmulatorContainerImageTags.Tag"/> tag of the <inheritdoc cref="EventHubsEmulatorContainerImageTags.Registry"/>/<inheritdoc cref="EventHubsEmulatorContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The Azure Event Hubs resource builder.</param>
@@ -243,7 +247,7 @@ public static class AzureEventHubsExtensions
     ///    .RunAsEmulator()
     ///    .AddEventHub("hub");
     ///
-    /// builder.AddProject&lt;Projects.InventoryService&gt;()
+    /// builder.AddDotnetProject("inventoryservice", "../InventoryService/InventoryService.csproj")
     ///        .WithReference(eventHub);
     ///
     /// builder.Build().Run();
@@ -292,6 +296,9 @@ public static class AzureEventHubsExtensions
                 {
                     storageResource = storageResource.RunAsEmulator();
                 }
+
+                // Azurite must be healthy before the emulator starts or its startup retries can be exhausted.
+                container.WaitFor(storageResource);
 
                 // RunAsEmulator() can be followed by custom model configuration so we need to delay the creation of the Config.json file
                 // until all resources are about to be prepared and annotations can't be updated anymore.
@@ -506,7 +513,7 @@ public static class AzureEventHubsExtensions
     ///
     /// var eventHubs = builder.AddAzureEventHubs("eventHubs");
     ///
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithRoleAssignments(eventHubs, EventHubsBuiltInRole.AzureEventHubsDataSender)
     ///   .WithReference(eventHubs);
     /// </code>

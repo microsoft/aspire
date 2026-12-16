@@ -152,7 +152,11 @@ public static class DurableTaskResourceExtensions
                .WithEndpoint("grpc", endpoint => endpoint.Transport = "http2")
                .WithHttpEndpoint(name: "http", targetPort: 8081)
                .WithHttpEndpoint(name: "dashboard", targetPort: 8082)
-               .WithUrlForEndpoint("dashboard", c => c.DisplayText = "Scheduler Dashboard");
+               .WithUrlForEndpoint("dashboard", c =>
+               {
+                   c.DisplayText = "Manage";
+                   c.DisplayOrder = 1;
+               });
 
         return builder.RunAsContainerImage<DurableTaskSchedulerResource, DurableTaskSchedulerEmulatorResource>(
             $"{DurableTaskSchedulerEmulatorContainerImageTags.Registry}/{DurableTaskSchedulerEmulatorContainerImageTags.Image}:{DurableTaskSchedulerEmulatorContainerImageTags.Tag}",
@@ -222,7 +226,7 @@ public static class DurableTaskResourceExtensions
                 var notifications = e.Services.GetRequiredService<ResourceNotificationService>();
 
                 var url = builder.Resource.IsEmulator
-                    ? await ReferenceExpression.Create($"{r.Parent.EmulatorDashboardEndpoint}/subscriptions/default/schedulers/default/taskhubs/{r.TaskHubName}").GetValueAsync(ct).ConfigureAwait(false)
+                    ? await ReferenceExpression.Create($"{r.Parent.EmulatorDashboardEndpoint}/subscriptions/local/schedulers/emulator/taskhubs/{r.TaskHubName}/orchestrations").GetValueAsync(ct).ConfigureAwait(false)
                     : null;
 
                 await notifications.PublishUpdateAsync(r, snapshot => snapshot with

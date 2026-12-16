@@ -73,6 +73,66 @@ function Get-CombinedProcessOutput
     return "$stdout$stderr"
 }
 
+function Write-DiagnosticMessage
+{
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Message
+    )
+
+    Write-Host "[$([DateTimeOffset]::UtcNow.ToString('O'))] $Message"
+}
+
+function Write-DiagnosticFileTail
+{
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Description
+    )
+
+    if (-not (Test-Path $Path))
+    {
+        Write-DiagnosticMessage "$Description does not exist at '$Path'."
+        return
+    }
+
+    Write-DiagnosticMessage "$Description tail from '$Path':"
+    Get-Content -Path $Path -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "| $_" }
+}
+
+function Write-AspireProcessSnapshot
+{
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$RootProcessId
+    )
+
+    Write-DiagnosticMessage "Process snapshot after timeout; launched CLI PID is $RootProcessId."
+
+    try
+    {
+        $processes = Get-Process -ErrorAction SilentlyContinue |
+            Where-Object { $_.Id -eq $RootProcessId -or $_.ProcessName -match '^(aspire|dcp|dotnet|node|npm|pwsh)$' } |
+            Select-Object Id, ProcessName, StartTime, CPU, Responding
+
+        if ($processes)
+        {
+            Write-Host ($processes | Format-Table -AutoSize | Out-String -Width 240)
+        }
+        else
+        {
+            Write-Host 'No matching Aspire-related processes were found.'
+        }
+    }
+    catch
+    {
+        Write-Warning "Failed to capture process snapshot: $($_.Exception.Message)"
+    }
+}
+
 function Invoke-DetachedAspireCommand
 {
     param(
@@ -104,6 +164,9 @@ function Invoke-DetachedAspireCommand
     $arguments += @('--format', 'json', '--non-interactive', '--nologo')
 
     $startedAt = Get-Date
+    Write-DiagnosticMessage "${TemplateId}: invoking 'aspire $($arguments -join ' ')' in '$WorkingDirectory'."
+    Write-DiagnosticMessage "${TemplateId}: stdout -> '$stdoutPath'; stderr -> '$stderrPath'."
+
     $process = Start-Process -FilePath 'aspire' `
         -ArgumentList $arguments `
         -WorkingDirectory $WorkingDirectory `
@@ -111,19 +174,37 @@ function Invoke-DetachedAspireCommand
         -RedirectStandardError $stderrPath `
         -PassThru
 
-    try
+    Write-DiagnosticMessage "${TemplateId}: Start-Process returned PID $($process.Id) for 'aspire $Command'."
+
+    $nextHeartbeatSeconds = 30
+    while (-not $process.WaitForExit(1000))
     {
-        $process | Wait-Process -Timeout $TimeoutSeconds -ErrorAction Stop
-    }
-    catch
-    {
-        if (-not $process.HasExited)
+        $elapsed = (Get-Date) - $startedAt
+        if ($elapsed.TotalSeconds -ge $TimeoutSeconds)
         {
-            $process | Stop-Process -Force -ErrorAction SilentlyContinue
+            Write-Warning "${TemplateId}: aspire $Command PID $($process.Id) did not exit within $TimeoutSeconds seconds."
+            Write-DiagnosticFileTail -Path $stdoutPath -Description "aspire $Command stdout"
+            Write-DiagnosticFileTail -Path $stderrPath -Description "aspire $Command stderr"
+            Write-AspireProcessSnapshot -RootProcessId $process.Id
+
+            if (-not $process.HasExited)
+            {
+                Write-DiagnosticMessage "${TemplateId}: force-stopping aspire $Command PID $($process.Id)."
+                $process | Stop-Process -Force -ErrorAction SilentlyContinue
+                [void]$process.WaitForExit(5000)
+            }
+
+            throw "${TemplateId}: aspire $Command did not exit within $TimeoutSeconds seconds."
         }
 
-        throw "${TemplateId}: aspire $Command did not exit within $TimeoutSeconds seconds."
+        if ($elapsed.TotalSeconds -ge $nextHeartbeatSeconds)
+        {
+            Write-DiagnosticMessage "${TemplateId}: aspire $Command PID $($process.Id) is still running after $([math]::Round($elapsed.TotalSeconds, 1)) seconds."
+            $nextHeartbeatSeconds += 30
+        }
     }
+
+    Write-DiagnosticMessage "${TemplateId}: aspire $Command PID $($process.Id) exited with code $($process.ExitCode) after $([math]::Round(((Get-Date) - $startedAt).TotalSeconds, 1)) seconds."
 
     $output = Get-CombinedProcessOutput -StdOutPath $stdoutPath -StdErrPath $stderrPath
     Set-Content -Path $combinedPath -Value $output -Encoding utf8
@@ -156,6 +237,139 @@ function Invoke-DetachedAspireCommand
     return (Get-Date) - $startedAt
 }
 
+function Wait-AspireResource
+{
+    param(
+        [string]$ResourceName,
+        [string]$Phase,
+        [string]$TemplateId,
+        [string]$WorkingDirectory,
+        [string]$DiagnosticsDirectory,
+        [int]$TimeoutSeconds
+    )
+
+    $sanitizedResourceName = $ResourceName -replace '[^A-Za-z0-9_.-]', '_'
+    $prefix = if ($Phase -eq 'run') { 'aspire-wait-run' } else { 'aspire-wait' }
+    $stdoutPath = Join-Path $DiagnosticsDirectory "$prefix-${sanitizedResourceName}.stdout.log"
+    $stderrPath = Join-Path $DiagnosticsDirectory "$prefix-${sanitizedResourceName}.stderr.log"
+    $combinedPath = Join-Path $DiagnosticsDirectory "$prefix-${sanitizedResourceName}.log"
+
+    Write-DiagnosticMessage "${TemplateId}: invoking aspire wait for resource '$ResourceName' after $Phase."
+    $process = Start-Process -FilePath 'aspire' `
+        -ArgumentList @('wait', $ResourceName, '--status', 'up', '--timeout', $TimeoutSeconds) `
+        -WorkingDirectory $WorkingDirectory `
+        -RedirectStandardOutput $stdoutPath `
+        -RedirectStandardError $stderrPath `
+        -Wait `
+        -PassThru
+    Write-DiagnosticMessage "${TemplateId}: aspire wait for resource '$ResourceName' after $Phase returned with exit code $($process.ExitCode)."
+
+    $output = Get-CombinedProcessOutput -StdOutPath $stdoutPath -StdErrPath $stderrPath
+    Set-Content -Path $combinedPath -Value $output -Encoding utf8
+
+    if ($process.ExitCode -ne 0)
+    {
+        try
+        {
+            # Capture installer logs before stopping the AppHost; they can explain
+            # why a dependent resource entered FailedToStart.
+            $logsFile = if ($Phase -eq 'run') { 'aspire-run-resource-logs.log' } else { 'aspire-resource-logs.log' }
+            aspire logs --include-hidden *>&1 |
+                Out-File -FilePath (Join-Path $DiagnosticsDirectory $logsFile) -Encoding utf8
+        }
+        catch
+        {
+            Write-Warning "${TemplateId}: failed to capture resource logs: $($_.Exception.Message)"
+        }
+
+        throw "${TemplateId}: aspire wait for resource $ResourceName failed with exit code $($process.ExitCode)."
+    }
+}
+
+function Wait-GoFrontend
+{
+    param(
+        [string]$TemplateId,
+        [string]$Phase,
+        [string]$WorkingDirectory,
+        [string]$DiagnosticsDirectory,
+        [int]$TimeoutSeconds
+    )
+
+    $stdoutPath = Join-Path $DiagnosticsDirectory "aspire-describe-$Phase-frontend.stdout.json"
+    $stderrPath = Join-Path $DiagnosticsDirectory "aspire-describe-$Phase-frontend.stderr.log"
+
+    try
+    {
+        $process = Start-Process -FilePath 'aspire' `
+            -ArgumentList @('describe', 'frontend', '--format', 'json') `
+            -WorkingDirectory $WorkingDirectory `
+            -RedirectStandardOutput $stdoutPath `
+            -RedirectStandardError $stderrPath `
+            -Wait `
+            -PassThru
+        if ($process.ExitCode -ne 0)
+        {
+            $output = Get-CombinedProcessOutput -StdOutPath $stdoutPath -StdErrPath $stderrPath
+            throw "${TemplateId}: aspire describe frontend failed with exit code $($process.ExitCode). Output: $output"
+        }
+
+        # Describe returns { resources: [{ urls: [{ url: "http://..." }] }] }.
+        $description = Get-Content -Raw $stdoutPath | ConvertFrom-Json
+        $url = $description.resources | ForEach-Object { $_.urls } |
+            Where-Object { $_.url -like 'http://*' } | ForEach-Object { $_.url } | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace($url))
+        {
+            throw "${TemplateId}: aspire describe frontend did not return an HTTP URL."
+        }
+
+        # Running means the process started, not that Vite is listening. Wait for
+        # an HTTP response before stopping, so npm installation has really finished.
+        $elapsed = [System.Diagnostics.Stopwatch]::StartNew()
+        $lastFailure = 'No response received.'
+        do
+        {
+            try
+            {
+                $requestTimeout = [math]::Max(1, [math]::Min(5, [math]::Ceiling($TimeoutSeconds - $elapsed.Elapsed.TotalSeconds)))
+                $response = Invoke-WebRequest -Uri $url -TimeoutSec $requestTimeout -SkipHttpErrorCheck
+                if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 400)
+                {
+                    Write-DiagnosticMessage "${TemplateId}: frontend responded at '$url'."
+                    return
+                }
+                $lastFailure = "HTTP $($response.StatusCode)"
+            }
+            catch
+            {
+                $lastFailure = $_.Exception.Message
+            }
+
+            if ($elapsed.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+            {
+                Start-Sleep -Seconds 1
+            }
+        }
+        while ($elapsed.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+
+        throw "${TemplateId}: frontend at '$url' did not respond within $TimeoutSeconds seconds. Last failure: $lastFailure"
+    }
+    catch
+    {
+        try
+        {
+            $logsFile = if ($Phase -eq 'run') { 'aspire-run-resource-logs.log' } else { 'aspire-resource-logs.log' }
+            aspire logs --include-hidden *>&1 |
+                Out-File -FilePath (Join-Path $DiagnosticsDirectory $logsFile) -Encoding utf8
+        }
+        catch
+        {
+            Write-Warning "${TemplateId}: failed to capture resource logs: $($_.Exception.Message)"
+        }
+        throw
+    }
+}
+
 $validationRootPath = Get-ValidationRoot
 Remove-Item -Recurse -Force $validationRootPath -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $validationRootPath -Force | Out-Null
@@ -170,6 +384,13 @@ $templates = @(
         TemplateId = 'aspire-starter'
         ProjectName = 'AspireCliCsStarterSmoke'
         ExpectedResources = @('apiservice')
+    },
+    @{
+        TemplateId = 'aspire-go-starter'
+        ProjectName = 'AspireCliGoStarterSmoke'
+        # Hosted macOS/Windows runners have no Linux container runtime. Keep full Redis
+        # readiness on Linux; the other runners exercise the supported cache-free starter.
+        ExpectedResources = $(if ($IsLinux) { @('app', 'frontend', 'cache') } else { @('app', 'frontend') })
     }
 )
 
@@ -196,12 +417,23 @@ foreach ($template in $templates)
     {
         try
         {
-            aspire new $templateId --name $projectName --output $projectRoot --channel "pr-$PRNumber" --non-interactive --nologo --suppress-agent-init
+            $newStartedAt = Get-Date
+            Write-DiagnosticMessage "${templateId}: invoking aspire new."
+            $templateArguments = @()
+            if ($templateId -eq 'aspire-go-starter')
+            {
+                $templateArguments = @('--use-redis-cache', $(if ($IsLinux) { 'true' } else { 'false' }))
+            }
+            aspire new $templateId --name $projectName --output $projectRoot --channel "pr-$PRNumber" --non-interactive --nologo --suppress-agent-init @templateArguments
+            Write-DiagnosticMessage "${templateId}: aspire new returned after $([math]::Round(((Get-Date) - $newStartedAt).TotalSeconds, 1)) seconds."
 
             Push-Location $projectRoot
             try
             {
+                $addStartedAt = Get-Date
+                Write-DiagnosticMessage "${templateId}: invoking aspire add."
                 aspire add Aspire.Hosting.PostgreSQL --non-interactive --nologo *>&1 | Tee-Object -FilePath $addLogPath
+                Write-DiagnosticMessage "${templateId}: aspire add returned after $([math]::Round(((Get-Date) - $addStartedAt).TotalSeconds, 1)) seconds."
 
                 $runElapsed = Invoke-DetachedAspireCommand `
                     -Command run `
@@ -210,7 +442,20 @@ foreach ($template in $templates)
                     -DiagnosticsDirectory $diagnosticsDir `
                     -TimeoutSeconds $MaxStartupSeconds
 
+                if ($templateId -eq 'aspire-go-starter')
+                {
+                    # The next start reuses this project. Finish the installer before stopping
+                    # so its interrupted npm cleanup cannot race the next npm install.
+                    Wait-AspireResource -ResourceName 'frontend' -Phase 'run' -TemplateId $templateId `
+                        -WorkingDirectory $projectRoot -DiagnosticsDirectory $diagnosticsDir `
+                        -TimeoutSeconds $ResourceReadyTimeoutSeconds
+                    Wait-GoFrontend -TemplateId $templateId -Phase 'run' -WorkingDirectory $projectRoot `
+                        -DiagnosticsDirectory $diagnosticsDir -TimeoutSeconds $ResourceReadyTimeoutSeconds
+                }
+
+                Write-DiagnosticMessage "${templateId}: invoking aspire stop after run."
                 aspire stop --non-interactive --nologo *>&1 | Out-File -FilePath $postRunStopLogPath -Encoding utf8
+                Write-DiagnosticMessage "${templateId}: aspire stop after run returned."
                 Write-Host "$templateId aspire run started in $([math]::Round($runElapsed.TotalSeconds, 2)) seconds."
             }
             finally
@@ -220,7 +465,9 @@ foreach ($template in $templates)
 
             try
             {
+                Write-DiagnosticMessage "${templateId}: invoking pre-start aspire stop."
                 aspire stop *>&1 | Out-File -FilePath $preStartStopLogPath -Encoding utf8
+                Write-DiagnosticMessage "${templateId}: pre-start aspire stop returned."
             }
             catch
             {
@@ -248,6 +495,7 @@ foreach ($template in $templates)
             $resourcesStdErrPath = Join-Path $diagnosticsDir 'aspire-resources.stderr.log'
             $resourcesCombinedPath = Join-Path $diagnosticsDir 'aspire-resources.log'
 
+            Write-DiagnosticMessage "${templateId}: invoking aspire resources."
             $resourcesProcess = Start-Process -FilePath 'aspire' `
                 -ArgumentList @('resources') `
                 -WorkingDirectory $projectRoot `
@@ -255,6 +503,7 @@ foreach ($template in $templates)
                 -RedirectStandardError $resourcesStdErrPath `
                 -Wait `
                 -PassThru
+            Write-DiagnosticMessage "${templateId}: aspire resources returned with exit code $($resourcesProcess.ExitCode)."
 
             $resourcesOutput = Get-CombinedProcessOutput -StdOutPath $resourcesStdOutPath -StdErrPath $resourcesStdErrPath
 
@@ -268,27 +517,15 @@ foreach ($template in $templates)
 
             foreach ($resourceName in $expectedResources)
             {
-                $sanitizedResourceName = $resourceName -replace '[^A-Za-z0-9_.-]', '_'
-                $waitStdOutPath = Join-Path $diagnosticsDir "aspire-wait-${sanitizedResourceName}.stdout.log"
-                $waitStdErrPath = Join-Path $diagnosticsDir "aspire-wait-${sanitizedResourceName}.stderr.log"
-                $waitCombinedPath = Join-Path $diagnosticsDir "aspire-wait-${sanitizedResourceName}.log"
+                Wait-AspireResource -ResourceName $resourceName -Phase 'start' -TemplateId $templateId `
+                    -WorkingDirectory $projectRoot -DiagnosticsDirectory $diagnosticsDir `
+                    -TimeoutSeconds $ResourceReadyTimeoutSeconds
+            }
 
-                $waitProcess = Start-Process -FilePath 'aspire' `
-                    -ArgumentList @('wait', $resourceName, '--status', 'up', '--timeout', $ResourceReadyTimeoutSeconds) `
-                    -WorkingDirectory $projectRoot `
-                    -RedirectStandardOutput $waitStdOutPath `
-                    -RedirectStandardError $waitStdErrPath `
-                    -Wait `
-                    -PassThru
-
-                $waitOutput = Get-CombinedProcessOutput -StdOutPath $waitStdOutPath -StdErrPath $waitStdErrPath
-
-                Set-Content -Path $waitCombinedPath -Value $waitOutput -Encoding utf8
-
-                if ($waitProcess.ExitCode -ne 0)
-                {
-                    throw "${templateId}: aspire wait for resource $resourceName failed with exit code $($waitProcess.ExitCode)."
-                }
+            if ($templateId -eq 'aspire-go-starter')
+            {
+                Wait-GoFrontend -TemplateId $templateId -Phase 'start' -WorkingDirectory $projectRoot `
+                    -DiagnosticsDirectory $diagnosticsDir -TimeoutSeconds $ResourceReadyTimeoutSeconds
             }
 
             Write-Host "$templateId aspire start started in $([math]::Round($startElapsed.TotalSeconds, 2)) seconds."
@@ -307,7 +544,9 @@ foreach ($template in $templates)
             Push-Location $projectRoot
             try
             {
+                Write-DiagnosticMessage "${templateId}: invoking final cleanup aspire stop."
                 aspire stop *>&1 | Out-File -FilePath $stopLogPath -Encoding utf8
+                Write-DiagnosticMessage "${templateId}: final cleanup aspire stop returned."
             }
             catch
             {
@@ -321,6 +560,16 @@ foreach ($template in $templates)
             finally
             {
                 Pop-Location
+            }
+
+            # The diagnostics artifact preserves the generated project but does not need installed
+            # dependencies, so free their disk space here. This removal is best effort: a package
+            # installer can still change node_modules after `aspire stop` returns. The workflow
+            # uploads an archive without node_modules, so it does not depend on this removal.
+            foreach ($relativeDependencyPath in @('node_modules', 'frontend/node_modules'))
+            {
+                $dependencyPath = Join-Path $projectRoot $relativeDependencyPath
+                Remove-Item -Recurse -Force $dependencyPath -ErrorAction SilentlyContinue
             }
         }
 

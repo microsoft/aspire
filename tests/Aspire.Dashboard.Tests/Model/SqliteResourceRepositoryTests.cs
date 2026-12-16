@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.DashboardService.Proto.V1;
 using Google.Protobuf.WellKnownTypes;
@@ -14,10 +15,48 @@ namespace Aspire.Dashboard.Tests.Model;
 public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public async Task ResourceProgress_PersistsAndClearsWithState()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var resource = CreateResource("foundry", "foundry");
+        resource.State = "Waiting for Deployment";
+        resource.StateStyle = "info";
+        resource.Properties.Add(new ResourceProperty
+        {
+            Name = KnownProperties.Resource.StateIsInProgress,
+            Value = Value.ForBool(true)
+        });
+        resource.Properties.Add(new ResourceProperty { Name = "example", Value = Value.ForString("value") });
+
+        using (var context = CreateRepository(workspace.Path))
+        {
+            await ((IResourceRepositoryWriter)context.Repository).ReplaceResourcesAsync([resource]);
+            var active = Assert.Single(context.Repository.GetResources());
+            Assert.True(active.IsStateInProgress);
+            Assert.Equal(["example"], active.Properties.Keys);
+        }
+
+        using (var context = CreateRepository(workspace.Path))
+        {
+            Assert.True(Assert.Single(context.Repository.GetResources()).IsStateInProgress);
+            resource.State = "Canceled";
+            resource.Properties.Clear();
+            await ((IResourceRepositoryWriter)context.Repository).ApplyChangesAsync([new WatchResourcesChange { Upsert = resource }]);
+            Assert.False(Assert.Single(context.Repository.GetResources()).IsStateInProgress);
+        }
+
+        using var historical = CreateRepository(workspace.Path, readOnly: true);
+        var canceled = Assert.Single(historical.Repository.GetResources());
+        Assert.Equal("Canceled", canceled.State);
+        Assert.False(canceled.IsStateInProgress);
+    }
+
+    [Fact]
     public async Task Resources_PersistAndReplayWithEquivalentValues()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var resource = CreateResource("api-123", "api");
+        resource.ResourceTypeDisplayName = "Orders API";
 
         {
             using var repositoryContext = CreateRepository(workspace.Path);
@@ -51,11 +90,15 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         var resource = CreateResource("worker", "worker");
         await writer.ApplyChangesAsync([new WatchResourcesChange { Upsert = resource }]);
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(ResourceViewModelChangeType.Upsert, Assert.Single(enumerator.Current).ChangeType);
+        var upsert = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Upsert, upsert.ChangeType);
+        Assert.False(upsert.IsSnapshot);
 
         await writer.ApplyChangesAsync([new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = resource.Name } }]);
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(ResourceViewModelChangeType.Delete, Assert.Single(enumerator.Current).ChangeType);
+        var delete = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Delete, delete.ChangeType);
+        Assert.False(delete.IsSnapshot);
         Assert.Empty(repositoryContext.Repository.GetResources());
     }
 
@@ -81,11 +124,13 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
             {
                 Assert.Equal(ResourceViewModelChangeType.Delete, change.ChangeType);
                 Assert.Equal("worker", change.Resource.Name);
+                Assert.True(change.IsSnapshot);
             },
             change =>
             {
                 Assert.Equal(ResourceViewModelChangeType.Upsert, change.ChangeType);
                 Assert.Equal("api", change.Resource.Name);
+                Assert.True(change.IsSnapshot);
             });
     }
 
@@ -238,6 +283,46 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         var persistedLines = Assert.Single(batches);
         Assert.Equal(Enumerable.Range(1, 201), persistedLines.Select(line => line.LineNumber));
         Assert.Equal(logLines.Select(line => line.Text), persistedLines.Select(line => line.Content));
+    }
+
+    [Fact]
+    public async Task ConsoleLogs_ExceedingLimitRemovesOldestAcrossResources()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        {
+            using var repositoryContext = CreateRepository(workspace.Path, maxConsoleLogCount: 3);
+            var writer = (IResourceRepositoryWriter)repositoryContext.Repository;
+            await writer.AddConsoleLogsAsync("api", [
+                new ConsoleLogLine { LineNumber = 1, Text = "api-first" },
+                new ConsoleLogLine { LineNumber = 2, Text = "api-second" }
+            ]);
+            await writer.AddConsoleLogsAsync("worker", [
+                new ConsoleLogLine { LineNumber = 1, Text = "worker-first" }
+            ]);
+            await writer.AddConsoleLogsAsync("worker", [
+                new ConsoleLogLine { LineNumber = 2, Text = "worker-second" }
+            ]);
+        }
+
+        using var historicalContext = CreateRepository(workspace.Path, readOnly: true);
+        var apiLogs = new List<global::Aspire.Dashboard.Model.ResourceLogLine>();
+        await foreach (var batch in historicalContext.Repository.GetConsoleLogs("api", CancellationToken.None))
+        {
+            apiLogs.AddRange(batch);
+        }
+        Assert.Collection(
+            apiLogs,
+            line => Assert.Equal(new global::Aspire.Dashboard.Model.ResourceLogLine(2, "api-second", false), line));
+
+        var workerLogs = new List<global::Aspire.Dashboard.Model.ResourceLogLine>();
+        await foreach (var batch in historicalContext.Repository.GetConsoleLogs("worker", CancellationToken.None))
+        {
+            workerLogs.AddRange(batch);
+        }
+        Assert.Collection(
+            workerLogs,
+            line => Assert.Equal(new global::Aspire.Dashboard.Model.ResourceLogLine(1, "worker-first", false), line),
+            line => Assert.Equal(new global::Aspire.Dashboard.Model.ResourceLogLine(2, "worker-second", false), line));
     }
 
     [Fact]
@@ -438,7 +523,7 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
             item => Assert.Equal("set", item.Value));
         Assert.Equal(nestedValue, actual.Properties["nested"].Value);
         Assert.True(actual.Properties["nested"].IsValueSensitive);
-        Assert.Equal(14, actual.Properties["nested"].SortOrder);
+        Assert.Equal(16, actual.Properties["nested"].SortOrder);
         var command = Assert.Single(actual.Commands);
         Assert.Equal("configure", command.Name);
         var input = Assert.Single(command.ArgumentInputs);
@@ -753,7 +838,7 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
     }
 
     [Fact]
-    public void Schema_SpanKindAndStatusLookupsExist()
+    public void Schema_TelemetryEnumLookupsExist()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var databasePath = GetDatabasePath(workspace.Path);
@@ -793,6 +878,16 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         }
 
         command.CommandText = """
+            SELECT aggregation_temporality || ':' || aggregation_temporality_name
+            FROM telemetry_metric_aggregation_temporalities
+            ORDER BY aggregation_temporality;
+            """;
+        using (var reader = command.ExecuteReader())
+        {
+            Assert.Equal(["0:Unspecified", "1:Delta", "2:Cumulative"], ReadValues(reader));
+        }
+
+        command.CommandText = """
             SELECT "table" || ':' || "from" || ':' || "to"
             FROM pragma_foreign_key_list('telemetry_spans')
             WHERE "from" IN ('kind', 'status')
@@ -805,6 +900,18 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
                 "telemetry_span_kinds:kind:kind",
                 "telemetry_span_statuses:status:status"
             ], ReadValues(reader));
+        }
+
+        command.CommandText = """
+            SELECT "table" || ':' || "from" || ':' || "to"
+            FROM pragma_foreign_key_list('telemetry_metric_instruments')
+            WHERE "from" = 'aggregation_temporality';
+            """;
+        using (var reader = command.ExecuteReader())
+        {
+            Assert.Equal(
+                ["telemetry_metric_aggregation_temporalities:aggregation_temporality:aggregation_temporality"],
+                ReadValues(reader));
         }
 
         static List<string> ReadValues(SqliteDataReader reader)
@@ -878,12 +985,14 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
 
     private static SqliteRepositoryTestContext<SqliteResourceRepository> CreateRepository(
         string workspacePath,
-        bool readOnly = false)
+        bool readOnly = false,
+        int? maxConsoleLogCount = null)
     {
         return SqliteRepositoryTestHelpers.CreateResourceRepository(
             GetDatabasePath(workspacePath),
             new MockKnownPropertyLookup(),
-            readOnly);
+            readOnly,
+            maxConsoleLogCount: maxConsoleLogCount);
     }
 
     private static Resource CreateResource(string name, string displayName)
@@ -990,6 +1099,7 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         Assert.Equal(expected.Name, actual.Name);
         Assert.Equal(expected.DisplayName, actual.DisplayName);
         Assert.Equal(expected.ResourceType, actual.ResourceType);
+        Assert.Equal(expected.HasResourceTypeDisplayName ? expected.ResourceTypeDisplayName : expected.ResourceType, actual.ResourceTypeDisplayName);
         Assert.Equal(expected.Uid, actual.Uid);
         Assert.Equal(replicaIndex, actual.ReplicaIndex);
         Assert.Equal(state, actual.State);

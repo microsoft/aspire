@@ -14,18 +14,23 @@ jobs:
   backmerge:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ github.repository_owner == 'microsoft' }}
+    if: ${{ github.repository == 'microsoft/aspire' }}
 
     steps:
       - name: Generate GitHub App Token
         id: app-token
-        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+          client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
           private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+          # contents pushes the backmerge branch; workflows permits merged workflow-file changes;
+          # pull-requests queries and creates the merge pull request and applies its labels and assignees.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
 
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # Full history needed for merge
           token: ${{ steps.app-token.outputs.token }}
@@ -70,6 +75,7 @@ jobs:
         id: create-pr
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BEHIND_COUNT: ${{ steps.check.outputs.behind_count }}
         run: |
           # Check if a PR already exists for this branch
           EXISTING_PR=$(gh pr list --head backmerge/release-13.5-to-main --base main --json number --jq '.[0].number // empty')
@@ -82,7 +88,7 @@ jobs:
           
           This PR merges changes from \`release/13.5\` back into \`main\`.
           
-          **Commits to merge:** ${{ steps.check.outputs.behind_count }}
+          **Commits to merge:** $BEHIND_COUNT
           
           This PR was created automatically to keep \`main\` up-to-date with release branch changes.
           Once approved, please merge using a **merge commit** (not squash or rebase).
@@ -113,6 +119,8 @@ jobs:
       - name: Create issue for merge conflicts
         if: steps.check.outputs.changes == 'true' && steps.merge.outputs.merge_success == 'false'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BEHIND_COUNT: ${{ steps.check.outputs.behind_count }}
         with:
           script: |
             const workflowRunUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
@@ -158,7 +166,7 @@ jobs:
               '### Details',
               '',
               `**Workflow run:** ${workflowRunUrl}`,
-              '**Commits to merge:** ${{ steps.check.outputs.behind_count }}',
+              `**Commits to merge:** ${process.env.BEHIND_COUNT}`,
               '',
               '---',
               `*This issue was created automatically by the [backmerge-release](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/workflows/backmerge-release.yml) workflow.*`

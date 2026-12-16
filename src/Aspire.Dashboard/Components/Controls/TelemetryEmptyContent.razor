@@ -1,0 +1,7 @@
+<div class="telemetry-empty-content">
+    <div class="aspire-empty-message">@ChildContent</div>
+    @if (!DataSource.TelemetryRepository.IsReadOnly && !DataSource.TelemetryRepository.HasReceivedTelemetry)
+    {
+        <TelemetryHelpMessage />
+    }
+</div>

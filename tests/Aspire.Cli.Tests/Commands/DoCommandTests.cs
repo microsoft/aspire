@@ -321,6 +321,10 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     [InlineData("do deploy --list-steps --format json", "do", "deploy")]
     [InlineData("publish --list-steps --format=json --operation run", "publish", "publish")]
     [InlineData("deploy --list-steps --format=json --operation run", "deploy", "deploy")]
+    [InlineData("destroy --list-steps --format=json", "destroy", null)]
+    [InlineData("destroy --list-steps --format json", "destroy", null)]
+    [InlineData("destroy --list-steps --format=JSON", "destroy", null)]
+    [InlineData("destroy --list-steps --format JsOn", "destroy", null)]
     public async Task PipelineCommandWithListStepsUsesInspectOperation(string commandLine, string commandName, string? expectedStep)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -408,6 +412,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 "do" => ["--operation", "inspect", "--operation", "inspect", "--list-steps", "true"],
                 "publish" => ["--operation", "publish", "--step", "publish", "--operation", "run", "--operation", "inspect", "--list-steps", "true"],
                 "deploy" => ["--operation", "publish", "--step", "deploy", "--operation", "run", "--operation", "inspect", "--list-steps", "true"],
+                "destroy" => ["--operation", "publish", "--step", "destroy", "--operation", "inspect", "--list-steps", "true"],
                 _ => throw new InvalidOperationException()
             },
             capturedArgs);
@@ -677,6 +682,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannelFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -690,7 +696,12 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 {
                     options.StandardErrorCallback?.Invoke("Unhandled exception. Aspire.Hosting.DistributedApplicationException: Invalid operation specified. Valid operations are 'publish' or 'run'.");
                     backchannelCompletionSource!.SetException(
-                        new FailedToConnectBackchannelConnection("The AppHost process exited unexpectedly with exit code 1", new InvalidOperationException()));
+                        new FailedToConnectBackchannelConnection(
+                            "The AppHost process exited unexpectedly with exit code 1",
+                            new InvalidOperationException(),
+                            exitCode: 1,
+                            requiresProcessOutputDrain: true));
+                    backchannelFailed.TrySetResult();
                     return appHostExit.Task;
                 }
             };
@@ -699,8 +710,10 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
-        var exitCode = await command.Parse("do --list-steps --format json").InvokeAsync().DefaultTimeout();
+        var invocationTask = command.Parse("do --list-steps --format json").InvokeAsync();
+        await backchannelFailed.Task.DefaultTimeout();
         appHostExit.SetResult(1);
+        var exitCode = await invocationTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
     }

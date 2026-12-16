@@ -6,8 +6,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Git;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Profiling;
@@ -18,6 +20,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -40,6 +43,7 @@ internal sealed class AppHostLauncher(
     FileLoggerProvider fileLoggerProvider,
     IAppHostStopper processShutdownService,
     IProcessExecutionFactory processExecutionFactory,
+    ITemporaryStorage temporaryStorage,
     IConfiguration configuration,
     ILogger<AppHostLauncher> logger,
     TimeProvider timeProvider)
@@ -111,11 +115,28 @@ internal sealed class AppHostLauncher(
     }
 
     /// <summary>
-    /// Resolves whether the AppHost should run isolated from the explicit CLI option.
+    /// Resolves whether the AppHost should run isolated from the explicit CLI option or linked-worktree policy.
     /// </summary>
-    internal static bool ResolveIsolated(ParseResult parseResult)
+    internal static bool ResolveIsolated(
+        ParseResult parseResult,
+        FileInfo appHostFile,
+        IFeatures features)
     {
-        return ResolveIsolatedOption(GetExplicitIsolated(parseResult)) ?? false;
+        if (ResolveIsolatedOption(GetExplicitIsolated(parseResult)) is { } explicitIsolated)
+        {
+            return explicitIsolated;
+        }
+
+        var metadata = KnownFeatures.GetFeatureMetadata(KnownFeatures.GitWorktreeIsolationEnabled)
+            ?? throw new InvalidOperationException($"Feature metadata for '{KnownFeatures.GitWorktreeIsolationEnabled}' was not found.");
+        var automaticIsolationEnabled = features.IsFeatureEnabled(
+            KnownFeatures.GitWorktreeIsolationEnabled,
+            metadata.DefaultValue);
+        var appHostDirectory = appHostFile.Directory
+            ?? throw new InvalidOperationException($"AppHost path '{appHostFile.FullName}' does not have a parent directory.");
+
+        return automaticIsolationEnabled &&
+            GitWorktree.TryGetLinkedWorktreeRoot(appHostDirectory.FullName) is not null;
     }
 
     /// <summary>
@@ -163,7 +184,7 @@ internal sealed class AppHostLauncher(
         }
         catch (ProjectLocatorException ex)
         {
-            return BaseCommand.HandleProjectLocatorException(ex, interactionService, telemetry);
+            return BaseCommand.HandleProjectLocatorException(ex, telemetry, logger);
         }
 
         var effectiveAppHostFile = searchResult.SelectedProjectFile;
@@ -205,7 +226,7 @@ internal sealed class AppHostLauncher(
         await StopExistingInstancesAsync(effectiveAppHostFile, cancellationToken);
 
         // Build child process arguments
-        var childLogFile = GenerateChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
+        var childLogFile = AutomaticLogFiles.GenerateDetachedChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
         executionContext.AppHostCliLogFilePath = childLogFile;
         var (executablePath, childArgs) = BuildChildProcessArgs(effectiveAppHostFile, childLogFile, isolatedOption, globalArgs, additionalArgs);
 
@@ -225,7 +246,15 @@ internal sealed class AppHostLauncher(
         {
             launchResult = await interactionService.ShowDynamicStatusAsync(
                 RunCommandStrings.StartingAppHostInBackground,
-                updateStatus => LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, TimeSpan.FromSeconds(timeoutSeconds), updateStatus, cancellationToken));
+                async updateStatus =>
+                {
+                    // Mirror the child's own statuses (restore, build, launch) so a long startup shows
+                    // what it is waiting on rather than only "starting in background".
+                    await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, updateStatus, logger);
+                    statusForwarder.Start(timeProvider);
+                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
+                },
+                showElapsedTime: true);
         }
         catch (OperationCanceledException)
         {
@@ -431,6 +460,7 @@ internal sealed class AppHostLauncher(
         List<string> childArgs,
         string appHostPath,
         string? appHostSelectionOrigin,
+        string? startupStatusFile,
         TimeSpan timeout,
         Action<string> updateStatus,
         CancellationToken cancellationToken)
@@ -447,10 +477,12 @@ internal sealed class AppHostLauncher(
                     IsolateConsole = true,
                     EnvironmentVariableFilter = IsExtensionEnvironmentVariable
                 };
+                var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
+                childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = processExecutionFactory.CreateExecution(
                     executablePath,
                     childArgs.ToArray(),
-                    CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin),
+                    childEnvironment,
                     executionContext.WorkingDirectory,
                     options);
 
@@ -1003,17 +1035,6 @@ internal sealed class AppHostLauncher(
 
     internal static bool IsSuccessfulDetachedEarlyExit(int childExitCode)
         => childExitCode == CliExitCodes.Success;
-
-    /// <summary>
-    /// Generates a unique log file path for a detached child CLI process.
-    /// </summary>
-    internal static string GenerateChildLogFilePath(string logsDirectory, TimeProvider timeProvider)
-    {
-        var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMddTHHmmssfff", CultureInfo.InvariantCulture);
-        var uniqueId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-        var fileName = $"cli_{timestamp}_detach-child_{uniqueId}.log";
-        return Path.Combine(logsDirectory, fileName);
-    }
 
     internal static IReadOnlyList<string> ReadChildLogTail(string childLogFile, int maxLines = 80)
     {

@@ -2,6 +2,10 @@
 
 This library provides support for running .NET MAUI applications within an Aspire application model. It enables local development and debugging of MAUI apps alongside other services in your distributed application.
 
+MAUI migration to the new .NET resource model is separate. Keep `AddMauiProject` and its six
+platform resource shapes; ordinary `AddDotnetProject` does not replace their build, launch,
+debug, or OTLP behavior. See the [project migration guide](../../docs/migrate-from-addproject.md#retained-legacy-scenarios).
+
 ## Getting Started
 
 ### Adding a MAUI Application
@@ -49,11 +53,28 @@ mauiApp.AddiOSSimulator("iphone-15-sim", "E25BBE37-69BA-4720-B6FD-D54C97791E79")
 // iOS with specific device UDID (requires device provisioning)
 mauiApp.AddiOSDevice("my-iphone", "00008030-001234567890123A");
 
-// Android with specific emulator
-mauiApp.AddAndroidEmulator("pixel-7-emulator", "Pixel_7_API_33");
+// Android emulator selected from available Android Virtual Devices when the resource starts
+mauiApp.AddAndroidEmulator("android-emulator");
+
+// Android with specific running emulator serial from adb devices
+mauiApp.AddAndroidEmulator("pixel-7-emulator", "emulator-5554");
 
 // Android with specific device serial
 mauiApp.AddAndroidDevice("my-pixel", "abc12345");
+```
+
+```typescript
+// Android emulator selected from available Android Virtual Devices when the resource starts
+await mauiApp.addAndroidEmulator("android-emulator");
+
+// Android with specific running emulator serial from adb devices
+await mauiApp.addAndroidEmulator("pixel-7-emulator", { emulatorId: "emulator-5554" });
+
+// iOS simulator selected from available simulators when the resource starts
+await mauiApp.addiOSSimulator("ios-simulator");
+
+// iOS with specific simulator UDID
+await mauiApp.addiOSSimulator("iphone-15-sim", { simulatorId: "E25BBE37-69BA-4720-B6FD-D54C97791E79" });
 ```
 
 > **Note on Device/Simulator ID Validation**: The iOS methods include validation to help detect common mistakes:
@@ -114,11 +135,18 @@ When both dashboard OTLP endpoints are available, MAUI dev tunnels prefer OTLP/H
 
 ## Example: Complete Aspire App with MAUI
 
+This staged mobile scenario deliberately retains its legacy backend declaration and generated
+metadata/build references. Its local obsolete-warning suppression is not a recommendation for
+new ordinary services. Migrate a companion backend independently only after validating the
+complete platform/tunnel scenario.
+
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Add backend services
+#pragma warning disable CS0618 // Retain the staged legacy MAUI scenario until its backend is validated independently.
 var apiService = builder.AddProject<Projects.ApiService>("apiservice");
+#pragma warning restore CS0618
 
 // Create a dev tunnel for the API service
 var apiTunnel = builder.AddDevTunnel("api-tunnel")

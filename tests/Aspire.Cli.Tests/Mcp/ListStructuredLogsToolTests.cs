@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Backchannel;
@@ -10,8 +12,10 @@ using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 
@@ -48,6 +52,115 @@ public class ListStructuredLogsToolTests
             () => tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).AsTask()).DefaultTimeout();
 
         Assert.Contains(McpErrorMessages.DashboardNotAvailable, exception.Message);
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_LogsSanitizedOutboundUrl()
+    {
+        var resourcesResponse = JsonSerializer.Serialize(
+            Array.Empty<ResourceInfoJson>(),
+            OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+        var logsResponse = JsonSerializer.Serialize(
+            new TelemetryApiResponse
+            {
+                Data = new OtlpTelemetryDataJson { ResourceLogs = [] },
+                TotalCount = 0,
+                ReturnedCount = 0
+            },
+            OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        string? outboundLogsUrl = null;
+
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            var isResourcesRequest = request.RequestUri!.AbsolutePath.EndsWith(
+                "/resources",
+                StringComparison.Ordinal);
+            if (!isResourcesRequest)
+            {
+                outboundLogsUrl = request.RequestUri.AbsoluteUri;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    isResourcesRequest ? resourcesResponse : logsResponse,
+                    System.Text.Encoding.UTF8,
+                    "application/json")
+            };
+        });
+        var sink = new TestSink();
+        var logger = new TestLogger<ListStructuredLogsTool>(
+            new TestLoggerFactory(sink, enabled: true));
+        var tool = new ListStructuredLogsTool(
+            new StaticDashboardInfoProvider(
+                "https://user:password@example.com:5000/login?t=actual-login-token&view=resources",
+                apiKey: "api-key"),
+            auxiliaryBackchannelMonitor: null,
+            new MockHttpClientFactory(handler),
+            logger);
+
+        await tool.CallToolAsync(
+            CallToolContextTestHelper.Create(),
+            CancellationToken.None).DefaultTimeout();
+
+        AssertDashboardRequestUrlEqual(
+            $"https://user:password@example.com:5000/api/telemetry/logs?t=actual-login-token&view=resources&limit={ListStructuredLogsTool.DefaultLimit}",
+            outboundLogsUrl);
+        var write = Assert.Single(
+            sink.Writes,
+            context => context.Message?.StartsWith(
+                "Fetching structured logs from ",
+                StringComparison.Ordinal) == true);
+        Assert.Equal(
+            $"Fetching structured logs from https://example.com:5000/api/telemetry/logs?view=resources&limit={ListStructuredLogsTool.DefaultLimit}",
+            write.Message);
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_AuthenticatedRequestDoesNotLeakInLogsOrErrors()
+    {
+        var resourcesResponse = JsonSerializer.Serialize(
+            Array.Empty<ResourceInfoJson>(),
+            OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+        Uri? logsRequestUri = null;
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        resourcesResponse,
+                        System.Text.Encoding.UTF8,
+                        "application/json")
+                };
+            }
+
+            logsRequestUri = request.RequestUri;
+            throw new HttpRequestException(
+                "Request failed at https://" + "exception-user" + ":" + "exception-password" +
+                "@exception.example?token=exception-secret#exception-fragment");
+        });
+        var sink = new TestSink();
+        var logger = new TestLogger<ListStructuredLogsTool>(
+            new TestLoggerFactory(sink, enabled: true));
+        var tool = new ListStructuredLogsTool(
+            new StaticDashboardInfoProvider(
+                "https://" + "request-user" + ":" + "request-password" + "@example.com:5000/login" +
+                "?t=actual-login-token&accessKey=request-secret&view=resources#request-fragment",
+                apiKey: "api-key"),
+            auxiliaryBackchannelMonitor: null,
+            new MockHttpClientFactory(handler),
+            logger);
+
+        var exception = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(
+            () => tool.CallToolAsync(
+                CallToolContextTestHelper.Create(),
+                CancellationToken.None).AsTask()).DefaultTimeout();
+
+        Assert.True(logsRequestUri is not null, exception.ToString());
+        AssertAuthenticatedRequest(logsRequestUri);
+        AssertDiagnosticsAreSanitized(exception, sink);
     }
 
     [Fact]
@@ -349,7 +462,7 @@ public class ListStructuredLogsToolTests
     {
         var tool = CreateTool();
 
-        Assert.Equal("List structured logs for resources.", tool.Description);
+        Assert.Equal("List structured logs for resources. Returns the most recent log entries; use severity, search, resourceName and limit to narrow the results.", tool.Description);
     }
 
     [Fact]
@@ -484,5 +597,450 @@ public class ListStructuredLogsToolTests
         Assert.True(properties.TryGetProperty("search", out var search));
         Assert.True(search.TryGetProperty("type", out var type));
         Assert.Equal("string", type.GetString());
+    }
+
+    private static void AssertAuthenticatedRequest(Uri? requestUri)
+    {
+        Assert.NotNull(requestUri);
+        Assert.Equal("request-user:request-password", requestUri.UserInfo);
+        Assert.Equal(
+            $"?accessKey=request-secret&view=resources&limit={ListStructuredLogsTool.DefaultLimit}",
+            requestUri.Query);
+    }
+
+    private static void AssertDiagnosticsAreSanitized(
+        ModelContextProtocol.McpProtocolException exception,
+        TestSink sink)
+    {
+        foreach (var diagnostic in new[] { exception.Message }.Concat(
+            sink.Writes.Select(write => $"{write.Message} {write.Exception}")))
+        {
+            Assert.DoesNotContain("request-user", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("request-password", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("actual-login-token", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("request-secret", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("request-fragment", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("exception-secret", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("exception-fragment", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("exception-user", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("exception-password", diagnostic, StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertDashboardRequestUrlEqual(string? expected, string? actual)
+    {
+        Assert.Equal(
+            DashboardUrls.RemoveDashboardLoginToken(expected),
+            DashboardUrls.RemoveDashboardLoginToken(actual));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_WithSeverity_PassesMinimumSeverityToUrl()
+    {
+        Uri? logsRequestUri = null;
+        using var handler = CreateHandler(CreateLogsResponse(), request => logsRequestUri = request.RequestUri);
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["severity"] = JsonSerializer.SerializeToElement("warning")
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        Assert.NotNull(logsRequestUri);
+        Assert.Equal($"?severity=Warning&limit={ListStructuredLogsTool.DefaultLimit}", logsRequestUri.Query);
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_ReturnsLatestLogsUpToLimit()
+    {
+        using var handler = CreateHandler(CreateLogsResponse(Enumerable.Range(0, 5).Select(index => $"message {index}").ToArray()));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(2)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 2 log entries. Earlier 3 log entries not returned because of the limit of 2.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal(["message 3", "message 4"], logs.Select(log => log!["message"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_ReturnsNewestLog_WhenResourcesAreInterleaved()
+    {
+        // The API groups records by resource, so the newest record is not the last one in the response.
+        using var handler = CreateHandler(CreateResourceLogsResponse(
+            CreateResourceLogs("api", (1, "api first"), (3, "api newest")),
+            CreateResourceLogs("worker", (2, "worker middle"))));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal(["api newest"], logs.Select(log => log!["message"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_DefaultResponseStaysCompact_WhenManyLargeLogsExist()
+    {
+        using var handler = CreateHandler(CreateLogsResponse(Enumerable.Range(0, 800).Select(index => $"{index} {new string('x', 1500)}").ToArray()));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned latest ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_BoundsAttributes_WhenNewestLogHasLargeAttributes()
+    {
+        // Nine distinct attribute values at the 2,048-character cap exceed the whole list budget, so without
+        // bounding the newest log would not fit and the response would contain no logs at all.
+        var resourceLogs = CreateResourceLogs("api", (0, "older small"), (1, "newest large"));
+        var newestLog = resourceLogs.ScopeLogs![0].LogRecords![1];
+        newestLog.Attributes =
+        [
+            .. newestLog.Attributes!,
+            .. Enumerable.Range(0, 9).Select(index => new OtlpKeyValueJson
+            {
+                Key = $"large.{index}",
+                Value = new OtlpAnyValueJson { StringValue = new string((char)('a' + index), 2048) }
+            })
+        ];
+        using var handler = CreateHandler(CreateResourceLogsResponse(resourceLogs));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned 2 log entries.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal(["older small", "newest large"], logs.Select(log => log!["message"]!.GetValue<string>()));
+        Assert.Null(logs[0]!["attributesTruncated"]);
+
+        var newest = logs[1]!;
+        Assert.Equal(1, newest["logId"]!.GetValue<long>());
+        Assert.Equal("Information", newest["severity"]!.GetValue<string>());
+        Assert.True(newest["attributesTruncated"]!.GetValue<bool>());
+        var attributes = newest["attributes"]!.AsObject();
+        Assert.Equal(["large.0", "large.1", "large.2", "large.3", "large.4", "large.5", "large.6"], attributes.Select(a => a.Key));
+        Assert.Equal($"{new string('a', 512)}...[TRUNCATED]", attributes["large.0"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_DuplicateReferencesPointToReturnedLogs_WhenOriginalIsOutsideBudget()
+    {
+        // The newest log repeats the oldest message, which falls outside the budget. Its message must be written in full
+        // instead of referring to the dropped log. Log 9 repeats the message of log 7, and both are returned.
+        var messages = Enumerable.Range(0, 9).Select(index => new string((char)('a' + index), 2048)).ToList();
+        messages.Add(messages[7]);
+        messages.Add(messages[0]);
+        using var handler = CreateHandler(CreateLogsResponse(messages.ToArray()));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        var logIds = logs.Select(log => log!["logId"]!.GetValue<long>()).ToList();
+        Assert.Equal([3, 4, 5, 6, 7, 8, 9, 10], logIds);
+        Assert.Equal(messages[0], logs[^1]!["message"]!.GetValue<string>());
+        Assert.Equal(messages[7], logs[^2]!["message"]!.GetValue<string>());
+
+        var references = logs
+            .Select(log => log!["message"]!.GetValue<string>())
+            .Where(message => message.StartsWith("Duplicate of ", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(["""Duplicate of "message" for log entry 9"""], references);
+        Assert.All(references, reference => Assert.Contains(long.Parse(reference[(reference.LastIndexOf(' ') + 1)..], CultureInfo.InvariantCulture), logIds));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_DefaultResponseStaysCompact_WhenLogsHaveNonAsciiMessages()
+    {
+        // CJK characters are written as three UTF-8 bytes each, so these messages are three times larger than their
+        // character count. Each exceeds the per-field budget and is shortened to fit it.
+        var messages = Enumerable.Range(0, 9).Select(index => new string((char)(0x4E00 + index), 1500)).ToArray();
+        using var handler = CreateHandler(CreateLogsResponse(messages));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned latest 3 log entries. Earlier 6 log entries not returned because of size limits.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal(
+            messages[6..].Select(message => $"{message[..1365]}...[TRUNCATED]"),
+            logs.Select(log => log!["message"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_ShortensMessage_WhenCutFallsInsideSurrogatePair()
+    {
+        // An emoji is a surrogate pair, two chars. After the leading "a", every 2,048-char cut ends between the two
+        // halves of a pair, and measuring such a string must not fail the call. Each emoji is written as the
+        // 12-byte escape 😀, so 341 emoji fit the 4,096-byte message budget after the "a".
+        const string emoji = "😀";
+        var message = "a" + string.Concat(Enumerable.Repeat(emoji, 3000));
+        using var handler = CreateHandler(CreateLogsResponse([message]));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        Assert.True(result.IsError is null or false);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned 1 log entry.", text, StringComparison.Ordinal);
+        var log = Assert.Single(JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray());
+        Assert.Equal($"a{string.Concat(Enumerable.Repeat(emoji, 341))}...[TRUNCATED]", log!["message"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_BoundsAttributes_WhenNewestLogHasEscapedAttributeValues()
+    {
+        // Control characters are written as six-byte escapes such as \u0001, so these values are small when counted in
+        // characters but serialize beyond the whole list budget.
+        var resourceLogs = CreateResourceLogs("api", (0, "older small"), (1, "newest escaped"));
+        var newestLog = resourceLogs.ScopeLogs![0].LogRecords![1];
+        newestLog.Attributes =
+        [
+            .. newestLog.Attributes!,
+            .. Enumerable.Range(0, 7).Select(index => new OtlpKeyValueJson
+            {
+                Key = $"control.{index}",
+                Value = new OtlpAnyValueJson { StringValue = new string((char)(1 + index), 512) }
+            })
+        ];
+        using var handler = CreateHandler(CreateResourceLogsResponse(resourceLogs));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned 2 log entries.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal(["older small", "newest escaped"], logs.Select(log => log!["message"]!.GetValue<string>()));
+
+        var newest = logs[1]!;
+        Assert.True(newest["attributesTruncated"]!.GetValue<bool>());
+        Assert.Equal(
+            Enumerable.Range(0, 7).Select(index => ($"control.{index}", $"{new string((char)(1 + index), 85)}...[TRUNCATED]")),
+            newest["attributes"]!.AsObject().Select(a => (a.Key, a.Value!.GetValue<string>())));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_BoundsSource_WhenNewestLogHasLongScopeName()
+    {
+        // The instrumentation scope name is producer-supplied and copied into "source". A name this long exceeds the
+        // whole list budget, so without bounding the newest log would not fit and the response would contain no logs.
+        var resourceLogs = CreateResourceLogs("api", (0, "older small"), (1, "newest long scope"));
+        var scopeLogs = resourceLogs.ScopeLogs![0];
+        resourceLogs.ScopeLogs =
+        [
+            new OtlpScopeLogsJson { Scope = scopeLogs.Scope, LogRecords = [scopeLogs.LogRecords![0]] },
+            new OtlpScopeLogsJson { Scope = new OtlpInstrumentationScopeJson { Name = new string('s', 18_000) }, LogRecords = [scopeLogs.LogRecords[1]] }
+        ];
+        using var handler = CreateHandler(CreateResourceLogsResponse(resourceLogs));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned 2 log entries.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal(["older small", "newest long scope"], logs.Select(log => log!["message"]!.GetValue<string>()));
+        Assert.Equal(["Api", $"{new string('s', 128)}...[TRUNCATED]"], logs.Select(log => log!["source"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_BoundsAttributeKeys_WhenNewestLogHasLongAttributeKey()
+    {
+        // One key larger than the attribute budget would otherwise use all of it and hide the attributes after it.
+        var resourceLogs = CreateResourceLogs("api", (0, "newest long key"));
+        var newestLog = resourceLogs.ScopeLogs![0].LogRecords![0];
+        newestLog.Attributes =
+        [
+            .. newestLog.Attributes!,
+            new OtlpKeyValueJson { Key = new string('k', 5000), Value = new OtlpAnyValueJson { StringValue = "long" } },
+            new OtlpKeyValueJson { Key = "short", Value = new OtlpAnyValueJson { StringValue = "value" } }
+        ];
+        using var handler = CreateHandler(CreateResourceLogsResponse(resourceLogs));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        var log = Assert.Single(JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray())!;
+        Assert.True(log["attributesTruncated"]!.GetValue<bool>());
+        Assert.Equal(
+            [($"{new string('k', 128)}...[TRUNCATED]", "long"), ("short", "value")],
+            log["attributes"]!.AsObject().Select(a => (a.Key, a.Value!.GetValue<string>())));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_BoundsDuplicateAttributeReferences_WhenKeyIsLong()
+    {
+        // A repeated value is written as a reference that embeds the key of the first attribute holding it. A reference
+        // embedding this key would be about 2.5 KB, far larger than the 256-character value it replaces, so the newest log
+        // would pass the attribute size check but exceed the whole list budget. The long-key value is written without
+        // being registered, so the repeats refer to the first short key instead.
+        var longKey = new string('k', 2500);
+        var value = new string('v', 256);
+        var resourceLogs = CreateResourceLogs("api", (0, "older small"), (1, "newest with references"));
+        var newestLog = resourceLogs.ScopeLogs![0].LogRecords![1];
+        newestLog.Body = new OtlpAnyValueJson { StringValue = new string('m', 2048) };
+        newestLog.Attributes =
+        [
+            .. newestLog.Attributes!,
+            new OtlpKeyValueJson { Key = longKey, Value = new OtlpAnyValueJson { StringValue = value } },
+            .. Enumerable.Range(0, 5).Select(index => new OtlpKeyValueJson
+            {
+                Key = $"d{index}",
+                Value = new OtlpAnyValueJson { StringValue = value }
+            })
+        ];
+        using var handler = CreateHandler(CreateResourceLogsResponse(resourceLogs));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned 2 log entries.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal([0, 1], logs.Select(log => log!["logId"]!.GetValue<long>()));
+
+        var newest = logs[1]!;
+        Assert.Null(newest["attributesTruncated"]);
+        var reference = """Duplicate of attribute "d0" for log entry 1""";
+        Assert.Equal(
+            [(longKey, value), ("d0", value), .. Enumerable.Range(1, 4).Select(index => ($"d{index}", reference))],
+            newest["attributes"]!.AsObject().Select(a => (a.Key, a.Value!.GetValue<string>())));
+    }
+
+    [Fact]
+    public async Task ListStructuredLogsTool_WritesUnambiguousAttributes_WhenLongKeysSharePrefix()
+    {
+        // Both keys are longer than the 128-byte key bound and share their first 150 characters. References naming a
+        // shortened key would be identical for both attributes although they hold different values, so the repeated
+        // values in the newest log must be written under their exact keys instead.
+        var firstKey = new string('k', 150) + new string('a', 50);
+        var secondKey = new string('k', 150) + new string('b', 50);
+        var firstValue = new string('x', 300);
+        var secondValue = new string('y', 300);
+        var resourceLogs = CreateResourceLogs("api", (0, "older"), (1, "newest"));
+        foreach (var logRecord in resourceLogs.ScopeLogs![0].LogRecords!)
+        {
+            logRecord.Attributes =
+            [
+                .. logRecord.Attributes!,
+                new OtlpKeyValueJson { Key = firstKey, Value = new OtlpAnyValueJson { StringValue = firstValue } },
+                new OtlpKeyValueJson { Key = secondKey, Value = new OtlpAnyValueJson { StringValue = secondValue } }
+            ];
+        }
+
+        using var handler = CreateHandler(CreateResourceLogsResponse(resourceLogs));
+        var tool = CreateTool(CreateMonitorWithDashboard(), new MockHttpClientFactory(handler));
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.InRange(Encoding.UTF8.GetByteCount(text), 1, 20_000);
+        Assert.StartsWith("Returned 2 log entries.", text, StringComparison.Ordinal);
+        var logs = JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!.AsArray();
+        Assert.Equal([0, 1], logs.Select(log => log!["logId"]!.GetValue<long>()));
+        Assert.All(logs, log =>
+        {
+            Assert.Null(log!["attributesTruncated"]);
+            Assert.Equal(
+                [(firstKey, firstValue), (secondKey, secondValue)],
+                log["attributes"]!.AsObject().Select(a => (a.Key, a.Value!.GetValue<string>())));
+        });
+    }
+
+    [Theory]
+    [InlineData("""{"severity":"Fatal"}""", "Argument 'severity' must be one of: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("""{"limit":801}""", "Argument 'limit' must be an integer from 1 through 800.")]
+    public async Task ListStructuredLogsTool_RejectsInvalidArguments(string json, string expectedMessage)
+    {
+        using var arguments = JsonDocument.Parse(json);
+        var tool = CreateTool(CreateMonitorWithDashboard());
+        var context = CallToolContextTestHelper.Create(
+            arguments.RootElement.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone()));
+
+        var exception = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(
+            () => tool.CallToolAsync(context, CancellationToken.None).AsTask()).DefaultTimeout();
+
+        Assert.Equal(ModelContextProtocol.McpErrorCode.InvalidParams, exception.ErrorCode);
+        Assert.Equal(expectedMessage, exception.Message);
+    }
+
+    private static string CreateLogsResponse(params string[] messages)
+    {
+        return CreateResourceLogsResponse(CreateResourceLogs("api", messages.Select((message, index) => ((ulong)index, message)).ToArray()));
+    }
+
+    private static string CreateResourceLogsResponse(params OtlpResourceLogsJson[] resourceLogs)
+    {
+        return JsonSerializer.Serialize(
+            new TelemetryApiResponse { Data = new OtlpTelemetryDataJson { ResourceLogs = resourceLogs } },
+            OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+    }
+
+    private static OtlpResourceLogsJson CreateResourceLogs(string serviceName, params (ulong TimeOffset, string Message)[] logs)
+    {
+        var logRecords = logs.Select((log, index) => new OtlpLogRecordJson
+        {
+            TimeUnixNano = 1706540400000000000 + log.TimeOffset,
+            SeverityText = "Information",
+            Body = new OtlpAnyValueJson { StringValue = log.Message },
+            Attributes = [new OtlpKeyValueJson { Key = "aspire.log_id", Value = new OtlpAnyValueJson { IntValue = index } }]
+        }).ToArray();
+
+        return new OtlpResourceLogsJson
+        {
+            Resource = new OtlpResourceJson
+            {
+                Attributes = [new OtlpKeyValueJson { Key = "service.name", Value = new OtlpAnyValueJson { StringValue = serviceName } }]
+            },
+            ScopeLogs = [new OtlpScopeLogsJson { Scope = new OtlpInstrumentationScopeJson { Name = "Api" }, LogRecords = logRecords }]
+        };
+    }
+
+    private static MockHttpMessageHandler CreateHandler(string logsResponse, Action<HttpRequestMessage>? onLogsRequest = null)
+    {
+        var resourcesResponse = JsonSerializer.Serialize(
+            [new ResourceInfoJson { Name = "api", HasLogs = true, HasTraces = true, HasMetrics = true }],
+            OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+
+        return new MockHttpMessageHandler(request =>
+        {
+            var isResourcesRequest = request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal);
+            if (!isResourcesRequest)
+            {
+                onLogsRequest?.Invoke(request);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(isResourcesRequest ? resourcesResponse : logsResponse, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
     }
 }

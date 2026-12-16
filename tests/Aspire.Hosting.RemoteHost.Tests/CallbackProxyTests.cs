@@ -2,14 +2,114 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json.Nodes;
+using Aspire.Hosting.Azure.Kubernetes;
 using Aspire.TypeSystem;
 using Aspire.Hosting.RemoteHost.Ats;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
 
 public class CallbackProxyTests
 {
+    [Theory]
+    [InlineData(Timeout.Infinite)]
+    [InlineData(1)]
+    [InlineData(int.MaxValue)]
+    public void CallbackTimeoutAttributeAcceptsPositiveOrInfiniteTimeout(int millisecondsTimeout)
+    {
+        Assert.Equal(millisecondsTimeout, new AspireCallbackTimeoutAttribute(millisecondsTimeout).MillisecondsTimeout);
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(0)]
+    public void CallbackTimeoutAttributeRejectsInvalidTimeout(int millisecondsTimeout)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AspireCallbackTimeoutAttribute(millisecondsTimeout));
+    }
+
+    [Fact]
+    public async Task CreateProxy_CachesTimeoutPoliciesSeparately()
+    {
+        var invoker = new TestCallbackInvoker();
+        using var factory = CreateFactory(invoker);
+        var normal = Assert.IsType<Func<Task>>(factory.CreateProxy("shared", typeof(Func<Task>)));
+        var extended = Assert.IsType<Func<Task>>(factory.CreateProxy("shared", typeof(Func<Task>), TimeSpan.FromSeconds(2)));
+        var infinite = Assert.IsType<Func<Task>>(factory.CreateProxy("shared", typeof(Func<Task>), Timeout.InfiniteTimeSpan));
+
+        Assert.Same(normal, factory.CreateProxy("shared", typeof(Func<Task>)));
+        Assert.Same(extended, factory.CreateProxy("shared", typeof(Func<Task>), TimeSpan.FromSeconds(2)));
+        Assert.Same(infinite, factory.CreateProxy("shared", typeof(Func<Task>), Timeout.InfiniteTimeSpan));
+        Assert.NotSame(normal, extended);
+        Assert.NotSame(extended, infinite);
+        await extended();
+        Assert.Equal(TimeSpan.FromSeconds(2), invoker.LastTimeout);
+        await infinite();
+        Assert.Equal(Timeout.InfiniteTimeSpan, invoker.LastTimeout);
+        await normal();
+        Assert.Null(invoker.LastTimeout);
+    }
+
+    [Fact]
+    public async Task TimeoutOverrideAppliesToAllDelegateReturnShapes()
+    {
+        var invoker = new TestCallbackInvoker { ResultToReturn = JsonValue.Create("result") };
+        using var factory = CreateFactory(invoker, registerDtoTypes: true);
+        var timeout = TimeSpan.FromSeconds(2);
+        Assert.IsType<Action>(factory.CreateProxy("sync", typeof(Action), timeout))();
+        Assert.Equal(timeout, invoker.LastTimeout);
+        Assert.Equal("result", Assert.IsType<Func<string>>(factory.CreateProxy("sync-result", typeof(Func<string>), timeout))());
+        Assert.Equal(timeout, invoker.LastTimeout);
+        await Assert.IsType<Func<Task>>(factory.CreateProxy("async", typeof(Func<Task>), timeout))();
+        Assert.Equal(timeout, invoker.LastTimeout);
+        Assert.Equal("result", await Assert.IsType<Func<Task<string>>>(factory.CreateProxy("async-result", typeof(Func<Task<string>>), timeout))());
+        Assert.Equal(timeout, invoker.LastTimeout);
+        invoker.ResultToReturn = null;
+        var dto = new TestCallbackDto();
+        Assert.IsType<TestSyncVoidCallbackWithDto>(factory.CreateProxy("sync-dto", typeof(TestSyncVoidCallbackWithDto), timeout))(dto);
+        Assert.Equal(timeout, invoker.LastTimeout);
+        await Assert.IsType<TestAsyncVoidCallbackWithDto>(factory.CreateProxy("async-dto", typeof(TestAsyncVoidCallbackWithDto), timeout))(dto);
+        Assert.Equal(timeout, invoker.LastTimeout);
+    }
+
+    [Theory]
+    [InlineData("system", AksNodePoolMode.System, AksNodePoolMode.User)]
+    [InlineData("workers", AksNodePoolMode.User, AksNodePoolMode.System)]
+    public async Task InvokedSyncVoidProxy_AksNodePoolWritebackPreservesIdentity(
+        string name, AksNodePoolMode mode, AksNodePoolMode changedMode)
+    {
+        var pool = new AksNodePoolConfig(name, "Standard_D2s_v5", 1, 3, mode);
+        var invoker = new TestCallbackInvoker
+        {
+            ResultToReturn = new JsonObject
+            {
+                ["p0"] = new JsonObject
+                {
+                    ["name"] = "cpu",
+                    ["mode"] = changedMode.ToString(),
+                    ["vmSize"] = "Standard_D4s_v5",
+                    ["minCount"] = 2,
+                    ["maxCount"] = 5,
+                    ["osSku"] = "AzureLinux"
+                }
+            }
+        };
+        await using var handles = new HandleRegistry();
+        var tokens = new CancellationTokenRegistry();
+        var context = AtsCapabilityScanner.ScanAssemblies([typeof(AksNodePoolConfig).Assembly]).ToAtsContext();
+        var marshaller = new AtsMarshaller(handles, context, tokens,
+            new Lazy<AtsCallbackProxyFactory>(() => throw new NotImplementedException()));
+        using var factory = new AtsCallbackProxyFactory(invoker, handles, tokens, marshaller);
+        var configure = Assert.IsType<Action<AksNodePoolConfig>>(
+            factory.CreateProxy("configure-pool", typeof(Action<AksNodePoolConfig>)));
+
+        configure(pool);
+
+        Assert.Equal(new AksNodePoolConfig(name, "Standard_D4s_v5", 2, 5, mode, "AzureLinux"), pool);
+        Assert.Single(invoker.Invocations);
+    }
+
     [Fact]
     public void CreateProxy_ReturnsNullForNonDelegateType()
     {
@@ -52,6 +152,48 @@ public class CallbackProxyTests
         var result2 = factory.CreateProxy("callback1", typeof(TestCallbackNoArgs));
 
         Assert.Same(result1, result2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateProxy_RetiringConnectionRejectsNewAndCachedCallbacks(bool createdCallback)
+    {
+        using var invoker = new JsonRpcCallbackInvoker(NullLogger<JsonRpcCallbackInvoker>.Instance);
+        using var factory = CreateFactory(invoker);
+        if (createdCallback)
+        {
+            Assert.IsType<Action>(factory.CreateProxy("callback", typeof(Action)));
+        }
+
+        Assert.Equal(createdCallback, invoker.StopAcceptingCallbacks());
+        Assert.Equal(createdCallback, invoker.StopAcceptingCallbacks());
+        Assert.Throws<ObjectDisposedException>(() => factory.CreateProxy("callback", typeof(Action)));
+    }
+
+    [Fact]
+    public async Task CreateProxy_ConcurrentRetirementCannotMissAnAcceptedCallback()
+    {
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            using var invoker = new JsonRpcCallbackInvoker(NullLogger<JsonRpcCallbackInvoker>.Instance);
+            using var factory = CreateFactory(invoker);
+            var creation = Task.Run(() =>
+            {
+                try
+                {
+                    Assert.IsType<Action>(factory.CreateProxy("callback", typeof(Action)));
+                    return true;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return false;
+                }
+            });
+            var retirement = Task.Run(invoker.StopAcceptingCallbacks);
+
+            Assert.Equal(await creation, await retirement);
+        }
     }
 
     [Fact]
@@ -448,9 +590,19 @@ internal sealed class TestCallbackInvoker : ICallbackInvoker
     public JsonNode? ResultToReturn { get; set; }
     public Exception? ExceptionToThrow { get; set; }
     public bool IsConnected => true;
+    public TimeSpan? LastTimeout { get; private set; }
+    public CancellationToken LastCancellationToken { get; private set; }
 
-    public Task<TResult> InvokeAsync<TResult>(string callbackId, JsonNode? args, CancellationToken cancellationToken = default)
+    public Task<TResult> InvokeAsync<TResult>(string callbackId, JsonNode? args, CancellationToken cancellationToken = default) =>
+        InvokeCoreAsync<TResult>(callbackId, args, cancellationToken, null);
+
+    public Task<TResult> InvokeAsync<TResult>(string callbackId, JsonNode? args, CancellationToken cancellationToken, TimeSpan timeout) =>
+        InvokeCoreAsync<TResult>(callbackId, args, cancellationToken, timeout);
+
+    private Task<TResult> InvokeCoreAsync<TResult>(string callbackId, JsonNode? args, CancellationToken cancellationToken, TimeSpan? timeout)
     {
+        LastTimeout = timeout;
+        LastCancellationToken = cancellationToken;
         Invocations.Add((callbackId, args));
         if (ExceptionToThrow != null)
         {

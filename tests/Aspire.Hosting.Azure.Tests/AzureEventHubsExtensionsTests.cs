@@ -1,7 +1,5 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Text;
 using System.Text.Json.Nodes;
@@ -12,6 +10,7 @@ using Aspire.TestUtilities;
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Consumer;
 using Azure.Messaging.EventHubs.Producer;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -23,7 +22,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void EmulatorProjectionProvidesChildConnectionStrings()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
         var hub = eventHubs.AddHub("hub");
         var consumerGroup = hub.AddConsumerGroup("consumer");
@@ -33,6 +32,18 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         Assert.IsType<AzureEventHubsEmulatorResource>(provider);
         Assert.Equal($"{provider.ConnectionStringExpression.ValueExpression};EntityPath=hub", hub.Resource.ConnectionStringExpression.ValueExpression);
         Assert.Equal($"{provider.ConnectionStringExpression.ValueExpression};EntityPath=hub;ConsumerGroup=consumer", consumerGroup.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
+    [Fact]
+    public void RunAsEmulatorWaitsForBackingStorage()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
+        var storage = Assert.Single(builder.Resources.GetResourceOwners().OfType<AzureStorageResource>());
+        var wait = Assert.Single(eventHubs.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(storage, wait.Resource);
+        Assert.Equal(WaitType.WaitUntilHealthy, wait.WaitType);
+        Assert.Empty(storage.Annotations.OfType<WaitAnnotation>());
     }
 
     [Fact]
@@ -71,7 +82,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Theory]
@@ -81,14 +92,14 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     public async Task VerifyAzureEventHubsEmulatorResource(bool referenceHub, string? hubName)
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubns = builder.AddAzureEventHubs("eventhubns")
             .RunAsEmulator();
         var resourceName = "hub";
         var eventHub = eventHubns.AddHub(resourceName, hubName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync(eventHubns.Resource.Name, cts.Token);
 
@@ -108,7 +119,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         }
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var producerClient = host.Services.GetRequiredService<EventHubProducerClient>();
         var consumerClient = host.Services.GetRequiredService<EventHubConsumerClient>();
@@ -133,14 +144,14 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         const string hubName = "myhub";
 
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubns = builder.AddAzureEventHubs("eventhubns")
             .RunAsEmulator();
         var resourceName = "hub";
         var eventHub = eventHubns.AddHub(resourceName, hubName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync(eventHubns.Resource.Name, cts.Token);
 
@@ -160,7 +171,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         }
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var healthCheckService = host.Services.GetRequiredService<HealthCheckService>();
         var healthCheckReport = await healthCheckService.CheckHealthAsync();
@@ -171,7 +182,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AzureEventHubsUseEmulatorCallbackWithWithDataBindMountResultsInBindMountAnnotationWithDefaultPath()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eh").RunAsEmulator(configureContainer: builder =>
         {
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -190,7 +201,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AzureEventHubsUseEmulatorCallbackWithWithDataBindMountResultsInBindMountAnnotation()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eh").RunAsEmulator(configureContainer: builder =>
         {
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -209,7 +220,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AzureEventHubsUseEmulatorCallbackWithWithDataVolumeResultsInVolumeAnnotationWithDefaultName()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eh").RunAsEmulator(configureContainer: builder =>
         {
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -228,7 +239,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AzureEventHubsUseEmulatorCallbackWithWithDataVolumeResultsInVolumeAnnotation()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eh").RunAsEmulator(configureContainer: builder =>
         {
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -250,7 +261,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [InlineData(9007)]
     public void AzureEventHubsWithEmulatorGetsExpectedPort(int? port = null)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator(configureContainer: builder =>
         {
             builder.WithHostPort(port);
@@ -273,7 +284,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [InlineData("1.0.7")]
     public void AzureEventHubsWithEmulatorGetsExpectedImageTag(string? imageTag)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eventhubs");
 
         eventHubs.RunAsEmulator(container =>
@@ -295,7 +306,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task CanSetHubAndConsumerGroupName()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eh");
 
         eventHubs.AddHub("hub-resource", "hub-name")
@@ -319,7 +330,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task AzureEventHubsEmulatorResourceInitializesProvisioningModel()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         global::Azure.Provisioning.EventHubs.EventHub? hub = null;
         global::Azure.Provisioning.EventHubs.EventHubsConsumerGroup? cg = null;
@@ -348,10 +359,9 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task AzureEventHubsEmulatorResourceGeneratesConfigJson()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var eventHubs = builder.AddAzureEventHubs("eh")
             .RunAsEmulator();
@@ -361,7 +371,6 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
             .AddConsumerGroup("cg1");
 
         using var app = builder.Build();
-        await app.StartAsync();
 
         var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsEmulatorResource>().Single();
         var configAnnotation = eventHubsEmulatorResource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
@@ -397,15 +406,12 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
           }
         }
         """, configFile.Contents);
-
-        await app.StopAsync();
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task AzureEventHubsEmulatorResourceGeneratesConfigJsonWithCustomizations()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var eventHubs = builder
             .AddAzureEventHubs("eh")
@@ -422,7 +428,6 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         eventHubs.AddHub("hub1");
 
         using var app = builder.Build();
-        await app.StartAsync();
 
         var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsEmulatorResource>().Single();
         var configAnnotation = eventHubsEmulatorResource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
@@ -455,15 +460,12 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
           "Custom": 42
         }
         """, configFile.Contents);
-
-        await app.StopAsync();
     }
 
     [Fact]
-    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task AzureEventHubsEmulator_WithConfigurationFile()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var configJsonPath = Path.GetTempFileName();
 
@@ -496,7 +498,6 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
             .RunAsEmulator(configure => configure.WithConfigurationFile(configJsonPath));
 
         using var app = builder.Build();
-        await app.StartAsync();
 
         var eventHubsEmulatorResource = builder.Resources.OfType<AzureEventHubsEmulatorResource>().Single();
         var configAnnotation = eventHubsEmulatorResource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
@@ -506,8 +507,6 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         var configFile = Assert.IsType<ContainerFile>(Assert.Single(configFiles));
         Assert.Equal("Config.json", configFile.Name);
         Assert.Equal(configJsonPath, configFile.SourcePath);
-
-        await app.StopAsync();
 
         try
         {
@@ -523,7 +522,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [InlineData(false)]
     public void AddAzureEventHubsWithEmulator_SetsStorageLifetime(bool isPersistent)
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var lifetime = isPersistent ? Lifetime.Persistent : Lifetime.Session;
 
         var eventHubs = builder.AddAzureEventHubs("eh").RunAsEmulator(configureContainer: builder =>
@@ -550,7 +549,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AddAzureEventHubsWithEmulator_DoesNotSetStorageLifetimeWithoutContainerConfiguration()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         builder.AddAzureEventHubs("eh").RunAsEmulator();
 
@@ -563,7 +562,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void RunAsEmulator_CalledTwice_Throws()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var eventHubs = builder.AddAzureEventHubs("eh").RunAsEmulator();
 
         Assert.Throws<InvalidOperationException>(() => eventHubs.RunAsEmulator());
@@ -586,7 +585,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AzureEventHubsHasCorrectConnectionStrings()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var eventHubs = builder.AddAzureEventHubs("eh");
         var eventHub = eventHubs.AddHub("hub1");
@@ -600,7 +599,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void AzureEventHubsAppliesAzureFunctionsConfiguration()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
         var eventHubs = builder.AddAzureEventHubs("eh");
         var eventHub = eventHubs.AddHub("hub1");
@@ -658,7 +657,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public void RunAsEmulatorAppliesEmulatorResourceAnnotation()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         AzureEventHubsEmulatorResource? projection = null;
         var eventHubs = builder.AddAzureEventHubs("eventhubs")
                               .RunAsEmulator(container => projection = container.Resource);
@@ -687,7 +686,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task AddAsExistingResource_RespectsExistingAzureResourceAnnotation_ForAzureEventHubsResource()
     {
-        using var builder = TestDistributedApplicationBuilder.Create();
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var existingName = builder.AddParameter("existing-eventhubs-name");
         var existingResourceGroup = builder.AddParameter("existing-eventhubs-rg");
 

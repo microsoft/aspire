@@ -229,8 +229,8 @@ public class AddKafkaTests(ITestOutputHelper testOutputHelper)
             kafkaUi.WithHostPort(port);
             configureContainerInvocations++;
         };
-        builder.AddKafka("kafka1").WithKafkaUI(configureContainer: kafkaUIConfigurationCallback, containerName: containerName);
-        builder.AddKafka("kafka2").WithKafkaUI();
+        var kafka1 = builder.AddKafka("kafka1").WithKafkaUI(configureContainer: kafkaUIConfigurationCallback, containerName: containerName);
+        var kafka2 = builder.AddKafka("kafka2").WithKafkaUI();
 
         Assert.Single(builder.Resources.OfType<KafkaUIContainerResource>());
         var kafkaUiResource = Assert.Single(builder.Resources, r => r.Name == expectedContainerName);
@@ -238,6 +238,100 @@ public class AddKafkaTests(ITestOutputHelper testOutputHelper)
         var kafkaUiEndpoint = kafkaUiResource.Annotations.OfType<EndpointAnnotation>().Single();
         Assert.Equal(8080, kafkaUiEndpoint.TargetPort);
         Assert.Equal(port, kafkaUiEndpoint.Port);
+
+        // Both Kafka servers called WithKafkaUI() - kafka1 created the shared container, kafka2 reused it via the
+        // early-return path - so both should show as related to it, not just the one that created it.
+        Assert.Single(kafkaUiResource.Annotations.OfType<ResourceRelationshipAnnotation>(), r => r.Type == "Manages" && r.Resource == kafka1.Resource);
+        Assert.Single(kafkaUiResource.Annotations.OfType<ResourceRelationshipAnnotation>(), r => r.Type == "Manages" && r.Resource == kafka2.Resource);
+    }
+
+    [Fact]
+    public void WithKafkaUIHidesTheKafkaUIResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.AddKafka("kafka").WithKafkaUI();
+
+        var kafkaUi = Assert.Single(builder.Resources.OfType<KafkaUIContainerResource>());
+        var hidden = Assert.Single(kafkaUi.Annotations.OfType<HiddenAnnotation>());
+        Assert.Equal(HiddenBehavior.Always, hidden.Behavior);
+    }
+
+    public static TheoryData<string?, string, int?> WithKafkaSchemaRegistryAddsAnUniqueContainerSetsItsNameAndInvokesConfigurationCallbackTestVariations()
+    {
+        return new()
+        {
+            { "kafka-schema-registry", "kafka-schema-registry", 8082 },
+            { null, "kafka1-schema-registry", 8082 },
+            { "kafka-schema-registry", "kafka-schema-registry", null },
+            { null, "kafka1-schema-registry", null },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(WithKafkaSchemaRegistryAddsAnUniqueContainerSetsItsNameAndInvokesConfigurationCallbackTestVariations))]
+    public void WithKafkaSchemaRegistryAddsAnUniqueContainerSetsItsNameAndInvokesConfigurationCallback(string? name, string expectedName, int? port)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var configureContainerInvocations = 0;
+        Action<IResourceBuilder<KafkaSchemaRegistryResource>> kafkaSchemaRegistryCallback = registry =>
+        {
+            registry.WithHostPort(port);
+            configureContainerInvocations++;
+        };
+        builder.AddKafka("kafka1")
+            .WithKafkaSchemaRegistry(kafkaSchemaRegistryCallback, name: name);
+
+        Assert.Single(builder.Resources.OfType<KafkaSchemaRegistryResource>());
+        var kafkaResource = Assert.Single(builder.Resources.OfType<KafkaServerResource>());
+        var kafkaSchemaResource = Assert.Single(builder.Resources, r => r.Name == expectedName);
+        var kafkaSchemaRegistryResource = Assert.IsType<KafkaSchemaRegistryResource>(kafkaSchemaResource);
+        Assert.Same(kafkaResource, kafkaSchemaRegistryResource.KafkaServer);
+        Assert.Equal(1, configureContainerInvocations);
+        var kafkaSchemaRegistryEndpoint = kafkaSchemaResource.Annotations.OfType<EndpointAnnotation>().Single();
+        Assert.Equal(8081, kafkaSchemaRegistryEndpoint.TargetPort);
+        Assert.Equal(port, kafkaSchemaRegistryEndpoint.Port);
+    }
+
+    [Fact]
+    public void WithKafkaSchemaRegistryThrowsWhenKafkaAlreadyHasSchemaRegistry()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var kafka = builder.AddKafka("kafka1");
+        kafka.WithKafkaSchemaRegistry();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => kafka.WithKafkaSchemaRegistry(name: "other-registry"));
+
+        Assert.Equal("A schema registry has already been added to the Kafka resource 'kafka1'.", exception.Message);
+        Assert.Single(builder.Resources.OfType<KafkaSchemaRegistryResource>());
+    }
+
+    [Fact]
+    public async Task KafkaUIEnvironmentIncludesSchemaRegistriesForMatchingKafkaResources()
+    {
+        using var appBuilder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var kafka1 = appBuilder.AddKafka("kafka1").WithKafkaUI();
+        kafka1.WithKafkaSchemaRegistry();
+
+        var kafka2 = appBuilder.AddKafka("kafka2");
+        kafka2.WithKafkaSchemaRegistry();
+
+        using var app = appBuilder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var kafkaUiResource = Assert.Single(appModel.Resources.OfType<KafkaUIContainerResource>());
+
+        await appBuilder.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(kafkaUiResource, app.Services),
+            EventDispatchBehavior.BlockingSequential);
+
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(kafkaUiResource);
+
+        Assert.Equal("kafka1", config["KAFKA_CLUSTERS_0_NAME"]);
+        Assert.Equal("kafka1:9093", config["KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS"]);
+        Assert.Equal("http://kafka1-schema-registry:8081", config["KAFKA_CLUSTERS_0_SCHEMAREGISTRY"]);
+        Assert.Equal("kafka2", config["KAFKA_CLUSTERS_1_NAME"]);
+        Assert.Equal("kafka2:9093", config["KAFKA_CLUSTERS_1_BOOTSTRAPSERVERS"]);
+        Assert.Equal("http://kafka2-schema-registry:8081", config["KAFKA_CLUSTERS_1_SCHEMAREGISTRY"]);
     }
 
     [Fact]

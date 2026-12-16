@@ -11,6 +11,24 @@ namespace Aspire.Hosting.Azure.Provisioning.Tests;
 public class AspireProvisioningProxyGeneratorTests
 {
     [Fact]
+    public void ObsoleteSdkMembersRetainCompilableExports()
+    {
+        var source = SupportedSource
+            .Replace("public int Count {", "[System.Obsolete(\"Use the replacement property.\")] public int Count {", StringComparison.Ordinal)
+            .Replace("public void Reset()", "[System.Obsolete(\"Use the replacement method.\")] public void Reset()", StringComparison.Ordinal);
+        var result = ProvisioningGeneratorTest.Run(source);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.Compilation.GetDiagnostics());
+
+        var resourceProxy = result.Compilation.GetTypeByMetadataName(
+            "ProvisioningGeneratorTests.Generated.SampleResourceProxy");
+        Assert.NotNull(resourceProxy);
+        Assert.Contains("Count", GetExportedMembers<IPropertySymbol>(resourceProxy));
+        Assert.Contains("Reset", GetExportedMembers<IMethodSymbol>(resourceProxy));
+    }
+
+    [Fact]
     public void SupportedPropertyAndMethodShapesGenerateCompilableExports()
     {
         var result = ProvisioningGeneratorTest.Run(SupportedSource);
@@ -248,6 +266,15 @@ public class AspireProvisioningProxyGeneratorTests
         Assert.Equal("args", parameter.Name);
         Assert.Equal("ChildModelProxy", parameter.Type.Name);
         Assert.Equal(NullableAnnotation.Annotated, parameter.NullableAnnotation);
+    }
+
+    [Fact]
+    public void NullableObliviousConstructorParametersGenerateCompilableFactoryMethods()
+    {
+        var result = ProvisioningGeneratorTest.Run(NullableObliviousConstructorSource);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.Compilation.GetDiagnostics());
     }
 
     [Fact]
@@ -622,6 +649,41 @@ public class AspireProvisioningProxyGeneratorTests
                 }
 
                 public ChildModel? Child { get; set; }
+            }
+        }
+        """;
+
+    private const string NullableObliviousConstructorSource = """
+        [assembly: Aspire.Hosting.Azure.Provisioning.GenerateAspireProvisioningProxy(
+            typeof(Test.Provisioning.NullableObliviousResource))]
+
+        """ + CommonSource + """
+
+        #nullable disable
+        namespace Test.Provisioning
+        {
+            public sealed class NullableObliviousResource : Azure.Provisioning.Primitives.ProvisionableResource
+            {
+                public NullableObliviousResource(string bicepIdentifier, string resourceVersion = null)
+                    : base(bicepIdentifier)
+                {
+                }
+            }
+        }
+
+        #nullable enable
+        #pragma warning disable ASPIREAZUREPROVISIONING001
+        namespace Test.Consumers
+        {
+            public static class FactoryConsumer
+            {
+                public static void Create(Aspire.Hosting.Azure.AzureResourceInfrastructure infrastructure)
+                {
+                    ProvisioningGeneratorTests.Generated.AzureResourceInfrastructureProvisioningExtensions
+                        .AddNullableObliviousResource(infrastructure, "defaultVersion");
+                    ProvisioningGeneratorTests.Generated.AzureResourceInfrastructureProvisioningExtensions
+                        .AddNullableObliviousResource(infrastructure, "nullVersion", null);
+                }
             }
         }
         """;
@@ -1089,8 +1151,21 @@ public class AspireProvisioningProxyGeneratorTests
 
         namespace Azure.Provisioning
         {
-            public abstract class BicepValue
+            public enum BicepValueKind
             {
+                Unset,
+                Literal,
+                Expression
+            }
+
+            public interface IBicepValue
+            {
+                BicepValueKind Kind { get; }
+            }
+
+            public abstract class BicepValue : IBicepValue
+            {
+                public BicepValueKind Kind => BicepValueKind.Literal;
             }
 
             public sealed class BicepValue<T> : BicepValue

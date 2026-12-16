@@ -14,6 +14,9 @@ namespace Aspire.Hosting.Azure;
 public class AzureSignalREmulatorResource(AzureSignalRResource innerResource)
     : ContainerResource(innerResource.Name), IResource, IResourceWithConnectionString, IContainerProjection<AzureSignalRResource, AzureSignalREmulatorResource>
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure SignalR Emulator";
+
     private readonly AzureSignalRResource _innerResource = innerResource ?? throw new ArgumentNullException(nameof(innerResource));
 
     /// <inheritdoc/>

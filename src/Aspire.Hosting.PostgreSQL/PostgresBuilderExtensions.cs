@@ -1,12 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREMCP001
+#pragma warning disable ASPIRETERMINAL001
+#pragma warning disable ASPIREPERSISTENCE001 // Persistence annotation APIs are experimental.
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Postgres;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +26,7 @@ public static class PostgresBuilderExtensions
     private const string UserEnvVarName = "POSTGRES_USER";
     private const string PasswordEnvVarName = "POSTGRES_PASSWORD";
     private const string PostgresMcpDatabaseUriEnvVarName = "DATABASE_URI";
+    private const string InitDbArgs = "--auth-host=scram-sha-256 --auth-local=scram-sha-256";
 
     /// <summary>
     /// Adds a PostgreSQL resource to the application model. A container is used for local development.
@@ -70,7 +74,8 @@ public static class PostgresBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(postgresServer, async (@event, ct) =>
         {
-            connectionString = await postgresServer.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await postgresServer.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, postgresServer), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -140,12 +145,63 @@ public static class PostgresBuilderExtensions
     {
         return builder
             .WithEnvironment("POSTGRES_HOST_AUTH_METHOD", "scram-sha-256")
-            .WithEnvironment("POSTGRES_INITDB_ARGS", "--auth-host=scram-sha-256 --auth-local=scram-sha-256")
+            .WithEnvironment(context =>
+            {
+                // initdb fsyncs the whole data directory before the server starts. When the data
+                // directory is discarded with the container, that durability buys nothing and
+                // roughly doubles the time until the server accepts connections.
+                context.EnvironmentVariables["POSTGRES_INITDB_ARGS"] = context.ExecutionContext.IsRunMode
+                    ? new InitDbArgsValueProvider(builder.Resource, context.EnvironmentVariables)
+                    : InitDbArgs;
+            })
             .WithEnvironment(context =>
             {
                 context.EnvironmentVariables[UserEnvVarName] = builder.Resource.UserNameReference;
                 context.EnvironmentVariables[PasswordEnvVarName] = builder.Resource.PasswordParameter;
             });
+    }
+
+    /// <summary>
+    /// Adds a REPL command that opens an authenticated PostgreSQL shell in the dashboard terminal dock.
+    /// </summary>
+    /// <param name="builder">The PostgreSQL server resource builder.</param>
+    /// <returns>The resource builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is null.</exception>
+    /// <remarks>
+    /// This command is opt-in and available only in run mode. Dashboard users who can execute resource commands
+    /// can run commands with the resource's configured credentials. Enable it only for trusted dashboard users,
+    /// especially when sharing the dashboard through a tunnel or remote development environment.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// builder.AddPostgres("postgres").WithRepl();
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<PostgresServerResource> WithRepl(this IResourceBuilder<PostgresServerResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.WithReplCommand(ct => CreateReplOptionsAsync(builder.Resource, ct));
+    }
+
+    internal static async Task<TerminalLaunchOptions> CreateReplOptionsAsync(PostgresServerResource resource, CancellationToken cancellationToken)
+    {
+        var port = resource.PrimaryEndpoint.TargetPort ?? throw new DistributedApplicationException("The PostgreSQL REPL port is not available.");
+        var username = await resource.UserNameReference.GetValueAsync(cancellationToken).ConfigureAwait(false);
+        var password = await resource.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+        {
+            throw new DistributedApplicationException("The PostgreSQL REPL credentials are not available.");
+        }
+
+        return new TerminalLaunchOptions
+        {
+            Title = $"psql ({resource.Name})",
+            Executable = "psql",
+            Arguments = ["--username", username, "--dbname", "postgres", "--no-password", "--port", port.ToString(CultureInfo.InvariantCulture)],
+            EnvironmentVariables = { ["PGPASSWORD"] = password }
+        };
     }
 
     /// <summary>
@@ -186,7 +242,8 @@ public static class PostgresBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(postgresDatabase, async (@event, ct) =>
         {
-            connectionString = await postgresDatabase.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await postgresDatabase.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
+                ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, postgresDatabase), ct).ConfigureAwait(false);
 
             if (connectionString == null)
             {
@@ -235,7 +292,7 @@ public static class PostgresBuilderExtensions
                                                  .WithImage(PostgresContainerImageTags.PgAdminImage, PostgresContainerImageTags.PgAdminTag)
                                                  .WithImageRegistry(PostgresContainerImageTags.PgAdminRegistry)
                                                  .WithIconName("WindowDatabase")
-                                                 .WithHttpEndpoint(targetPort: 80, name: "http")
+                                                 .WithHttpEndpoint(targetPort: 80, name: PgAdminContainerResource.PrimaryEndpointName)
                                                  .WithEnvironment(SetPgAdminEnvironmentVariables)
                                                  .WithHttpHealthCheck("/browser")
                                                  .ExcludeFromManifest();
@@ -251,14 +308,16 @@ public static class PostgresBuilderExtensions
                         new ContainerFile
                         {
                             Name = "servers.json",
-                            Contents = await WritePgAdminServerJson(postgresInstances, cancellationToken).ConfigureAwait(false),
+                            Contents = await WritePgAdminServerJson(postgresInstances, new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = context.Model }, cancellationToken).ConfigureAwait(false),
                         },
                     ];
                 });
 
+            AddManagementLinks(pgAdminContainerBuilder, pgAdminContainer.PrimaryEndpoint, "Manage (pgAdmin)");
+
             configureContainer?.Invoke(pgAdminContainerBuilder);
 
-            pgAdminContainerBuilder.WithRelationship(builder.Resource, "PgAdmin");
+            pgAdminContainerBuilder.WithRelationship(builder.Resource, KnownRelationshipTypes.Manages);
 
             return builder;
         }
@@ -317,7 +376,7 @@ public static class PostgresBuilderExtensions
     ///    .WithPgWeb();
     /// var db = postgres.AddDatabase("db");
     ///
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///   .WithReference(db);
     ///
     /// builder.Build().Run();
@@ -346,14 +405,16 @@ public static class PostgresBuilderExtensions
                                                .WithImage(PostgresContainerImageTags.PgWebImage, PostgresContainerImageTags.PgWebTag)
                                                .WithImageRegistry(PostgresContainerImageTags.PgWebRegistry)
                                                .WithIconName("WindowDatabase")
-                                               .WithHttpEndpoint(targetPort: 8081, name: "http")
+                                               .WithHttpEndpoint(targetPort: 8081, name: PgWebContainerResource.PrimaryEndpointName)
                                                .WithArgs("--bookmarks-dir=/.pgweb/bookmarks")
                                                .WithArgs("--sessions")
                                                .ExcludeFromManifest();
 
+            AddManagementLinks(pgwebContainerBuilder, pgwebContainer.PrimaryEndpoint, "Manage (pgweb)");
+
             configureContainer?.Invoke(pgwebContainerBuilder);
 
-            pgwebContainerBuilder.WithRelationship(builder.Resource, "PgWeb");
+            pgwebContainerBuilder.WithRelationship(builder.Resource, KnownRelationshipTypes.Manages);
 
             pgwebContainerBuilder.WithHttpHealthCheck();
 
@@ -373,7 +434,7 @@ public static class PostgresBuilderExtensions
                                 new ContainerDirectory
                                 {
                                     Name = "bookmarks",
-                                    Entries = await WritePgWebBookmarks(postgresInstances, ct).ConfigureAwait(false)
+                                    Entries = await WritePgWebBookmarks(postgresInstances, new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = context.Model }, ct).ConfigureAwait(false)
                                 },
                             ],
                         },
@@ -434,6 +495,32 @@ public static class PostgresBuilderExtensions
         mcpContainerBuilder.WithParentRelationship(builder.Resource);
 
         return builder;
+    }
+
+    /// <summary>
+    /// Hides <paramref name="resourceBuilder"/> and adds a "Manage" URL pointing at its <paramref name="endpoint"/>
+    /// endpoint to every <see cref="PostgresServerResource"/> in the app.
+    /// </summary>
+    private static void AddManagementLinks<T>(IResourceBuilder<T> resourceBuilder, EndpointReference endpoint, string displayText)
+        where T : IResourceWithEndpoints
+    {
+        resourceBuilder.WithHidden();
+
+        resourceBuilder.ApplicationBuilder.OnBeforeStart((@event, ct) =>
+        {
+            foreach (var postgresResource in @event.Model.Resources.OfType<PostgresServerResource>())
+            {
+                resourceBuilder.WithRelationship(postgresResource, KnownRelationshipTypes.Manages);
+
+                resourceBuilder.ApplicationBuilder.CreateResourceBuilder(postgresResource).WithUrlForEndpoint(endpoint, url =>
+                {
+                    url.DisplayText = displayText;
+                    url.DisplayOrder = 1;
+                });
+            }
+
+            return Task.CompletedTask;
+        });
     }
 
     private static void SetPgAdminEnvironmentVariables(EnvironmentCallbackContext context)
@@ -631,7 +718,7 @@ public static class PostgresBuilderExtensions
         });
     }
 
-    private static async Task<IEnumerable<ContainerFileSystemItem>> WritePgWebBookmarks(IEnumerable<PostgresDatabaseResource> postgresInstances, CancellationToken cancellationToken)
+    private static async Task<IEnumerable<ContainerFileSystemItem>> WritePgWebBookmarks(IEnumerable<PostgresDatabaseResource> postgresInstances, ValueProviderContext context, CancellationToken cancellationToken)
     {
         var bookmarkFiles = new List<ContainerFileSystemItem>();
 
@@ -639,9 +726,9 @@ public static class PostgresBuilderExtensions
         {
             var user = postgresDatabase.Parent.UserNameParameter is null
             ? "postgres"
-            : await postgresDatabase.Parent.UserNameParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+            : await postgresDatabase.Parent.UserNameParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
 
-            var password = await postgresDatabase.Parent.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false) ?? "password";
+            var password = await postgresDatabase.Parent.PasswordParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false) ?? "password";
 
             // PgAdmin assumes Postgres is being accessed over a default Aspire container network and hardcodes the resource address
             // This will need to be refactored once updated service discovery APIs are available
@@ -664,7 +751,7 @@ public static class PostgresBuilderExtensions
         return bookmarkFiles;
     }
 
-    private static async Task<string> WritePgAdminServerJson(IEnumerable<PostgresServerResource> postgresInstances, CancellationToken cancellationToken)
+    private static async Task<string> WritePgAdminServerJson(IEnumerable<PostgresServerResource> postgresInstances, ValueProviderContext context, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream();
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
@@ -679,8 +766,8 @@ public static class PostgresBuilderExtensions
             var endpoint = postgresInstance.PrimaryEndpoint;
             var userName = postgresInstance.UserNameParameter is null
                 ? "postgres"
-                : await postgresInstance.UserNameParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
-            var password = await postgresInstance.PasswordParameter.GetValueAsync(cancellationToken).ConfigureAwait(false);
+                : await postgresInstance.UserNameParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            var password = await postgresInstance.PasswordParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
 
             writer.WriteStartObject($"{serverIndex}");
             writer.WriteString("Name", postgresInstance.Name);
@@ -704,6 +791,31 @@ public static class PostgresBuilderExtensions
         writer.Flush();
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// Determines whether the server's data directory is discarded together with the container: no volume or
+    /// bind mount covers it and the container is not kept across application host runs.
+    /// </summary>
+    internal static bool IsDataDirectoryEphemeral(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables)
+    {
+        // The official image honors a custom PGDATA, which can point at a mount outside /var/lib/postgresql.
+        // Keep initdb's sync rather than trying to resolve and match that path.
+        if (environmentVariables.ContainsKey("PGDATA") ||
+            resource.Annotations.OfType<PersistenceAnnotation>().Any() ||
+            resource.Annotations.OfType<ContainerLifetimeAnnotation>().LastOrDefault() is { Lifetime: ContainerLifetime.Persistent })
+        {
+            return false;
+        }
+
+        // The data directory lives under /var/lib/postgresql for every image version (see GetPostgresDataDirectoryPath),
+        // so any mount at, above, or below that path may hold data that outlives the container.
+        const string dataRoot = "/var/lib/postgresql/";
+        return !resource.Annotations.OfType<ContainerMountAnnotation>().Any(mount =>
+        {
+            var target = mount.Target.TrimEnd('/') + "/";
+            return dataRoot.StartsWith(target, StringComparison.Ordinal) || target.StartsWith(dataRoot, StringComparison.Ordinal);
+        });
     }
 
     /// <summary>
@@ -788,7 +900,7 @@ public static class PostgresBuilderExtensions
 
             logger.LogDebug("Database '{DatabaseName}' created successfully", npgsqlDatabase.DatabaseName);
         }
-        catch (PostgresException p) when (p.SqlState == "42P04")
+        catch (PostgresException p) when (IsDatabaseAlreadyExists(p))
         {
             // Ignore the error if the database already exists.
             logger.LogDebug("Database '{DatabaseName}' already exists", npgsqlDatabase.DatabaseName);
@@ -797,5 +909,29 @@ public static class PostgresBuilderExtensions
         {
             logger.LogError(e, "Failed to create database '{DatabaseName}'", npgsqlDatabase.DatabaseName);
         }
+    }
+
+    // PostgreSQL reports an existing database in two ways:
+    // - 42P04 (duplicate_database) when CREATE DATABASE finds the name already in pg_database.
+    // - 23505 (unique_violation) on pg_database_datname_index when another session creates the same
+    //   database concurrently: both pass the duplicate check, and the second insert into pg_database
+    //   then fails on the unique index.
+    // See https://www.postgresql.org/docs/current/errcodes-appendix.html
+    internal static bool IsDatabaseAlreadyExists(PostgresException exception) =>
+        exception.SqlState == PostgresErrorCodes.DuplicateDatabase ||
+        exception is
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "pg_database_datname_index"
+        };
+
+    /// <summary>
+    /// Resolves initdb arguments after all environment callbacks have run, so a PGDATA override added later in the
+    /// AppHost is still visible when deciding whether to skip initdb's sync.
+    /// </summary>
+    private sealed class InitDbArgsValueProvider(PostgresServerResource resource, IReadOnlyDictionary<string, object> environmentVariables) : IValueProvider
+    {
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<string?>(IsDataDirectoryEphemeral(resource, environmentVariables) ? $"{InitDbArgs} --nosync" : InitDbArgs);
     }
 }

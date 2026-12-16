@@ -26,6 +26,36 @@ public class ScaffoldingServiceTests
         CodeGenerator: "python",
         AppHostFileName: "apphost.py");
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetScaffoldDirectory_IsolatesGoAppHost_FromExistingModule(bool hasModule)
+    {
+        var rootDirectory = Directory.CreateTempSubdirectory();
+        var language = DefaultLanguageDiscovery.AllLanguages.Single(language => language.LanguageId.Value == KnownLanguageId.Go);
+
+        try
+        {
+            if (hasModule)
+            {
+                File.WriteAllText(Path.Combine(rootDirectory.FullName, "go.mod"), "module existing\n\ngo 1.26\n");
+            }
+
+            var scaffoldDirectory = ScaffoldingService.GetScaffoldDirectory(rootDirectory, language);
+
+            Assert.Equal(
+                hasModule ? Path.Combine(rootDirectory.FullName, "aspire-apphost") : rootDirectory.FullName,
+                scaffoldDirectory.FullName);
+            Assert.Equal(
+                Path.Combine(scaffoldDirectory.FullName, "apphost.go"),
+                ScaffoldingService.GetAppHostPath(rootDirectory, language));
+        }
+        finally
+        {
+            rootDirectory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void GetScaffoldDirectory_UsesNestedPackage_ForBrownfieldTypeScript()
     {
@@ -80,6 +110,96 @@ public class ScaffoldingServiceTests
         finally
         {
             rootDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnsureNestedBrownfieldTypeScriptToolchainFiles_WhenYarnSelected_CreatesLockFile()
+    {
+        var appHostDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            ScaffoldingService.EnsureNestedBrownfieldTypeScriptToolchainFiles(
+                appHostDirectory,
+                TypeScriptAppHostToolchain.Yarn);
+
+            Assert.Equal(string.Empty, File.ReadAllText(Path.Combine(appHostDirectory.FullName, "yarn.lock")));
+        }
+        finally
+        {
+            appHostDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnsureNestedBrownfieldTypeScriptToolchainFiles_WhenYarnLockExists_PreservesContent()
+    {
+        var appHostDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var yarnLockPath = Path.Combine(appHostDirectory.FullName, "yarn.lock");
+            File.WriteAllText(yarnLockPath, "# existing lockfile");
+
+            ScaffoldingService.EnsureNestedBrownfieldTypeScriptToolchainFiles(
+                appHostDirectory,
+                TypeScriptAppHostToolchain.Yarn);
+
+            Assert.Equal("# existing lockfile", File.ReadAllText(yarnLockPath));
+        }
+        finally
+        {
+            appHostDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnsureNestedBrownfieldTypeScriptToolchainFiles_WhenPnpmSelected_CreatesWorkspaceFile()
+    {
+        var appHostDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            ScaffoldingService.EnsureNestedBrownfieldTypeScriptToolchainFiles(
+                appHostDirectory,
+                TypeScriptAppHostToolchain.Pnpm);
+
+            Assert.Equal(
+                """
+                packages:
+                  - .
+                allowBuilds:
+                  esbuild: true
+
+                """,
+                File.ReadAllText(Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml")));
+        }
+        finally
+        {
+            appHostDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnsureNestedBrownfieldTypeScriptToolchainFiles_WhenPnpmWorkspaceExists_PreservesContent()
+    {
+        var appHostDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var pnpmWorkspacePath = Path.Combine(appHostDirectory.FullName, "pnpm-workspace.yaml");
+            File.WriteAllText(pnpmWorkspacePath, "allowBuilds:\n  custom-package: true\n");
+
+            ScaffoldingService.EnsureNestedBrownfieldTypeScriptToolchainFiles(
+                appHostDirectory,
+                TypeScriptAppHostToolchain.Pnpm);
+
+            Assert.Equal("allowBuilds:\n  custom-package: true\n", File.ReadAllText(pnpmWorkspacePath));
+        }
+        finally
+        {
+            appHostDirectory.Delete(recursive: true);
         }
     }
 

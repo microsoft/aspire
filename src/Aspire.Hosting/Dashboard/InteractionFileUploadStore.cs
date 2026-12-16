@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREFILESYSTEM001 // Type is for evaluation purposes only
-
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
@@ -117,6 +115,53 @@ internal sealed class InteractionFileUploadStore : IInteractionFileUploadStore, 
         if (removeEntry)
         {
             RemoveEntry(interactionId, fileId);
+        }
+    }
+
+    /// <summary>
+    /// Removes files previously uploaded for an interaction input.
+    /// </summary>
+    public void ClearInputFiles(int interactionId, string inputName)
+    {
+        if (!_interactions.TryGetValue(interactionId, out var interaction))
+        {
+            throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads.");
+        }
+
+        lock (interaction)
+        {
+            if (interaction.State != FileInteractionState.InProgress)
+            {
+                throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads.");
+            }
+
+            if (!interaction.FileInputLimits.ContainsKey(inputName))
+            {
+                throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads for input '{inputName}'.");
+            }
+
+            foreach (var (fileId, entry) in interaction.Files.ToArray())
+            {
+                if (!string.Equals(entry.InputName, inputName, StringComparisons.InteractionInputName))
+                {
+                    continue;
+                }
+
+                bool removeEntry;
+                lock (entry)
+                {
+                    removeEntry = entry.State is not (FileEntryState.Uploading or FileEntryState.DiscardWhenComplete);
+                    if (!removeEntry)
+                    {
+                        entry.State = FileEntryState.DiscardWhenComplete;
+                    }
+                }
+
+                if (removeEntry)
+                {
+                    RemoveEntry(interactionId, fileId);
+                }
+            }
         }
     }
 
