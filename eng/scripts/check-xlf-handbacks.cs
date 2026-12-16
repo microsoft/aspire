@@ -361,6 +361,8 @@ static IEnumerable<string> Validate(Entry entry)
     // the literal intact, so only check that each source occurrence still appears in the target.
     // Link destinations were compared above, so drop them from both sides: a changed link isn't
     // reported twice, and a link's URL doesn't satisfy a plain-text copy of it elsewhere.
+    // Count URL matches only from the beginning of each URL, so an address embedded in another
+    // address's query, such as https://other.test/?url=https://aspire.dev, isn't standalone.
     var sourceText = WithoutLinkTargets(entry.Source);
     var targetText = WithoutLinkTargets(translation);
     foreach (var (kind, pattern, lead, trail) in Tokens.Verbatim)
@@ -368,7 +370,9 @@ static IEnumerable<string> Validate(Entry entry)
         var missing = Matches(pattern, sourceText)
             .Where(token => token.Trim().Length > 0)
             .GroupBy(token => token, StringComparer.Ordinal)
-            .Where(group => Regex.Count(targetText, $"{lead}{Regex.Escape(group.Key)}{trail}") < group.Count())
+            .Where(group => (kind == "URLs"
+                ? pattern.Matches(targetText).Count(match => Regex.IsMatch(match.Value, $@"\A{Regex.Escape(group.Key)}{trail}"))
+                : Regex.Count(targetText, $"{lead}{Regex.Escape(group.Key)}{trail}")) < group.Count())
             .Select(group => group.Key)
             .ToArray();
         if (missing.Length > 0)
@@ -549,10 +553,13 @@ static int EmptyLinkLabels(string text) =>
     LinkSpans(text).Count(link => link.Complete && text[(link.LabelStart + 1)..(link.Start - 2)].Trim().Length == 0);
 
 // Even after VS Code's import accepts a translation, compare the destinations: it only checks the
-// links it renders, so an unclosed "[Usuń](command:y" still shows as literal text. No English
-// string uses a link title, so a title a translation adds is reported as part of the destination.
+// links it renders, so an unclosed "[Usuń](command:y" still shows as literal text. Preserve the
+// image marker in "![label](url)": replacing a link with an image breaks its click behavior.
+// No English string uses a link title, so an added title is reported as part of the destination.
 static IEnumerable<string> LinkTargets(string text) =>
-    LinkSpans(text).Select(link => link.Complete ? text[link.Start..link.End] : text[link.Start..link.End] + Tokens.IncompleteLink);
+    LinkSpans(text).Select(link =>
+        (link.LabelStart > 0 && text[link.LabelStart - 1] == '!' && !Escaped(text, link.LabelStart - 1) ? "!" : "") +
+        text[link.Start..link.End] + (link.Complete ? "" : Tokens.IncompleteLink));
 
 static string WithoutLinkTargets(string text)
 {
@@ -630,19 +637,11 @@ static IEnumerable<(int LabelStart, int Start, int End, bool Complete)> LinkSpan
 static HashSet<string> PlainHelpResources(string workspace, string? headCommit)
 {
     const string Pattern = @"[A-Za-z]+Strings\.[A-Za-z0-9_]+";
-    string text;
-    try
-    {
-        text = headCommit is null
-            ? Git(workspace, ["grep", "--untracked", "-h", "-E", Pattern, "--", "src/Aspire.Cli/", ":!*.Designer.cs"])
-            : Git(workspace, ["grep", "-h", "-E", Pattern, headCommit, "--", "src/Aspire.Cli/", ":!*.Designer.cs"]);
-    }
-    catch (CheckException)
-    {
-        // git grep exits 1 when nothing matches, for example in a checkout without the CLI.
-        // Then every CLI string is checked as markup.
-        return [];
-    }
+    // git grep exits 1 when nothing matches, for example in a checkout without the CLI.
+    // Other errors must be reported rather than silently treating every resource as markup.
+    var text = headCommit is null
+        ? GitCore(workspace, true, ["grep", "--untracked", "-h", "-E", Pattern, "--", "src/Aspire.Cli/", ":!*.Designer.cs"])
+        : GitCore(workspace, true, ["grep", "-h", "-E", Pattern, headCommit, "--", "src/Aspire.Cli/", ":!*.Designer.cs"]);
 
     var help = new HashSet<string>(StringComparer.Ordinal);
     var other = new HashSet<string>(StringComparer.Ordinal);
@@ -679,7 +678,9 @@ static byte[] GitBytes(string workspace, params string[] arguments)
     return output.ToArray();
 }
 
-static string Git(string workspace, params string[] arguments)
+static string Git(string workspace, params string[] arguments) => GitCore(workspace, false, arguments);
+
+static string GitCore(string workspace, bool allowNoMatch, params string[] arguments)
 {
     var start = new ProcessStartInfo("git") { WorkingDirectory = workspace, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 };
     start.ArgumentList.Add("--no-pager");
@@ -695,7 +696,7 @@ static string Git(string workspace, params string[] arguments)
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        if (process.ExitCode != 0)
+        if (process.ExitCode != 0 && !(allowNoMatch && process.ExitCode == 1))
         {
             throw new CheckException($"git {string.Join(' ', arguments)} failed: {error.GetAwaiter().GetResult().Trim()}");
         }

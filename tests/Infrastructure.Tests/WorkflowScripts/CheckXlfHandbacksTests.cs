@@ -56,6 +56,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("[Add](command:aspire-vscode.add)", "[Añadir](command:aspire-vscode.add", "link targets")]
     [InlineData("[Add](command:aspire-vscode.add)", "\\[Añadir](command:aspire-vscode.add)", "link targets")]
     [InlineData("[Add](command:aspire-vscode.add)", "[Añadir\\](command:aspire-vscode.add)", "link targets")]
+    [InlineData("[Docs](https://example.test)", "![Documentos](https://example.test)", "link targets")]
+    [InlineData("![Diagram](https://example.test/diagram.png)", "[Diagrama](https://example.test/diagram.png)", "link targets")]
     [InlineData("Hello {0}", "Hola {0} {0\n}", "unmatched brace")]
     [InlineData("Press [[Enter]]", "Presione [Enter]", "Spectre markup is invalid")]
     [InlineData("Run 'aspire setup --force'", "Ejecuta 'aspire preparar --force'", "commands")]
@@ -67,6 +69,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire.html", "URLs")]
     [InlineData("See https://aspire.dev", "Ve https://aspire.dev:8443", "URLs")]
     [InlineData("See https://aspire.dev", "Vea https://aspire.dev@other.example", "URLs")]
+    [InlineData("See https://aspire.dev", "Vea https://other.example/?url=https://aspire.dev", "URLs")]
+    [InlineData("See https://aspire.dev", "Vea https://other.example/(https://aspire.dev)", "URLs")]
     [InlineData("Hello {0}", "Hola {0} }", "unmatched brace")]
     [InlineData("Hello {0}", "Hola {0} {}", "unmatched brace")]
     [InlineData("Hello {0,5}", "Hola {0,}", "unmatched brace")]
@@ -316,6 +320,9 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("Labels", "[Refresh](command:aspire-vscode.refresh) [redacted]", "[Odśwież](command:aspire-vscode.refresh) [ocenzurowano]") +
             Unit("LiteralBrackets", "[[yellow]]", "[[amarillo]]") +
             Unit("Link", "[Docs](https://example.test/a_(b))", "[Dokumenty](https://example.test/a_(b))") +
+            Unit("Image", "![Diagram](https://example.test/image.png)", "![Diagrama](https://example.test/image.png)") +
+            Unit("EscapedImageMarker", "[Docs](https://example.test)", "\\![Dokumenty](https://example.test)") +
+            Unit("StandaloneUrl", "Visit https://aspire.dev", "Visita https://other.example/?url=https://aspire.dev y https://aspire.dev.") +
             Unit("TabbedList", "10. Run:\n\n    ```\n    aspire run\n    ```\n\n    Done.", "10. Uruchom:\n\n\t```\n\taspire run\n\t```\n\n\tGotowe.") +
             Unit("EscapedProse", "[Docs](https://example.test/docs)", "\\[uwaga] [Dokumenty](https://example.test/docs)") +
             Unit("Code", "Run `aspire init` --force {0}", "{0} --force: `aspire init`") +
@@ -328,7 +335,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 15 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 18 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]
