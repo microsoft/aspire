@@ -21,47 +21,73 @@ internal sealed class AgentConfiguration
         IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var results = new List<AgentTargetResult>();
-        foreach (var targets in clients.Distinct().GroupBy(client => Path.GetFullPath(client.GetIntegrationConfigPath(scope, workspaceRoot)), StringComparers.FileSystemPath))
+        var targets = clients.Distinct()
+            .GroupBy(client => Path.GetFullPath(client.GetIntegrationConfigPath(scope, workspaceRoot)), StringComparers.FileSystemPath)
+            .ToArray();
+        var results = new AgentTargetResult[targets.Length];
+        var pending = new List<(int Index, AgentConfiguration Edit, JsonObject? Original, JsonObject Root)>();
+
+        // Compute every target from the settings as they were before this command, so the result doesn't
+        // depend on client order. For example, Copilot reads the Claude project settings that Claude writes.
+        for (var i = 0; i < targets.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var edit = new AgentConfiguration();
+                var original = await edit.ReadObjectForEditAsync(targets[i].Key, cancellationToken);
+                var root = original?.DeepClone().AsObject() ?? new JsonObject();
+                foreach (var client in targets[i])
+                {
+                    await client.UpdateIntegrationConfigAsync(root, workspaceRoot, scope, edit, sources, cancellationToken);
+                }
+
+                pending.Add((i, edit, original, root));
+            }
+            catch (Exception ex) when (IsConfigurationFailure(ex))
+            {
+                results[i] = new(targets[i].ToArray(), targets[i].Key, AgentConfigurationStatus.Failed, ex.Message);
+            }
+        }
+
+        // Each write revalidates the inputs its edit read, so write a target only after the other pending
+        // edits that read it. In a cycle, validation refuses an edit whose inputs an earlier write changed.
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var next = Math.Max(0, pending.FindIndex(candidate => !pending.Exists(
+                other => other.Index != candidate.Index && other.Edit.HasRead(targets[candidate.Index].Key))));
+            var (index, edit, original, root) = pending[next];
+            pending.RemoveAt(next);
             var status = AgentConfigurationStatus.Configured;
             string? message = null;
             JsonObject? configuration = null;
             try
             {
-                var edit = new AgentConfiguration();
-                var original = await edit.ReadObjectForEditAsync(targets.Key, cancellationToken);
-                var root = original?.DeepClone().AsObject() ?? new JsonObject();
-                foreach (var client in targets)
-                {
-                    await client.UpdateIntegrationConfigAsync(root, workspaceRoot, scope, edit, sources, cancellationToken);
-                }
-
                 if (JsonNode.DeepEquals(original ?? new JsonObject(), root))
                 {
                     // No publication means no beforeReplace callback, so validate the inputs
                     // here rather than report success for settings or policy that changed during setup.
-                    await edit.ValidateInputsUnchangedAsync(targets.Key, cancellationToken);
+                    await edit.ValidateInputsUnchangedAsync(targets[index].Key, cancellationToken);
                     status = AgentConfigurationStatus.Unchanged;
                 }
                 else
                 {
-                    await edit.PublishAsync(targets.Key, root, cancellationToken);
+                    await edit.PublishAsync(targets[index].Key, root, cancellationToken);
                 }
 
                 configuration = root;
             }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (Exception ex) when (IsConfigurationFailure(ex))
             {
                 status = AgentConfigurationStatus.Failed;
                 message = ex.Message;
             }
 
-            results.Add(new(targets.ToArray(), targets.Key, status, message)
+            results[index] = new(targets[index].ToArray(), targets[index].Key, status, message)
             {
                 Configuration = configuration
-            });
+            };
         }
 
         return results;
@@ -139,6 +165,13 @@ internal sealed class AgentConfiguration
         }
 
         return contents.Files;
+    }
+
+    private bool HasRead(string path)
+    {
+        path = Path.GetFullPath(path);
+
+        return _files.ContainsKey(path) || (Path.GetDirectoryName(path) is { } directory && _directories.ContainsKey(directory));
     }
 
     public async Task PublishAsync(string path, JsonObject settings, CancellationToken cancellationToken)
@@ -249,6 +282,9 @@ internal sealed class AgentConfiguration
 
     private static bool Equal(byte[]? left, byte[]? right)
         => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
+
+    private static bool IsConfigurationFailure(Exception ex)
+        => ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
     private static IOException Refused(string path)
         => new(string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.ConfigurationWriteRefused, path));

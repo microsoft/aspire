@@ -31,6 +31,9 @@ public sealed class ProcessInvocationOptionsTests
             DisableExtensionLaunch = true,
             Debug = true,
             SuppressLogging = true,
+            OutputDrainIdleTimeout = TimeSpan.FromSeconds(7),
+            StandardOutputCharacterLimit = 100,
+            DiscardStandardError = true,
             // Non-default: this property initializes to true, so false is the "changed" value.
             KillEntireProcessTreeOnCancel = false,
             IsolateConsole = true,

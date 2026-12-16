@@ -163,6 +163,50 @@ public sealed class UpdateDependenciesVersionPropertiesTests : IDisposable
             ],
             OutputLines(result));
     }
+
+    [Theory]
+    [InlineData("10.0.4", "11.0.0")]
+    [InlineData("11.0.0", "11.0.0")]
+    [InlineData("11.0.1", "11.0.1")]
+    public async Task PreservesLocalFrameworkPinWhenAnExternalPackageIsRepointed(string updatedPin, string expectedExternalVersion)
+    {
+        const string original = """
+            <Project>
+              <PropertyGroup>
+                <Npgsql10Version>10.0.4</Npgsql10Version>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Npgsql.OpenTelemetry" Version="11.0.0" />
+              </ItemGroup>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+                <PackageVersion Update="Npgsql.OpenTelemetry" Version="$(Npgsql10Version)" />
+                <PackageVersion Update="Other.Package" Version="10.0.4" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        var updated = original
+            .Replace("<Npgsql10Version>10.0.4</Npgsql10Version>", $"<Npgsql10Version>{updatedPin}</Npgsql10Version>")
+            .Replace("Version=\"11.0.0\"", "Version=\"$(Npgsql10Version)\"")
+            .Replace("Version=\"10.0.4\"", "Version=\"$(Npgsql10Version)\"");
+
+        var result = await RunAsync(original, updated);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(original.Replace("Version=\"11.0.0\"", $"Version=\"{expectedExternalVersion}\""), ReadWorkspaceFile("Directory.Packages.props"));
+        Assert.Equal(VersionsProps, ReadWorkspaceFile("eng", "Versions.props"));
+        var expectedOutput = new List<string>
+        {
+            "::warning::Kept Other.Package at 10.0.4 instead of referencing $(Npgsql10Version): the property is used outside the external dependencies ItemGroup.",
+            $"::warning::Kept Npgsql.OpenTelemetry at {expectedExternalVersion} instead of referencing $(Npgsql10Version): the property is used outside the external dependencies ItemGroup."
+        };
+        if (updatedPin != "10.0.4")
+        {
+            expectedOutput.Add($"::warning::Kept $(Npgsql10Version) unchanged instead of updating it to {updatedPin}: the property is used outside the external dependencies ItemGroup.");
+        }
+        Assert.Equal(expectedOutput, OutputLines(result));
+    }
+
     private async Task<ProcessResult> RunAsync(string originalPackagesProps, string updatedPackagesProps)
     {
         var originalPath = Path.Combine(_workspace.Path, "original.props");

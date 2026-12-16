@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
         <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
-        <target state="new">Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</target>
+        <target state="translated">Rejestruj dane telemetryczne dotyczące użycia umiejętności i narzędzi przez agenta AI. Wywoływane przez punkty zaczepienia telemetrii agenta Aspire; nie są przeznaczone do bezpośredniego uruchamiania.</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
         <source>The AI agent session identifier, which must be a GUID</source>
-        <target state="new">The AI agent session identifier, which must be a GUID</target>
+        <target state="translated">Identyfikator sesji agenta AI, który musi być identyfikatorem GUID</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -291,12 +291,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="new">Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</target>
+        <target state="translated">Kopie są usuwane tylko wtedy, gdy wtyczka umiejętności Aspire jest skonfigurowana w wybranym zakresie dla każdego wybranego agenta i nie jest wyłączona przez ustawienia tego obszaru roboczego.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
         <source>Copies were kept because agent settings could not be read: {0}</source>
-        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <target state="translated">Zachowano kopie, ponieważ nie można było odczytać ustawień agenta: {0}</target>
         <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">

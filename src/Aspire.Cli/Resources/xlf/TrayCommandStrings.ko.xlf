@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="BundleRequired">
         <source>The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</source>
-        <target state="new">The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</target>
+        <target state="translated">Aspire 트레이를 사용하려면 CLI 번들이 필요합니다. 사용 가능한 번들을 찾을 수 없습니다. 데스크톱용 트레이 컴패니언이 포함된 Aspire 번들을 설치하세요.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">

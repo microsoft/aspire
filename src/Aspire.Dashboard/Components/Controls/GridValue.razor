@@ -54,8 +54,9 @@
                           IconOnly="true"
                           Disabled="@(ValueToVisualize is null && Value is null)"
                           OnClick="OpenTextVisualizerAsync"
-                          aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]">
-                <FluentIcon Icon="Icons.Regular.Size16.SlideSearch" Color="Color.Primary" />
+                          aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]"
+                          Class="grid-value-visualizer-button">
+                <FluentIcon Icon="Icons.Regular.Size16.SlideSearch" Color="Color.Custom" CustomColor="currentColor" />
             </FluentButton>
         </span>
 

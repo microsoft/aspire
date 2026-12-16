@@ -32,6 +32,7 @@ public sealed class AzureSandboxesDeploymentTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/microsoft/aspire/issues/22979")]
     public async Task DeployDotNetProjectsWithEndpointsAndAzureStorageToAzureSandbox()
     {
         using var cts = new CancellationTokenSource(s_testTimeout);

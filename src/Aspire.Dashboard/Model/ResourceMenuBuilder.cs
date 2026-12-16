@@ -96,8 +96,6 @@ public sealed class ResourceMenuBuilder
             menuItems.Add(CreateConsoleLogsMenuItem(resource, resourceByName));
         }
 
-        menuItems.Add(CreateViewJsonMenuItem(resource, resourceByName));
-
         if (resource.Environment.Any(e => e.FromSpec))
         {
             menuItems.Add(new MenuButtonItem
@@ -127,6 +125,31 @@ public sealed class ResourceMenuBuilder
         if (showUrls)
         {
             AddUrlMenuItems(menuItems, resource);
+        }
+    }
+
+    /// <summary>
+    /// Adds the View JSON item to the end of a resource menu.
+    /// </summary>
+    /// <remarks>
+    /// View JSON is rarely used, so it goes at the bottom of resource menus after the navigation, telemetry,
+    /// command and URL items (https://github.com/microsoft/aspire/issues/23041). Callers add it after their
+    /// other items. It keeps opening a dialog rather than copying or downloading directly because browsers
+    /// such as Safari restrict clipboard and download access.
+    /// </remarks>
+    public void AddViewJsonMenuItem(List<MenuButtonItem> menuItems, ResourceViewModel resource, IDictionary<string, ResourceViewModel> resourceByName)
+    {
+        AddSectionDivider(menuItems);
+        menuItems.Add(CreateViewJsonMenuItem(resource, resourceByName));
+    }
+
+    // Sections are separated by dividers, but a menu shouldn't start with a divider or show two in a row.
+    // That can happen when the caller hides the navigation items or a section adds nothing.
+    private static void AddSectionDivider(List<MenuButtonItem> menuItems)
+    {
+        if (menuItems.Count > 0 && !menuItems[^1].IsDivider)
+        {
+            menuItems.Add(new MenuButtonItem { IsDivider = true });
         }
     }
 
@@ -203,7 +226,7 @@ public sealed class ResourceMenuBuilder
             return;
         }
 
-        menuItems.Add(new MenuButtonItem { IsDivider = true });
+        AddSectionDivider(menuItems);
 
         if (urls.Count > 5)
         {
@@ -242,7 +265,7 @@ public sealed class ResourceMenuBuilder
         var telemetryResource = _dataSource.TelemetryRepository.GetResourceByCompositeName(resource.Name);
         if (telemetryResource != null)
         {
-            menuItems.Add(new MenuButtonItem { IsDivider = true });
+            AddSectionDivider(menuItems);
 
             if (!telemetryResource.UninstrumentedPeer)
             {
@@ -378,7 +401,7 @@ public sealed class ResourceMenuBuilder
         var highlightedMenuCommands = menuCommands.Where(c => c.IsHighlighted).ToList();
         var otherMenuCommands = menuCommands.Where(c => !c.IsHighlighted).ToList();
 
-        menuItems.Add(new MenuButtonItem { IsDivider = true });
+        AddSectionDivider(menuItems);
 
         // Always show the highlighted commands first and not in a sub-menu.
         foreach (var highlightedCommand in highlightedMenuCommands)

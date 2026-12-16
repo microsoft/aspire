@@ -11,31 +11,21 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises aggregate issue publication without discarding independent causes or history.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePublicationTests
 {
     [Theory]
     [InlineData(10, 10)]
     [InlineData(11, 1)]
     [InlineData(15, 1)]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task OverflowUsesOneIssueWhileRetainingEveryCause(int causeCount, int issueCount)
     {
-        var ids = Enumerable.Range(1, causeCount).Select(index => $"cause-{index}").ToArray();
-        await WriteValidationFixtureAsync(
-            JsonSerializer.Serialize(new
-            {
-                run_id = 123, run_scope = "main", verdict = "transient-infra",
-                failed_jobs = new[] { new { id = 123, classification = "transient-infra" } },
-                failed_tests = Array.Empty<object>(), causes = ids,
-            }),
-            """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
-            """[{"id":123,"name":"Tests"}]""",
-            ids.ToDictionary(id => id + ".json", id => CreateCause(id, "infra-failure", jobId: 123)));
+        var ids = await WriteOverflowFixtureAsync(causeCount, largeDiagnostics: false);
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
-        var requests = await ReadHttpRequestsAsync();
+        var requests = PublicationMutations;
         Assert.Equal(issueCount, requests.Count(request =>
             request!["method"]!.GetValue<string>() == "POST" &&
             request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues"));
@@ -57,16 +47,15 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task AggregateRecoversAfterCreationAndRetiresOnlyOwnedContinuationContent()
     {
         await WriteOverflowFixtureAsync(causeCount: 120, largeDiagnostics: true);
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "fail-overflow-comment-once"), "");
         var first = await RunSuccessfulGroupedPublicationAsync();
         Assert.Equal(1, first.ExitCode);
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
 
-        var retry = await RunPublicationCommandAsync(fakeGh);
+        var retry = await RunPublicationCommandAsync();
 
         Assert.True(retry.ExitCode == 0, retry.Output);
         var issuePath = Path.Combine(_workspace.Path, "issue.json");
@@ -85,7 +74,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             File.Delete(Path.Combine(_workspace.Path, "ci-analysis-output/causes", $"cause-{index}.json"));
         }
 
-        var shortened = await RunPublicationCommandAsync(fakeGh);
+        var shortened = await RunPublicationCommandAsync();
 
         Assert.True(shortened.ExitCode == 0, shortened.Output);
         var updated = JsonNode.Parse(await File.ReadAllTextAsync(pagesPath))!.AsArray();
@@ -93,7 +82,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Contains("Operator continuation notes.", updated[0]!["body"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.All(updated, page => Assert.Contains("superseded", page!["body"]!.GetValue<string>(), StringComparison.Ordinal));
         Assert.Contains("Operator issue notes.", await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md")), StringComparison.Ordinal);
-        var requests = await ReadHttpRequestsAsync();
+        var requests = PublicationMutations;
         Assert.Equal(1, requests.Count(request => request!["method"]!.GetValue<string>() == "POST" &&
             request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues"));
     }
@@ -103,7 +92,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("human")]
     [InlineData("duplicate")]
     [InlineData("broken-markers")]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task AggregatePreflightRejectsUnsafeDestinationsBeforeFurtherMutations(string scenario)
     {
         await WriteOverflowFixtureAsync(causeCount: 11, largeDiagnostics: false);
@@ -132,17 +121,16 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             issues.Add(duplicate);
         }
         await File.WriteAllTextAsync(path, issues.ToJsonString());
-        var before = (await ReadHttpRequestsAsync()).Count(request => request!["method"]!.GetValue<string>() != "GET");
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
+        var before = PublicationMutations.Count;
 
-        var retry = await RunPublicationCommandAsync(fakeGh);
+        var retry = await RunPublicationCommandAsync();
 
         Assert.Equal(1, retry.ExitCode);
-        Assert.Equal(before, (await ReadHttpRequestsAsync()).Count(request => request!["method"]!.GetValue<string>() != "GET"));
+        Assert.Equal(before, PublicationMutations.Count);
     }
 
     [Fact]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task AggregateReplayKeepsFirstStoredJobAttribution()
     {
         await WriteOverflowFixtureAsync(causeCount: 11, largeDiagnostics: false);
@@ -159,9 +147,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             cause["job_ids"] = new JsonArray(456);
             await File.WriteAllTextAsync(file, cause.ToJsonString());
         }
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
 
-        var retry = await RunPublicationCommandAsync(fakeGh);
+        var retry = await RunPublicationCommandAsync();
 
         Assert.True(retry.ExitCode == 0, retry.Output);
         var body = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md"));
@@ -183,7 +170,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(first, replay);
     }
 
-    private async Task WriteOverflowFixtureAsync(int causeCount, bool largeDiagnostics)
+    private async Task<string[]> WriteOverflowFixtureAsync(int causeCount, bool largeDiagnostics)
     {
         var ids = Enumerable.Range(1, causeCount).Select(index => $"cause-{index}").ToArray();
         var definitions = ids.ToDictionary(id => id + ".json", id =>
@@ -196,16 +183,21 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             }
             return cause.ToJsonString();
         });
+        // The last main attempt isn't retried, so its causes are recorded.
+        var attempt = CiRetryPolicy.MaxMainRetries + 1;
         await WriteValidationFixtureAsync(
             JsonSerializer.Serialize(new
             {
-                run_id = 123, run_scope = "main", verdict = "transient-infra",
+                run_id = 123, run_attempt = attempt, run_scope = "main", verdict = "transient-infra",
                 failed_jobs = new[] { new { id = 123, classification = "transient-infra" } },
                 failed_tests = Array.Empty<object>(), causes = ids,
             }),
-            """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
+            $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","pr_numbers":""}""",
             """[{"id":123,"name":"Tests"}]""",
             definitions);
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        return ids;
     }
 
     [Theory]
@@ -240,22 +232,21 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
     }
 
-    [Theory]
-    [InlineData(10, false)]
-    [InlineData(11, true)]
-    public void AggregatePrValidationUsesCompactRenderingBeforeTheCommentBudget(int causeCount, bool accepted)
+    [Fact]
+    public void PrFinalReportDropsTestOutputBeforeExceedingTheCommentBudget()
     {
+        const int testCount = 11;
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
         evidence = evidence with
         {
             TestEvidence = evidence.TestEvidence with
             {
-                Failures = Enumerable.Range(1, causeCount).Select(index => new CollectedTestFailure
+                Failures = Enumerable.Range(1, testCount).Select(index => new CollectedTestFailure
                 {
                     Ref = $"test-{index}", JobId = 123, Name = $"Tests.Case{index}", DisplayName = $"Tests.Case{index}",
                     Diagnostics = new CollectedDiagnostics
                     {
-                        Error = "Intermittent timeout",
+                        Error = $"Intermittent timeout {index}",
                         StackTrace = "",
                         StandardOutput = new string('x', count: 4500),
                         StandardError = new string('y', count: 4500),
@@ -278,15 +269,150 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             }).ToImmutableArray(),
         };
 
-        if (!accepted)
-        {
-            var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
-            Assert.Contains("65000-byte", error.Message, StringComparison.Ordinal);
-            return;
-        }
         var result = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-        var comment = PrCommentRenderer.Render(result.Report, result.Evidence.Jobs, result.Run.Url);
-        Assert.Contains("11 independent causes", comment, StringComparison.Ordinal);
-        Assert.Equal(11, result.Report.Tests.Length);
+        var comment = PrCommentRenderer.RenderFinalReport(
+            result.Report,
+            result.Evidence.Jobs,
+            result.Run.Url,
+            PrCommentDetails.From(result, ""));
+
+        // Ten listed errors with 9,000 characters of output each cannot fit at full detail, so the report keeps
+        // each listed error message but omits captured output.
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
+        Assert.Equal(10, comment.Split("Intermittent timeout ", StringSplitOptions.None).Length - 1);
+        // The shared reason is shown once above the tests it explains.
+        Assert.Equal(1, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        // Error messages and failed tests each list the first ten tests.
+        Assert.Equal([.. Enumerable.Range(1, 10), .. Enumerable.Range(1, 10)], ListedNumbers(comment, "Tests.Case"));
+        Assert.Contains("Showing 10 of 11 error messages.", comment, StringComparison.Ordinal);
+        Assert.Contains("Showing 10 of 11 failed tests.", comment, StringComparison.Ordinal);
+        Assert.DoesNotContain("Standard Output", comment, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false, 150, 200)]
+    [InlineData(false, 10, 10)]
+    [InlineData(true, 150, 40)]
+    [InlineData(true, 3, 1)]
+    public void PrCommentsListAtMostTenJobsAndTestsInCollapsedSections(bool retry, int jobCount, int testCount)
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        var ids = Enumerable.Range(1, jobCount).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = "Compilation failed" }).ToImmutableArray(),
+            Tests = Enumerable.Range(1, testCount).Select(index => new AnalysisTest
+            {
+                Name = $"Tests.Case{index}", Job = "Job 1", Classification = TestClassification.CodeIssue, Reason = "Assertion failed",
+            }).ToImmutableArray(),
+        };
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
+
+        var comment = retry
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, new PrCommentDetails(), retryNumber: 1)
+            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+
+        Assert.Equal(Enumerable.Range(1, Math.Min(jobCount, 10)), ListedNumbers(comment, "Job "));
+        Assert.Equal(Enumerable.Range(1, Math.Min(testCount, 10)), ListedNumbers(comment, "Tests.Case"));
+        Assert.Equal(
+            [
+                .. (jobCount > 10 ? [$"Showing 10 of {Text(jobCount)} failed jobs."] : Array.Empty<string>()),
+                .. (testCount > 10 ? [$"Showing 10 of {Text(testCount)} failed tests."] : Array.Empty<string>()),
+            ],
+            comment.Split('\n').Where(line => line.StartsWith("Showing ", StringComparison.Ordinal)));
+        Assert.Equal(
+            [
+                "<summary><b>Failure details</b></summary>",
+                jobCount == 1 ? "<summary>Failed job (1)</summary>" : $"<summary>Failed jobs ({Text(jobCount)})</summary>",
+                testCount == 1 ? "<summary>Failed test (1)</summary>" : $"<summary>Failed tests ({Text(testCount)})</summary>",
+            ],
+            comment.Split('\n').Where(line => line.StartsWith("<summary>", StringComparison.Ordinal)));
+        Assert.Equal(["<details>", "<details open>", "<details>"], comment.Split('\n').Where(line => line.StartsWith("<details", StringComparison.Ordinal)));
+
+        static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrCommentsOmitTrailingTestsBeforeJobsToFitTheCommentBudget(bool retry)
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        // Four-byte runes count once toward each display limit, so ten listed jobs and tests exceed the byte budget.
+        var wide = string.Concat(Enumerable.Repeat("\U0001F600", 490));
+        var ids = Enumerable.Range(1, 10).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()} {wide}" }).ToArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = wide }).ToImmutableArray(),
+            Tests = Enumerable.Range(1, 10).Select(index => new AnalysisTest
+            {
+                Name = $"Tests.Case{index} {wide}", Job = jobs[0].Name, Classification = TestClassification.CodeIssue, Reason = wide,
+            }).ToImmutableArray(),
+        };
+
+        var comment = retry
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, new PrCommentDetails(), retryNumber: 1)
+            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+
+        var listedTests = ListedNumbers(comment, "Tests.Case");
+        var composed = PullRequestComment.Compose(123, runUrl, [new(1, retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)], comment);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(composed), 1, 65000);
+        Assert.Contains($"[Failed CI run (attempt 1)]({runUrl}/attempts/1)", composed, StringComparison.Ordinal);
+        Assert.Equal(Enumerable.Range(1, 10), ListedNumbers(comment, "Job "));
+        Assert.Equal(Enumerable.Range(1, listedTests.Length), listedTests);
+        Assert.InRange(listedTests.Length, 1, 9);
+        Assert.Contains($"Showing {listedTests.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} of 10 failed tests.", comment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrFinalReportListsAtMostTenTrackedCauses()
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        const int causeCount = 1000;
+        var ids = Enumerable.Range(1, 3).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var causes = Enumerable.Range(1, causeCount).Select(index => $"tracked-cause-{index}-{new string('c', count: 60)}").ToImmutableArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = "Compilation failed" }).ToImmutableArray(),
+            Causes = causes,
+        };
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
+
+        var comment = PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails
+        {
+            TrackedCauses = causes.Select((cause, index) => (Cause: cause, Issue: index + 1))
+                .ToImmutableDictionary(item => item.Cause, item => new TrackedCauseDetails(
+                    new CauseIssueReference(FormattableString.Invariant($"https://github.com/microsoft/aspire/issues/{item.Issue}"), null), null)),
+            Outcome = "**Not retried automatically**: code issue.",
+        });
+        var minimal = PrCommentRenderer.RenderMinimalReport(report, jobs, runUrl);
+
+        Assert.Equal("**Cause:** " + string.Join(", ", Enumerable.Range(1, 10).Select(issue =>
+            FormattableString.Invariant($"[#{issue}](https://github.com/microsoft/aspire/issues/{issue})"))),
+            Assert.Single(comment.Split('\n'), line => line.StartsWith("**Cause:**", StringComparison.Ordinal)));
+        Assert.Equal(Enumerable.Range(1, 10).Select(issue =>
+            FormattableString.Invariant($"[#{issue}](https://github.com/microsoft/aspire/issues/{issue})")),
+            comment.Split('\n').Where(line => line.StartsWith("[#", StringComparison.Ordinal)));
+        Assert.Contains("Showing 10 of 1000 tracked causes.", comment, StringComparison.Ordinal);
+        Assert.Contains("  - [` Job 3 `](https://github.com/microsoft/aspire/actions/runs/123/job/3)", comment, StringComparison.Ordinal);
+        // Validation budgets for the tracked-causes section before issue links are resolved.
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(minimal), 1, 65000);
+        Assert.Contains("<summary>Tracked causes (1000)</summary>", minimal, StringComparison.Ordinal);
+    }
+
+    // Matches list items rendered either as a plain code span or as a linked job, including entries indented under
+    // a shared reason:
+    //   - ` Tests.Case7 ` in [` Job 1 `](https://github.com/.../job/1)
+    //   - [` Job 7 `](https://github.com/.../job/7) · failed step ` Build `
+    private static int[] ListedNumbers(string comment, string prefix)
+        => comment.Split('\n')
+            .Select(line => line.TrimStart(' '))
+            .Select(line => line.StartsWith("- [", StringComparison.Ordinal) ? "- " + line[3..] : line)
+            .Where(line => line.StartsWith("- ` " + prefix, StringComparison.Ordinal))
+            .Select(line => int.Parse(line[("- ` " + prefix).Length..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))
+            .ToArray();
 }

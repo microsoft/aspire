@@ -17,6 +17,7 @@ using Microsoft.Extensions.Primitives;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
+using GrpcStatusCode = Grpc.Core.StatusCode;
 
 namespace Aspire.Dashboard.Otlp.Http;
 
@@ -25,6 +26,7 @@ public static class OtlpHttpEndpointsBuilder
     public const string ProtobufContentType = "application/x-protobuf";
     public const string JsonContentType = "application/json";
     public const string CorsPolicyName = "OtlpHttpCors";
+    private const string LoggerCategory = "Aspire.Dashboard.Otlp.Http";
 
     public static void MapHttpOtlpApi(this IEndpointRouteBuilder endpoints, OtlpOptions options)
     {
@@ -114,6 +116,25 @@ public static class OtlpHttpEndpointsBuilder
         await httpContext.Response.WriteAsync(json, Encoding.UTF8).ConfigureAwait(false);
     }
 
+    private static async Task WriteStatusResponseAsync(HttpContext context, KnownContentType contentType, int httpStatus, GrpcStatusCode code, string message)
+    {
+        context.Response.StatusCode = httpStatus;
+        // OTLP/HTTP supports both JSON and binary Protobuf. The error response must match the request's encoding.
+        // https://opentelemetry.io/docs/specs/otlp/#otlphttp-response
+        if (contentType is KnownContentType.Protobuf)
+        {
+            context.Response.ContentType = ProtobufContentType;
+            var status = new Status { Code = (int)code, Message = message };
+            await context.Response.Body.WriteAsync(status.ToByteArray(), context.RequestAborted).ConfigureAwait(false);
+        }
+        else
+        {
+            var status = new StatusResponse((int)code, message);
+            await context.Response.WriteAsJsonAsync(status, DashboardJsonSerializerContext.Default.StatusResponse,
+                contentType: JsonContentType, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+        }
+    }
+
     private static T AddOtlpHttpMetadata<T>(this T builder) where T : IEndpointConventionBuilder
     {
         builder
@@ -134,55 +155,70 @@ public static class OtlpHttpEndpointsBuilder
 
         public static async ValueTask<MessageBindable<TMessage>?> BindAsync(HttpContext context, ParameterInfo parameter)
         {
-            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Aspire.Dashboard.Otlp.Http");
+            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LoggerCategory);
 
-            var contentType = GetKnownContentType(context.Request.ContentType, out var charSet);
-            switch (contentType)
+            var contentType = GetKnownContentType(context.Request.ContentType, out _);
+            if (contentType is KnownContentType.None)
             {
-                case KnownContentType.Protobuf:
-                    try
-                    {
-                        var message = await ReadOtlpData(context, data =>
-                        {
-                            var message = new TMessage();
-                            message.MergeFrom(data);
-                            return message;
-                        }).ConfigureAwait(false);
+                await WriteUnsupportedContentTypeResponse(context, logger).ConfigureAwait(false);
+                return Empty;
+            }
 
-                        return new MessageBindable<TMessage> { Message = message, RequestContentType = contentType, Logger = logger };
-                    }
-                    catch (BadHttpRequestException ex)
+            // Request decompression removes supported encodings, but leaves unknown or stacked encodings intact.
+            var encodings = context.Request.Headers.ContentEncoding;
+            if (!StringValues.IsNullOrEmpty(encodings) &&
+                !(encodings.Count == 1 && string.Equals(encodings[0]?.Trim(), "identity", StringComparison.OrdinalIgnoreCase)))
+            {
+                logger.LogDebug("OTLP HTTP request with unsupported content encoding '{ContentEncoding}' was rejected.", encodings.ToString());
+                await WriteStatusResponseAsync(context, contentType, StatusCodes.Status415UnsupportedMediaType, GrpcStatusCode.Unimplemented,
+                    "The request content encoding is not supported.").ConfigureAwait(false);
+                return Empty;
+            }
+
+            try
+            {
+                var message = contentType is KnownContentType.Protobuf
+                    ? await ReadOtlpData(context, static data =>
                     {
-                        context.Response.StatusCode = ex.StatusCode;
-                        return Empty;
-                    }
-                case KnownContentType.Json:
-                    try
-                    {
-                        var message = await ReadOtlpJsonData<TMessage>(context).ConfigureAwait(false);
-                        return new MessageBindable<TMessage> { Message = message, RequestContentType = contentType, Logger = logger };
-                    }
-                    catch (JsonException ex)
-                    {
-                        logger.LogDebug(ex, "Failed to deserialize OTLP JSON request.");
-                        context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                        return Empty;
-                    }
-                    catch (Exception ex) when (ex is FormatException or ArgumentException)
-                    {
-                        // Malformed field values (invalid hex trace/span id, invalid base64) throw from the protobuf converter while reading valid JSON.
-                        logger.LogDebug(ex, "Invalid value in OTLP JSON request.");
-                        context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                        return Empty;
-                    }
-                    catch (BadHttpRequestException ex)
-                    {
-                        context.Response.StatusCode = ex.StatusCode;
-                        return Empty;
-                    }
-                default:
-                    await WriteUnsupportedContentTypeResponse(context, logger).ConfigureAwait(false);
-                    return Empty;
+                        var protobufMessage = new TMessage();
+                        protobufMessage.MergeFrom(data);
+                        return protobufMessage;
+                    }).ConfigureAwait(false)
+                    : await ReadOtlpJsonData<TMessage>(context).ConfigureAwait(false);
+
+                return new MessageBindable<TMessage> { Message = message, RequestContentType = contentType, Logger = logger };
+            }
+            catch (BadHttpRequestException ex)
+            {
+                logger.LogDebug(ex, "Rejected OTLP HTTP request.");
+                var code = ex.StatusCode == StatusCodes.Status413PayloadTooLarge ? GrpcStatusCode.ResourceExhausted : GrpcStatusCode.InvalidArgument;
+                await WriteStatusResponseAsync(context, contentType, ex.StatusCode, code, ex.Message).ConfigureAwait(false);
+                return Empty;
+            }
+            catch (InvalidProtocolBufferException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+            catch (JsonException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+            // Converting JSON fields such as hex IDs or base64 bytes can fail even when the JSON syntax is valid.
+            catch (FormatException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+            catch (ArgumentException ex)
+            {
+                return await RejectInvalidBodyAsync(ex).ConfigureAwait(false);
+            }
+
+            async Task<MessageBindable<TMessage>> RejectInvalidBodyAsync(Exception ex)
+            {
+                logger.LogDebug(ex, "Failed to deserialize OTLP HTTP request.");
+                await WriteStatusResponseAsync(context, contentType, StatusCodes.Status400BadRequest, GrpcStatusCode.InvalidArgument,
+                    "The OTLP request body is invalid.").ConfigureAwait(false);
+                return Empty;
             }
         }
     }
@@ -219,7 +255,7 @@ public static class OtlpHttpEndpointsBuilder
 
         public async Task ExecuteAsync(HttpContext httpContext)
         {
-            var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Aspire.Dashboard.Otlp.Http");
+            var logger = httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LoggerCategory);
 
             switch (_requestContentType)
             {
@@ -255,12 +291,25 @@ public static class OtlpHttpEndpointsBuilder
     {
         const int MaxRequestSize = 1024 * 1024 * 4; // 4 MB. Matches default gRPC request limit.
 
+        var reader = httpContext.Request.BodyReader;
         ReadResult result = default;
         try
         {
             do
             {
-                result = await httpContext.Request.BodyReader.ReadAsync().ConfigureAwait(false);
+                try
+                {
+                    result = await reader.ReadAsync().ConfigureAwait(false);
+                }
+                catch (InvalidDataException ex)
+                {
+                    throw CreateDecompressionException(ex);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    // BrotliStream reports malformed data as InvalidOperationException.
+                    throw CreateDecompressionException(ex);
+                }
 
                 if (result.IsCanceled)
                 {
@@ -272,7 +321,7 @@ public static class OtlpHttpEndpointsBuilder
                     // Too big!
                     throw new BadHttpRequestException(
                         $"The request body was larger than the max allowed of {MaxRequestSize} bytes.",
-                        StatusCodes.Status400BadRequest);
+                        StatusCodes.Status413PayloadTooLarge);
                 }
 
                 if (result.IsCompleted)
@@ -281,7 +330,8 @@ public static class OtlpHttpEndpointsBuilder
                 }
                 else
                 {
-                    httpContext.Request.BodyReader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+                    reader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+                    result = default;
                 }
             } while (true);
 
@@ -291,9 +341,12 @@ public static class OtlpHttpEndpointsBuilder
         {
             if (!result.Equals(default(ReadResult)))
             {
-                httpContext.Request.BodyReader.AdvanceTo(result.Buffer.End);
+                reader.AdvanceTo(result.Buffer.End);
             }
         }
+
+        static BadHttpRequestException CreateDecompressionException(Exception ex) =>
+            new("The request body could not be decompressed.", StatusCodes.Status400BadRequest, ex);
     }
 }
 

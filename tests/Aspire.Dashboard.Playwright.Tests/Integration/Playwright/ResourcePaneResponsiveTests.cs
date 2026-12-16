@@ -194,7 +194,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         {
                             await page.Locator(surface == "filter" ? "#resourcePaneFilterButton" : "#resourcePaneGroupingButton").ClickAsync();
                         }
-                        await Assertions.Expect(surface == "filter" ? page.Locator(".resource-filter") :
+                        await Assertions.Expect(surface == "filter" ? page.Locator(".filter-popover-content") :
                             page.Locator("fluent-menu-list:popover-open")).ToBeVisibleAsync();
                     }
                     var result = await page.RunAxe(new AxeRunOptions
@@ -314,9 +314,9 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.Locator("#resourcePaneFilterButton").ClickAsync();
             // Escape closes the open filter popover. Pressed before the popover has rendered, it would instead close the
             // resource content, which the layout does when nothing else uses the key.
-            await Assertions.Expect(page.Locator(".resource-filter")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator(".filter-popover-content")).ToBeVisibleAsync();
             await page.Keyboard.PressAsync("Escape");
-            await Assertions.Expect(page.Locator(".resource-filter")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator(".filter-popover-content")).ToHaveCountAsync(0);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await AssertSavedWidthAsync(507);
@@ -707,7 +707,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await Assertions.Expect(tooltip).ToHaveAttributeAsync("positioning", "above");
                 await AssertContainedAsync(tooltip);
                 await button.ClickAsync();
-                var surface = filter ? page.Locator(".resource-filter-popover[part='dialog']") :
+                var surface = filter ? page.Locator(".filter-popover[part='dialog']") :
                     page.Locator("fluent-menu-list:popover-open");
                 await Assertions.Expect(surface).ToBeVisibleAsync();
                 if (filter)
@@ -726,11 +726,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await AssertContainedAsync(surface);
                 if (filter)
                 {
-                    await AssertContainedAsync(page.Locator(".resource-filter-footer"));
-                    Assert.True(await page.Locator(".resource-filter-body").EvaluateAsync<bool>(
+                    await AssertContainedAsync(page.Locator(".filter-popover-footer"));
+                    Assert.True(await page.Locator(".filter-popover-body").EvaluateAsync<bool>(
                         "el => el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==='auto'"));
-                    await page.Locator(".resource-filter-body").EvaluateAsync("el=>el.scrollTop=el.scrollHeight");
-                    await AssertContainedAsync(page.Locator(".resource-filter-done"));
+                    await page.Locator(".filter-popover-body").EvaluateAsync("el=>el.scrollTop=el.scrollHeight");
+                    await AssertContainedAsync(page.Locator(".filter-popover-done"));
                     // Measure native dismissal in the same JavaScript turn, before Blazor can handle the close event.
                     var dismissal = await surface.EvaluateAsync<int[]>("""
                         dialog => {

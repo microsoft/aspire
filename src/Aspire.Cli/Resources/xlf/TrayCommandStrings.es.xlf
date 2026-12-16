@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="BundleRequired">
         <source>The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</source>
-        <target state="new">The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</target>
+        <target state="translated">La bandeja de Aspire requiere un paquete de la CLI. No se encontró ningún paquete utilizable. Instale un paquete de Aspire que incluya el compañero de bandeja para el escritorio.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">

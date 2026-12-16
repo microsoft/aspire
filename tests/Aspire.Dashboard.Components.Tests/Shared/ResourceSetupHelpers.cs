@@ -29,7 +29,7 @@ internal static class ResourceSetupHelpers
 {
     public static async Task ToggleHiddenResourcesAsync(IRenderedComponent<ResourcesLayout> component, bool show)
     {
-        if (component.FindAll(".resource-filter").Count == 0)
+        if (component.FindAll(".filter-popover-content").Count == 0)
         {
             await component.Find("#resourcePaneFilterButton").ClickAsync(new MouseEventArgs());
         }
@@ -83,6 +83,8 @@ internal static class ResourceSetupHelpers
         module.SetupVoid("cancelPaneSelectionReveal", _ => true).SetVoidResult();
         module.SetupVoid("registerTabOverflow", _ => true).SetVoidResult();
         module.SetupVoid("unregisterTabOverflow", _ => true).SetVoidResult();
+        module.SetupVoid("registerRouteTransitions", _ => true).SetVoidResult();
+        module.SetupVoid("unregisterRouteTransitions", _ => true).SetVoidResult();
     }
 
     public static void SetupResourceDetails(BunitContext context)

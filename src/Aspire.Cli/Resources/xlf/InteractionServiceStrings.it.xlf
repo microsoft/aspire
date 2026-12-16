@@ -47,6 +47,11 @@
         <target state="translated">Compilazione di AppHost in corso...</target>
         <note />
       </trans-unit>
+      <trans-unit id="BuildingUpstreamMavenModules">
+        <source>Building upstream Maven modules</source>
+        <target state="translated">Compilazione dei moduli upstream di Maven</target>
+        <note />
+      </trans-unit>
       <trans-unit id="CheckingCertificates">
         <source>Checking certificates...</source>
         <target state="translated">Controllo dei certificati in corso...</target>
@@ -61,6 +66,16 @@
         <source>Codespaces</source>
         <target state="translated">Codespaces</target>
         <note>Represents a type of link</note>
+      </trans-unit>
+      <trans-unit id="CommandDisplayNameStatusFormat">
+        <source>{0}...</source>
+        <target state="translated">{0}...</target>
+        <note>{0} is a description of a long-running step, such as "Installing npm packages".</note>
+      </trans-unit>
+      <trans-unit id="CompilingAppHost">
+        <source>Compiling AppHost</source>
+        <target state="translated">Compilazione di AppHost</target>
+        <note />
       </trans-unit>
       <trans-unit id="CreatedSettingsFile">
         <source>Created settings file at {0}.</source>
@@ -92,6 +107,31 @@
         <target state="translated">Ricerca di AppHost in corso...</target>
         <note />
       </trans-unit>
+      <trans-unit id="GeneratingAppHostSdk">
+        <source>Generating AppHost SDK...</source>
+        <target state="translated">Generazione dell'SDK AppHost in corso...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InitializingAppHostEnvironment">
+        <source>Initializing AppHost environment...</source>
+        <target state="translated">Inizializzazione dell'ambiente AppHost in corso...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InstallingDependencies">
+        <source>Installing dependencies...</source>
+        <target state="translated">Installazione delle dipendenze in corso...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InstallingIntegrationHostPackagesFormat">
+        <source>Installing packages for integration host '{0}'...</source>
+        <target state="translated">Installazione dei pacchetti per l'host di integrazione '{0}' in corso...</target>
+        <note>{0} is the integration host name.</note>
+      </trans-unit>
+      <trans-unit id="InstallingPackagesWithToolFormat">
+        <source>Installing {0} packages</source>
+        <target state="translated">Installazione tramite {0} dei pacchetti</target>
+        <note>{0} is the package manager name, such as npm, pnpm, yarn or bun.</note>
+      </trans-unit>
       <trans-unit id="InteractiveInputNotSupported">
         <source>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</source>
         <target state="translated">Questo prompt richiede un input interattivo, ma l'interfaccia della riga di comando è in esecuzione in modalità non interattiva. Questa operazione non supporta ancora l'esecuzione non interattiva.</target>
@@ -103,14 +143,14 @@
         <note />
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
-        <source>[dim]For more information, see: {0}[/]</source>
-        <target state="translated">[dim]Per altre informazioni, vedere: {0}[/]</target>
-        <note>Do not translate [dim]. Also leave [/] as-is. {0} is a pre-formatted link</note>
+        <source>For more information, see: {0}</source>
+        <target state="translated">Per altre informazioni, vedere: {0}</target>
+        <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
-        <source>[yellow]A new version of Aspire is available: {0}[/]</source>
-        <target state="translated">[yellow]È disponibile una nuova versione di Aspire: {0}[/]</target>
-        <note>Do not translate [yellow] and also leave [/] as-is. {0} is the version number</note>
+        <source>A new version of Aspire is available: {0}</source>
+        <target state="translated">È disponibile una nuova versione di Aspire: {0}</target>
+        <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
         <source>No items available for selection: {0}</source>
@@ -137,6 +177,11 @@
         <target state="translated">L'opzione {0} deve essere specificata quando si esegue il comando in modalità non interattiva.</target>
         <note>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'</note>
       </trans-unit>
+      <trans-unit id="NonInteractiveRequiredInputNotProvided">
+        <source>Required input {0} was not provided in non-interactive mode.</source>
+        <target state="translated">L'input obbligatorio {0} non è stato fornito in modalità non interattiva.</target>
+        <note>{0} is the name of the required input, such as '--publisher' or 'template'.</note>
+      </trans-unit>
       <trans-unit id="OpenAppHostLog">
         <source>Open AppHost Log</source>
         <target state="translated">Apri il log di AppHost</target>
@@ -150,6 +195,36 @@
       <trans-unit id="OperationCancelled">
         <source>The operation was canceled.</source>
         <target state="translated">L'operazione è stata annullata.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostBuildFailed">
+        <source>The AppHost could not be built. Review the build output for details.</source>
+        <target state="translated">Non è stato possibile compilare AppHost. Per informazioni dettagliate, rivedere l'output della compilazione.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostConnectionTimedOut">
+        <source>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</source>
+        <target state="translated">È scaduto il tempo di attesa per la connessione di AppHost alla CLI. Per informazioni dettagliate, rivedere l'output di AppHost e il log della CLI.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostDependencyInstallFailed">
+        <source>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</source>
+        <target state="translated">Non è stato possibile installare le dipendenze di AppHost. Per informazioni dettagliate, rivedere l'output e il log della CLI.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostExited">
+        <source>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</source>
+        <target state="translated">AppHost si è chiuso prima che la CLI potesse connettersi. Per informazioni dettagliate, rivedere l'output di AppHost.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PipelineAppHostExitedWithExitCode">
+        <source>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</source>
+        <target state="translated">AppHost si è chiuso con il codice {0} prima che la CLI potesse connettersi. Per informazioni dettagliate, rivedere l'output di AppHost.</target>
+        <note>{0} is the AppHost process exit code.</note>
+      </trans-unit>
+      <trans-unit id="PreparingAppHost">
+        <source>Preparing AppHost...</source>
+        <target state="translated">Preparazione di AppHost in corso...</target>
         <note />
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
@@ -192,6 +267,21 @@
         <target state="translated">Capacità richiesta</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingJavaDependencies">
+        <source>Resolving Java dependencies</source>
+        <target state="translated">Risoluzione delle dipendenze Java</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RestoringAndBuildingAppHost">
+        <source>Restoring and building AppHost...</source>
+        <target state="translated">Ripristino e compilazione di AppHost in corso...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RestoringAppHostPackages">
+        <source>Restoring AppHost packages...</source>
+        <target state="translated">Ripristino dei pacchetti di AppHost in corso...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SearchingProjects">
         <source>Searching...</source>
         <target state="translated">Ricerca in corso...</target>
@@ -207,14 +297,38 @@
         <target state="translated">Consultare i log in {0}</target>
         <note>{0} is the log file path</note>
       </trans-unit>
+      <trans-unit id="SelectAppHostLanguage">
+        <source>Which language would you like to use?</source>
+        <target state="translated">Quale lingua si vuole usare?</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SelectAppHostToUse">
         <source>Select an AppHost to use:</source>
         <target state="translated">Selezionare un AppHost da usare:</target>
         <note />
       </trans-unit>
+      <trans-unit id="SelectionPromptUnavailableForChoice">
+        <source>Cannot show the selection prompt: {0}
+Rerun in an interactive terminal with ANSI support.</source>
+        <target state="translated">Impossibile visualizzare il prompt di selezione: {0}
+Eseguire di nuovo in un terminale interattivo con supporto ANSI.</target>
+        <note>{0} is the text of the selection prompt that could not be shown.</note>
+      </trans-unit>
+      <trans-unit id="SelectionPromptUnavailableWithAlternative">
+        <source>Cannot show the selection prompt: {0}
+Use {1} or rerun in an interactive terminal with ANSI support.</source>
+        <target state="translated">Impossibile visualizzare il prompt di selezione: {0}
+Usare {1} o eseguire di nuovo in un terminale interattivo con supporto ANSI.</target>
+        <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</note>
+      </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
         <source>The specified project file is not an Aspire AppHost project.</source>
         <target state="translated">Il file di progetto specificato non è un progetto AppHost Aspire.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartingAspireServer">
+        <source>Starting Aspire server...</source>
+        <target state="translated">Avvio del server Aspire in corso...</target>
         <note />
       </trans-unit>
       <trans-unit id="StoppingAspire">
@@ -223,13 +337,18 @@
         <note />
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
-        <source>[dim]To update, run: {0}[/]</source>
-        <target state="translated">[dim]Per aggiornare, eseguire: {0}[/]</target>
-        <note>Do not translate [dim]. Also leave [/] as-is. {0} is the command to run</note>
+        <source>To update, run: {0}</source>
+        <target state="translated">Per eseguire l'aggiornamento, eseguire: {0}</target>
+        <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">
         <source>Trusting certificates...</source>
         <target state="translated">Conferma dell'attendibilità dei certificati in corso...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TypeCheckingAppHost">
+        <source>Type-checking AppHost</source>
+        <target state="translated">Verifica dei tipi in AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="UnbuildableAppHostsDetected">

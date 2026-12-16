@@ -27,10 +27,15 @@
         <target state="translated">Günlükler henüz kullanılamıyor</target>
         <note />
       </trans-unit>
-      <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
-        <source>No console logs for the selected telemetry source</source>
-        <target state="new">No console logs for the selected telemetry source</target>
-        <note />
+      <trans-unit id="ConsoleLogsNoLogsForSelectedResource">
+        <source>No logs for the selected resource</source>
+        <target state="new">No logs for the selected resource</target>
+        <note>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</note>
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForSelectedResources">
+        <source>No logs for the selected resources</source>
+        <target state="new">No logs for the selected resources</target>
+        <note>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>

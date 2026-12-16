@@ -27,10 +27,15 @@
         <target state="translated">Log non ancora disponibili</target>
         <note />
       </trans-unit>
-      <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
-        <source>No console logs for the selected telemetry source</source>
-        <target state="new">No console logs for the selected telemetry source</target>
-        <note />
+      <trans-unit id="ConsoleLogsNoLogsForSelectedResource">
+        <source>No logs for the selected resource</source>
+        <target state="translated">Nessun log per la risorsa selezionata</target>
+        <note>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</note>
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForSelectedResources">
+        <source>No logs for the selected resources</source>
+        <target state="translated">Nessun log per le risorse selezionate</target>
+        <note>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>

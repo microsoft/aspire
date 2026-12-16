@@ -389,6 +389,33 @@ internal static class TelemetryCommandHelpers
     }
 
     /// <summary>
+    /// Determines whether an exception is an <see cref="HttpClient"/> timeout rather than user cancellation.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="HttpClient"/> reports <see cref="HttpClient.Timeout"/> elapsing as a <see cref="TaskCanceledException"/>
+    /// whose inner exception is a <see cref="TimeoutException"/>, without cancelling the caller's token. Ctrl+C cancels
+    /// the command's token instead, so it must stay a cancellation and not be reported as a dashboard failure.
+    /// See https://learn.microsoft.com/dotnet/api/system.net.http.httpclient.timeout#remarks.
+    /// </remarks>
+    public static bool IsHttpClientTimeout(Exception exception, CancellationToken cancellationToken)
+    {
+        return exception is TaskCanceledException { InnerException: TimeoutException } && !cancellationToken.IsCancellationRequested;
+    }
+
+    /// <summary>
+    /// Produces a user-friendly error for a telemetry request that timed out.
+    /// </summary>
+    public static TelemetryErrorInfo GetTimeoutError(string baseUrl)
+    {
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(baseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
+        return new TelemetryErrorInfo(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardRequestTimedOut, displayDashboardUrl),
+            TelemetryCommandStrings.DashboardRequestTimedOutHint);
+    }
+
+    /// <summary>
     /// Produces a user-friendly error for dashboard API failures when using --dashboard-url.
     /// </summary>
     public static async Task<TelemetryErrorInfo> GetDashboardApiErrorAsync(
@@ -763,9 +790,10 @@ internal static class TelemetryCommandHelpers
                 (ioException is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } ||
                 SocketExceptionHelpers.IsConnectionReset(ioException)))
             {
-                // Dashboard shutdown can truncate a chunked NDJSON response instead of sending its
-                // final chunk. Treat the closed follow stream like a backchannel disconnect, but
-                // keep request failures, invalid telemetry, and other I/O failures as errors.
+                // Dashboard shutdown, or a dashboard error after the response has started, can truncate a
+                // chunked NDJSON response instead of sending its final chunk. Treat the closed follow stream
+                // like a backchannel disconnect, but keep request failures, invalid telemetry, and other I/O
+                // failures as errors.
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     interactionService.DisplayRawText(TelemetryCommandStrings.DashboardConnectionLost, ConsoleOutput.Error);
