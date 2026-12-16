@@ -1,0 +1,4 @@
+﻿
+[93mA new version of Aspire is available: 13.2.0-preview [beta][0m
+[2mTo update, run: aspire update --channel [stable][0m
+[2mFor more information, see: [0m]8;id=link-id;https://aka.ms/aspire/update\[2mhttps://aka.ms/aspire/update[0m]8;;\

@@ -647,7 +647,7 @@ internal class ConsoleInteractionService : IInteractionService
         if (updateCommand is not null)
         {
             MessageConsole.WriteLine();
-            MessageConsole.MarkupLine(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ToUpdateRunCommand, updateCommand.EscapeMarkup()));
+            MessageConsole.MarkupLine($"[dim]{string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ToUpdateRunCommand.EscapeMarkup(), updateCommand.EscapeMarkup())}[/]");
         }
 
         MessageConsole.WriteLine();
@@ -787,9 +787,23 @@ internal class ConsoleInteractionService : IInteractionService
             : System.Console.IsOutputRedirected;
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
-        MessageConsole.MarkupLine(markup);
+        if (expandEmoji)
+        {
+            MessageConsole.MarkupLine(markup);
+            return;
+        }
+
+        // Spectre's Markup expands emoji after parsing and escaping brackets, so
+        // ":rocket:rocket:" can still throw. Render the parsed segments directly.
+        var line = new Paragraph();
+        foreach (var segment in AnsiMarkup.Parse(markup + Environment.NewLine))
+        {
+            line.Append(segment.Text, segment.Style, segment.Link);
+        }
+
+        MessageConsole.Write(line);
     }
 
     public void WriteConsoleLog(string message, int? lineNumber = null, string? type = null, bool isErrorMessage = false)
@@ -978,14 +992,14 @@ internal class ConsoleInteractionService : IInteractionService
     {
         // Write to stderr to avoid corrupting stdout when JSON output is used
         _errorConsole.WriteLine();
-        _errorConsole.MarkupLine(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NewCliVersionAvailable, newerVersion.EscapeMarkup()));
+        _errorConsole.MarkupLine($"[yellow]{string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NewCliVersionAvailable.EscapeMarkup(), newerVersion.EscapeMarkup())}[/]");
 
         if (!string.IsNullOrEmpty(updateCommand))
         {
-            _errorConsole.MarkupLine(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ToUpdateRunCommand, updateCommand.EscapeMarkup()));
+            _errorConsole.MarkupLine($"[dim]{string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ToUpdateRunCommand.EscapeMarkup(), updateCommand.EscapeMarkup())}[/]");
         }
 
-        _errorConsole.MarkupLine(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.MoreInfoNewCliVersion, MarkupHelpers.SafeLink(this, UpdateUrl)));
+        _errorConsole.MarkupLine($"[dim]{string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.MoreInfoNewCliVersion.EscapeMarkup(), MarkupHelpers.SafeLink(this, UpdateUrl))}[/]");
     }
 
     internal static T? MatchChoice<T>(string value, IEnumerable<T> choices, Func<T, string> choiceFormatter) where T : notnull

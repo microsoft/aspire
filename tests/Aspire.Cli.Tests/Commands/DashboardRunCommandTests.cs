@@ -545,6 +545,47 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.Null(stoppingMessage.ConsoleOverride);
     }
 
+    [Fact]
+    public async Task DashboardRunCommand_WhenCancellationNoticeWriteFails_PreservesCancellationResult()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var testInteractionService = new TestInteractionService
+        {
+            DisplayCancellationMessageCallback = (_, _) => throw new IOException("The pipe is broken.")
+        };
+        var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        executionFactory.CreateExecutionCallback = (_, _, _, options) =>
+            new TestProcessExecution("fake", [], null, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 0)
+            {
+                WaitForExitAsyncCallback = async (_, cancellationToken) =>
+                {
+                    options.StandardOutputCallback?.Invoke("Now listening on: http://localhost:18888");
+                    readyTcs.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                    return 0;
+                }
+            };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run");
+
+        using var cts = new CancellationTokenSource();
+        var pendingRun = result.InvokeAsync(cancellationToken: cts.Token);
+
+        await readyTcs.Task.DefaultTimeout();
+        await cts.CancelAsync();
+
+        var exitCode = await pendingRun.DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var stoppingMessage = Assert.Single(testInteractionService.DisplayedCancellations);
+        Assert.Equal(DashboardCommandStrings.StoppingDashboard, stoppingMessage.Message);
+        Assert.Empty(testInteractionService.DisplayedErrors);
+    }
+
     [Theory]
     [InlineData("", "http://localhost:18888")]
     [InlineData(";;;", "http://localhost:18888")]

@@ -136,12 +136,9 @@ internal sealed class LsCommand : BaseCommand
         }
         catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || cancellationToken.IsCancellationRequested)
         {
-            if (format != OutputFormat.Json || !stream)
-            {
-                InteractionService.DisplayCancellationMessage();
-            }
-
-            return CommandResult.Success();
+            return format == OutputFormat.Json && stream
+                ? CommandResult.Success()
+                : CommandResult.Cancelled(CliExitCodes.Success);
         }
     }
 

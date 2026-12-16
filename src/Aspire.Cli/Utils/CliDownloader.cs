@@ -1,10 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
+using Aspire.Cli.Resources;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -23,12 +26,12 @@ internal class CliDownloader(
     ITemporaryStorage temporaryStorage,
     ILogger<CliDownloader> logger,
     IInteractionService interactionService,
-    IPackagingService packagingService) : ICliDownloader
+    IPackagingService packagingService,
+    IHttpClientFactory httpClientFactory) : ICliDownloader
 {
     private const int ArchiveDownloadTimeoutSeconds = 600;
     private const int ChecksumDownloadTimeoutSeconds = 120;
-
-    private static readonly HttpClient s_httpClient = new();
+    private const string SelfUpdateCommand = "aspire update --self";
 
     public async Task<string> DownloadLatestCliAsync(string channelName, CancellationToken cancellationToken)
     {
@@ -66,6 +69,7 @@ internal class CliDownloader(
 
         try
         {
+            using var httpClient = httpClientFactory.CreateClient();
             var archivePath = Path.Combine(tempDir, archiveFilename);
             var checksumPath = Path.Combine(tempDir, checksumFilename);
             var archiveDescriptor = GetDownloadDescriptor(archiveUrl, $"the {channel.Name} channel");
@@ -73,10 +77,10 @@ internal class CliDownloader(
             _ = await interactionService.ShowStatusAsync($"Downloading {archiveDescriptor}", async () =>
             {
                 logger.LogDebug("Downloading archive from {Url} to {Path}", archiveUrl, archivePath);
-                await DownloadFileAsync(archiveUrl, archivePath, ArchiveDownloadTimeoutSeconds, cancellationToken);
+                await DownloadFileAsync(httpClient, archiveUrl, archivePath, archiveFilename, channel.Name, ArchiveDownloadTimeoutSeconds, cancellationToken);
 
                 logger.LogDebug("Downloading checksum from {Url} to {Path}", checksumUrl, checksumPath);
-                await DownloadFileAsync(checksumUrl, checksumPath, ChecksumDownloadTimeoutSeconds, cancellationToken);
+                await DownloadFileAsync(httpClient, checksumUrl, checksumPath, checksumFilename, channel.Name, ChecksumDownloadTimeoutSeconds, cancellationToken);
 
                 return 0; // Return dummy value for ShowStatusAsync
             });
@@ -173,17 +177,127 @@ internal class CliDownloader(
         };
     }
 
-    private static async Task DownloadFileAsync(string url, string outputPath, int timeoutSeconds, CancellationToken cancellationToken)
+    private static async Task DownloadFileAsync(
+        HttpClient httpClient,
+        string url,
+        string outputPath,
+        string fileName,
+        string channelName,
+        int timeoutSeconds,
+        CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-        using var response = await s_httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        response.EnsureSuccessStatusCode();
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Caller cancellation must stay cancellation: `aspire update --self` reports it as
+            // cancelled instead of turning it into a failed or retryable download.
+            throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            // HttpClient wraps its own timeout in a TimeoutException. With ResponseHeadersRead,
+            // that deadline only applies until headers arrive.
+            // https://learn.microsoft.com/dotnet/api/system.net.http.httpcompletionoption#remarks
+            var elapsedTimeoutSeconds = ex.InnerException is TimeoutException && httpClient.Timeout != Timeout.InfiniteTimeSpan
+                ? (int)httpClient.Timeout.TotalSeconds
+                : timeoutSeconds;
+            throw CreateTimeoutException(fileName, channelName, elapsedTimeoutSeconds, ex);
+        }
+        catch (HttpIOException ex) when (ex.HttpRequestError is HttpRequestError.ResponseEnded)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError is HttpRequestError.ResponseEnded)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
 
-        await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
-        await response.Content.CopyToAsync(fileStream, cts.Token);
+        using (response)
+        {
+            response.EnsureSuccessStatusCode();
+
+            await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            try
+            {
+                await CopyResponseBodyAsync(response.Content, fileStream, fileName, channelName, cts.Token);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw CreateTimeoutException(fileName, channelName, timeoutSeconds, ex);
+            }
+        }
     }
+
+    internal static async Task CopyResponseBodyAsync(
+        HttpContent content,
+        Stream destination,
+        string fileName,
+        string channelName,
+        CancellationToken cancellationToken)
+    {
+        Stream source;
+        try
+        {
+            source = await content.ReadAsStreamAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            while (true)
+            {
+                int bytesRead;
+                try
+                {
+                    bytesRead = await source.ReadAsync(buffer.AsMemory(), cancellationToken);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException)
+                {
+                    throw CreateInterruptedException(fileName, channelName, ex);
+                }
+
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                // Let local write failures propagate without adding network retry guidance.
+                await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static HttpRequestException CreateInterruptedException(
+        string fileName,
+        string channelName,
+        Exception innerException)
+        => new(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, fileName, channelName, SelfUpdateCommand), innerException);
+
+    private static TimeoutException CreateTimeoutException(
+        string fileName,
+        string channelName,
+        int timeoutSeconds,
+        Exception innerException)
+        => new(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadTimedOutFormat, fileName, channelName, timeoutSeconds, SelfUpdateCommand), innerException);
 
     private static async Task ValidateChecksumAsync(string archivePath, string checksumPath, CancellationToken cancellationToken)
     {

@@ -143,14 +143,14 @@
         <note />
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
-        <source>[dim]For more information, see: {0}[/]</source>
-        <target state="translated">[dim]Para obtener más información, vea: {0}[/]</target>
-        <note>Do not translate [dim]. Also leave [/] as-is. {0} is a pre-formatted link</note>
+        <source>For more information, see: {0}</source>
+        <target state="translated">Para obtener más información, consulte: {0}</target>
+        <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
-        <source>[yellow]A new version of Aspire is available: {0}[/]</source>
-        <target state="translated">[amarillo]Hay disponible una nueva versión de Aspire: {0}[/]</target>
-        <note>Do not translate [yellow] and also leave [/] as-is. {0} is the version number</note>
+        <source>A new version of Aspire is available: {0}</source>
+        <target state="translated">Hay disponible una nueva versión de Aspire: {0}</target>
+        <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
         <source>No items available for selection: {0}</source>
@@ -337,9 +337,9 @@ Use {1} o vuelva a ejecutar en un terminal interactivo compatible con ANSI.</tar
         <note />
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
-        <source>[dim]To update, run: {0}[/]</source>
-        <target state="translated">[dim]Para actualizar, ejecuta: {0}[/]</target>
-        <note>Do not translate [dim]. Also leave [/] as-is. {0} is the command to run</note>
+        <source>To update, run: {0}</source>
+        <target state="translated">Para actualizar, ejecute: {0}</target>
+        <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">
         <source>Trusting certificates...</source>

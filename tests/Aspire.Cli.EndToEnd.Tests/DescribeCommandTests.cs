@@ -308,32 +308,8 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         // Add .WithReplicas(2) to the apiservice resource in the AppHost
         var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, "AspireReplicaTestApp");
         var appHostDir = Path.Combine(projectDir, "AspireReplicaTestApp.AppHost");
-        var appHostFilePath = Path.Combine(appHostDir, "AppHost.cs");
 
-        output.WriteLine($"Looking for AppHost.cs at: {appHostFilePath}");
-
-        var content = File.ReadAllText(appHostFilePath);
-
-        // Add .WithReplicas(2) to the first .WithHttpHealthCheck("/health"); occurrence (apiservice)
-        // and clear the fixed target ports so DCP can assign unique ports to each replica.
-        var originalPattern = ".WithHttpHealthCheck(\"/health\");";
-        var replacement = """
-            .WithHttpHealthCheck("/health")
-            .WithReplicas(2)
-            .WithEndpoint("http", e => e.TargetPort = null, createIfNotExists: false)
-            .WithEndpoint("https", e => e.TargetPort = null, createIfNotExists: false);
-            """;
-
-        // Only replace the first occurrence (apiservice), not the second (webfrontend)
-        var index = content.IndexOf(originalPattern);
-        if (index >= 0)
-        {
-            content = content[..index] + replacement + content[(index + originalPattern.Length)..];
-        }
-
-        File.WriteAllText(appHostFilePath, content);
-
-        output.WriteLine("Modified AppHost.cs to add .WithReplicas(2) to apiservice and clear fixed endpoint target ports");
+        StarterAppTestHelpers.AddApiServiceReplicas(appHostDir);
 
         // Start the AppHost in the background using aspire start
         await auto.TypeAsync("aspire start");

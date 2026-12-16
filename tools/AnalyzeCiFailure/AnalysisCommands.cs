@@ -261,13 +261,17 @@ internal static class AnalysisCommands
     {
         try
         {
-            var directory = GetAbsolutePath(workingDirectory ?? Directory.GetCurrentDirectory(), baseDirectory: null);
+            var defaultDirectory = AnalysisCommandContext.Current?.WorkingDirectory;
+            // The base-path overload treats an empty path as the base, but an explicit empty --working-dir is invalid.
+            var directory = GetAbsolutePath(
+                workingDirectory ?? defaultDirectory ?? Directory.GetCurrentDirectory(),
+                workingDirectory is { Length: > 0 } ? defaultDirectory : null);
 
             return await action(directory);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"::error::{CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 1000))}");
+            AnalysisCommandContext.Output.WriteLine($"::error::{CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 1000))}");
 
             return 1;
         }
@@ -278,27 +282,29 @@ internal static class AnalysisCommands
         var group = new Command("workflow", "Run GitHub Actions completion checks and the pull-request fallback.");
         var gate = new Command("check-completion", "Check that known relevant failures reached an accepted terminal outcome using collection, publication and pull-request fallback results.");
         gate.Aliases.Add("require-publication");
-        var fallback = new Command("pr-fallback", "Hand a failed pull-request run without a published analysis decision back to the auto-rerun workflow, or explain it once retries are exhausted.");
+        var fallback = new Command("pr-fallback", "Retry a failed pull-request run without a published analysis decision, or explain it once retries are exhausted.");
+        var retryPassed = new Command("pr-retry-passed", "Mark a pull-request run's analysis comment as passed when a retried attempt of the run succeeds.");
         var workingDirectory = CommandLineOptions.CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
         var repository = CommandLineOptions.CreateSingleUseStringOption("--repo", "Repository in owner/name form.");
         repository.Required = true;
-        foreach (var command in new[] { gate, fallback })
+        foreach (var command in new[] { gate, fallback, retryPassed })
         {
             command.Options.Add(workingDirectory);
             group.Subcommands.Add(command);
         }
         fallback.Options.Add(repository);
+        retryPassed.Options.Add(repository);
         gate.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
             result.GetValue(workingDirectory),
             _ =>
         {
             ct.ThrowIfCancellationRequested();
             GitHubActionsIntegration.EnsureExpectedCompletion(
-                Environment.GetEnvironmentVariable("HAS_WORK"),
-                Environment.GetEnvironmentVariable("PUBLICATION_RESULT"),
-                Environment.GetEnvironmentVariable("COLLECTION_STATUS"),
-                Environment.GetEnvironmentVariable("COLLECTION_RESULT"),
-                Environment.GetEnvironmentVariable("FALLBACK_OUTCOME"));
+                AnalysisCommandContext.GetEnvironmentVariable("HAS_WORK"),
+                AnalysisCommandContext.GetEnvironmentVariable("PUBLICATION_RESULT"),
+                AnalysisCommandContext.GetEnvironmentVariable("COLLECTION_STATUS"),
+                AnalysisCommandContext.GetEnvironmentVariable("COLLECTION_RESULT"),
+                AnalysisCommandContext.GetEnvironmentVariable("FALLBACK_OUTCOME"));
             return Task.FromResult(result: 0);
         }));
         fallback.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
@@ -307,6 +313,16 @@ internal static class AnalysisCommands
             {
                 using var github = createGitHubClient();
                 return await PullRequestFallback.RunAsync(
+                    result.GetValue(repository)!,
+                    github,
+                    ct);
+            }));
+        retryPassed.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
+            result.GetValue(workingDirectory),
+            async _ =>
+            {
+                using var github = createGitHubClient();
+                return await PullRequestRetryPassed.RunAsync(
                     result.GetValue(repository)!,
                     github,
                     ct);
