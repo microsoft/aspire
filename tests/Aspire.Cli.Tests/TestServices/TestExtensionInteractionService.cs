@@ -246,7 +246,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
     {
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
     }
 

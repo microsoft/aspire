@@ -62,6 +62,23 @@ internal sealed record ValidatedAnalysis(
     internal string? Summary { get; init; }
     /// <summary>Error excerpts keyed by job ID that were verified against the job's captured log or annotations.</summary>
     internal ImmutableDictionary<long, string> ErrorExcerpts { get; init; } = ImmutableDictionary<long, string>.Empty;
-    /// <summary>Tracking-issue URLs of referenced existing causes, keyed by cause ID, read from the collected catalogue.</summary>
-    internal ImmutableDictionary<string, string> CauseIssueUrls { get; init; } = ImmutableDictionary<string, string>.Empty;
+    /// <summary>Tracking issues and occurrence history for referenced existing causes, keyed by cause ID.</summary>
+    internal ImmutableDictionary<string, TrackedCauseDetails> TrackedCauses { get; init; } = ImmutableDictionary<string, TrackedCauseDetails>.Empty;
 }
+
+/// <summary>Optional presentation details for an existing cause, which can have history without a tracking issue.</summary>
+internal sealed record TrackedCauseDetails(CauseIssueReference? Issue, CauseOccurrences? Occurrences);
+
+/// <summary>A validated same-repository issue link and, when available, its current title.</summary>
+internal sealed record CauseIssueReference(string Url, string? Title)
+{
+    // Catalogue links are validated issue URLs, e.g. https://github.com/microsoft/aspire/issues/456.
+    internal string Number => Url[(Url.LastIndexOf('/') + 1)..];
+}
+
+/// <summary>Carries a cause's recorded occurrence count and its validated occurrences, most recent first.</summary>
+internal sealed record CauseOccurrences(int Total, ImmutableArray<CauseOccurrenceRow> Recent);
+/// <summary>One validated, sanitized occurrence of a cause, rendered as a row of the occurrences table.</summary>
+/// <param name="ObservedAt">The ISO 8601 observation timestamp, which also orders occurrences.</param>
+/// <param name="Context">The pull request reference (<c>#123</c>) or <c>main</c>.</param>
+internal sealed record CauseOccurrenceRow(string ObservedAt, string RunId, string RunUrl, string Job, string Context);

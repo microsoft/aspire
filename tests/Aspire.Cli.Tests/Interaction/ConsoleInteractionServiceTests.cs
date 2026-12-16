@@ -30,6 +30,10 @@ namespace Aspire.Cli.Tests.Interaction;
 
 public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 {
+    private const string UpdateNoticeVersion = "13.2.0-preview [beta]";
+    private const string UpdateNoticeCommand = "aspire update --channel [stable]";
+    private const string UpdateNoticeUrl = "https://aka.ms/aspire/update";
+
     private static readonly DirectoryInfo s_tempRoot = Directory.CreateTempSubdirectory();
     private static readonly DirectoryInfo s_runtimeDirectory = s_tempRoot.CreateSubdirectory("runtimes");
     private static readonly DirectoryInfo s_logsDirectory = s_tempRoot.CreateSubdirectory("logs");
@@ -263,6 +267,31 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
         rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
         await Verify(rendered, "txt").UseParameters(ansi).ScrubLinesWithReplace(line => line.TrimEnd());
+    }
+
+    [Fact]
+    public async Task DisplayMarkupLine_WithoutEmojiExpansion_PreservesStylesAndLinks()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.Standard,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = 160;
+        console.Profile.Capabilities.Links = true;
+        var interaction = CreateInteractionService(console, workspace.CreateExecutionContext());
+        const string url = "https://example.test/docs";
+
+        interaction.DisplayMarkupLine($"[red]resource[/] [dim]timestamp[/] [link={url}]docs[/] :rocket:", expandEmoji: false);
+
+        var rendered = output.ToString();
+        TerminalLinkAssert.ContainsLink(rendered, url, "docs");
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt");
     }
 
     [Theory]
@@ -1453,6 +1482,19 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisplayVersionUpdateNotification_RendersStyledNotice(bool includeUpdateCommand)
+    {
+        var rendered = RenderVersionUpdateNotification(CultureInfo.InvariantCulture, includeUpdateCommand, ansi: true);
+
+        TerminalLinkAssert.ContainsLink(rendered, UpdateNoticeUrl, UpdateNoticeUrl);
+        // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt").UseParameters(includeUpdateCommand);
+    }
+
+    [Theory]
     [InlineData("es-ES", true)]
     [InlineData("es-ES", false)]
     [InlineData("pl-PL", true)]
@@ -1461,17 +1503,36 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     [InlineData("de-DE", false)]
     [InlineData("pt-BR", true)]
     [InlineData("pt-BR", false)]
-    public async Task DisplayVersionUpdateNotification_LocalizedNotice(string cultureName, bool includeUpdateCommand)
+    public void DisplayVersionUpdateNotification_LocalizedNotice(string cultureName, bool includeUpdateCommand)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var rendered = RenderVersionUpdateNotification(culture, includeUpdateCommand, ansi: false);
+
+        // Compare with the resources for this culture, including fallback when translations are pending.
+        var expectedLines = new List<string> { "", FormatResource(nameof(InteractionServiceStrings.NewCliVersionAvailable), UpdateNoticeVersion) };
+        if (includeUpdateCommand)
+        {
+            expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.ToUpdateRunCommand), UpdateNoticeCommand));
+        }
+        expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.MoreInfoNewCliVersion), UpdateNoticeUrl));
+        expectedLines.Add("");
+
+        Assert.Equal(string.Join(Environment.NewLine, expectedLines), rendered);
+
+        string FormatResource(string resourceName, string argument) =>
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ResourceManager.GetString(resourceName, culture)!, argument);
+    }
+
+    private static string RenderVersionUpdateNotification(CultureInfo culture, bool includeUpdateCommand, bool ansi)
     {
         using var output = new StringWriter();
         using var errors = new StringWriter();
         var console = new ConsoleEnvironment(
-            CliServiceCollectionTestOptions.CreateAnsiConsole(output),
-            CliServiceCollectionTestOptions.CreateAnsiConsole(errors),
+            CliServiceCollectionTestOptions.CreateAnsiConsole(output, ansi),
+            CliServiceCollectionTestOptions.CreateAnsiConsole(errors, ansi),
             TextReader.Null);
-        console.Out.Profile.Capabilities.Links = true;
-        console.Error.Profile.Capabilities.Links = true;
-        console.Error.Profile.Width = 200;
+        console.Error.Profile.Capabilities.Links = ansi;
+        console.Error.Profile.Width = int.MaxValue;
         var interactionService = new ConsoleInteractionService(console, CreateExecutionContext(),
             TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance, new ConsoleLogBufferContext(),
@@ -1480,21 +1541,16 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
-
-            interactionService.DisplayVersionUpdateNotification("13.2.0-preview [beta]",
-                includeUpdateCommand ? "aspire update --channel [stable]" : null);
-
-            Assert.Empty(output.ToString());
-            TerminalLinkAssert.ContainsLink(errors.ToString(), "https://aka.ms/aspire/update", "https://aka.ms/aspire/update");
-            // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
-            var rendered = Regex.Replace(errors.ToString(), @"(?<=\x1b]8;id=)\d+", "link-id");
-            await Verify(rendered, "txt").UseParameters(cultureName, includeUpdateCommand);
+            CultureInfo.CurrentUICulture = culture;
+            interactionService.DisplayVersionUpdateNotification(UpdateNoticeVersion, includeUpdateCommand ? UpdateNoticeCommand : null);
         }
         finally
         {
             CultureInfo.CurrentUICulture = previousCulture;
         }
+
+        Assert.Empty(output.ToString());
+        return errors.ToString();
     }
 
     [Fact]

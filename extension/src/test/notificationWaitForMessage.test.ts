@@ -34,6 +34,7 @@ interface VscodeHelpersModule {
     waitForEditorTitle(expectedText: string, timeoutMs?: number): Promise<string>;
     waitForNotificationMessage(expectedText: string, timeoutMs?: number): Promise<NotificationLike>;
     waitForTerminalChannel(expectedText: string, timeoutMs?: number): Promise<string>;
+    takeNotificationAction(expectedText: string, actionTitle: string, timeoutMs?: number): Promise<void>;
 }
 
 const extensionRoot = path.resolve(__dirname, '..', '..');
@@ -103,6 +104,29 @@ suite('waitForNotificationMessage', () => {
             vscode.waitForNotificationMessage('Dashboard ready', 5000),
             error => error === sessionError,
         );
+    });
+
+    test('reacquires a notification when its action is not yet interactable', async () => {
+        const { stub, vscode } = loadNotificationWaitModules();
+        const clickedActions: string[] = [];
+        const enteringNotification = {
+            ...createNotification('Configured CLI path could not be used'),
+            takeAction: async () => {
+                throw new webDriverError.ElementNotInteractableError('element not interactable');
+            },
+        };
+        const visibleNotification = {
+            ...createNotification('Configured CLI path could not be used'),
+            takeAction: async (title: string) => {
+                clickedActions.push(title);
+            },
+        };
+        stub.setNotificationPolls([[enteringNotification], [visibleNotification]]);
+
+        await vscode.takeNotificationAction('Configured CLI path could not be used', 'Open Setting', 5000);
+
+        assert.deepStrictEqual(clickedActions, ['Open Setting']);
+        assert.strictEqual(stub.getNotificationWaitState().notificationPollCount, 2);
     });
 
     test('propagates browser lifecycle failures from retrying waits', async () => {

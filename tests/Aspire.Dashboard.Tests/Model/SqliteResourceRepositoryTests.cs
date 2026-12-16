@@ -90,11 +90,15 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         var resource = CreateResource("worker", "worker");
         await writer.ApplyChangesAsync([new WatchResourcesChange { Upsert = resource }]);
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(ResourceViewModelChangeType.Upsert, Assert.Single(enumerator.Current).ChangeType);
+        var upsert = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Upsert, upsert.ChangeType);
+        Assert.False(upsert.IsSnapshot);
 
         await writer.ApplyChangesAsync([new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = resource.Name } }]);
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(ResourceViewModelChangeType.Delete, Assert.Single(enumerator.Current).ChangeType);
+        var delete = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Delete, delete.ChangeType);
+        Assert.False(delete.IsSnapshot);
         Assert.Empty(repositoryContext.Repository.GetResources());
     }
 
@@ -120,11 +124,13 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
             {
                 Assert.Equal(ResourceViewModelChangeType.Delete, change.ChangeType);
                 Assert.Equal("worker", change.Resource.Name);
+                Assert.True(change.IsSnapshot);
             },
             change =>
             {
                 Assert.Equal(ResourceViewModelChangeType.Upsert, change.ChangeType);
                 Assert.Equal("api", change.Resource.Name);
+                Assert.True(change.IsSnapshot);
             });
     }
 

@@ -505,6 +505,9 @@ when none failed or is `unknown` but at least one timed out.
 
 ### `aspire logs`
 
+Text output displays resource names and log messages literally. For example,
+`[warning]` and `:rocket:` in a log message are not interpreted as console markup.
+
 `aspire logs --format json` emits a snapshot wrapper:
 
 ```json
@@ -582,7 +585,7 @@ when none failed or is `unknown` but at least one timed out.
     "attributes": {
       "http.response.status_code": "200 OK"
     },
-    "dashboardUrl": "https://localhost:17010/traces/4bf92f...?spanId=6f1d..."
+    "dashboardUrl": "https://localhost:17010/traces/detail/4bf92f...?spanId=6f1d..."
   }
 ]
 ```
@@ -612,12 +615,101 @@ when none failed or is `unknown` but at least one timed out.
     ],
     "hasError": false,
     "timestamp": "2026-05-17T16:00:00Z",
-    "dashboardUrl": "https://localhost:17010/traces/4bf92f..."
+    "dashboardUrl": "https://localhost:17010/traces/detail/4bf92f..."
   }
 ]
 ```
 
-`aspire otel traces <trace-id> --format json` emits a single trace object with the same shape.
+`aspire otel traces --trace-id <trace-id> --format json` emits a single trace object with the same shape.
+
+#### Trace summary view
+
+`--view` selects what is emitted for each trace and is independent of `--format`. The default, `--view full`, is the shape above. `aspire otel traces --view summary --format json` emits an array with one summary object per trace, oldest trace first:
+
+```json
+[
+  {
+    "traceId": "0af765...",
+    "title": "GET /orders",
+    "timestamp": "2026-05-17T16:00:00Z",
+    "durationMs": 1200,
+    "spanCount": 4,
+    "resources": ["frontend", "api"],
+    "hasError": true,
+    "rootSpan": {
+      "spanId": "1000...",
+      "name": "GET /orders",
+      "kind": "Server",
+      "source": "frontend",
+      "durationMs": 1200,
+      "status": "Error",
+      "httpStatus": "500 Internal Server Error"
+    },
+    "slowestSpan": {
+      "spanId": "2000...",
+      "name": "postgres",
+      "kind": "Client",
+      "source": "api",
+      "destination": "ordersdb",
+      "durationMs": 900,
+      "status": "Ok",
+      "statement": "SELECT * FROM orders WHERE customer_id = $1"
+    },
+    "firstErrorSpan": {
+      "spanId": "2001...",
+      "name": "postgres",
+      "kind": "Client",
+      "source": "api",
+      "destination": "ordersdb",
+      "durationMs": 70,
+      "status": "Error",
+      "statusMessage": "permission denied",
+      "statement": "UPDATE orders SET status = 'seen'",
+      "exception": "Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction"
+    },
+    "dashboardUrl": "https://localhost:17010/traces/detail/0af765..."
+  }
+]
+```
+
+`aspire otel traces --trace-id <trace-id> --view summary --format json` emits a single summary object with the same shape.
+
+Each summary object has the same shape as a trace in the MCP `list_traces` tool's summary response; both are produced by the same code. The MCP tool also limits its response to a token budget and can drop older traces to fit. The CLI emits every trace returned for the requested `--limit`.
+
+| Field | Description |
+| ----- | ----------- |
+| `traceId` | Trace ID. Pass it to `--trace-id` to get the full trace. |
+| `title` | Name of the root span. |
+| `timestamp` | Start time of the root span. |
+| `durationMs` | Duration of the whole trace, rounded to whole milliseconds. |
+| `spanCount` | Number of spans in the trace. |
+| `resources` | Distinct names of the resources in the trace, in the order their first spans started. At most 16 names are listed. |
+| `resourcesOmitted` | Number of resource names left out of `resources`. Present only when names were left out. |
+| `hasError` | Whether any span in the trace has an error status. |
+| `rootSpan` | The span without a parent, or the top-most received span when the trace has none. |
+| `slowestSpan` | The span, other than the root span, with the most self time (duration not covered by its own children). Omitted when the trace has only one span. |
+| `firstErrorSpan` | The failed span that ended first, which is usually the closest to the origin of the failure. Omitted when no span failed. |
+| `dashboardUrl` | Dashboard link to the trace. Omitted when the dashboard URL isn't available. |
+
+`rootSpan`, `slowestSpan` and `firstErrorSpan` share the same shape, and can refer to the same span:
+
+| Field | Description |
+| ----- | ----------- |
+| `spanId` | Span ID. |
+| `name` | Span name. |
+| `kind` | Span kind, such as `Server` or `Client`. |
+| `source` | Name of the resource that emitted the span. |
+| `destination` | Name of the resource the span calls, or the peer service name or address recorded on the span (for example, `localhost:5432`) when the dashboard can't match it to a resource. Omitted when neither is known. |
+| `durationMs` | Span duration, rounded to whole milliseconds. |
+| `status` | `Ok` or `Error`. Omitted when the status is unset. |
+| `statusMessage` | Status message reported with the span. |
+| `httpStatus` | HTTP response status code and reason phrase, such as `500 Internal Server Error`, or only the code, such as `206`, when the CLI has no phrase for it. |
+| `statement` | Database statement, from the `db.query.text` or `db.statement` attribute. |
+| `exception` | Type and message of the first exception recorded on the span, without its stack trace. |
+
+Fields without a value are omitted. Long strings are shortened and end with `...[TRUNCATED]`: resource names (`resources`, `source` and `destination`) at 128 bytes, and `title`, `name`, `statusMessage`, `statement` and `exception` at 512 bytes, measured as serialized UTF-8 JSON before the marker is added.
+
+Use `--view full --format json` for other values without the summary's truncation. The full CLI view omits span events in both formats. For exception details, open the trace in the Aspire dashboard (using `dashboardUrl` when available), select the span, and look for the `exception` event in the **Events** section.
 
 ## Documentation
 
@@ -630,7 +722,8 @@ when none failed or is `unknown` but at least one timed out.
   {
     "title": "Service discovery",
     "slug": "service-discovery",
-    "summary": "Learn how Aspire apps discover services."
+    "summary": "Learn how Aspire apps discover services.",
+    "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/"
   }
 ]
 ```
@@ -642,6 +735,7 @@ when none failed or is `unknown` but at least one timed out.
   {
     "title": "Service discovery",
     "slug": "service-discovery",
+    "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/",
     "content": "Service discovery lets services find each other...",
     "section": "Configuration",
     "score": 12.5
@@ -649,13 +743,14 @@ when none failed or is `unknown` but at least one timed out.
 ]
 ```
 
-`aspire docs get <slug> --format json` emits a documentation page:
+`aspire docs get <slug|url|path> --format json` emits a documentation page:
 
 ```json
 {
   "title": "Service discovery",
   "slug": "service-discovery",
   "summary": "Learn how Aspire apps discover services.",
+  "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/",
   "content": "# Service discovery\n...",
   "sections": [
     "Overview",
@@ -663,6 +758,8 @@ when none failed or is `unknown` but at least one timed out.
   ]
 }
 ```
+
+`sourceUrl` is the page's canonical URL from the docs source and is omitted when the source doesn't provide one.
 
 ### `aspire docs api`
 

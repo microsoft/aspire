@@ -61,6 +61,24 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         Assert.True(backchannel.SupportsResourceSnapshotVersionsV1);
     }
 
+    [Theory]
+    // The released lists. They are literals because they must not change with the constants.
+    [InlineData("aux.v1 aux.v2 aux.v3 resource-snapshot-versions.v1", true)] // Native server in 17.0.
+    [InlineData("aux.v1 aux.v2 aux.v3 terminals.v1 resource-snapshot-versions.v1", false)] // Managed AppHost in 17.0.
+    [InlineData("aux.v1 aux.v2 aux.v3 terminals.v1", false)]
+    [InlineData("aux.v1 aux.v2 aux.v3", false)]
+    [InlineData("aux.v1", false)]
+    // Later AppHosts say so, whatever else they support.
+    [InlineData("aux.v1 aux.v2 aux.v3 terminals.v1 resource-snapshot-versions.v1 ordered-console-logs.v1", true)]
+    public async Task ConnectAsync_SendsConsoleLogsInOrder_RecognizesNativeAppHosts(string capabilities, bool expected)
+    {
+        using var server = TestAppHostBackchannelServer.Start();
+        server.Target.Capabilities = capabilities.Split(' ');
+        using var backchannel = await server.ConnectAsync().DefaultTimeout();
+
+        Assert.Equal(expected, backchannel.SendsConsoleLogsInOrder);
+    }
+
     [Fact]
     public async Task GetTerminalInfoAsync_WhenTerminalsCapabilityMissing_ReturnsUnavailableWithoutCallingRpc()
     {
@@ -226,18 +244,17 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         private readonly string? _stalledMethod;
         private readonly TaskCompletionSource _stalledMethodEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _releaseStall = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly string[] _capabilities;
+        public string[] Capabilities { get; set; } =
+        [
+            AuxiliaryBackchannelCapabilities.V1,
+            AuxiliaryBackchannelCapabilities.V2,
+            AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+            AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
+        ];
 
         public TestAppHostRpcTarget(string? stalledMethod)
         {
             _stalledMethod = stalledMethod;
-            _capabilities =
-            [
-                AuxiliaryBackchannelCapabilities.V1,
-                AuxiliaryBackchannelCapabilities.V2,
-                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
-                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
-            ];
         }
 
         public GetResourcesRequest? GetResourcesRequest { get; private set; }
@@ -264,7 +281,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
             return new GetCapabilitiesResponse
             {
-                Capabilities = _capabilities
+                Capabilities = Capabilities
             };
         }
 
