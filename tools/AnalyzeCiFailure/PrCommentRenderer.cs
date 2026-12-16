@@ -21,19 +21,25 @@ internal sealed record PrCommentDetails
     /// failures that need review, and their heading and summary already say what happened.
     /// </remarks>
     internal string Outcome { get; init; } = "";
-    /// <summary>Whether every flaky-test cause reuses a tracked cause from the catalogue.</summary>
-    internal bool AllFlakyTestCausesTracked { get; init; }
+    /// <summary>Whether every cause of a failed test observation reuses a tracked cause from the catalogue.</summary>
+    internal bool AllTestFailureCausesTracked { get; init; }
 
     internal static PrCommentDetails From(ValidatedAnalysis analysis, string outcome)
     {
-        var flakyCauses = analysis.Causes.Where(cause => cause.Type == CauseType.FlakyTest).ToArray();
+        // Infrastructure causes cover test observations through their jobs, not through test references.
+        var infrastructureTestJobs = analysis.Report.Tests
+            .Where(test => test.Classification == TestClassification.TransientInfrastructure)
+            .Select(test => test.NormalizedJobId)
+            .ToHashSet();
+        var testFailureCauses = analysis.Causes.Where(cause => cause.Type == CauseType.FlakyTest ||
+            cause.Type == CauseType.InfrastructureFailure && cause.JobIds.Any(jobId => infrastructureTestJobs.Contains(jobId))).ToArray();
         return new()
         {
             Summary = analysis.Summary,
             ErrorExcerpts = analysis.ErrorExcerpts,
             TrackedCauses = analysis.TrackedCauses,
             Outcome = outcome,
-            AllFlakyTestCausesTracked = flakyCauses.Length > 0 && flakyCauses.All(cause => cause.IsExistingProposal),
+            AllTestFailureCausesTracked = testFailureCauses.Length > 0 && testFailureCauses.All(cause => cause.IsExistingProposal),
         };
     }
 }
@@ -106,7 +112,7 @@ internal static class PrCommentRenderer
             ? "**Summary**: " + MarkdownFormatting.PlainText(text)
             : analysis.Verdict switch
             {
-                AnalysisVerdict.FlakyTest => DescribeFlakyCauseMatches(details.AllFlakyTestCausesTracked),
+                AnalysisVerdict.FlakyTest => DescribeTestFailureCauseMatches(details.AllTestFailureCausesTracked),
                 _ => "The failures appear to be caused by transient infrastructure issues.",
             };
         return RenderFitting(level => RenderReport(
@@ -124,7 +130,7 @@ internal static class PrCommentRenderer
     internal static string RenderAnalysisUnavailable(string outcome)
         => MarkdownTemplate.Render("CommentAnalysisUnavailable", ("OUTCOME", outcome)) + "\n";
 
-    private static string DescribeFlakyCauseMatches(bool allTracked) => allTracked
+    private static string DescribeTestFailureCauseMatches(bool allTracked) => allTracked
         ? "All suspected test failure causes match previously tracked causes."
         : "At least one suspected test failure cause did not match a tracked cause.";
 
@@ -169,7 +175,7 @@ internal static class PrCommentRenderer
             AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", values),
             AnalysisVerdict.FlakyTest => RenderReport(
                 analysis, jobs, runUrl, details, level, "CommentTestFailures",
-                [.. values, ("CAUSE_MATCH_SUMMARY", DescribeFlakyCauseMatches(details.AllFlakyTestCausesTracked))]),
+                [.. values, ("CAUSE_MATCH_SUMMARY", DescribeTestFailureCauseMatches(details.AllTestFailureCausesTracked))]),
             AnalysisVerdict.CodeIssue => RenderReport(analysis, jobs, runUrl, details, level, "CommentCodeIssue", [.. values, ("OUTCOME", details.Outcome)]),
             _ => RenderReport(analysis, jobs, runUrl, details, level, "CommentMixedFailures", values),
         };

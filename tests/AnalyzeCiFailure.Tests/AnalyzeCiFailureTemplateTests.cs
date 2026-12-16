@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using AnalyzeCiFailure;
-using System.Collections.Immutable;
 using System.Text.Json;
 using VerifyXunit;
 using Xunit;
@@ -56,7 +55,7 @@ public sealed class AnalyzeCiFailureTemplateTests
                     ["sample-cause"] = new(new("https://github.com/microsoft/aspire/issues/456", "Sample cause"), SampleOccurrences),
                 },
                 Outcome = "**Not retried automatically**: retry limit reached.",
-                AllFlakyTestCausesTracked = verdict == "FlakyTest",
+                AllTestFailureCausesTracked = verdict == "FlakyTest",
             });
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(verdict);
@@ -148,7 +147,7 @@ public sealed class AnalyzeCiFailureTemplateTests
             "https://github.com/microsoft/aspire/actions/runs/123",
             new PrCommentDetails
             {
-                AllFlakyTestCausesTracked = allTracked,
+                AllTestFailureCausesTracked = allTracked,
                 TrackedCauses = allTracked ? new Dictionary<string, TrackedCauseDetails>
                 {
                     ["sample-cause"] = new(new("https://github.com/microsoft/aspire/issues/456", "Sample cause"), null),
@@ -160,23 +159,65 @@ public sealed class AnalyzeCiFailureTemplateTests
     }
 
     [Theory]
-    [InlineData("existing-flaky,new-infra", true)]
-    [InlineData("new-flaky", false)]
-    [InlineData("existing-infra", false)]
-    public void FlakyCauseMatchIgnoresInfrastructureCauses(string causes, bool expected)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TestFailureCauseMatchIncludesInfrastructureCausesOnlyForJobsWithFailedTests(bool hasInfrastructureTest, bool infrastructureCauseTracked)
     {
-        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
-        var analysis = AnalysisValidator.Validate(evidence, AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence), "microsoft/aspire");
-        analysis = analysis with
+        const long infrastructureJob = 123;
+        const long flakyJob = 124;
+        var flakyTest = new CollectedTestFailure
         {
-            Causes = causes.Split(',').Select((cause, index) =>
-                new FailureCause($"cause-{index}", $"cause-{index}.json", cause.EndsWith("-flaky", StringComparison.Ordinal) ? CauseType.FlakyTest : CauseType.InfrastructureFailure, [], [])
-                {
-                    IsExistingProposal = cause.StartsWith("existing-", StringComparison.Ordinal),
-                }).ToImmutableArray(),
+            Ref = "test-1", JobId = flakyJob, Name = "Tests.Connect", DisplayName = "Tests.Connect",
+            Diagnostics = new CollectedDiagnostics { Error = "Test timed out", StackTrace = "", StandardOutput = "", StandardError = "" },
+            Sources = [new TestResultSource { ArtifactId = 10, ResultFile = "results.trx", Format = TestArtifactFormat.Trx, ExecutionId = "execution" }],
+        };
+        var infrastructureTest = flakyTest with
+        {
+            Ref = "test-2", JobId = infrastructureJob, Name = "Tests.StartFixture", DisplayName = "Tests.StartFixture",
+            Diagnostics = flakyTest.Diagnostics with { Error = "Runner lost" },
+        };
+        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
+        var infrastructureProposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
+        var flakyCause = new PriorCauseIdentity { Id = "test-timeout", Type = CauseType.FlakyTest };
+        var infrastructureCause = new PriorCauseIdentity { Id = "runner-lost", Type = CauseType.InfrastructureFailure };
+        evidence = evidence with
+        {
+            Jobs = [evidence.Jobs[0], evidence.Jobs[0] with { Id = flakyJob, Name = "Integration tests" }],
+            TestEvidence = evidence.TestEvidence with { Failures = hasInfrastructureTest ? [flakyTest, infrastructureTest] : [flakyTest] },
+            PriorCauseIdentities = infrastructureCauseTracked ? [flakyCause, infrastructureCause] : [flakyCause],
+        };
+        var flakyDecision = new ProposedTestDecision { Ref = flakyTest.Ref, Classification = TestClassification.Flaky, Reason = "Test timed out" };
+        var proposal = infrastructureProposal with
+        {
+            Jobs =
+            [
+                .. infrastructureProposal.Jobs,
+                new ProposedJobDecision { JobId = flakyJob, Classification = JobClassification.FlakyTest, Reason = "Test timed out" },
+            ],
+            Tests = hasInfrastructureTest
+                ? [flakyDecision, new ProposedTestDecision { Ref = infrastructureTest.Ref, Classification = TestClassification.TransientInfrastructure, Reason = "Runner lost" }]
+                : [flakyDecision],
+            Causes =
+            [
+                new ExistingCauseProposal { Id = flakyCause.Id, JobIds = [flakyJob], TestRefs = [flakyTest.Ref], Reason = "Test timed out" },
+                infrastructureCauseTracked
+                    ? new ExistingCauseProposal { Id = infrastructureCause.Id, JobIds = [infrastructureJob], TestRefs = [], Reason = "Runner lost" }
+                    : infrastructureProposal.Causes[0],
+            ],
         };
 
-        Assert.Equal(expected, PrCommentDetails.From(analysis, "").AllFlakyTestCausesTracked);
+        var analysis = AnalysisValidator.Validate(evidence, proposal, evidence.Run.Repository);
+        Assert.Equal(AnalysisVerdict.FlakyTest, analysis.Report.Verdict);
+        var details = PrCommentDetails.From(analysis, "");
+        var retry = PrCommentRenderer.RenderRetry(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, details, retryNumber: 1);
+        var final = PrCommentRenderer.RenderFinalReport(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, details);
+
+        var expected = hasInfrastructureTest && !infrastructureCauseTracked
+            ? "At least one suspected test failure cause did not match a tracked cause."
+            : "All suspected test failure causes match previously tracked causes.";
+        Assert.Equal(expected, retry.Split("\n\n")[1]);
+        Assert.Equal(expected, final.Split("\n\n")[1]);
     }
 
     private static CauseOccurrences SampleOccurrences => new(Total: 3,

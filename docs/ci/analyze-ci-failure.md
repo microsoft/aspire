@@ -599,8 +599,11 @@ failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
 
 A `flaky-test` verdict is published under the neutral **Test Failures** heading.
-The report says whether all suspected causes match tracked causes or at least
-one did not match. The catalogue tracks causes, not individual tests, so a
+The report says whether all suspected causes of failed test observations match
+tracked causes or at least one did not match. An infrastructure cause counts
+when it covers a job with infrastructure-classified failed tests, but not
+when it covers only jobs without failed test observations. The catalogue
+tracks causes, not individual tests, so a
 match does not establish that a particular test is flaky. Tracked causes still
 appear in the details. A retry without an agent summary uses the same cause
 wording. If validated causes have tracking issues, a **Cause:** line appears
