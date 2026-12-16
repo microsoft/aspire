@@ -21,10 +21,10 @@ function isExpired(issue, authorId, now, core) {
 
   const body = issue.body ?? '';
   let expires;
-  if (body.includes('gh-aw-expires:')) {
+  const markers = body.match(/<!--[ \t]*gh-aw-expires:/g);
+  if (markers) {
     // gh-aw writes "- [x] expires <!-- gh-aw-expires: 2026-12-15T00:00:00.000Z --> on ...",
     // sometimes prefixed with "> " in a footer.
-    const markers = body.match(/gh-aw-expires:/g);
     const date = body.match(/^(?:>[ \t]*)?- \[x\] expires <!-- gh-aw-expires: (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) -->/m)?.[1];
     expires = Date.parse(date);
     if (markers.length !== 1 || !Number.isFinite(expires) || new Date(expires).toISOString() !== date) {
@@ -58,14 +58,21 @@ async function closeExpiredIssues({ github, context, core, now = Date.now() }) {
   // Closing an issue while paginating the open list can shift the next page.
   for (const [issueNumber, authorId] of expired) {
     // Recheck the issue in case its expiry or state changed during pagination.
-    const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
-    if (!isExpired(issue, authorId, now, core)) {
-      continue;
+    try {
+      const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+      if (!isExpired(issue, authorId, now, core)) {
+        continue;
+      }
+      await github.rest.issues.update({
+        owner, repo, issue_number: issueNumber, state: 'closed', state_reason: 'not_planned',
+      });
+      core.info(`Closed expired gh-aw issue #${issueNumber}.`);
+    } catch (error) {
+      if (error.status !== 404 && error.status !== 410) {
+        throw error;
+      }
+      core.info(`Skipping #${issueNumber}: issue is no longer available (${error.status}).`);
     }
-    await github.rest.issues.update({
-      owner, repo, issue_number: issueNumber, state: 'closed', state_reason: 'not_planned',
-    });
-    core.info(`Closed expired gh-aw issue #${issueNumber}.`);
   }
 }
 

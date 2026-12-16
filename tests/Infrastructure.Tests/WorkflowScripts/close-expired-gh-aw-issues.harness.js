@@ -33,6 +33,9 @@ test('closes only eligible expired issues from both creator queries', async () =
       issue(11, { body: dated.replace('[x]', '[ ]') }),
       issue(12, { body: `${dated}\n${dated}` }),
       issue(16),
+      issue(17, { body: 'Documentation mentions gh-aw-expires: in plain text.' }),
+      issue(18),
+      issue(19),
     ],
     'aspire-repo-bot[bot]': [
       issue(13, { user: aspire, title: '[aw] Failed jobs: PR Documentation Check' }),
@@ -44,11 +47,17 @@ test('closes only eligible expired issues from both creator queries', async () =
     rest: { issues: {
       listForRepo() {},
       async get({ issue_number }) {
+        if (issue_number === 18) {
+          throw Object.assign(new Error('Issue deleted'), { status: 404 });
+        }
         const data = Object.values(issues).flat().find(item => item.number === issue_number);
         return { data: issue_number === 16 ? { ...data, body: expiry('2026-12-16T00:00:00.000Z') } : data };
       },
       async update({ owner, repo: repoName, issue_number, state, state_reason }) {
         assert.deepEqual({ owner, repo: repoName, state, state_reason }, { ...repo, state: 'closed', state_reason: 'not_planned' });
+        if (issue_number === 19) {
+          throw Object.assign(new Error('Issue gone'), { status: 410 });
+        }
         updated.push(issue_number);
       },
     } },
@@ -63,5 +72,9 @@ test('closes only eligible expired issues from both creator queries', async () =
   };
 
   await closeExpiredIssues({ github, context: { repo }, core: { info() {} }, now });
-  assert.deepEqual(updated, [1, 2, 3, 13, 15]);
+  assert.deepEqual(updated, [1, 2, 3, 17, 13, 15]);
+  github.rest.issues.update = async () => {
+    throw Object.assign(new Error('Issue update forbidden'), { status: 403 });
+  };
+  await assert.rejects(closeExpiredIssues({ github, context: { repo }, core: { info() {} }, now }), { status: 403 });
 });

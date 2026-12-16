@@ -8,6 +8,7 @@
     { "file": "update-ai-foundry-models.yml", "name": "Update AI Foundry Models" },
     { "file": "update-azure-vm-sizes.yml", "name": "Update Azure VM Sizes" },
     { "file": "deployment-cleanup.yml", "name": "Deployment Cleanup" },
+    { "file": "close-expired-gh-aw-issues.yml", "name": "Close expired gh-aw issues" },
     { "file": "labeler-cache-retention.yml", "name": "Labeler Cache Retention" },
     { "file": "warm-cli-e2e-image-cache.yml", "name": "Warm CLI E2E Image Cache" },
     { "file": "locker.yml", "name": "Lock Threads" },

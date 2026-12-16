@@ -39,6 +39,7 @@ means "broken". The watchdog files an issue on any failure conclusion:
 - `refresh-manifests`
 - `update-dependencies`, `update-ai-foundry-models`, `update-azure-vm-sizes`
 - `deployment-cleanup`
+- `close-expired-gh-aw-issues`
 - `labeler-cache-retention`
 - `warm-cli-e2e-image-cache`
 - `locker`
