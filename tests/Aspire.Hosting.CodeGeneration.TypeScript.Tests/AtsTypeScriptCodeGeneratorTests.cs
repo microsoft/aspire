@@ -37,6 +37,98 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void GenerateDistributedApplication_RetainedCollisionLoser_KeepsEachReceiverOnItsOwnOptionsInterface()
+    {
+        // Known limitation: the projector allocates options interface names in CapabilityId order, so a
+        // capability that is newly retained after losing an ambiguous collision can take the unsuffixed
+        // WithOptsOptions name that another capability owned before it was retained. Whichever receiver ends
+        // up with which name, each must reference an interface that matches its own parameters.
+        var context = AtsCapabilityScanner.ScanAssembly(CreateOptionsNameCollisionAssembly()).ToAtsContext();
+        var aspireTs = _generator.GenerateDistributedApplication(context)["aspire.mts"];
+
+        var loserInterface = GetOptionsInterfaceName(aspireTs, "OptsOnlyTwo");
+        var existingInterface = GetOptionsInterfaceName(aspireTs, "OptsOnlyThree");
+
+        Assert.NotEqual(loserInterface, existingInterface);
+
+        var loserBody = GetInterfaceBody(aspireTs, loserInterface);
+        Assert.Contains("gamma", loserBody);
+        Assert.DoesNotContain("alpha", loserBody);
+
+        var existingBody = GetInterfaceBody(aspireTs, existingInterface);
+        Assert.Contains("alpha", existingBody);
+        Assert.DoesNotContain("gamma", existingBody);
+    }
+
+    private static string GetOptionsInterfaceName(string aspireTs, string receiver)
+    {
+        var match = Regex.Match(aspireTs, $@"export interface {receiver} \{{[^}}]*?withOpts\(options\?: (?<type>\w+)\)");
+        Assert.True(match.Success, $"No withOpts(options?: ...) found on {receiver}.");
+        return match.Groups["type"].Value;
+    }
+
+    private static string GetInterfaceBody(string aspireTs, string interfaceName)
+    {
+        var match = Regex.Match(aspireTs, $@"export interface {interfaceName} \{{(?<body>[^}}]*)\}}");
+        Assert.True(match.Success, $"Interface {interfaceName} was not generated.");
+        return match.Groups["body"].Value;
+    }
+
+    private static Assembly CreateOptionsNameCollisionAssembly()
+    {
+        var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("OptionsNameCollision"), System.Reflection.Emit.AssemblyBuilderAccess.RunAndCollect);
+        var module = assembly.DefineDynamicModule("Exports");
+        var exportType = new System.Reflection.Emit.CustomAttributeBuilder(typeof(AspireExportAttribute).GetConstructor(Type.EmptyTypes)!, []);
+
+        var optsOne = DefineHandle("IOptsOne", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var optsTwo = DefineHandle("IOptsTwo", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var optsThree = DefineHandle("IOptsThree", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        _ = DefineHandle("OptsTarget", TypeAttributes.Public, null, [optsOne, optsTwo]);
+        _ = DefineHandle("OptsOnlyTwo", TypeAttributes.Public, null, [optsTwo]);
+        _ = DefineHandle("OptsOnlyThree", TypeAttributes.Public, null, [optsThree]);
+
+        var exports = module.DefineType("OptsExports", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        // IDs: aOptsWinner < mOptsLoser < zOptsExisting. The winner has no options interface and beats the
+        // loser on OptsTarget; the loser is only kept on OptsOnlyTwo because the collision is scoped to the
+        // target. Before that, zOptsExisting was the only export with options and owned WithOptsOptions.
+        DefineExport("aOptsWinner", optsOne, null, "", "");
+        DefineExport("mOptsLoser", optsTwo, typeof(string), "gamma", "delta");
+        DefineExport("zOptsExisting", optsThree, typeof(int), "alpha", "beta");
+        _ = exports.CreateType();
+
+        return assembly;
+
+        Type DefineHandle(string name, TypeAttributes attributes, Type? parent = null, Type[]? interfaces = null)
+        {
+            var type = module.DefineType(name, attributes, parent, interfaces);
+            type.SetCustomAttribute(exportType);
+            return type.CreateType()!;
+        }
+
+        void DefineExport(string id, Type receiver, Type? optionType, string first, string second)
+        {
+            Type[] parameterTypes = optionType is null ? [receiver] : [receiver, optionType, optionType];
+            var method = exports.DefineMethod(id, MethodAttributes.Public | MethodAttributes.Static, typeof(int), parameterTypes);
+            method.DefineParameter(1, ParameterAttributes.None, "value");
+            if (optionType is not null)
+            {
+                object? defaultValue = optionType == typeof(string) ? null : 0;
+                method.DefineParameter(2, ParameterAttributes.Optional | ParameterAttributes.HasDefault, first).SetConstant(defaultValue);
+                method.DefineParameter(3, ParameterAttributes.Optional | ParameterAttributes.HasDefault, second).SetConstant(defaultValue);
+            }
+
+            method.SetCustomAttribute(new System.Reflection.Emit.CustomAttributeBuilder(
+                typeof(AspireExportAttribute).GetConstructor([typeof(string)])!,
+                [id],
+                [typeof(AspireExportAttribute).GetProperty(nameof(AspireExportAttribute.MethodName))!],
+                ["withOpts"]));
+            var il = method.GetILGenerator();
+            il.Emit(System.Reflection.Emit.OpCodes.Ldc_I4_0);
+            il.Emit(System.Reflection.Emit.OpCodes.Ret);
+        }
+    }
+
+    [Fact]
     public void EmbeddedResource_PackageJson_IsAvailableWithExpectedStructure()
     {
         // The package.json under Resources/ is the single source of truth for
