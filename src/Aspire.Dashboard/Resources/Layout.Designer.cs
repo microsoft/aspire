@@ -331,6 +331,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Change logo, currently {0}.
+        /// </summary>
+        public static string MainLayoutChangeLogo {
+            get {
+                return ResourceManager.GetString("MainLayoutChangeLogo", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Dashboard documentation.
         /// </summary>
         public static string MainLayoutAspireDashboardHelpLink {

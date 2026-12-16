@@ -186,6 +186,10 @@
     <value>Fourspire</value>
     <comment>The name of the four-triangle Aspire mark, a play on "Aspire". Keep the name as written.</comment>
   </data>
+  <data name="MainLayoutChangeLogo" xml:space="preserve">
+    <value>Change logo, currently {0}</value>
+    <comment>Accessible name of the logo button on the Home page, which switches to the next logo. {0} is the name of the logo that's showing, for example "Aspire" or "Twospire".</comment>
+  </data>
   <data name="MessageUnsecuredEndpointTelemetryBody" xml:space="preserve">
     <value>Untrusted apps can send telemetry to the dashboard.</value>
   </data>

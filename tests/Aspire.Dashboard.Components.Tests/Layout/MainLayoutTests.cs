@@ -144,7 +144,7 @@ public partial class MainLayoutTests : DashboardTestContext
         {
             var button = cut.Find($"button#{MainLayout.SpireButtonId}");
             var image = button.QuerySelector("img.spire-mark")!;
-            Assert.Equal(name, button.GetAttribute("aria-label"));
+            Assert.Equal($"Change logo, currently {name}", button.GetAttribute("aria-label"));
             Assert.EndsWith($"img/connected-spires-{count}.svg", image.GetAttribute("src"));
             Assert.Null(button.GetAttribute("data-tooltip"));
             Assert.Equal(count == 1 ? null : name, image.GetAttribute("data-tooltip"));
@@ -168,6 +168,27 @@ public partial class MainLayoutTests : DashboardTestContext
         Assert.Equal("/", link.GetAttribute("href"));
         Assert.Single(link.QuerySelectorAll(isDesktop ? ".brand-logo-container > .logo > svg" : ":scope > svg"));
         Assert.Equal(isDesktop ? "TestShop" : Resources.Layout.MainLayoutAspire, link.GetAttribute("data-tooltip"));
+    }
+
+    [Fact]
+    public void HomeLogo_UpdatesWhenApplicationNameArrives()
+    {
+        // Until the resource service replies, the dashboard shows its default name.
+        var dashboardClient = new TestDashboardClient(isEnabled: true, applicationName: "Aspire",
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        SetupMainLayoutServices(dashboardClient: dashboardClient);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
+            new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+        Assert.Empty(cut.FindAll($"button#{MainLayout.SpireButtonId}"));
+
+        dashboardClient.ApplicationName = "SpireShop";
+        dashboardClient.SetConnectionState(DashboardConnectionState.Connected);
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll($"button#{MainLayout.SpireButtonId}")));
+
+        dashboardClient.ApplicationName = "TestShop";
+        dashboardClient.SetConnectionState(DashboardConnectionState.Connected);
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll($"button#{MainLayout.SpireButtonId}")));
     }
 
     [Theory]

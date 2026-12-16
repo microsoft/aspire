@@ -17,7 +17,7 @@
                     @* Home is already showing, so the logo adds a triangle instead of navigating. A button can't go
                        inside the home link, so it sits next to it in the same slot. *@
                     <span class="brand-logo-container">
-                        <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
+                        <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireButtonLabel" @onclick="AddSpire">
                             <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" LiveTooltip="true" />
                         </button>
                     </span>
@@ -106,7 +106,7 @@
         <div class="aspire-icon">
             @if (ShowsSpireButton)
             {
-                <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
+                <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireButtonLabel" @onclick="AddSpire">
                     <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" LiveTooltip="true" />
                 </button>
             }

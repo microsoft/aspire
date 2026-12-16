@@ -66,6 +66,14 @@ class AspireTooltipProvider extends HTMLElement {
             if (event.key === "Escape") {
                 this.#focusDismissed = true;
                 this.#clear();
+            } else if ((event.key === "Enter" || event.key === " ") && event.target instanceof Element) {
+                // Activating the logo by keyboard changes the hovered image's tooltip. Escape may have dismissed
+                // it, so show it again, the same as a click does.
+                const hoveredAnchor = event.target.querySelector("[data-tooltip-live]:hover");
+                if (hoveredAnchor) {
+                    this.#focusDismissed = false;
+                    this.#show(hoveredAnchor, 0);
+                }
             }
         }, { ...options, capture: true });
         document.addEventListener("scroll", () => {

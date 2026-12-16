@@ -20,6 +20,15 @@ public class ConnectedSpiresTests
     [InlineData("AspireStarter", false)]
     [InlineData("AspireStarter3", false)]
     [InlineData("AspireSingleFileHost", false)]
+    [InlineData("Aspire", false)]
+    [InlineData("aspire-starter", false)]
+    [InlineData("aspire-starter-2", false)]
+    [InlineData("aspire-ts-cs-starter", false)]
+    [InlineData("aspire-empty", false)]
+    [InlineData("aspire-py-starter", false)]
+    [InlineData("aspire-rust-empty", false)]
+    [InlineData("aspire-shop", true)]
+    [InlineData("AspireApp-Web", true)]
     public void IsEnabled_DependsOnApplicationName(string applicationName, bool expected)
     {
         Assert.Equal(expected, ConnectedSpires.IsEnabled(new TestDashboardClient(isEnabled: true, applicationName: applicationName)));

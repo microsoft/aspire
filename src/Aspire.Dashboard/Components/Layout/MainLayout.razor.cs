@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 using Aspire.Dashboard.Authentication;
 using Aspire.Dashboard.Components.Controls;
@@ -134,6 +135,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
         ViewPreferences.Changed += OnViewPreferencesChanged;
         NotificationService.OnChange += HandleNotificationsChanged;
+        DashboardClient.ConnectionStateChanged += OnDashboardConnectionStateChanged;
 
         // Theme change can be triggered from the settings dialog. This logic applies the new theme to the browser window.
         // Note that this event could be raised from a settings dialog opened in a different browser window.
@@ -674,6 +676,8 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
     private string? SpireTooltip => _spireCount > 1 ? SpireName : null;
 
+    private string SpireButtonLabel => string.Format(CultureInfo.CurrentCulture, Loc[nameof(Resources.Layout.MainLayoutChangeLogo)], SpireName);
+
     private void AddSpire() => _spireCount = _spireCount % SpireMark.MaxCount + 1;
 
     // Whether the dashboard's home, "/", is showing: the table of every resource.
@@ -805,10 +809,21 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
 
     private void OnViewPreferencesChanged() => _ = InvokeAsync(StateHasChanged);
 
+    // The app name arrives, or changes after a reconnect, when the client connects. Whether the logo cycles
+    // depends on that name.
+    private void OnDashboardConnectionStateChanged(DashboardConnectionState state)
+    {
+        if (state is DashboardConnectionState.Connected)
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         _isDisposing = true;
         ViewPreferences.Changed -= OnViewPreferencesChanged;
+        DashboardClient.ConnectionStateChanged -= OnDashboardConnectionStateChanged;
 
         _shortcutManagerReference?.Dispose();
         _layoutReference?.Dispose();

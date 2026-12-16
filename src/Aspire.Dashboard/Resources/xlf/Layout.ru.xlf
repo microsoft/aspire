@@ -147,6 +147,11 @@
         <target state="translated">Репозиторий Aspire</target>
         <note />
       </trans-unit>
+      <trans-unit id="MainLayoutChangeLogo">
+        <source>Change logo, currently {0}</source>
+        <target state="new">Change logo, currently {0}</target>
+        <note>Accessible name of the logo button on the Home page, which switches to the next logo. {0} is the name of the logo that's showing, for example "Aspire" or "Twospire".</note>
+      </trans-unit>
       <trans-unit id="MainLayoutFourspire">
         <source>Fourspire</source>
         <target state="new">Fourspire</target>

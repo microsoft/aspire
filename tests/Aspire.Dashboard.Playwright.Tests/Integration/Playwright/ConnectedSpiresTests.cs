@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.TestUtilities;
@@ -41,7 +42,7 @@ public class ConnectedSpiresTests : PlaywrightTestsBase<ConnectedSpiresTests.Spi
             }
 
             await page.Mouse.ClickAsync(x, y);
-            await Assertions.Expect(logo).ToHaveAttributeAsync("aria-label", Layout.MainLayoutAspire);
+            await Assertions.Expect(logo).ToHaveAttributeAsync("aria-label", string.Format(CultureInfo.CurrentCulture, Layout.MainLayoutChangeLogo, Layout.MainLayoutAspire));
             await Assertions.Expect(tooltip).ToHaveCountAsync(0);
             await page.Mouse.ClickAsync(x, y);
             await Assertions.Expect(tooltip).ToHaveTextAsync(Layout.MainLayoutTwospire);
@@ -66,7 +67,7 @@ public class ConnectedSpiresTests : PlaywrightTestsBase<ConnectedSpiresTests.Spi
 
             var logo = page.Locator("#dashboard-spire-button");
             await Assertions.Expect(logo).ToBeFocusedAsync();
-            await Assertions.Expect(logo).ToHaveAttributeAsync("aria-label", Layout.MainLayoutAspire);
+            await Assertions.Expect(logo).ToHaveAttributeAsync("aria-label", string.Format(CultureInfo.CurrentCulture, Layout.MainLayoutChangeLogo, Layout.MainLayoutAspire));
         });
     }
 
@@ -88,6 +89,11 @@ public class ConnectedSpiresTests : PlaywrightTestsBase<ConnectedSpiresTests.Spi
 
             var tooltip = page.Locator("aspire-tooltip-provider .dashboard-tooltip");
             await Assertions.Expect(tooltip).ToHaveTextAsync(Layout.MainLayoutTwospire);
+
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(tooltip).ToHaveCountAsync(0);
+            await logo.PressAsync("Enter");
+            await Assertions.Expect(tooltip).ToHaveTextAsync(Layout.MainLayoutTrispire);
         });
     }
 
