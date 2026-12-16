@@ -497,8 +497,14 @@ public class ReleaseScriptFunctionTests(ITestOutputHelper testOutput)
 
     #region setup_cli_bundle
 
-    [Fact]
-    public async Task SetupCliBundle_InvokesSetupAndPropagatesFailure()
+    [Theory]
+    [InlineData("")]                 // quality-based install
+    [InlineData("13.2.0")]           // first release with `aspire setup`
+    [InlineData("13.2.0-preview.1")]
+    [InlineData("v13.5.0")]
+    [InlineData("14.0.0")]
+    [InlineData("not-a-version")]    // unparseable versions must not silently skip setup
+    public async Task SetupCliBundle_InvokesSetupAndPropagatesFailure(string version)
     {
         using var env = new TestEnvironment();
         var cliPath = Path.Combine(env.TempDirectory, "aspire");
@@ -511,7 +517,7 @@ public class ReleaseScriptFunctionTests(ITestOutputHelper testOutput)
 
         using var cmd = new ScriptFunctionCommand(
             s_releaseScript,
-            $"INSTALLED_CLI_PATH='{cliPath}'; INSTALLED_CLI_OS=\"$(detect_os)\"; INSTALLED_CLI_ARCH=\"$(get_cli_architecture_from_architecture '<auto>')\"; DRY_RUN=false; setup_cli_bundle",
+            $"INSTALLED_CLI_PATH='{cliPath}'; INSTALLED_CLI_OS=\"$(detect_os)\"; INSTALLED_CLI_ARCH=\"$(get_cli_architecture_from_architecture '<auto>')\"; DRY_RUN=false; VERSION='{version}'; setup_cli_bundle",
             env,
             _testOutput);
 
@@ -520,6 +526,36 @@ public class ReleaseScriptFunctionTests(ITestOutputHelper testOutput)
         Assert.NotEqual(0, result.ExitCode);
         Assert.Equal("setup", (await File.ReadAllTextAsync(capturePath)).Trim());
         Assert.Contains("bundle setup failed", result.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("13.1.0")]
+    [InlineData("v13.1.3")]
+    [InlineData("13.0.2")]
+    [InlineData("13.1.0-preview.1")]
+    [InlineData("9.5.2")]
+    public async Task SetupCliBundle_VersionWithoutSetupCommand_SkipsSetup(string version)
+    {
+        using var env = new TestEnvironment();
+        var cliPath = Path.Combine(env.TempDirectory, "aspire");
+        var capturePath = Path.Combine(env.TempDirectory, "setup-args.txt");
+        await FileHelper.WriteExecutableFileAsync(cliPath, ($$"""
+            #!/bin/sh
+            printf '%s\n' "$@" > "{{capturePath}}"
+            exit 23
+            """).ReplaceLineEndings("\n"));
+
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            $"INSTALLED_CLI_PATH='{cliPath}'; INSTALLED_CLI_OS=\"$(detect_os)\"; INSTALLED_CLI_ARCH=\"$(get_cli_architecture_from_architecture '<auto>')\"; DRY_RUN=false; VERSION='{version}'; setup_cli_bundle",
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        result.EnsureSuccessful();
+        Assert.False(File.Exists(capturePath));
+        Assert.Contains($"Aspire CLI {version} predates the 'aspire setup' command", result.Output);
     }
 
     #endregion
