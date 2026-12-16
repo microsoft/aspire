@@ -13,10 +13,15 @@ namespace Aspire.Shared;
 internal static class DashboardImage
 {
     /// <summary>
-    /// The Aspire Dashboard container image (without a tag), published to the Aspire nightly registry.
-    /// See <see href="https://mcr.microsoft.com/artifact/mar/aspire/nightly/dashboard/about"/>.
+    /// The Aspire Dashboard container image (without a tag), published to the stable Aspire registry.
+    /// See <see href="https://mcr.microsoft.com/artifact/mar/aspire/dashboard/about"/>.
     /// </summary>
-    public const string Name = "mcr.microsoft.com/aspire/nightly/dashboard";
+    /// <remarks>
+    /// Released packages must reference the stable repository so that generated deployments receive
+    /// the same dashboard build that shipped with the release, including its servicing updates. The
+    /// <c>major.minor</c> tag in this repository moves to the latest released patch for that version.
+    /// </remarks>
+    public const string Name = "mcr.microsoft.com/aspire/dashboard";
 
     /// <summary>
     /// Resolves the dashboard image tag from a build-time override, or the running Aspire product

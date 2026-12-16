@@ -1,6 +1,6 @@
 ﻿services:
   env1-dashboard:
-    image: "mcr.microsoft.com/aspire/nightly/dashboard:17.0"
+    image: "mcr.microsoft.com/aspire/dashboard:17.0"
     environment:
       ASPIRE_DASHBOARD_TELEMETRY_OPTOUT: "true"
     ports:
