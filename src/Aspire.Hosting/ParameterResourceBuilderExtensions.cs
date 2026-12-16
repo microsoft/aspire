@@ -322,10 +322,9 @@ public static class ParameterResourceBuilderExtensions
     internal static string GetParameterValue(IConfiguration configuration, string name, ParameterDefault? parameterDefault, string? configurationKey = null)
     {
         configurationKey ??= $"Parameters:{name}";
-        
-        // Use the shared helper to get the value with normalization support
-        var value = configuration.GetValueWithNormalizedKey(configurationKey);
-        
+
+        var value = DeploymentStateConfiguration.GetValue(configuration, configurationKey);
+
         return value
             ?? parameterDefault?.GetDefaultValue()
             ?? throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
@@ -367,7 +366,7 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ConnectionStringParameterResource(
                     name,
-                    _ => builder.Configuration.GetConnectionString(name) ??
+                    _ => DeploymentStateConfiguration.GetExactValue(builder.Configuration, $"ConnectionStrings:{name}") ??
                         throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
                     environmentVariableName)
                 );
