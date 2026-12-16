@@ -11,7 +11,7 @@ import { cancelActiveInput, chooseActiveQuickPick, chooseActiveQuickPickAtIndex,
 const appHostProcessStateTimeoutMs = 120000;
 
 suite('Aspire dynamic debug configuration E2E', function () {
-    this.timeout(240000);
+    this.timeout(1500000);
 
     const runRoot = getRunRoot();
     assert.ok(runRoot, 'ASPIRE_EXTENSION_E2E_RUN_ROOT is required to isolate dynamic debug configuration fixtures.');
@@ -104,15 +104,30 @@ suite('Aspire dynamic debug configuration E2E', function () {
         const firstLaunch = await waitForLaunchOutput(beforeFirstLaunch);
         assert.ok(firstLaunch.appHostPath);
         assert.ok(isSamePath(firstLaunch.appHostPath, appHostPath));
-        await executeE2eControlCommand({ name: 'stopDebugging' });
-        await waitForNoDebugSessions();
+        // DIAGNOSTIC-20513: repeat launch + immediate stop to surface the stop timeout.
+        const iterations = 12;
+        for (let i = 1; i <= iterations; i++) {
+            const stopStarted = Date.now();
+            try {
+                await executeE2eControlCommand({ name: 'stopDebugging' });
+            } catch (error) {
+                console.log(`DIAG20513 iteration ${i} stopDebugging FAILED after ${Date.now() - stopStarted}ms: ${error}`);
+                throw error;
+            }
+            const stopMs = Date.now() - stopStarted;
+            await waitForNoDebugSessions();
+            console.log(`DIAG20513 iteration ${i} stopDebugging ${stopMs}ms, no-sessions ${Date.now() - stopStarted}ms`);
+            if (i === iterations) {
+                break;
+            }
 
-        const beforeSecondLaunch = getDebugConsoleOutputCount();
-        await executeCommandFromPalette('Debug: Start Debugging');
+            const beforeNextLaunch = getDebugConsoleOutputCount();
+            await executeCommandFromPalette('Debug: Start Debugging');
 
-        const secondLaunch = await waitForLaunchOutput(beforeSecondLaunch);
-        assert.ok(secondLaunch.appHostPath);
-        assert.ok(isSamePath(secondLaunch.appHostPath, appHostPath));
+            const nextLaunch = await waitForLaunchOutput(beforeNextLaunch);
+            assert.ok(nextLaunch.appHostPath);
+            assert.ok(isSamePath(nextLaunch.appHostPath, appHostPath));
+        }
     });
 
     test('launches the selected AppHost from an ambiguous single-folder workspace', async function () {

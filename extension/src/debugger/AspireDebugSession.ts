@@ -1044,7 +1044,17 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
   }
 
   private async stopParentDebugSession(): Promise<void> {
+    const diagStart = Date.now();
+    extensionLogOutputChannel.info(`DIAG20513 parent stop requested for ${this._session.id}: appHostSession=${this._appHostDebugSession?.id ?? 'none'} resources=${this._resourceDebugSessions.length} pendingStarts=${this._pendingDebugSessionStarts.size} sinceAppHostStart=${this._appHostStartTimeMs === undefined ? 'n/a' : Date.now() - this._appHostStartTimeMs}ms activeSession=${vscode.debug.activeDebugSession?.id ?? 'none'}`);
+    const diagTerminate = vscode.debug.onDidTerminateDebugSession(terminated => {
+      if (terminated.id === this._session.id) {
+        extensionLogOutputChannel.info(`DIAG20513 parent session terminated ${Date.now() - diagStart}ms after stop request`);
+        diagTerminate.dispose();
+      }
+    });
+    setTimeout(() => diagTerminate.dispose(), 60000);
     await vscode.debug.stopDebugging(this._session);
+    extensionLogOutputChannel.info(`DIAG20513 stopDebugging(parent) resolved after ${Date.now() - diagStart}ms`);
     // Promise creation only proves that VS Code accepted the request. Mark the parent stopped after
     // the request resolves so a timed-out pending attempt remains retryable.
     this._parentStopped = true;
@@ -1076,6 +1086,7 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
       void this.handleLaunchMessage(message);
     }
     else if (message.command === 'disconnect' || message.command === 'terminate') {
+      extensionLogOutputChannel.info(`DIAG20513 DAP ${message.command} received for ${this._session.id}`);
       this.sendMessageWithEmoji("🔌", disconnectingFromSession);
       // This is the dominant user Stop path - the red square on the debug toolbar, "Stop All
       // Sessions", and the window closing all arrive here - so it has to run the same ordered
