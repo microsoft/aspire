@@ -86,10 +86,12 @@ public sealed class AzureUserAssignedIdentityResource(string name)
                 Subject: GetProvisioningValue(credential.Subject, infrastructure)))
             .ToList();
 
-        // Parameters, variables, resources and outputs share one Bicep namespace, so reserve every named construct.
-        // Explicit WithParameter keys are declared as Bicep parameters only after this callback runs, so reserve those too.
+        // Parameters, variables and resources share one Bicep namespace, so reserve every named construct except
+        // outputs, which have their own. Explicit WithParameter keys are declared as Bicep parameters only after this
+        // callback runs, so reserve those too.
         var usedIdentifiers = infrastructure.GetProvisionableResources()
             .OfType<NamedProvisionableConstruct>()
+            .Where(construct => construct is not ProvisioningOutput)
             .Select(construct => construct.BicepIdentifier)
             .Concat(infrastructure.AspireResource.Parameters.Keys)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

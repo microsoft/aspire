@@ -91,6 +91,29 @@ public class AzureUserAssignedIdentityTests(ITestOutputHelper testOutputHelper)
         await Verify(bicep, extension: "bicep");
     }
 
+    [Theory]
+    [InlineData("issuer-value", "issuer_value_2", "repo_subject_value")]
+    [InlineData("repo-subject-value", "issuer_value", "repo_subject_value_2")]
+    public async Task WithFederatedCredential_DerivedParameterNamesAvoidIdentityIdentifier(string identityName, string expectedIssuerParameter, string expectedSubjectParameter)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("issuer");
+        var subject = builder.AddParameter("subject");
+        var issuerExpression = ReferenceExpression.Create($"{issuer}");
+        var subjectExpression = ReferenceExpression.Create($"repo:{subject}");
+        var identity = builder.AddAzureUserAssignedIdentity(identityName)
+            .WithFederatedCredential("github", issuerExpression, subjectExpression);
+
+        using var app = builder.Build();
+        await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        Assert.Equal(
+            new[] { expectedIssuerParameter, expectedSubjectParameter }.Order(StringComparer.Ordinal),
+            identity.Resource.Parameters.Keys.Order(StringComparer.Ordinal));
+        Assert.Same(issuerExpression, identity.Resource.Parameters[expectedIssuerParameter]);
+        Assert.Same(subjectExpression, identity.Resource.Parameters[expectedSubjectParameter]);
+    }
+
     [Fact]
     public async Task WithFederatedCredential_AddsCredentialToExistingIdentity()
     {
