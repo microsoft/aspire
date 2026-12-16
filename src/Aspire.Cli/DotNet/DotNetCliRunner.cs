@@ -197,18 +197,38 @@ internal sealed class DotNetCliRunner(
             EnvironmentVariables = finalEnv
         };
 
-        await using var execution = childProcessFactory.Create(
+        var execution = childProcessFactory.Create(
             new ProcessStartInfo(processFileName, effectiveArgs) { WorkingDirectory = workingDirectory.FullName },
             instrumentedOptions);
 
-        // Get socket path from env if present
-        string? socketPath = null;
-        finalEnv.TryGetValue(KnownConfigNames.UnixSocketPath, out socketPath);
-
-        // Handle extension-based launch for app hosts with backchannel
-        if (backchannelCompletionSource is not null && !options.DisableExtensionLaunch)
+        Exception? executionFailure = null;
+        try
         {
-            if (ExtensionHelper.IsExtensionHost(interactionService, out var extensionInteractionService, out var extensionBackchannel)
+            return await RunExecutionAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            executionFailure = ex;
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                await execution.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception cleanupFailure) when (executionFailure is not null)
+            {
+                throw new AggregateException("The dotnet command failed and its process could not be cleaned up.", executionFailure, cleanupFailure);
+            }
+        }
+
+        async Task<int> RunExecutionAsync()
+        {
+            finalEnv.TryGetValue(KnownConfigNames.UnixSocketPath, out var socketPath);
+
+            if (backchannelCompletionSource is not null && !options.DisableExtensionLaunch
+                && ExtensionHelper.IsExtensionHost(interactionService, out var extensionInteractionService, out var extensionBackchannel)
                 && projectFile is not null
                 && await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.Project, cancellationToken))
             {
@@ -234,61 +254,61 @@ internal sealed class DotNetCliRunner(
 
                 return CliExitCodes.Success;
             }
-        }
 
-        var started = await execution.StartAsync(cancellationToken).ConfigureAwait(false);
-        processActivity.AddDotNetProcessStartResult(started, started ? execution.ProcessId : null);
+            var started = await execution.StartAsync(cancellationToken).ConfigureAwait(false);
+            processActivity.AddDotNetProcessStartResult(started, started ? execution.ProcessId : null);
 
-        if (!started)
-        {
-            processActivity.SetError("Process failed to start.");
-            return CliExitCodes.FailedToDotnetRunAppHost;
-        }
-
-        using var connectCancellation = backchannelCompletionSource is not null && socketPath is not null
-            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
-            : null;
-        var connectTask = connectCancellation is not null
-            ? StartBackchannelAsync(execution, socketPath!, backchannelCompletionSource!, backchannelParentContext, cancellationToken, connectCancellation.Token)
-            : null;
-        int exitCode;
-        try
-        {
-            exitCode = await execution.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (connectTask is not null)
+            if (!started)
             {
-                // The connection task can still read process state when its handshake is canceled.
-                await connectCancellation!.CancelAsync().ConfigureAwait(false);
-                try
+                processActivity.SetError("Process failed to start.");
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
+
+            using var connectCancellation = backchannelCompletionSource is not null && socketPath is not null
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+                : null;
+            var connectTask = connectCancellation is not null
+                ? StartBackchannelAsync(execution, socketPath!, backchannelCompletionSource!, backchannelParentContext, cancellationToken, connectCancellation.Token)
+                : null;
+            int exitCode;
+            try
+            {
+                exitCode = await execution.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (connectTask is not null)
                 {
-                    await connectTask.ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (connectCancellation.IsCancellationRequested)
-                {
-                    if (!cancellationToken.IsCancellationRequested && execution.HasExited)
+                    // The connection task can still read process state when its handshake is canceled.
+                    await connectCancellation!.CancelAsync().ConfigureAwait(false);
+                    try
                     {
-                        ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath!, backchannelCompletionSource!, new OperationCanceledException(connectCancellation.Token));
+                        await connectTask.ConfigureAwait(false);
                     }
-                    else
+                    catch (OperationCanceledException) when (connectCancellation.IsCancellationRequested)
                     {
-                        backchannelCompletionSource!.TrySetCanceled(connectCancellation.Token);
+                        if (!cancellationToken.IsCancellationRequested && execution.HasExited)
+                        {
+                            ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath!, backchannelCompletionSource!, new OperationCanceledException(connectCancellation.Token));
+                        }
+                        else
+                        {
+                            backchannelCompletionSource!.TrySetCanceled(connectCancellation.Token);
+                        }
                     }
-                }
-                catch (Exception ex) when (backchannelCompletionSource!.Task.IsFaulted)
-                {
-                    logger.LogDebug(ex, "The AppHost backchannel connection failed before process disposal.");
+                    catch (Exception ex) when (backchannelCompletionSource!.Task.IsFaulted)
+                    {
+                        logger.LogDebug(ex, "The AppHost backchannel connection failed before process disposal.");
+                    }
                 }
             }
-        }
-        processActivity.SetDotNetCompleted(
-            exitCode,
-            outputCounters.StdoutCountsLines ? outputCounters.StdoutLineCount : null,
-            outputCounters.StderrCountsLines ? outputCounters.StderrLineCount : null);
+            processActivity.SetDotNetCompleted(
+                exitCode,
+                outputCounters.StdoutCountsLines ? outputCounters.StdoutLineCount : null,
+                outputCounters.StderrCountsLines ? outputCounters.StderrLineCount : null);
 
-        return exitCode;
+            return exitCode;
+        }
     }
 
     private static bool IsDotNetMuxerCommand(string command)

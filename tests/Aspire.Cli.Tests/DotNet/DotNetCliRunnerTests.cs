@@ -846,6 +846,35 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task BuildAsyncPreservesExecutionAndDisposalFailures()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var runFailure = new AggregateException(new OperationCanceledException(), new InvalidOperationException("Failed to stop process."));
+        var cleanupFailure = new InvalidOperationException("Failed to clean up process.");
+        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
+            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+        {
+            WaitForExitAsyncCallback = (_, _) => Task.FromException<int>(runFailure),
+            DisposeCallback = () => throw cleanupFailure
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionFromStartInfoCallback = (_, _) => execution
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() =>
+            runner.BuildAsync(projectFile, noRestore: false, new DotNetCliOptions(), TestContext.Current.CancellationToken).DefaultTimeout());
+
+        Assert.Equal<Exception>([runFailure, cleanupFailure], error.InnerExceptions);
+    }
+
+    [Fact]
     public async Task BuildAsyncSupportsDataOutputCallbacksWithoutConflictingLineWrappers()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
