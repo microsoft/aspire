@@ -27,10 +27,10 @@ internal sealed class DeprecatedAgentConfigCheck(
     // Define the agent config locations and their detection patterns
     private static readonly AgentConfigLocation[] s_configLocations =
     [
-        new AgentConfigLocation("Claude Code", ".mcp.json", ConfigFormat.McpServersWithArgs, "mcpServers"),
-        new AgentConfigLocation("VS Code", ".vscode/mcp.json", ConfigFormat.McpServersWithArgs, "servers"),
-        new AgentConfigLocation("Copilot CLI", ".github/copilot/mcp.json", ConfigFormat.McpServersWithArgs, "servers"),
-        new AgentConfigLocation("OpenCode", "opencode.jsonc", ConfigFormat.McpWithCommandArray, "mcp"),
+        new AgentConfigLocation("Claude Code", ".mcp.json", ConfigFormat.McpServersWithArgs, "mcpServers", static () => AgentCommandStrings.Environment_ClaudeCode),
+        new AgentConfigLocation("VS Code", ".vscode/mcp.json", ConfigFormat.McpServersWithArgs, "servers", static () => AgentCommandStrings.Environment_Copilot),
+        new AgentConfigLocation("Copilot CLI", ".github/copilot/mcp.json", ConfigFormat.McpServersWithArgs, "servers", static () => AgentCommandStrings.Environment_Copilot),
+        new AgentConfigLocation("OpenCode", "opencode.jsonc", ConfigFormat.McpWithCommandArray, "mcp", static () => AgentCommandStrings.Environment_OpenCode),
     ];
 
     /// <inheritdoc />
@@ -90,7 +90,7 @@ internal sealed class DeprecatedAgentConfigCheck(
                         Status = EnvironmentCheckStatus.Warning,
                         Message = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigWarning, location.AgentName),
                         Fix = canRepair
-                            ? string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigFix, "aspire agent init", location.AgentName)
+                            ? string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigFix, "aspire agent init", location.GetPickerLabel())
                             : string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, location.RelativePath)
                     });
                 }
@@ -224,7 +224,7 @@ internal sealed class DeprecatedAgentConfigCheck(
     /// <summary>
     /// Represents a known agent configuration file location.
     /// </summary>
-    private sealed record AgentConfigLocation(string AgentName, string RelativePath, ConfigFormat Format, string ServersKey);
+    private sealed record AgentConfigLocation(string AgentName, string RelativePath, ConfigFormat Format, string ServersKey, Func<string> GetPickerLabel);
 
     /// <summary>
     /// Configuration file format for detecting deprecated commands.
