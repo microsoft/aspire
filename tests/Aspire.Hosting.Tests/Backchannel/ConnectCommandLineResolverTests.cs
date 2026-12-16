@@ -289,6 +289,8 @@ public class ConnectCommandLineResolverTests
     [InlineData("localhost\n")]
     // Square brackets are glob characters: with a file named "1" in the working directory, sh expands [::1] to 1.
     [InlineData("[::1]")]
+    // A leading "-" would make the client read the value as an option.
+    [InlineData("-oProxyCommand")]
     public async Task OmitsHostCommandWhenEndpointValueIsNotShellSafe(string host)
     {
         using var builder = TestDistributedApplicationBuilder.Create();

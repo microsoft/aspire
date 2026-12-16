@@ -36,8 +36,10 @@ internal static partial class ConnectCommandLineResolver
     // "1" when a file named "1" or ":" exists in the working directory, and the command would reach another host.
     // The brackets an IPv6 URL needs are added by FormatEndpointValue, quoted for where the value sits in the command.
     // See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_14.
+    // A leading "-" is rejected: no host (RFC 1123), port, or URL starts with one, and a client would read such a value
+    // as an option rather than as the host it is meant to name.
     // \z rather than $, which also matches before a final "\n".
-    [GeneratedRegex(@"^[A-Za-z0-9._:/-]+\z")]
+    [GeneratedRegex(@"^[A-Za-z0-9._:/][A-Za-z0-9._:/-]*\z")]
     private static partial Regex ShellSafeEndpointValueRegex();
 
     private static readonly ResourceNameComparer s_resourceNameComparer = new();
