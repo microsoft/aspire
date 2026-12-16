@@ -12,4 +12,7 @@ public partial class SpireMark
     [Parameter]
     [EditorRequired]
     public int Count { get; set; } = 1;
+
+    [Parameter]
+    public string? Tooltip { get; set; }
 }

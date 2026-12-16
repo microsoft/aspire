@@ -143,17 +143,11 @@ public partial class MainLayoutTests : DashboardTestContext
         void AssertLogo(string name, int count)
         {
             var button = cut.Find($"button#{MainLayout.SpireButtonId}");
+            var image = button.QuerySelector("img.spire-mark")!;
             Assert.Equal(name, button.GetAttribute("aria-label"));
-            Assert.EndsWith($"img/connected-spires-{count}.svg", button.QuerySelector("img.spire-mark")!.GetAttribute("src"));
-            var tooltips = cut.FindComponents<FluentTooltip>().Where(t => t.Instance.Anchor == MainLayout.SpireButtonId);
-            if (count == 1)
-            {
-                Assert.Empty(tooltips);
-            }
-            else
-            {
-                Assert.Equal(name, Assert.Single(tooltips).Find("*").TextContent.Trim());
-            }
+            Assert.EndsWith($"img/connected-spires-{count}.svg", image.GetAttribute("src"));
+            Assert.Null(button.GetAttribute("data-tooltip"));
+            Assert.Equal(count == 1 ? null : name, image.GetAttribute("data-tooltip"));
             Assert.Equal(initialUri, navigationManager.Uri);
         }
     }

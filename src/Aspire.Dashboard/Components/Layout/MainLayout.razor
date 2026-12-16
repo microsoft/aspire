@@ -18,13 +18,9 @@
                        inside the home link, so it sits next to it in the same slot. *@
                     <span class="brand-logo-container">
                         <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
-                            <SpireMark Count="@_spireCount" />
+                            <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" />
                         </button>
                     </span>
-                    @if (_spireCount > 1)
-                    {
-                        <FluentTooltip UseTooltipService="false" Anchor="@SpireButtonId" Positioning="Positioning.BelowStart">@SpireName</FluentTooltip>
-                    }
                 }
                 @* The brand is the home button: it opens the table of every resource. The house follows the app name
                    and is filled in while home is showing. *@
@@ -104,19 +100,14 @@
             @if (IsHome)
             {
                 <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
-                    <SpireMark Count="@_spireCount" />
+                    <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" />
                 </button>
-                @if (_spireCount > 1)
-                {
-                    <FluentTooltip UseTooltipService="false" Anchor="@SpireButtonId" Positioning="Positioning.BelowStart">@SpireName</FluentTooltip>
-                }
             }
             else
             {
                 <a href="/" class="logo" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true"
-                              data-tooltip="@(_spireCount > 1 ? SpireName : null)"
                               aria-label="@SpireName">
-                    <SpireMark Count="@_spireCount" />
+                    <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" />
                 </a>
             }
         </div>

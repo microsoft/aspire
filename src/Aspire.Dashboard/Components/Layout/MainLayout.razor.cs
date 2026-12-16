@@ -652,6 +652,8 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         _ => Loc[nameof(Resources.Layout.MainLayoutAspire)]
     };
 
+    private string? SpireTooltip => _spireCount > 1 ? SpireName : null;
+
     private void AddSpire() => _spireCount = _spireCount % SpireMark.MaxCount + 1;
 
     // Whether the dashboard's home, "/", is showing: the table of every resource.
