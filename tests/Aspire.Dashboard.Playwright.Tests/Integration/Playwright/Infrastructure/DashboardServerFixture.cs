@@ -36,6 +36,8 @@ public class DashboardServerFixture : IAsyncLifetime
 
     protected virtual IReadOnlyList<ResourceViewModel>? Resources => null;
 
+    protected virtual string? ApplicationName => null;
+
     protected virtual void ConfigureServices(IServiceCollection services)
     {
     }
@@ -57,7 +59,7 @@ public class DashboardServerFixture : IAsyncLifetime
     {
         await PlaywrightFixture.InitializeAsync();
 
-        DashboardApp = CreateDashboardApp(Configuration, Resources, ConfigureServices);
+        DashboardApp = CreateDashboardApp(Configuration, Resources, ConfigureServices, ApplicationName);
 
         await DashboardApp.StartAsync();
 
@@ -71,7 +73,8 @@ public class DashboardServerFixture : IAsyncLifetime
     internal static DashboardWebApplication CreateDashboardApp(
         IReadOnlyDictionary<string, string?> configuration,
         IReadOnlyList<ResourceViewModel>? resources = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        string? applicationName = null)
     {
         const string aspireDashboardAssemblyName = "Aspire.Dashboard";
         var currentAssemblyName = Assembly.GetExecutingAssembly().GetName().Name!;
@@ -95,7 +98,9 @@ public class DashboardServerFixture : IAsyncLifetime
             preConfigureBuilder: builder =>
             {
                 builder.Configuration.AddConfiguration(config);
-                var dashboardClient = new MockDashboardClient(resources);
+                var dashboardClient = applicationName is null
+                    ? new MockDashboardClient(resources)
+                    : new MockDashboardClient(resources) { ApplicationName = applicationName };
                 builder.Services.AddSingleton<IDashboardClient>(dashboardClient);
                 builder.Services.AddSingleton<IRepositoryFactory>(
                     services => new MockRepositoryFactory(services, dashboardClient));

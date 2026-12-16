@@ -125,7 +125,7 @@ public partial class MainLayoutTests : DashboardTestContext
     [InlineData(false)]
     public async Task HomeLogo_CyclesSpiresWithoutNavigating(bool isDesktop)
     {
-        SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true,
+        SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true, applicationName: "SpireShop",
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigationManager = Services.GetRequiredService<NavigationManager>();
         navigationManager.NavigateTo("/?unrelated=value");
@@ -153,13 +153,31 @@ public partial class MainLayoutTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HomeLogo_IsHomeLinkForAppsWithoutSpires(bool isDesktop)
+    {
+        SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true, applicationName: "TestShop",
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/");
+        var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
+            new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+
+        Assert.Empty(cut.FindAll("button.spire-button, img.spire-mark"));
+        var link = cut.Find(isDesktop ? "header a.brand-home" : ".aspire-icon > a.logo");
+        Assert.Equal("/", link.GetAttribute("href"));
+        Assert.Single(link.QuerySelectorAll(isDesktop ? ".brand-logo-container > .logo > svg" : ":scope > svg"));
+        Assert.Equal(isDesktop ? "TestShop" : Resources.Layout.MainLayoutAspire, link.GetAttribute("data-tooltip"));
+    }
+
+    [Theory]
     [InlineData("/", true)]
     [InlineData("/?unrelated=value", true)]
     [InlineData("/resources", false)]
     [InlineData("/traces/resource/api", false)]
     public void Brand_IsTheHomeButtonAndShowsWhenHomeIsCurrent(string url, bool expectCurrent)
     {
-        SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true,
+        SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true, applicationName: "SpireShop",
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,

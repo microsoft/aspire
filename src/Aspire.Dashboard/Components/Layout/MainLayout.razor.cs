@@ -589,7 +589,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     private Task GoHomeFromMobileLogoAsync(MouseEventArgs args)
     {
         // Keyboard activation replaces the focused link with the Home logo button.
-        _focusSpireAfterHomeNavigation = args.Detail == 0;
+        _focusSpireAfterHomeNavigation = SpiresEnabled && args.Detail == 0;
         return GoToAllResourcesAsync();
     }
 
@@ -658,6 +658,11 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     }
 
     private int _spireCount = 1;
+
+    private bool SpiresEnabled => ConnectedSpires.IsEnabled(DashboardClient);
+
+    // On Home, the logo of an app with Connected Spires cycles instead of navigating.
+    private bool ShowsSpireButton => IsHome && SpiresEnabled;
 
     private string SpireName => _spireCount switch
     {

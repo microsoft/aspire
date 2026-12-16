@@ -6,13 +6,13 @@
 @inject IStringLocalizer<TerminalStrings> TerminalLoc
 @inherits LayoutComponentBase
 
-<div class="layout @(!RunSelection.SelectedRun.IsCurrent ? "historical-run" : null) @(_spireCount >= 3 ? "wide-spire" : null)" style="@(_isNavMenuOpen ? "overflow: hidden;" : string.Empty)">
+<div class="layout @(!RunSelection.SelectedRun.IsCurrent ? "historical-run" : null) @(SpiresEnabled && _spireCount >= 3 ? "wide-spire" : null)" style="@(_isNavMenuOpen ? "overflow: hidden;" : string.Empty)">
     @if (ViewportInformation.IsDesktop)
     {
         @* Top header with the content-sized brand lockup, the tabs of the current page and app-wide actions. *@
         <header>
             <div class="header-brand">
-                @if (IsHome)
+                @if (ShowsSpireButton)
                 {
                     @* Home is already showing, so the logo adds a triangle instead of navigating. A button can't go
                        inside the home link, so it sits next to it in the same slot. *@
@@ -29,11 +29,18 @@
                    aria-current="@(IsHome ? "page" : null)" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true">
                     @* The tooltip gives the full name when it's truncated. It's below the link so it doesn't
                        cover the adjacent tabs. *@
-                    @if (!IsHome)
+                    @if (!ShowsSpireButton)
                     {
                         <span class="brand-logo-container">
                             <span class="logo">
-                                <SpireMark Count="@_spireCount" />
+                                @if (SpiresEnabled)
+                                {
+                                    <SpireMark Count="@_spireCount" />
+                                }
+                                else
+                                {
+                                    <AspireLogo />
+                                }
                             </span>
                         </span>
                     }
@@ -97,7 +104,7 @@
     else
     {
         <div class="aspire-icon">
-            @if (IsHome)
+            @if (ShowsSpireButton)
             {
                 <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
                     <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" LiveTooltip="true" />
@@ -108,7 +115,14 @@
                 <a href="/" class="logo" @onclick="GoHomeFromMobileLogoAsync" @onclick:preventDefault="true"
                    data-tooltip="@Loc[nameof(Layout.MainLayoutAspire)]"
                    aria-label="@Loc[nameof(Layout.MainLayoutAspire)]">
-                    <SpireMark Count="@_spireCount" />
+                    @if (SpiresEnabled)
+                    {
+                        <SpireMark Count="@_spireCount" />
+                    }
+                    else
+                    {
+                        <AspireLogo />
+                    }
                 </a>
             }
         </div>
