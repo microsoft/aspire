@@ -50,6 +50,54 @@ public sealed class DashboardOptionsTests
     }
 
     [Fact]
+    public void Recording_ValidOptions_AreValid()
+    {
+        var options = GetValidOptions();
+        options.Recording.Enabled = true;
+        options.Recording.OutputPath = "recording.zip";
+        options.Recording.ControlApiKey = "key";
+
+        var result = new ValidateDashboardOptions().Validate(null, options);
+
+        Assert.True(result.Succeeded, result.FailureMessage);
+    }
+
+    [Fact]
+    public void Recording_InvalidOptions_ReportsEachProblem()
+    {
+        var options = GetValidOptions();
+        options.Recording.Enabled = true;
+        options.Recording.MaxSizeBytes = 1024;
+        options.Data.PersistenceMode = DashboardPersistenceMode.Run;
+
+        var result = new ValidateDashboardOptions().Validate(null, options);
+
+        Assert.Collection(result.Failures!,
+            failure => Assert.Equal($"Recording is enabled but no output path is configured. Specify a {DashboardConfigNames.RecordingOutputPathName.ConfigKey} value.", failure),
+            failure => Assert.Equal($"{DashboardConfigNames.RecordingMaxSizeBytesName.ConfigKey} must be at least {RecordingOptions.MinimumMaxSizeBytes} bytes.", failure),
+            failure => Assert.Equal($"Recording is enabled but no control API key is configured. Specify a {DashboardConfigNames.RecordingControlApiKeyName.ConfigKey} value.", failure),
+            failure => Assert.Equal($"Recording requires the dashboard persistence mode 'None'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.", failure));
+    }
+
+    [Fact]
+    public void PostConfigure_Recording_LiftsDefaultCountLimitsButKeepsConfiguredOnes()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Dashboard:TelemetryLimits:MaxLogCount"] = "500"
+            })
+            .Build();
+        var options = new DashboardOptions { Recording = { Enabled = true }, TelemetryLimits = { MaxLogCount = 500 } };
+
+        new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
+
+        Assert.Equal(500, options.TelemetryLimits.MaxLogCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxTraceCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxMetricsCount);
+    }
+
+    [Fact]
     public void PostConfigure_MapsDashboardRunStorageEnvironmentAliases()
     {
         var configuration = new ConfigurationBuilder()

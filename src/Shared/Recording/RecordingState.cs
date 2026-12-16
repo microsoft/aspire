@@ -1,0 +1,129 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Aspire.Shared.Recording;
+
+/// <summary>
+/// Values shared by the headless recorder (the dashboard in recording mode) and <c>aspire otel record</c>.
+/// </summary>
+internal static class RecordingConstants
+{
+    /// <summary>
+    /// The path of the endpoint that stops a recording. It is served on the recorder's control endpoint.
+    /// </summary>
+    public const string StopPath = "/api/recording/stop";
+
+    /// <summary>
+    /// The header that carries the recording's control API key.
+    /// </summary>
+    public const string ControlApiKeyHeaderName = "x-aspire-recording-key";
+
+    // A recording is a directory of OTLP JSON Lines files, one per signal, plus a manifest that isn't OTLP data.
+    public const string TracesFileName = "traces.jsonl";
+    public const string LogsFileName = "logs.jsonl";
+    public const string MetricsFileName = "metrics.jsonl";
+    public const string ManifestFileName = "recording.json";
+
+    public const string StatusRecording = "recording";
+    public const string StatusCompleted = "completed";
+    public const string StatusFailed = "failed";
+}
+
+/// <summary>
+/// The content of a recording's state file. The recorder writes it when it starts listening and again when it has
+/// written its output. The CLI reads it to show endpoints, to stop detached recordings, and to report the result.
+/// </summary>
+internal sealed class RecordingState
+{
+    public required string Status { get; set; }
+    public required int ProcessId { get; set; }
+    /// <summary>
+    /// Gets or sets the recording directory.
+    /// </summary>
+    public required string OutputPath { get; set; }
+    public required string WhenFull { get; set; }
+    public required long MaxSizeBytes { get; set; }
+    public required DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    public string? ControlUrl { get; set; }
+    public string? ControlApiKey { get; set; }
+    public string? OtlpGrpcUrl { get; set; }
+    public string? OtlpHttpUrl { get; set; }
+    /// <summary>
+    /// Gets or sets the total size of the recording's files.
+    /// </summary>
+    public long? OutputSizeBytes { get; set; }
+    public RecordingStatistics? Statistics { get; set; }
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// The manifest (<c>recording.json</c>) written to a recording directory, describing how it was recorded and what
+/// the size budget removed.
+/// </summary>
+internal sealed class RecordingManifest
+{
+    public required string? AspireVersion { get; set; }
+    public required DateTimeOffset StartedAt { get; set; }
+    public required DateTimeOffset EndedAt { get; set; }
+    public required string WhenFull { get; set; }
+    public required long MaxSizeBytes { get; set; }
+    public required RecordingStatistics Statistics { get; set; }
+}
+
+internal sealed class RecordingStatistics
+{
+    public long UsedBytes { get; set; }
+
+    // Items sent to the recorder, whether they were stored or dropped. All zero means nothing sent telemetry.
+    public long ReceivedSpans { get; set; }
+    public long ReceivedLogs { get; set; }
+    public long ReceivedMetricPoints { get; set; }
+
+    public bool Truncated { get; set; }
+    public long DroppedSpans { get; set; }
+    public long DroppedLogs { get; set; }
+    public long DroppedMetricPoints { get; set; }
+    public long EvictedTraces { get; set; }
+    public long EvictedLogs { get; set; }
+    public long EvictedMetricPoints { get; set; }
+}
+
+/// <summary>
+/// Reads and writes recording state files.
+/// </summary>
+internal static class RecordingStateFile
+{
+    public static void Write(string path, RecordingState state)
+    {
+        // Write to a sibling file and rename it over the target, so a reader polling the file never sees a partial
+        // document. A rename within the same directory is atomic on Windows and Unix.
+        var temporaryPath = $"{path}.tmp";
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state, RecordingJsonSerializerContext.Default.RecordingState));
+        File.Move(temporaryPath, path, overwrite: true);
+    }
+
+    public static RecordingState? TryRead(string path)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(File.ReadAllText(path), RecordingJsonSerializerContext.Default.RecordingState);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // The file doesn't exist yet, was removed, or is from an incompatible version.
+            return null;
+        }
+    }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    WriteIndented = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(RecordingState))]
+[JsonSerializable(typeof(RecordingManifest))]
+internal sealed partial class RecordingJsonSerializerContext : JsonSerializerContext;

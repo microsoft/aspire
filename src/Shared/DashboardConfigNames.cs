@@ -51,6 +51,18 @@ internal static class DashboardConfigNames
     public static readonly ConfigName UIDisableImportName = new("Dashboard:UI:DisableImport", "DASHBOARD__UI__DISABLEIMPORT");
     public static readonly ConfigName UIDisableAgentHelpName = new("Dashboard:UI:DisableAgentHelp", "DASHBOARD__UI__DISABLEAGENTHELP");
 
+    // Headless recording mode, used by `aspire otel record`. The CLI passes these through environment
+    // variables so the control key never appears in process listings.
+    public static readonly ConfigName RecordingEnabledName = new("Dashboard:Recording:Enabled", "DASHBOARD__RECORDING__ENABLED");
+    public static readonly ConfigName RecordingOutputPathName = new("Dashboard:Recording:OutputPath", "DASHBOARD__RECORDING__OUTPUTPATH");
+    public static readonly ConfigName RecordingMaxSizeBytesName = new("Dashboard:Recording:MaxSizeBytes", "DASHBOARD__RECORDING__MAXSIZEBYTES");
+    public static readonly ConfigName RecordingWhenFullName = new("Dashboard:Recording:WhenFull", "DASHBOARD__RECORDING__WHENFULL");
+    public static readonly ConfigName RecordingControlApiKeyName = new("Dashboard:Recording:ControlApiKey", "DASHBOARD__RECORDING__CONTROLAPIKEY");
+    public static readonly ConfigName RecordingStateFilePathName = new("Dashboard:Recording:StateFilePath", "DASHBOARD__RECORDING__STATEFILEPATH");
+
+    // Telemetry file or recording directory imported at startup, used by `aspire dashboard run --file`.
+    public static readonly ConfigName ImportFilePathName = new("Dashboard:Import:FilePath", "DASHBOARD__IMPORT__FILEPATH");
+
     public static class Legacy
     {
         public static readonly ConfigName DebugSessionPortName = new("Dashboard:DebugSession:Port", "DASHBOARD__DEBUGSESSION__PORT");

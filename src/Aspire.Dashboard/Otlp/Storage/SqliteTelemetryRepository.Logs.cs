@@ -96,6 +96,7 @@ public sealed partial class SqliteTelemetryRepository
             MarkResourcesHaveLogs(connection, transaction, resourcesWithLogs);
             TrimLogsToCapacity(connection, transaction);
             transaction.Commit();
+            EnforceStorageBudget(connection);
         }
 
         return addedLogs;

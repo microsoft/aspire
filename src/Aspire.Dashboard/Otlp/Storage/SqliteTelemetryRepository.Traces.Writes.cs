@@ -89,6 +89,16 @@ public sealed partial class SqliteTelemetryRepository
 
                     foreach (var span in scopeSpans.Spans)
                     {
+                        // A stop-mode recording that is nearly full keeps completing the traces it already has, but
+                        // doesn't start new ones. ExistingTraces holds the incoming trace IDs already in the store.
+                        if (StorageBudget is { RejectsNewTelemetry: true } budget &&
+                            !ingestionState.ExistingTraces.ContainsKey(span.TraceId.ToHexString()))
+                        {
+                            context.FailureCount++;
+                            budget.RecordDroppedSpans(1);
+                            continue;
+                        }
+
                         try
                         {
                             var pendingSpan = PrepareSpan(
@@ -123,6 +133,7 @@ public sealed partial class SqliteTelemetryRepository
             MarkResourcesHaveTraces(connection, transaction, resourcesWithTraces);
             TrimTracesToCapacity(connection, transaction);
             transaction.Commit();
+            EnforceStorageBudget(connection);
         }
 
         return addedSpans;

@@ -133,9 +133,29 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
 
         options.Api.Disabled ??= false;
 
+        if (options.Recording.Enabled || !string.IsNullOrEmpty(options.Import.FilePath))
+        {
+            // A recording is bounded by bytes (Recording:MaxSizeBytes), not by item counts. Lift the count limits so
+            // the default 100,000 traces/logs cap doesn't silently evict data from a recording that is still well
+            // under its size budget, or from a large recording while it's imported to be viewed. The cap evicts the
+            // oldest data, which would remove exactly the beginning a stop-mode recording was made to keep. Limits
+            // the user configured explicitly still apply.
+            LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxLogCount), () => options.TelemetryLimits.MaxLogCount = int.MaxValue);
+            LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxTraceCount), () => options.TelemetryLimits.MaxTraceCount = int.MaxValue);
+            LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxMetricsCount), () => options.TelemetryLimits.MaxMetricsCount = int.MaxValue);
+        }
+
         if (_configuration.GetBool(DashboardConfigNames.Legacy.DashboardOtlpSuppressUnsecuredTelemetryMessageName.ConfigKey) is { } suppressUnsecuredTelemetryMessage)
         {
             options.Otlp.SuppressUnsecuredMessage = suppressUnsecuredTelemetryMessage;
+        }
+    }
+
+    private void LiftDefaultLimit(string limitName, Action lift)
+    {
+        if (string.IsNullOrEmpty(_configuration[$"Dashboard:{nameof(DashboardOptions.TelemetryLimits)}:{limitName}"]))
+        {
+            lift();
         }
     }
 }

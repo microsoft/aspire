@@ -1,0 +1,339 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Aspire.Cli.Interaction;
+using Aspire.Cli.Resources;
+using Aspire.Hosting;
+using Aspire.Shared.Recording;
+
+namespace Aspire.Cli.Commands;
+
+/// <summary>
+/// Helpers shared by <c>aspire otel record</c> and <c>aspire otel record stop</c>.
+/// </summary>
+internal static class TelemetryRecordHelpers
+{
+    // The recorder writes its output while it shuts down. Large recordings take a while to compress, so wait well
+    // beyond the default shutdown budgets before giving up on it.
+    internal static TimeSpan FinalizeTimeout { get; } = TimeSpan.FromMinutes(10);
+
+    private static readonly TimeSpan s_pollInterval = TimeSpan.FromMilliseconds(200);
+
+    // The recorder records its start time a moment after its process starts. Allow generous slack for a slow start.
+    private static readonly TimeSpan s_startTimeTolerance = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Gets the directory that holds the state files of running recordings.
+    /// </summary>
+    /// <remarks>
+    /// State files hold each recorder's control key, so the directory is created with owner-only permissions.
+    /// </remarks>
+    internal static string GetRecordingsDirectory(string aspireHomeDirectory) => Path.Combine(aspireHomeDirectory, "recordings");
+
+    /// <summary>
+    /// Parses a size such as <c>200MB</c>, <c>1.5GB</c>, <c>512KB</c> or <c>1048576</c> (bytes).
+    /// </summary>
+    /// <remarks>
+    /// Units are binary (1KB = 1024 bytes), case-insensitive, and may be separated from the number by spaces.
+    /// A trailing <c>B</c> is optional (<c>200M</c> is <c>200MB</c>).
+    /// </remarks>
+    internal static bool TryParseSize(string? value, out long bytes)
+    {
+        bytes = 0;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var text = value.Trim().ToUpperInvariant();
+        var unitStart = text.Length;
+        while (unitStart > 0 && char.IsLetter(text[unitStart - 1]))
+        {
+            unitStart--;
+        }
+
+        var multiplier = text[unitStart..] switch
+        {
+            "" or "B" => 1L,
+            "K" or "KB" => 1024L,
+            "M" or "MB" => 1024L * 1024,
+            "G" or "GB" => 1024L * 1024 * 1024,
+            _ => 0L
+        };
+
+        if (multiplier == 0 ||
+            !double.TryParse(text[..unitStart].Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) ||
+            number <= 0)
+        {
+            return false;
+        }
+
+        var result = number * multiplier;
+        if (result >= long.MaxValue)
+        {
+            return false;
+        }
+
+        bytes = (long)result;
+        return bytes > 0;
+    }
+
+    internal static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1024L * 1024 * 1024 => string.Create(CultureInfo.CurrentCulture, $"{bytes / (1024.0 * 1024 * 1024):0.#} GB"),
+        >= 1024L * 1024 => string.Create(CultureInfo.CurrentCulture, $"{bytes / (1024.0 * 1024):0.#} MB"),
+        >= 1024L => string.Create(CultureInfo.CurrentCulture, $"{bytes / 1024.0:0.#} KB"),
+        _ => string.Create(CultureInfo.CurrentCulture, $"{bytes} B")
+    };
+
+    /// <summary>
+    /// Determines whether the recorder described by <paramref name="state"/> is still running.
+    /// </summary>
+    /// <remarks>
+    /// Process IDs are reused, so a live process with the recorded ID isn't enough: a recorder that was killed leaves
+    /// a state file whose ID can later belong to an unrelated process. The recorder starts before it writes
+    /// <see cref="RecordingState.StartedAt"/>, so a process that started after that time is a different process.
+    /// </remarks>
+    internal static bool IsRecorderRunning(RecordingState state)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(state.ProcessId);
+            if (process.HasExited)
+            {
+                return false;
+            }
+
+            try
+            {
+                return process.StartTime.ToUniversalTime() <= state.StartedAt.UtcDateTime + s_startTimeTolerance;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            {
+                // The start time can't be read (for example, access is denied). Assume the recorder is running rather
+                // than discard the state file of a recording that may still need to be stopped and saved.
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            // GetProcessById throws ArgumentException when no process has the ID.
+            return false;
+        }
+    }
+
+    internal static bool IsProcessRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            // GetProcessById throws ArgumentException when no process has the ID.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Asks a recorder to stop. It writes its output and exits.
+    /// </summary>
+    /// <returns><see langword="true"/> when the recorder accepted the request.</returns>
+    internal static async Task<bool> RequestStopAsync(HttpClient httpClient, RecordingState state, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(state.ControlUrl) || string.IsNullOrEmpty(state.ControlApiKey))
+        {
+            return false;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(state.ControlUrl), RecordingConstants.StopPath));
+        request.Headers.Add(RecordingConstants.ControlApiKeyHeaderName, state.ControlApiKey);
+
+        try
+        {
+            using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            // The recorder may already be stopping (for example after it received the terminal's own Ctrl+C), in
+            // which case its server no longer accepts connections. Callers wait for it to exit either way.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Waits for a recorder to report a final status in its state file, or to exit without one.
+    /// </summary>
+    /// <returns>The final state, or <see langword="null"/> when the recorder exited without writing its output.</returns>
+    internal static async Task<RecordingState?> WaitForCompletionAsync(string stateFilePath, int processId, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var deadline = timeProvider.GetUtcNow() + timeout;
+        while (true)
+        {
+            var state = RecordingStateFile.TryRead(stateFilePath);
+            if (state is { Status: RecordingConstants.StatusCompleted or RecordingConstants.StatusFailed })
+            {
+                return state;
+            }
+
+            if (!IsProcessRunning(processId))
+            {
+                // Read once more: the recorder writes its final state just before it exits.
+                state = RecordingStateFile.TryRead(stateFilePath);
+                return state is { Status: RecordingConstants.StatusCompleted or RecordingConstants.StatusFailed } ? state : null;
+            }
+
+            if (timeProvider.GetUtcNow() >= deadline)
+            {
+                throw new TimeoutException();
+            }
+
+            await Task.Delay(s_pollInterval, timeProvider, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Lists the state files of recordings started by this user.
+    /// </summary>
+    internal static List<(string StateFilePath, RecordingState State)> ListRecordings(string recordingsDirectory)
+    {
+        var recordings = new List<(string, RecordingState)>();
+        if (!Directory.Exists(recordingsDirectory))
+        {
+            return recordings;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(recordingsDirectory, "*.json"))
+        {
+            if (RecordingStateFile.TryRead(path) is { } state)
+            {
+                recordings.Add((path, state));
+            }
+        }
+
+        return recordings;
+    }
+
+    internal static void DeleteStateFile(string stateFilePath)
+    {
+        try
+        {
+            File.Delete(stateFilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort. A leftover state file of a finished recording is ignored by `aspire otel record stop`.
+        }
+    }
+
+    /// <summary>
+    /// Shows the result of a recording that has stopped.
+    /// </summary>
+    /// <returns><see langword="true"/> when the recording was written.</returns>
+    /// <param name="interactionService">The interaction service.</param>
+    /// <param name="state">The recorder's final state, or <see langword="null"/> when it exited without one.</param>
+    /// <param name="outputPath">The recording directory.</param>
+    /// <param name="recordedCommand">The program name of a recorded command (never its arguments), or <see langword="null"/> when the recording wasn't of a command.</param>
+    /// <param name="errorMessage">The error to report when the recording wasn't saved.</param>
+    internal static bool DisplayResult(IInteractionService interactionService, RecordingState? state, string outputPath, string? recordedCommand, [NotNullWhen(false)] out string? errorMessage)
+    {
+        if (state is null)
+        {
+            errorMessage = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingExitedWithoutOutput, outputPath);
+            return false;
+        }
+
+        if (state.Status != RecordingConstants.StatusCompleted)
+        {
+            errorMessage = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingFailed, state.OutputPath, state.Error);
+            return false;
+        }
+
+        interactionService.DisplaySuccess(string.Format(
+            CultureInfo.CurrentCulture,
+            TelemetryCommandStrings.RecordingSaved,
+            state.OutputPath,
+            FormatSize(state.OutputSizeBytes ?? 0)));
+
+        // An empty recording usually means the app isn't instrumented, doesn't read the standard OTLP exporter
+        // variables, or has its export turned off. Say so instead of leaving an empty recording unexplained. The
+        // check is on what reached the recorder, so it applies to any app or tool, whatever the reason.
+        if (state.Statistics is { ReceivedSpans: 0, ReceivedLogs: 0, ReceivedMetricPoints: 0 })
+        {
+            interactionService.DisplayWarning(recordedCommand is not null
+                ? string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingNoTelemetryFromCommand, recordedCommand, "OTEL_EXPORTER_OTLP_*")
+                : TelemetryCommandStrings.RecordingNoTelemetry);
+            errorMessage = null;
+            return true;
+        }
+
+        interactionService.DisplaySubtleMessage(string.Format(
+            CultureInfo.CurrentCulture,
+            TelemetryCommandStrings.RecordingSavedHint,
+            $"aspire dashboard run --file \"{state.OutputPath}\"",
+            // SQL string literals escape a single quote by doubling it.
+            $"read_otlp_traces('{Path.Combine(state.OutputPath, RecordingConstants.TracesFileName).Replace("'", "''", StringComparison.Ordinal)}')"));
+
+        if (state.Statistics is { Truncated: true } statistics)
+        {
+            // Rolling recordings lose whole traces from the start; stop recordings lose individual spans at the end.
+            var message = state.WhenFull == "Rolling"
+                ? string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingTruncatedRolling,
+                    FormatSize(state.MaxSizeBytes), statistics.EvictedTraces, statistics.EvictedLogs, statistics.EvictedMetricPoints)
+                : string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingTruncatedStop,
+                    FormatSize(state.MaxSizeBytes), statistics.DroppedSpans, statistics.DroppedLogs, statistics.DroppedMetricPoints);
+            interactionService.DisplayWarning(message);
+        }
+
+        errorMessage = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Points a command's OpenTelemetry exporters at the recorder.
+    /// </summary>
+    /// <remarks>
+    /// OpenTelemetry SDKs read the standard exporter variables, so any instrumented app the command starts, and its
+    /// children, which inherit the environment, sends to the recorder.
+    /// See https://opentelemetry.io/docs/specs/otel/protocol/exporter/.
+    /// <list type="bullet">
+    ///   <item>gRPC is used unless the environment already asks for an HTTP protocol (http/protobuf or http/json),
+    ///   because SDKs differ in which protocol they default to.</item>
+    ///   <item>Signal-specific endpoint and protocol variables take precedence over the general ones, so they are
+    ///   removed. Otherwise that signal would bypass the recorder.</item>
+    /// </list>
+    /// </remarks>
+    internal static void ApplyOtlpEnvironment(IDictionary<string, string?> environment, RecordingState state)
+    {
+        environment.TryGetValue(KnownOtelConfigNames.ExporterOtlpProtocol, out var protocol);
+        var wantsHttp = protocol?.StartsWith("http/", StringComparison.OrdinalIgnoreCase) == true;
+
+        if ((wantsHttp || state.OtlpGrpcUrl is null) && state.OtlpHttpUrl is not null)
+        {
+            environment[KnownOtelConfigNames.ExporterOtlpEndpoint] = state.OtlpHttpUrl;
+            if (!wantsHttp)
+            {
+                environment[KnownOtelConfigNames.ExporterOtlpProtocol] = "http/protobuf";
+            }
+        }
+        else
+        {
+            environment[KnownOtelConfigNames.ExporterOtlpEndpoint] = state.OtlpGrpcUrl;
+            environment[KnownOtelConfigNames.ExporterOtlpProtocol] = "grpc";
+        }
+
+        foreach (var signal in (string[])["TRACES", "METRICS", "LOGS"])
+        {
+            environment.Remove($"OTEL_EXPORTER_OTLP_{signal}_ENDPOINT");
+            environment.Remove($"OTEL_EXPORTER_OTLP_{signal}_PROTOCOL");
+        }
+    }
+
+    internal static string CreateStateFileName(TimeProvider timeProvider) =>
+        string.Create(CultureInfo.InvariantCulture, $"{timeProvider.GetUtcNow():yyyyMMddTHHmmssfff}-{TokenGenerator.GenerateToken()[..8]}.json");
+}

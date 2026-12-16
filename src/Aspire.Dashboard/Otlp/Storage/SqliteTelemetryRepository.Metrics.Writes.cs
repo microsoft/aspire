@@ -114,6 +114,7 @@ public sealed partial class SqliteTelemetryRepository
                 _metricIngestionState.DimensionsToTrim.Clear();
                 _metricIngestionState.PendingDimensions.Clear();
                 _metricIngestionState.PendingDimensionAttributes.Clear();
+                EnforceStorageBudget(connection);
             }
             catch
             {

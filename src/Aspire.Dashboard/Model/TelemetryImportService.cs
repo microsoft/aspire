@@ -67,6 +67,43 @@ public sealed class TelemetryImportService
         await ImportCoreAsync(fileName, stream, allowZipFile: true, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Imports telemetry from disk: a recording directory, an OTLP JSON Lines file, or a dashboard export.
+    /// </summary>
+    /// <remarks>
+    /// Used for the path passed to <c>aspire dashboard run --file</c>, which is imported whether or not import is
+    /// enabled in the UI. Unlike <see cref="ImportAsync"/>, which gets a browser upload stream and copies it into
+    /// memory, files are read as streams, so large recordings aren't loaded whole.
+    /// </remarks>
+    internal async Task ImportFileAsync(string path, CancellationToken cancellationToken)
+    {
+        using var activity = _activitySource.StartActivity("Import telemetry file", ActivityKind.Internal);
+
+        if (Directory.Exists(path))
+        {
+            // A recording from `aspire otel record`: traces.jsonl, logs.jsonl and metrics.jsonl, plus a recording.json
+            // manifest that isn't telemetry and is skipped by the extension filter.
+            foreach (var file in Directory.EnumerateFiles(path, "*.jsonl").Order(StringComparer.Ordinal))
+            {
+                await ImportFileAsync(file, cancellationToken).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        // ZipArchive reads synchronously, so open the file for synchronous access.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        await using var _ = stream.ConfigureAwait(false);
+        if (string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            await ImportZipAsync(stream, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await ImportCoreAsync(Path.GetFileName(path), stream, allowZipFile: false, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private async Task ImportCoreAsync(string fileName, Stream stream, bool allowZipFile, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -90,6 +127,9 @@ public sealed class TelemetryImportService
             case ".json":
                 await ImportJsonAsync(fileName, stream, cancellationToken).ConfigureAwait(false);
                 break;
+            case ".jsonl":
+                await ImportJsonLinesAsync(fileName, stream, cancellationToken).ConfigureAwait(false);
+                break;
             case ".txt":
                 // Text files are console logs - currently ignored as per requirements
                 _logger.LogDebug("Ignoring text file {FileName} - console log import not supported", fileName);
@@ -108,6 +148,46 @@ public sealed class TelemetryImportService
         {
             using var entryStream = entry.Open();
             await ImportCoreAsync(entry.Name, entryStream, allowZipFile: false, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Imports an OTLP JSON Lines file, such as the files of a recording or of the OpenTelemetry Collector's file
+    /// exporter. Each line is one OTLP export request:
+    /// <code>
+    /// {"resourceSpans":[{"resource":{...},"scopeSpans":[...]}]}
+    /// {"resourceLogs":[{"resource":{...},"scopeLogs":[...]}]}
+    /// </code>
+    /// Blank lines are skipped, and a line that isn't valid OTLP JSON is logged and skipped so one bad line doesn't
+    /// lose the rest of the file.
+    /// </summary>
+    private async Task ImportJsonLinesAsync(string fileName, Stream stream, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(stream);
+        var lineNumber = 0;
+        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        {
+            lineNumber++;
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            OtlpTelemetryDataJson? telemetryData;
+            try
+            {
+                telemetryData = JsonSerializer.Deserialize(line, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Failed to deserialize line {LineNumber} of {FileName}.", lineNumber, fileName);
+                continue;
+            }
+
+            if (telemetryData is not null)
+            {
+                await ImportTelemetryDataAsync($"{fileName}:{lineNumber}", telemetryData).ConfigureAwait(false);
+            }
         }
     }
 
@@ -140,6 +220,16 @@ public sealed class TelemetryImportService
             return;
         }
 
+        await ImportTelemetryDataAsync(fileName, telemetryData).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Adds the logs, traces and metrics in <paramref name="telemetryData"/> to the current dashboard run.
+    /// </summary>
+    /// <param name="fileName">The name of the source, for logging.</param>
+    /// <param name="telemetryData">The telemetry to import.</param>
+    internal async Task ImportTelemetryDataAsync(string fileName, OtlpTelemetryDataJson telemetryData)
+    {
         var imported = false;
 
         if (telemetryData.ResourceLogs is { Length: > 0 })
