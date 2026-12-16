@@ -11802,6 +11802,10 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         builder.Services.AddSingleton<IKubernetesService>(kubernetesService);
         builder.Services.AddSingleton<IDcpDependencyCheckService, TestDcpDependencyCheckService>();
         builder.Services.AddSingleton<IDotnetSdkVersionProvider>(new TestDotnetSdkVersionProvider("10.0.100"));
+        // This fixture skips DcpHost startup, which normally initializes build isolation on Windows.
+        var msBuildNodeReuseIsolation = new MsBuildNodeReuseIsolation();
+        msBuildNodeReuseIsolation.StartDcpRun([]);
+        builder.Services.AddSingleton(msBuildNodeReuseIsolation);
         await using var app = builder.Build();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
