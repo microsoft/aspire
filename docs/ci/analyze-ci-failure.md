@@ -554,7 +554,7 @@ to the cause history and issues that track it.
 | Mode switch | `CI_PR_ANALYSIS_MODE`: `enforce` (default), `shadow` or off | None |
 | Output | One edited PR comment per run, "Retry Passed" when a retry passes, and a check run (not in shadow mode) | Cause issues, run history, the publish job's step summary, and a check run |
 
-Every published decision is also recorded as a completed `CI failure analysis`
+Every published decision is also recorded as a completed `Analyze CI failure`
 check run on the analyzed commit, so the verdict, attempt, and retry decision
 are visible from the commit and its PR rather than only from the analyzer's
 workflow run. The check run's conclusion is always `success`, because it reports
@@ -567,7 +567,7 @@ An analysis whose run attempt was superseded by a newer attempt creates no
 check run, so it can't hide the newer attempt's decision. This also applies
 when the subject PR is unknown, closed, or locked.
 
-Never make `CI failure analysis` a required check. It's only created when CI
+Never make `Analyze CI failure` a required check. It's only created when CI
 fails, so a required check would leave passing PRs waiting for it.
 
 The publish job creates the check run with an `aspire-repo-bot` installation
@@ -707,7 +707,7 @@ issue link for each cause, and reserves room for the comment's markers and
 attempt links, so a large failure still gets its comment.
 
 The agent's `summary` is sanitized and bounded. It appears in PR comments and
-in the `CI failure analysis` check run and step summary for both PR and `main`
+in the `Analyze CI failure` check run and step summary for both PR and `main`
 runs, but never in cause issues. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;
 otherwise it is dropped with a warning. Each comment starts with two hidden

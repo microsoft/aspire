@@ -316,13 +316,13 @@ internal sealed partial class AnalysisPublisher
         {
             $"- Verdict: {AnalysisCheckRun.DescribeVerdict(analysis.Report.Verdict!.Value)}",
             $"- Attempt: {analysis.Bundle.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
-            $"- Decision: {decision}",
         };
-        lines.AddRange(details);
         if (analysis.Summary is { } summary)
         {
             lines.Add($"- Summary: {MarkdownFormatting.PlainText(summary)}");
         }
+        lines.Add($"- Decision: {decision}");
+        lines.AddRange(details);
 
         return string.Join('\n', lines) + "\n";
     }

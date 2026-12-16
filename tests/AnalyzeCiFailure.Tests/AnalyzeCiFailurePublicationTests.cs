@@ -348,11 +348,11 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                     """
                     - Verdict: Test failures
                     - Attempt: 1
+                    - Summary: ` Tests.Connect ` timed out
                     - Decision: retried failed jobs (retry 1 of 2)
                     - PR comment: https://github.com/microsoft/aspire/pull/42#issuecomment-123
-                    - Summary: ` Tests.Connect ` timed out
 
-                    Analyzed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt 1)
+                    Analyzed failed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt 1)
 
                     Analysis run: https://github.com/microsoft/aspire/actions/runs/456
 
@@ -440,14 +440,14 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         var summary = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary"));
         Assert.Contains(decision, summary, StringComparison.Ordinal);
         var checkRun = GetCheckRun();
-        Assert.Equal("CI failure analysis", checkRun["name"]!.GetValue<string>());
+        Assert.Equal("Analyze CI failure", checkRun["name"]!.GetValue<string>());
         Assert.Equal("main-head", checkRun["head_sha"]!.GetValue<string>());
         Assert.Equal("completed", checkRun["status"]!.GetValue<string>());
         Assert.Equal("success", checkRun["conclusion"]!.GetValue<string>());
         Assert.Equal("https://github.com/microsoft/aspire/actions/runs/456", checkRun["details_url"]!.GetValue<string>());
         Assert.Equal(
             $"- Verdict: Transient infrastructure failure\n- Attempt: {attempt}\n{decision}\n" +
-            $"Analyzed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt {attempt})\n\n" +
+            $"Analyzed failed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt {attempt})\n\n" +
             "Analysis run: https://github.com/microsoft/aspire/actions/runs/456\n",
             checkRun["output"]!["summary"]!.GetValue<string>());
         var branch = await RunProcessAsync(
@@ -525,7 +525,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         var result = await RunSuccessfulGroupedPublicationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.Contains("::warning::Unable to create the CI failure analysis check run for ", result.Output, StringComparison.Ordinal);
+        Assert.Contains("::warning::Unable to create the Analyze CI failure check run for ", result.Output, StringComparison.Ordinal);
         Assert.Equal(
             ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/check-runs"],
             PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));

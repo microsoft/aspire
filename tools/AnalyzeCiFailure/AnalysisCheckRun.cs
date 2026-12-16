@@ -20,7 +20,7 @@ namespace AnalyzeCiFailure;
 /// </remarks>
 internal static class AnalysisCheckRun
 {
-    internal const string Name = "CI failure analysis";
+    internal const string Name = "Analyze CI failure";
 
     /// <summary>
     /// Names the environment variable holding a GitHub App installation token with <c>checks: write</c>. GitHub
@@ -67,7 +67,7 @@ internal static class AnalysisCheckRun
     {
         var run = analysis.Bundle.Run;
         var analysisRunUrl = GetAnalysisRunUrl(run.Repository);
-        var summary = decisionMarkdown + $"\nAnalyzed run: {run.Url} (attempt {run.Attempt.ToString(CultureInfo.InvariantCulture)})\n" +
+        var summary = decisionMarkdown + $"\nAnalyzed failed run: {run.Url} (attempt {run.Attempt.ToString(CultureInfo.InvariantCulture)})\n" +
             (analysisRunUrl is null ? "" : $"\nAnalysis run: {analysisRunUrl}\n");
         var body = new JsonObject
         {
