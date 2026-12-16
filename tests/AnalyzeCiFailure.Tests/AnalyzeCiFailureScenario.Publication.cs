@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json.Nodes;
 using Infrastructure.Tests.TestServices;
 using Xunit;
@@ -14,6 +15,11 @@ public abstract partial class AnalyzeCiFailureScenario
 
     protected IReadOnlyCollection<string> PublicationCalls => _publicationFixture!.Handler.Requests;
     protected IReadOnlyCollection<JsonObject> PublicationMutations => _publicationFixture!.Mutations;
+
+    protected JsonObject? FindIssuePatch(string property, string value)
+        => PublicationMutations.SingleOrDefault(request => request["method"]!.GetValue<string>() == "PATCH" &&
+            request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues/77" &&
+            request["body"]?[property]?.GetValue<string>() == value);
 
     /// <summary>Gets or sets the check run token passed to publication commands. Empty means none.</summary>
     protected string PublicationChecksToken { get; set; } = "";
@@ -42,6 +48,23 @@ public abstract partial class AnalyzeCiFailureScenario
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Method(value: 1/2)","job":"Tests","job_id":123,"result_file":"results.trx","result_format":"trx","error":"Trusted debugger timeout"},{"test":"Tests.Other","job":"Tests","job_id":123,"result_file":"results.trx","result_format":"trx","error":"Trusted debugger timeout"}]""");
         await WriteTrustedPublicationContextAsync();
+    }
+
+    /// <summary>Writes a grouped fixture with a second cause whose issue creation fails after the first succeeds.</summary>
+    protected async Task WriteLaterIssueFailureFixtureAsync()
+    {
+        await WriteGroupedFixtureAsync();
+        var analysisDirectory = Path.Combine(_workspace.Path, "ci-analysis-output");
+        var cause = JsonNode.Parse(await File.ReadAllTextAsync(
+            Path.Combine(analysisDirectory, "causes", "debugger-timeout.json")))!;
+        cause["id"] = "second-timeout";
+        cause["title"] = "Second timeout";
+        await File.WriteAllTextAsync(Path.Combine(analysisDirectory, "causes", "second-timeout.json"), cause.ToJsonString());
+        var summaryPath = Path.Combine(analysisDirectory, "analysis-result.json");
+        var summary = JsonNode.Parse(await File.ReadAllTextAsync(summaryPath))!;
+        summary["causes"]!.AsArray().Add("second-timeout");
+        await File.WriteAllTextAsync(summaryPath, summary.ToJsonString());
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "fail-second-issue"), "");
     }
 
     /// <summary>
@@ -129,12 +152,8 @@ public abstract partial class AnalyzeCiFailureScenario
             return;
         }
 
-        result = await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "memory-repo"]);
-        Assert.True(result.ExitCode == 0, result.Output);
-        result = await RunProcessAsync("git", ["--no-pager", "-C", "memory-repo", "config", "user.name", "Test"]);
-        Assert.True(result.ExitCode == 0, result.Output);
-        result = await RunProcessAsync("git", ["--no-pager", "-C", "memory-repo", "config", "user.email", "test@example.invalid"]);
-        Assert.True(result.ExitCode == 0, result.Output);
+        // Seed files are staged in a plain directory; PrepareFreshPublicationCheckoutAsync imports them into
+        // remote.git without a clone because each Git process costs tens of milliseconds on Windows.
         var causes = Directory.CreateDirectory(Path.Combine(_workspace.Path, "memory-repo", "causes")).FullName;
         if (history is not null)
         {
@@ -192,14 +211,13 @@ public abstract partial class AnalyzeCiFailureScenario
     {
         var checkout = Path.Combine(_workspace.Path, "memory-repo");
         var remote = Path.Combine(_workspace.Path, "remote.git");
-        var init = await RunProcessAsync("git", ["--no-pager", "init"]);
-        Assert.True(init.ExitCode == 0, init.Output);
-        var origin = await RunProcessAsync("git", ["--no-pager", "remote", "get-url", "origin"]);
-        var configure = await RunProcessAsync(
-            "git",
-            origin.ExitCode == 0
-            ? ["--no-pager", "remote", "set-url", "origin", remote]
-            : ["--no-pager", "remote", "add", "origin", remote]);
+        if (!Directory.Exists(Path.Combine(_workspace.Path, ".git")))
+        {
+            var init = await RunProcessAsync("git", ["--no-pager", "init"]);
+            Assert.True(init.ExitCode == 0, init.Output);
+        }
+        // Publication only reads the workspace origin through `git remote get-url`, so the URL alone is enough.
+        var configure = await RunProcessAsync("git", ["--no-pager", "config", "remote.origin.url", remote]);
         Assert.True(configure.ExitCode == 0, configure.Output);
         if (!Directory.Exists(checkout))
         {
@@ -207,8 +225,15 @@ public abstract partial class AnalyzeCiFailureScenario
         }
         var files = new[] { "causes", "runs" }.SelectMany(name => Directory.Exists(Path.Combine(checkout, name))
             ? Directory.GetFiles(Path.Combine(checkout, name), "*.json") : []).ToArray();
-        if (files.Length > 0)
+        if (files.Length > 0 && !Directory.Exists(Path.Combine(checkout, ".git")))
         {
+            await ImportPublicationSeedAsync(checkout, files);
+        }
+        else if (files.Length > 0)
+        {
+            // Replays reuse the checkout an earlier publication left behind. It already tracks remote.git, so commit
+            // the fixture's edits on top of it and push. This also pushes any commits the earlier publication failed
+            // to push, which a real later run would not see, because it clones the remote afresh.
             var branch = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "checkout", "-B", "memory/ci-failure-analysis"]);
             Assert.True(branch.ExitCode == 0, branch.Output);
             var stage = await RunProcessAsync(
@@ -227,5 +252,42 @@ public abstract partial class AnalyzeCiFailureScenario
             Assert.True(push.ExitCode == 0, push.Output);
         }
         TemporaryWorkspace.DeleteDirectoryWithRetries(new DirectoryInfo(checkout));
+    }
+
+    private async Task ImportPublicationSeedAsync(string checkout, string[] files)
+    {
+        // Build one commit for git fast-import (https://git-scm.com/docs/git-fast-import), for example:
+        //   commit refs/heads/memory/ci-failure-analysis
+        //   committer Test <test@example.invalid> now
+        //   data 24
+        //   Seed publication fixture
+        //   M 100644 inline causes/debugger-timeout.json
+        //   data 123
+        //   {"id":"debugger-timeout",...}
+        // `data` counts bytes, so the stream is assembled as UTF-8 bytes rather than text.
+        // The commit has no `from` line, so it must create the branch: importing again onto an existing branch
+        // is rejected as a non-fast-forward. Callers run this only for a checkout that has never been published.
+        using var stream = new MemoryStream();
+        void WriteText(string text) => stream.Write(Encoding.UTF8.GetBytes(text));
+        void WriteData(byte[] data)
+        {
+            WriteText($"data {data.Length}\n");
+            stream.Write(data);
+            WriteText("\n");
+        }
+
+        WriteText("commit refs/heads/memory/ci-failure-analysis\ncommitter Test <test@example.invalid> now\n");
+        WriteData(Encoding.UTF8.GetBytes("Seed publication fixture"));
+        foreach (var file in files.Order(StringComparer.Ordinal))
+        {
+            WriteText($"M 100644 inline {Path.GetRelativePath(checkout, file).Replace('\\', '/')}\n");
+            WriteData(await File.ReadAllBytesAsync(file));
+        }
+
+        var import = await RunProcessAsync(
+            "git",
+            ["--no-pager", "--git-dir", "remote.git", "fast-import", "--quiet", "--date-format=now"],
+            standardInput: stream.ToArray());
+        Assert.True(import.ExitCode == 0, import.Output);
     }
 }
