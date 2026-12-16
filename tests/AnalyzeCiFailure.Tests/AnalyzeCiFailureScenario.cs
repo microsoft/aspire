@@ -24,6 +24,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
     protected string? _invocationDirectory;
     protected string EvidenceDirectory => _collectedEvidenceDirectory ?? Path.Combine(_workspace.Path, "ci-failure-analysis", "evidence");
     protected string ReplayDirectory => _replayDirectory ?? Path.Combine(_workspace.Path, "ci-failure-analysis", "replay");
+    protected string DiagnosticSummary => Path.Combine(_invocationDirectory!, "diagnostics", "summary.json");
     protected string RecoveryDirectory(string stage) => Path.Combine(_invocationDirectory ?? Path.Combine(_workspace.Path, "ci-failure-analysis"), "recovery", stage);
 
     public void Dispose()
@@ -201,7 +202,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         string fileName,
         IReadOnlyList<string> arguments,
         IReadOnlyDictionary<string, string>? environment = null,
-        string? standardInput = null,
+        byte[]? standardInput = null,
         string? workingDirectory = null)
     {
         using var process = new Process();
@@ -226,15 +227,26 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         }
 
         process.Start();
-        if (standardInput is not null)
-        {
-            await process.StandardInput.WriteAsync(standardInput);
-            process.StandardInput.Close();
-        }
+        // Drain both output pipes before writing stdin. A child that fills stdout or stderr (for example with Git
+        // trace output) stops reading stdin, so writing first would deadlock on a large input.
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await process.WaitForExitAsync(timeout.Token);
+        try
+        {
+            if (standardInput is not null)
+            {
+                // Write raw bytes so callers control the encoding; the StreamWriter would use the console input code page.
+                await process.StandardInput.BaseStream.WriteAsync(standardInput, timeout.Token);
+                process.StandardInput.Close();
+            }
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"'{fileName} {string.Join(' ', arguments)}' did not exit within 30 seconds.");
+        }
 
         return RecordCommandResult(process.ExitCode, await stdoutTask, await stderrTask);
     }

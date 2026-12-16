@@ -11,7 +11,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises aggregate issue publication without discarding independent causes or history.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData(10, 10)]
@@ -183,16 +183,19 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             }
             return cause.ToJsonString();
         });
+        // The last main attempt isn't retried, so its causes are recorded.
+        var attempt = CiRetryPolicy.MaxMainRetries + 1;
         await WriteValidationFixtureAsync(
             JsonSerializer.Serialize(new
             {
-                run_id = 123, run_scope = "main", verdict = "transient-infra",
+                run_id = 123, run_attempt = attempt, run_scope = "main", verdict = "transient-infra",
                 failed_jobs = new[] { new { id = 123, classification = "transient-infra" } },
                 failed_tests = Array.Empty<object>(), causes = ids,
             }),
-            """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
+            $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","pr_numbers":""}""",
             """[{"id":123,"name":"Tests"}]""",
             definitions);
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         return ids;
     }
