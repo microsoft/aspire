@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "aspire logs no longer crashes on emoji shortcodes",
+  "mergedAt": "2026-12-16T03:00:24Z",
+  "number": 23108,
+  "runDate": "2026-12-16T06:05:00Z",
+  "status": "included",
+  "title": "Prevent aspire logs from crashing during emoji expansion"
+}

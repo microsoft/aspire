@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "aspire logs no longer crashes when a resource emits emoji-like shortcodes such as :rocket:rocket:.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛡️",
+  "firstMergedAt": "2026-12-16T03:00:24Z",
+  "lastMergedAt": "2026-12-16T03:00:24Z",
+  "name": "aspire logs no longer crashes on emoji shortcodes",
+  "owner": "JamesNK",
+  "prs": [
+    23108
+  ]
+}

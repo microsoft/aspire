@@ -1,0 +1,9 @@
+{
+  "author": "joperezr",
+  "comment": "Release pipeline engineering change",
+  "mergedAt": "2026-12-16T02:32:59Z",
+  "number": 23290,
+  "runDate": "2026-12-16T06:05:00Z",
+  "status": "excluded",
+  "title": "Remove direct npm registry checks from the release pipeline"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Test-only changes",
+  "mergedAt": "2026-12-16T04:04:34Z",
+  "number": 23211,
+  "runDate": "2026-12-16T06:05:00Z",
+  "status": "excluded",
+  "title": "Unpin remaining translated wording in localization tests"
+}

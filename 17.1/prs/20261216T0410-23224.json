@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Build-time engineering/contributor tooling; no end-user impact",
+  "mergedAt": "2026-12-16T04:10:14Z",
+  "number": 23224,
+  "runDate": "2026-12-16T06:05:00Z",
+  "status": "excluded",
+  "title": "Report missing RESX translator notes during builds"
+}
