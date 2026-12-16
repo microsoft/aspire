@@ -1,0 +1,65 @@
+{
+  "run_id": 49872400092,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49872400092",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-16T19:33:24Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23205,
+    "title": "Inject full commands into dashboard AI help strings",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "dashboard/ai-help-command-placeholders",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23205",
+    "merged_at": "2026-12-16T18:29:21Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "7dd2a0fb9a7c8ec03b7fc812c47778ee14f6f00d",
+    "failed_sha": "13195452692ccbec7555d1f792294b0b338d39ee",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "7f82af85f8a98ad093c69bf57f243c8f578b7e35",
+        "message": "Fix doctor guidance for customized MCP commands (#22097) ## Description `aspire doctor` recommends `aspire agent init` even when the deprecated MCP definition is customized and the repair deliberately leaves it alone. Doctor now gives manual migration advice naming the affected file for those definitions. Exact legacy forms still get the automatic repair advice. The checker shares the repair's exact-shape predicate without broadening automatic rewriting. OpenCode JSONC comments and trailing comm",
+        "html_url": "https://github.com/microsoft/aspire/commit/7f82af85f8a98ad093c69bf57f243c8f578b7e35",
+        "pull_request": {
+          "number": 22097,
+          "title": "Fix doctor guidance for customized MCP commands",
+          "url": "https://github.com/microsoft/aspire/pull/22097",
+          "merged_at": "2026-12-16T18:28:18Z"
+        }
+      },
+      {
+        "sha": "13195452692ccbec7555d1f792294b0b338d39ee",
+        "message": "Inject full commands into dashboard AI help strings (#23205) ## Description Users can copy runnable commands from **Help → AI agents** without those commands being translated. Following up on #22993, both the standalone and AppHost help strings now insert the entire command into a placeholder inside the bash block. This replaces the regex in the current and legacy dialogs and preserves the surrounding text in all 13 locales. ### User-facing usage Open **Help → AI agents** and copy the example. T",
+        "html_url": "https://github.com/microsoft/aspire/commit/13195452692ccbec7555d1f792294b0b338d39ee",
+        "pull_request": {
+          "number": 23205,
+          "title": "Inject full commands into dashboard AI help strings",
+          "url": "https://github.com/microsoft/aspire/pull/23205",
+          "merged_at": "2026-12-16T18:29:21Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension unit tests (Windows) / Run VS Code extension unit tests (Windows)",
+      "id": 153705532090,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49872400092/job/153705532090",
+      "classification": "transient-infra",
+      "reason": "vscode-test could not fetch/parse VS Code release metadata from the external update service; tests never ran",
+      "failed_steps": [
+        "Run tests"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "vscode-unit-tests-release-metadata-parse-failure"
+  ]
+}

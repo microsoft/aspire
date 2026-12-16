@@ -1,0 +1,15 @@
+{
+  "id": "vscode-unit-tests-release-metadata-parse-failure",
+  "type": "infra-failure",
+  "title": "VS Code extension unit tests fail resolving VS Code version: release metadata response not parseable as JSON",
+  "error_pattern": "Failed to parse response from https://update.code.visualstudio.com/api/releases/stable?released=true as JSON",
+  "occurrences": [
+    {
+      "run_id": 49872400092,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49872400092",
+      "job": "Tests / Run VS Code extension unit tests (Windows) / Run VS Code extension unit tests (Windows)",
+      "observed_at": "2026-12-16T19:33:24Z",
+      "pr_number": 0
+    }
+  ]
+}
