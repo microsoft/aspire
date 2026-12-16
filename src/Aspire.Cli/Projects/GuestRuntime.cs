@@ -25,6 +25,7 @@ namespace Aspire.Cli.Projects;
 internal sealed class GuestRuntime
 {
     private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
+    internal static TimeSpan NpmInstallTimeout => TimeSpan.FromMinutes(5);
 
     private readonly RuntimeSpec _spec;
     private readonly ILogger _logger;
@@ -150,13 +151,29 @@ internal sealed class GuestRuntime
     /// <param name="environmentVariables">Environment variables inherited by each dependency installation command.</param>
     /// <param name="statusDisplay">When set, shows a status describing each command while it runs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="updateDependencies">Whether dependency manifests may have changed during scaffolding or an intentional update.</param>
+    /// <param name="forceCleanInstall">Whether a locked npm install should use <c>npm ci</c> even when dependencies are already present.</param>
     /// <returns>A tuple containing the exit code and captured output from the dependency installation commands.</returns>
-    public async Task<(int ExitCode, OutputCollector Output)> InstallDependenciesAsync(
+    public Task<(int ExitCode, OutputCollector Output)> InstallDependenciesAsync(
         DirectoryInfo directory,
         IDictionary<string, string> environmentVariables,
         IInteractionService? statusDisplay,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool updateDependencies = false,
+        bool forceCleanInstall = false)
+        => InstallDependenciesAsync(directory, environmentVariables, updateDependencies, CreateDefaultLauncher(), TimeProvider.System, cancellationToken, forceCleanInstall, statusDisplay);
+
+    internal async Task<(int ExitCode, OutputCollector Output)> InstallDependenciesAsync(
+        DirectoryInfo directory,
+        IDictionary<string, string> environmentVariables,
+        bool updateDependencies,
+        IGuestProcessLauncher launcher,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken,
+        bool forceCleanInstall = false,
+        IInteractionService? statusDisplay = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var outputCollector = new OutputCollector();
 
         if (_installDependencies is null or { Length: 0 })
@@ -165,12 +182,30 @@ internal sealed class GuestRuntime
             return (0, outputCollector);
         }
 
-        var launcher = CreateDefaultLauncher();
         OutputCollector lastOutput = outputCollector;
         foreach (var command in _installDependencies)
         {
             var args = ReplacePlaceholders(command.Args, null, directory, null);
             var mergedEnvironment = MergeEnvironmentVariables(environmentVariables, command);
+            var isNpmInstall = command.Command == "npm" && args is ["install" or "ci", ..];
+            if (isNpmInstall && args[0] == "install" && !updateDependencies)
+            {
+                var (installDirectory, prefixExitCode, prefixOutput) = await ResolveNpmInstallDirectoryAsync(
+                    directory, launcher, mergedEnvironment, cancellationToken);
+                if (installDirectory is null)
+                {
+                    return (prefixExitCode, prefixOutput ?? outputCollector);
+                }
+
+                if (HasNpmLockfile(installDirectory) &&
+                    (forceCleanInstall || !Directory.Exists(Path.Combine(installDirectory.FullName, "node_modules"))))
+                {
+                    // Use npm ci for explicit restores and first installs, but preserve populated
+                    // trees during routine run/publish installs.
+                    // https://docs.npmjs.com/cli/v11/commands/npm-ci
+                    args[0] = "ci";
+                }
+            }
 
             if (_spec.Language is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
                 command.Command == "pnpm" && args is ["install", "--ignore-workspace"] &&
@@ -218,25 +253,41 @@ internal sealed class GuestRuntime
             var originalPnpmWorkspaceFile = pnpmWorkspaceFilePath is not null && File.Exists(pnpmWorkspaceFilePath)
                 ? File.ReadAllBytes(pnpmWorkspaceFilePath)
                 : null;
-            var (exitCode, output) = await RunWithStatusAsync(
-                statusDisplay,
-                command.DisplayName,
-                InteractionServiceStrings.InstallingDependencies,
-                () => launcher.LaunchAsync(
-                    command.Command,
-                    args,
-                    directory,
-                    mergedEnvironment,
-                    afterLaunchAsync: null,
-                    options: null,
-                    cancellationToken));
+
+            // npm waits for audit requests as well as package downloads. Bound the entire operation
+            // without disabling auditing or automatically retrying without it.
+            using var timeoutCts = new CancellationTokenSource(isNpmInstall ? NpmInstallTimeout : Timeout.InfiniteTimeSpan, timeProvider);
+            using var installCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+            int exitCode;
+            OutputCollector? output = null;
+            try
+            {
+                (exitCode, output) = await RunWithStatusAsync(
+                    statusDisplay,
+                    command.DisplayName,
+                    InteractionServiceStrings.InstallingDependencies,
+                    () => launcher.LaunchAsync(
+                        command.Command,
+                        args,
+                        directory,
+                        mergedEnvironment,
+                        afterLaunchAsync: null,
+                        options: null,
+                        installCts.Token));
+            }
+            catch (OperationCanceledException) when (isNpmInstall && installCts.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                exitCode = -1;
+            }
+
+            output ??= outputCollector;
 
             if (pnpmWorkspaceFilePath is not null)
             {
-                var installOutput = output ?? outputCollector;
                 try
                 {
-                    if (IsPnpmUnapprovedBuildOutput(installOutput) &&
+                    if (IsPnpmUnapprovedBuildOutput(output) &&
                         RestorePnpmWorkspaceFile(pnpmWorkspaceFilePath, originalPnpmWorkspaceFile))
                     {
                         _logger.LogDebug("Restored pnpm workspace file after pnpm added an unapproved-build placeholder.");
@@ -245,7 +296,7 @@ internal sealed class GuestRuntime
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
                 {
                     _logger.LogWarning(ex, "Failed to restore pnpm workspace file '{WorkspaceFilePath}'.", pnpmWorkspaceFilePath);
-                    installOutput.AppendError($"Failed to restore pnpm workspace file '{pnpmWorkspaceFilePath}': {ex.Message}");
+                    output.AppendError($"Failed to restore pnpm workspace file '{pnpmWorkspaceFilePath}': {ex.Message}");
                     if (exitCode == 0)
                     {
                         exitCode = CliExitCodes.FailedToBuildArtifacts;
@@ -254,16 +305,105 @@ internal sealed class GuestRuntime
             }
 
             activity.SetProcessExitCode(exitCode);
+            // The launcher can return captured output on cancellation. Let pnpm's rollback
+            // use that output before propagating caller cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (timeoutCts.IsCancellationRequested)
+            {
+                exitCode = -1;
+                output.AppendError(string.Format(CultureInfo.CurrentCulture, ErrorStrings.NpmInstallTimedOut, args[0], NpmInstallTimeout.TotalMinutes));
+            }
+
             if (exitCode != 0)
             {
                 activity.SetError($"{_spec.DisplayName} dependency installation exited with code {exitCode}.");
-                return (exitCode, output ?? outputCollector);
+                if (isNpmInstall && !MissingJavaScriptToolWarning.IsMatch(output.GetLines()))
+                {
+                    output.AppendError(ErrorStrings.NpmAuditRetryHint);
+                }
+
+                return (exitCode, output);
             }
 
-            lastOutput = output ?? outputCollector;
+            lastOutput = output;
         }
 
         return (0, lastOutput);
+    }
+
+    internal static bool HasNpmLockfile(DirectoryInfo directory) =>
+        File.Exists(Path.Combine(directory.FullName, "package-lock.json")) ||
+        File.Exists(Path.Combine(directory.FullName, "npm-shrinkwrap.json"));
+
+    internal static async Task<(DirectoryInfo? Directory, int ExitCode, OutputCollector? Output)> ResolveNpmInstallDirectoryAsync(
+        DirectoryInfo directory,
+        IGuestProcessLauncher launcher,
+        IDictionary<string, string> environmentVariables,
+        CancellationToken cancellationToken)
+    {
+        if (!MayUseAncestorNpmPrefix(directory))
+        {
+            return (directory, 0, null);
+        }
+
+        // npm resolves parent packages and workspace globs, then reports a plain absolute path.
+        var (exitCode, output) = await launcher.LaunchAsync(
+            "npm", ["prefix"], directory, environmentVariables,
+            afterLaunchAsync: null, options: null, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (exitCode != 0)
+        {
+            return (null, exitCode, output);
+        }
+
+        var prefix = output?.GetLines().LastOrDefault(line => line.Stream == OutputLineStream.StdOut).Line;
+        if (string.IsNullOrWhiteSpace(prefix) || !Path.IsPathFullyQualified(prefix))
+        {
+            throw new InvalidOperationException("npm prefix did not return an absolute install directory.");
+        }
+
+        return (new DirectoryInfo(prefix), 0, output);
+    }
+
+    private static bool MayUseAncestorNpmPrefix(DirectoryInfo directory)
+    {
+        var hasLocalPrefix = File.Exists(Path.Combine(directory.FullName, "package.json")) ||
+            Directory.Exists(Path.Combine(directory.FullName, "node_modules"));
+        for (var ancestor = directory.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (!hasLocalPrefix && Directory.Exists(Path.Combine(ancestor.FullName, "node_modules")))
+            {
+                return true;
+            }
+
+            var packageJsonPath = Path.Combine(ancestor.FullName, "package.json");
+            if (!File.Exists(packageJsonPath))
+            {
+                continue;
+            }
+
+            if (!hasLocalPrefix)
+            {
+                return true;
+            }
+
+            try
+            {
+                using var packageJson = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
+                if (packageJson.RootElement.ValueKind == JsonValueKind.Object &&
+                    packageJson.RootElement.TryGetProperty("workspaces", out _))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or SecurityException)
+            {
+                // Let npm decide whether this ancestor matters instead of failing before it runs.
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool IsPnpmInstallCommand(string command, string[] args)
