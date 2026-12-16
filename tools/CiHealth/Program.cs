@@ -64,7 +64,6 @@ internal static class Program
         progress.Stage = "lookup-seed-ref";
         var store = new SeedStore(remote, githubCredentials: actions);
         var expected = await store.LookupAsync(token).ConfigureAwait(false);
-        var seedRepository = actions ? Environment.GetEnvironmentVariable("GITHUB_REPOSITORY")! : SeedConfig.Repository;
         progress.Stage = "read-prior-snapshot";
         JsonObject? prior;
         if (rebuild)
@@ -79,6 +78,8 @@ internal static class Program
                 Timeout = Timeout.InfiniteTimeSpan,
             };
             raw.DefaultRequestHeaders.UserAgent.ParseAdd("Aspire-CiHealth");
+            var seedRepository = expected.Length == 0 ? SeedConfig.Repository :
+                await store.ResolveSeedRepositoryAsync(Environment.CurrentDirectory, token).ConfigureAwait(false);
             prior = await PriorSeed.ReadAsync(expected, ct => PriorSeed.DownloadAsync(raw, seedRepository, expected, ct),
                 SeedConfig.Repository, now, token).ConfigureAwait(false);
         }

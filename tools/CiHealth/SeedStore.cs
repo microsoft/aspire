@@ -24,6 +24,7 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
                 result = await RunGitAsync(Environment.CurrentDirectory,
                     ["ls-remote", "--exit-code", "--refs", "--", remote, Ref], timeout.Token).ConfigureAwait(false);
             }
+
             catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 if (attempt != 0)
@@ -59,6 +60,22 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
             }
             Console.Error.WriteLine($"Retrying CI seed branch lookup once after Git exited {result.ExitCode}.");
         }
+    }
+
+    internal async Task<string> ResolveSeedRepositoryAsync(string workingDirectory, CancellationToken cancellationToken)
+    {
+        var result = await RunGitAsync(workingDirectory, ["remote", "get-url", "--", remote], cancellationToken).ConfigureAwait(false);
+        var value = result.ExitCode == 0 ? result.Output.Trim() : remote;
+        // Resolve the fetch URL, not a separately configured push URL. GitHub
+        // clone URLs include https://github.com/owner/repo.git and git@github.com:owner/repo.git.
+        var match = Regex.Match(value, @"\A(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)(?<repository>[a-z0-9-]+/[a-z0-9_.-]+)/?\z",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        if (!match.Success)
+        {
+            throw new InvalidDataException("Reading a published seed requires a GitHub.com fetch remote.");
+        }
+        var repository = match.Groups["repository"].Value;
+        return repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? repository[..^4] : repository;
     }
 
     public async Task<string> PublishAsync(string file, string expectedHead, string repository, DateTimeOffset now,

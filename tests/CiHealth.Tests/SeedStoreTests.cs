@@ -12,6 +12,28 @@ namespace CiHealth.Tests;
 public class SeedStoreTests
 {
     [Fact]
+    public async Task ReadsPinnedSeedFromTheForkFetchRemoteNotItsPushRemote()
+    {
+        var scratch = Directory.CreateTempSubdirectory("ci-health-test-");
+        var cancellation = TestContext.Current.CancellationToken;
+        try
+        {
+            async Task Configure(params string[] args) =>
+                Assert.Equal(0, (await SeedStore.RunGitAsync(scratch.FullName, args, cancellation)).ExitCode);
+            await Configure("init");
+            await Configure("remote", "add", "origin", "git@github.com:example/aspire.git");
+            await Configure("remote", "set-url", "--push", "origin", "https://github.com/microsoft/aspire.git");
+
+            var store = new SeedStore("origin", githubCredentials: false);
+            Assert.Equal("example/aspire", await store.ResolveSeedRepositoryAsync(scratch.FullName, cancellation));
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CancelStopsARunningGitHelper()
     {
         if (OperatingSystem.IsWindows())
