@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using Aspire.Hosting.Internal;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 

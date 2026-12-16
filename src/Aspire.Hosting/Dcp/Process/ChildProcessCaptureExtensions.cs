@@ -4,7 +4,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Text;
-using Aspire.Shared;
+using Aspire.Hosting.Internal;
 
 namespace Aspire.Hosting.Dcp.Process;
 

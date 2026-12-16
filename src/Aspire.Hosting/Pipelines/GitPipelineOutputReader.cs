@@ -7,7 +7,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Aspire.Hosting.Dcp.Process;
-using Aspire.Shared;
+using Aspire.Hosting.Internal;
 using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Aspire.Hosting.Pipelines;

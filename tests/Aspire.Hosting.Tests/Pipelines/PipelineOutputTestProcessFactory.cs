@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Text;
 using Aspire.Hosting.Dcp.Process;
+using Aspire.Hosting.Internal;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 

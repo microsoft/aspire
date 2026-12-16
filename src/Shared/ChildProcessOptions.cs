@@ -2,9 +2,16 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+#if ASPIRE_HOSTING_CORE
+using Aspire.Shared;
+#endif
 using Microsoft.Extensions.Logging;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Launch, output, input, and cancellation behavior for a child process.

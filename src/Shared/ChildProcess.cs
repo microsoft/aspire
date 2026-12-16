@@ -13,7 +13,11 @@ using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Shared process launch, identity, output forwarding, and handle ownership. Wraps a <see cref="Process"/> for
