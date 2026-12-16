@@ -464,6 +464,8 @@ dotnet build /t:UpdateXlf <path-to-project.csproj>
 
 Do not manually edit `*.xlf` files. They are updated by the `UpdateXlf` MSBuild target (provided by [Microsoft.DotNet.XliffTasks](https://github.com/dotnet/arcade/tree/main/src/Microsoft.DotNet.XliffTasks)).
 
+When you add a string to a neutral `.resx` file (one with a matching `*.Designer.cs`) or change its English value, add or update its `<comment>` translator note in the same change. Say where the text appears, describe each `{N}` placeholder by index with an example, and describe any markup (Markdown, Spectre.Console, HTML) that must stay unchanged. Keep commands, flags, and fixed URLs out of the value; pass them from code as numbered placeholders. See [Translator notes](docs/contributing.md#translator-notes) for examples. `dotnet build` reports `RESXNOTE001` for a new or changed string that is missing a note or doesn't mention every placeholder, in both local and CI builds, so build the project before you push. The build doesn't report a string whose key and English value match a baseline entry, so still write its note. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`.
+
 ## Markdown files
 
 * Markdown files should not have multiple consecutive blank lines.
@@ -524,6 +526,7 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `src/Aspire.Dashboard/**/*.{cs,razor,js}` | `.github/instructions/dashboard.instructions.md` - Dashboard review patterns |
 | `src/Aspire.Cli/**/*.cs` | `.github/instructions/cli.instructions.md` - CLI application review guidance |
 | `src/Components/**/*.cs` | `.github/instructions/components.instructions.md` - Client integration review patterns |
+| `src/**/*.resx` | `.github/instructions/resx.instructions.md` - Translator notes for English resources |
 | `src/Aspire.Hosting*/README.md` | `.github/instructions/hosting-readme.instructions.md` - Hosting integration READMEs |
 | `src/Components/**/README.md` | `.github/instructions/client-readme.instructions.md` - Client integration READMEs |
 | `tools/QuarantineTools/*` | `.github/instructions/quarantine.instructions.md` - QuarantineTools usage |
