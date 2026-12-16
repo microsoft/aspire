@@ -1,7 +1,4 @@
-"""Tests for listing the workflows a person can add as lanes.
-
-Run from this directory: python3 -m unittest -v
-"""
+"""Tests for listing the workflows a person can add as lanes."""
 
 import json
 import subprocess
@@ -60,8 +57,24 @@ class CollectTests(unittest.TestCase):
             "/repos/o/r": [{"default_branch": "main"}],
         })
 
-        with self.assertRaisesRegex(ValueError, "listed 1 of 1500"):
+        with patch.object(workflows.health.time, "sleep"), patch("sys.stderr"), \
+                self.assertRaisesRegex(ValueError, "listed 1 of 1500"):
             workflows.collect("o/r", 1, runner=runner)
+
+    def test_inconsistent_pages_retry_instead_of_counting_a_duplicate_run(self):
+        replies = iter([
+            [{"total_count": 3, "workflow_runs": [{"id": 1}, {"id": 2}]},
+             {"total_count": 3, "workflow_runs": [{"id": 2}]}],
+            [{"total_count": 3, "workflow_runs": [{"id": 1}, {"id": 2}]},
+             {"total_count": 3, "workflow_runs": [{"id": 3}]}],
+        ])
+        runner = self.runner({"actions/runs": lambda _: next(replies)})
+
+        with patch.object(workflows.health.time, "sleep") as sleep:
+            runs = workflows._runs_for_day("o/r", "push", "2026-12-14", runner)
+
+        self.assertEqual([run["id"] for run in runs], [1, 2, 3])
+        sleep.assert_called_once()
 
     def test_workflow_listing_retries_network_errors_and_malformed_successes(self):
         replies = iter([(1, "", "HTTP 503"), (0, "<not JSON>", ""), (0, "{}", ""),

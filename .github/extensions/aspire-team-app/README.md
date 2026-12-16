@@ -262,14 +262,42 @@ the upcoming CI Health page every three hours from the default branch. It
 publishes `ci-health-seed.json.gz` to the `ci-health-data` branch, replacing
 the branch with a single commit so it holds only the latest snapshot. The
 workflow token needs permission to force-push to that branch. Collection
-or validation failures leave the previous snapshot in place.
+or validation failures leave the previous snapshot in place. A failed
+download gets one retry. A missing file is not enough to start over:
+Git must confirm the branch itself doesn't exist.
 The snapshot contains public GitHub Actions data, not Azure DevOps data.
+
+Changes to retention or workflow lanes keep compatible dates and results.
+The collector fills gaps and backfills changed lanes without starting over
+on the others. An unreadable or unsupported snapshot stops the refresh;
+the scheduled job will not rebuild all history on an existing branch.
+To rebuild deliberately, enable **rebuild** when running the workflow manually.
+
+Start with `ci-health/publish_seed.py` to follow the refresh. It resolves the
+workflows and release branches in `config.json` through `sources.py`, then
+calls `ci_health.collect_rolling_report` to update the reusable run state.
+`published_seed.py` turns that state into the public gzip and validates it
+before Git replaces the branch. `run.py` is the separate local canvas entry
+point; it combines the public GitHub data with local observations and hands
+the resulting report to `rolling_pages.py` for rendering.
+
+A timed-out artifact inspection can be retried on a later refresh, even
+for an older run. Changing report labels or health thresholds does not
+discard cached observations. Local cache writes are serialized, and a
+stopped writer cannot leave the cache permanently locked.
 
 With `gh` authenticated to GitHub.com, run this from the repository root to
 collect a snapshot without pushing anything:
 
 ```bash
 python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py --out-dir artifacts/ci-health-seed
+```
+
+Run the CI health Python tests and fixtures from `ci-health`:
+
+```bash
+cd .github/extensions/aspire-team-app/ci-health
+python3 -m unittest discover -s tests
 ```
 
 ## Agent actions

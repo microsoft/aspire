@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Deterministic helpers for the Aspire CI-health reports.
+"""Collect and normalize CI observations, then compute the Aspire health report.
 
-This script owns the *mechanical, reproducible* parts of the workflow so the
-agent never hand-computes a rate, mislabels a window, or hand-copies a frozen
-per-day cell again. The agent still owns judgment (verdict prose, triage
-clustering, freshness interpretation).
+The scheduled publisher and the local canvas both enter through
+``collect_rolling_report``. It collects the needed date ranges, normalizes run
+attempts, and saves reusable source state separately from the computed report.
+``published_seed.py`` filters that state for the public data branch, while
+``rolling_pages.py`` renders the report for the canvas.
 
 Subcommands
 -----------
@@ -52,8 +53,7 @@ Subcommands
                Render deterministic production-density charts and validate
                final-DPI text layout without provider access.
 
-Counting rules (single source of truth, mirrored in
-aspire-ci-report-common.prompt.txt):
+Counting rules:
   * GH Actions run counts  : status=="completed" AND conclusion in
                              {success, failure}; success := conclusion=="success".
                              cancelled / skipped / in-progress are not counted.
@@ -96,6 +96,9 @@ ROLLING_CLASSIFICATION_CACHE_SCHEMA_VERSION = 2
 ROLLING_EVIDENCE_PARSER_VERSION = 3
 ROLLING_ARTIFACT_SELECTION_POLICY_VERSION = 2
 ROLLING_TEST_EVIDENCE_CACHE_SCHEMA_VERSION = 2
+# A result archive is optional evidence, not an input to run counts. Bound
+# the download, total expansion, and individual entries independently so one
+# unusually large or malformed archive can't consume the collection budget.
 ROLLING_EVIDENCE_MAX_COMPRESSED_BYTES = 250 * 1024 * 1024
 ROLLING_EVIDENCE_MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
 ROLLING_EVIDENCE_MAX_ENTRY_BYTES = 256 * 1024 * 1024
@@ -2672,8 +2675,16 @@ def _select_rolling_test_artifacts(run, artifacts):
     return matching, None
 
 
-def _rolling_negative_evidence_needs_retry(record, run, now, force_full):
+def _rolling_evidence_needs_retry(record, run, now, force_full):
     if force_full:
+        return True
+    if record.get("retry_count", 0) >= 3:
+        return False
+    # A quota reset can consume the inspection budget even for an old run.
+    # Retry on the next refresh, including partial test results, rather than
+    # treating the time limit as proof the artifact contains no more evidence.
+    if (record.get("reason") == "collection_time_limit"
+            or "collection_time_limit" in (record.get("incomplete_reasons") or [])):
         return True
     if record.get("reason") not in {
         "missing_artifact", "expired_artifact", "artifact_outside_attempt",
@@ -2681,7 +2692,7 @@ def _rolling_negative_evidence_needs_retry(record, run, now, force_full):
     }:
         return False
     completed_at = _parse(run.get("initial_completed_at"))
-    if completed_at is None or record.get("retry_count", 0) >= 3:
+    if completed_at is None:
         return False
     return _parse(now) - completed_at < dt.timedelta(hours=24)
 
@@ -2709,6 +2720,12 @@ def build_rolling_test_evidence(
     collection_checkpoint=None,
     refresh_dates=None,
 ):
+    """Classify counted first-attempt failures using artifacts from that attempt.
+
+    Reuse evidence for unchanged attempts, but recheck refreshed runs because
+    artifacts can arrive late or expire. Only the compact classification is
+    retained; a missing artifact does not change whether the run was counted.
+    """
     config = validate_rolling_config(config)
     diagnostic_lane_ids = _rolling_diagnostic_lane_ids(config)
     active_dates = set(_rolling_dates(now, _rolling_source_retention_days(config)))
@@ -2741,15 +2758,14 @@ def build_rolling_test_evidence(
     for run in selected:
         key = _rolling_test_evidence_cache_key(run)
         cached = cached_attempts.get(key)
-        if (cached and refresh_dates is not None
-                and _day(run.get("created_at"))
-                not in _rolling_lane_refresh_dates(refresh_dates, run.get("lane_id"))
-                and not force_full
-                and cached.get("identity") == run.get("identity")
-                and cached.get("created_at") == run.get("created_at")
-                and cached.get("lane_id") == run.get("lane_id")
-                and cached.get("initial_started_at") == run.get("initial_started_at")
-                and cached.get("initial_completed_at") == run.get("initial_completed_at")):
+        carried = run.get("source_refresh") is not None
+        untouched = (not force_full and refresh_dates is not None
+                     and _day(run.get("created_at"))
+                     not in _rolling_lane_refresh_dates(refresh_dates, run.get("lane_id")))
+        if (cached and (carried or untouched) and all(
+                cached.get(field) == run.get(field) for field in (
+                    "identity", "created_at", "lane_id", "initial_started_at", "initial_completed_at"
+                ))):
             attempts[key] = cached
             cache_hits += 1
             reused_without_listing += 1
@@ -2764,10 +2780,16 @@ def build_rolling_test_evidence(
             cache_hits += 1
             continue
         if progress is None:
-            list_requests += 1
-            artifact_list_started = time.perf_counter()
-            artifacts = list_artifacts(run)
-            artifact_list_seconds += time.perf_counter() - artifact_list_started
+            if carried:
+                # The run was absent from a fresh listing and may have been
+                # deleted. It still counts as a failure, but there is no
+                # verified artifact to classify it by.
+                artifacts = []
+            else:
+                list_requests += 1
+                artifact_list_started = time.perf_counter()
+                artifacts = list_artifacts(run)
+                artifact_list_seconds += time.perf_counter() - artifact_list_started
             progress = {"run_identity": run_identity, "artifacts": artifacts, "inspections": []}
             if collection_checkpoint is not None:
                 collection_checkpoint.save(progress_name, progress)
@@ -2782,15 +2804,7 @@ def build_rolling_test_evidence(
             and _rolling_cached_artifact_identity(cached.get("artifact_identity")) == artifact_identity
             and cached.get("initial_started_at") == run.get("initial_started_at")
             and cached.get("initial_completed_at") == run.get("initial_completed_at")
-            and (
-                cached.get("kind") == "test"
-                or not _rolling_negative_evidence_needs_retry(
-                    cached,
-                    run,
-                    now,
-                    force_full,
-                )
-            )
+            and not _rolling_evidence_needs_retry(cached, run, now, force_full)
         ):
             attempts[key] = {**cached, "artifact_identity": artifact_identity}
             if collection_checkpoint is not None:
@@ -3630,9 +3644,13 @@ def _run_collector_command(
         except Exception as exc:
             error, detail, category = exc, _collector_redact(str(exc)), "unexpected"
         else:
-            detail = _collector_failure_detail(result)
-            category = ("success" if getattr(result, "returncode", 0) == 0 else
-                        "transient" if _is_transient_collector_failure(detail) else "permanent")
+            if result.returncode == 0:
+                # Successful stdout can be an entire result archive. Only
+                # inspect it as text when the command actually fails.
+                detail, category = "", "success"
+            else:
+                detail = _collector_failure_detail(result)
+                category = "transient" if _is_transient_collector_failure(detail) else "permanent"
         if error is None and category == "success" and validate_result is not None:
             try:
                 validate_result(result)
@@ -3648,12 +3666,13 @@ def _run_collector_command(
             "stderr_excerpt": _collector_excerpt(detail)
             if category != "success" else "", "delay_seconds": 0, "delay_source": None,
         })
-        delay, delay_source = _collector_retry_delay(detail, attempt, random, wall_clock)
-        if category == "transient" and attempt < max_attempts and delay < end - monotonic():
-            history[-1]["delay_seconds"] = delay
-            history[-1]["delay_source"] = delay_source
-            sleep(delay)
-            continue
+        if category == "transient" and attempt < max_attempts:
+            delay, delay_source = _collector_retry_delay(detail, attempt, random, wall_clock)
+            if delay < end - monotonic():
+                history[-1]["delay_seconds"] = delay
+                history[-1]["delay_source"] = delay_source
+                sleep(delay)
+                continue
         _collector_diagnostics(command_runner, history, category != "success", diagnostics)
         if error is not None:
             error.provider_attempts = history
@@ -4630,10 +4649,19 @@ def collect_rolling_report(
     expected_source=None,
     source_seed="explicit_source_state",
     resolved_config=None,
+    require_incremental=False,
 ):
-    """Collect, compute, render, and validate a rolling report without publishing it."""
+    """Collect and validate a report without publishing it.
+
+    ``resolved_config`` names concrete lanes after release-branch discovery.
+    ``source_state_path`` supplies observations that can be reused and receives
+    the updated state. The checkpoint is different: it records progress within
+    this invocation, using a frozen copy of its inputs so a retry resumes the
+    same collection instead of starting with partly refreshed inputs.
+    """
     started = time.monotonic()
     config = validate_rolling_config(resolved_config) if resolved_config is not None else load_rolling_config_from_prompt(prompt_path)
+    configure_repository(config)
     execution_source = _rolling_execution_source(
         prompt_path,
         require_clean=verify_clean_source,
@@ -4723,6 +4751,11 @@ def collect_rolling_report(
     dates = refresh["dates"]
     lane_dates = refresh["lane_dates"]
     pr_dates = refresh["pr_dates"]
+    if require_incremental:
+        full_dates = _rolling_dates(now, _rolling_source_retention_days(config))
+        if pr_dates == full_dates and all(days == full_dates for days in lane_dates.values()):
+            raise ValueError("refresh would rebuild all CI history; use an explicit manual rebuild "
+                             "or restore a compatible seed with retained dates")
     command_counts = defaultdict(int)
     def tracked_command_runner(command, **kwargs):
         command_counts[tuple(command)] += 1
@@ -5555,10 +5588,11 @@ def select_rolling_refresh(config, now, source_state=None, force_full=False):
     retry_dates = set()
     if compatible and mode in ("incremental", "weekly-recheck"):
         for record in source_state.get("records") or []:
-            if not record.get("counted") or record.get("initial_conclusion") != "failure":
+            if (not record.get("counted") or record.get("initial_conclusion") != "failure"
+                    or record.get("source_refresh")):
                 continue
             cached = prior_evidence["attempts"].get(_rolling_test_evidence_cache_key(record))
-            if cached and _rolling_negative_evidence_needs_retry(cached, record, now, False):
+            if cached and _rolling_evidence_needs_retry(cached, record, now, False):
                 retry_dates.add(_day(record.get("created_at")))
     retry_dates.intersection_update(full_dates)
     recent_dates = incremental_dates | unfinished_dates | retry_dates

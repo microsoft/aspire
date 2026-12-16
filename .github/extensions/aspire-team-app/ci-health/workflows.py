@@ -27,10 +27,12 @@ import sources
 EVENTS = ("push", "schedule")
 
 
-def _gh_json(path, runner, valid_page):
+def _gh_json(path, runner, valid_page, *, validate_pages=None):
     def validate(pages):
         if not pages or any(not isinstance(page, dict) or not valid_page(page) for page in pages):
             raise ValueError("GitHub workflow listing response has invalid pages")
+        if validate_pages is not None:
+            validate_pages(pages)
 
     return health._run_collector_json(
         ["gh", "api", "--paginate", "--slurp", path], runner, expected_type=list, validate=validate)
@@ -91,14 +93,23 @@ def _runs_for_day(repository, event, day, runner):
     whole window silently drops runs; a single day stays well under the cap. Each page
     reports the query's total: {"total_count": 412, "workflow_runs": [...]}.
     """
+    def validate(pages):
+        total = pages[0]["total_count"]
+        runs = [run for page in pages for run in page["workflow_runs"]]
+        if len(runs) != total:
+            raise ValueError(f"{repository} {event} runs on {day}: listed {len(runs)} of {total}")
+        # New runs can shift pagination while GitHub is listing an active day.
+        # Matching counts alone do not detect a duplicate replacing a missing run.
+        if (any(page["total_count"] != total for page in pages)
+                or any(not isinstance(run, dict) or type(run.get("id")) is not int for run in runs)
+                or len({run["id"] for run in runs}) != total):
+            raise ValueError(f"{repository} {event} runs on {day}: inconsistent pages")
+
     pages = _gh_json(
         f"/repos/{repository}/actions/runs?event={event}&created={day}&per_page=100", runner,
-        lambda page: isinstance(page.get("workflow_runs"), list) and type(page.get("total_count")) is int)
-    runs = [run for page in pages for run in page["workflow_runs"]]
-    total = pages[0]["total_count"] if pages else 0
-    if len(runs) != total:
-        raise ValueError(f"{repository} {event} runs on {day}: listed {len(runs)} of {total}")
-    return runs
+        lambda page: isinstance(page.get("workflow_runs"), list) and type(page.get("total_count")) is int,
+        validate_pages=validate)
+    return [run for page in pages for run in page["workflow_runs"]]
 
 
 def collect(repository, days, runner=subprocess.run, now=None):

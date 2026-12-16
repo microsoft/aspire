@@ -1,12 +1,20 @@
-"""Portable GitHub-only source state for Aspire Team App collections."""
+"""Read, write, and merge the portable GitHub-only collector cache.
+
+The local cache and the public seed serve different purposes. The seed lets
+readers skip already observed GitHub runs without sharing local-only fields,
+Azure DevOps records, or raw artifacts. Readers validate the envelope and
+per-lane compatibility before mixing it with their local observations.
+"""
 
 import gzip
+from http.client import HTTPException
 import io
 import json
 import os
 import re
 import subprocess
 import urllib.request
+from urllib.error import HTTPError
 import zlib
 from datetime import date
 from pathlib import Path
@@ -19,6 +27,8 @@ from shared_json_store import _digest, _encoded
 BRANCH = "ci-health-data"
 FILENAME = "ci-health-seed.json.gz"
 SCHEMA = 2
+# Bound both transfers and expanded JSON: a small gzip can expand far beyond
+# the download budget. Row limits also bound the work of validation and merging.
 MAX_COMPRESSED_BYTES = 16 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024 * 1024
 MAX_RECORDS = 100_000
@@ -37,7 +47,8 @@ _EVIDENCE_FIELDS = (
     "failed_test_cases_lower_bound", "incomplete_reasons",
 )
 _REASONS = frozenset("""
-    archive_entry_limit archive_size_limit archive_uncompressed_size_limit artifact_outside_attempt
+    archive_entry_limit archive_entry_size_limit archive_size_limit archive_uncompressed_size_limit
+    artifact_outside_attempt
     collection_time_limit expired_artifact malformed_archive malformed_result missing_artifact
     missing_attempt_window no_failed_test no_recognized_result_files structured_failed_test
     unverifiable_provenance
@@ -175,7 +186,7 @@ def _trim_state(state, days):
             "evidence": health._rolling_test_evidence_cache(_attempts(state, (*records, *pr_records)))}
 
 
-def decode(raw, config, now):
+def decode(raw, config, now, *, reuse_compatible=False):
     envelope = json.loads(raw)
     if (not isinstance(envelope, dict)
             or set(envelope) != {"schema_version", "identity", "collected_at", "state", "sha256"}
@@ -184,52 +195,86 @@ def decode(raw, config, now):
         raise ValueError("unsupported published seed schema")
     if envelope["sha256"] != _digest({k: v for k, v in envelope.items() if k != "sha256"}):
         raise ValueError("published seed checksum mismatch")
-    if envelope["identity"] != identity(config):
+    current = identity(config)
+    previous = envelope["identity"]
+    if previous != current and not reuse_compatible:
         raise ValueError("published seed collection identity does not match")
+    if (previous.keys() != current.keys()
+            or previous["repository"] != current["repository"]
+            or previous["source"].keys() != current["source"].keys()
+            or previous["source"]["evidence_parser_version"] != current["source"]["evidence_parser_version"]):
+        raise ValueError("published seed collection identity cannot be migrated")
+    prior_pr = previous["source"]["pr_ci"]
     collected_at = _timestamp(envelope["collected_at"])
     if collected_at > now:
         raise ValueError("published seed cutoff is invalid")
     state = envelope["state"]
     if (state["schema_version"] != health.ROLLING_SOURCE_STATE_SCHEMA_VERSION
-            or health._rolling_shared_identity(state["identity"]) != envelope["identity"]["source"]):
+            or health._rolling_shared_identity(state["identity"]) != previous["source"]):
         raise ValueError("published seed source state is incompatible")
     lanes = state["identity"]["lanes"]
     if (not lanes or len({lane["id"] for lane in lanes}) != len(lanes)
             or any(lane != _project_lane(lane) or lane["provider"] != sources.GITHUB
                    or not sources._matches(r"[a-z0-9][a-z0-9-]{0,127}", lane["id"])
-                   or lane["id"] == config["pr_ci"]["id"] or not sources._workflow(lane["workflow"])
+                   or lane["id"] == prior_pr["id"] or not sources._workflow(lane["workflow"])
                    or not sources._matches(r"[a-z_]+", lane["event"]) or lane["event"] == "pull_request"
                    or not sources._branch(lane["branch"]) or type(lane["diagnostics"]) is not bool for lane in lanes)):
         raise ValueError("published seed contains an invalid GitHub lane identity")
-    retained = set(health._rolling_dates(envelope["collected_at"], health._rolling_source_retention_days(config)))
+    # Validate dates against the snapshot's old window, not the new settings.
+    # Check only dates present in the payload; never allocate a range from untrusted settings.
+    retention_config = {**previous["source"], "history_retention_days": previous["history_retention_days"]}
+    for key in ("rolling_window_days", "graph_history_days", "history_retention_days"):
+        if not _integer(retention_config[key]):
+            raise ValueError("published seed contains invalid retention settings")
+    retention = health._rolling_source_retention_days(retention_config)
+
+    def retained_date(day):
+        parsed = date.fromisoformat(day)
+        return parsed.isoformat() == day and 0 <= (collected_at.date() - parsed).days < retention
+
     for field in ("complete_dates", "pr_ci_complete_dates"):
-        if not isinstance(state[field], list) or not set(state[field]) <= retained:
+        if not isinstance(state[field], list) or not all(map(retained_date, state[field])):
             raise ValueError("published seed contains coverage dates outside its retention window")
-    if not isinstance(state["date_observed_at"], dict) or not set(state["date_observed_at"]) <= retained:
+    if not isinstance(state["date_observed_at"], dict) or not all(map(retained_date, state["date_observed_at"])):
         raise ValueError("published seed contains observation dates outside its retention window")
     for observed in state["date_observed_at"].values():
         if observed is not None and _timestamp(observed) > collected_at:
             raise ValueError("published seed has a future date observation")
-    _validate_records(state, {lane["id"]: lane for lane in lanes}, config["pr_ci"], collected_at, retained)
+    retained = set(state["complete_dates"]) | set(state["pr_ci_complete_dates"])
+    _validate_records(state, {lane["id"]: lane for lane in lanes}, prior_pr, collected_at, retained)
     # No URL fields are portable; every generated run URL is a github.com link.
     if state != github_state(state):
         raise ValueError("published seed contains fields outside the GitHub data allowlist")
-    health._validate_rolling_source_state(state, config, now=envelope["collected_at"])
+    health._validate_rolling_source_state(state, {"pr_ci": prior_pr}, now=envelope["collected_at"])
     full = state["last_full_reconciliation"]
     if full != date.fromisoformat(full).isoformat() or full > collected_at.date().isoformat():
         raise ValueError("published seed reconciliation date is invalid")
-    return collected_at, _trim_state(
-        state, health._rolling_dates(now.isoformat(), health._rolling_source_retention_days(config)))
+    if reuse_compatible:
+        # The planner compares delivery lanes individually after branch discovery.
+        # If PR CI changed, backfill just that population, not the delivery lanes.
+        state["identity"] = {**current["source"], "lanes": lanes}
+        if prior_pr != current["source"]["pr_ci"]:
+            state["pr_ci_records"] = []
+            state["pr_ci_complete_dates"] = []
+    state = _trim_state(state, health._rolling_dates(now.isoformat(), health._rolling_source_retention_days(config)))
+    if reuse_compatible:
+        state["seed_lane_coverage"] = {
+            lane["id"]: {"dates": state["complete_dates"], "last_full": full} for lane in lanes
+        }
+        state["seed_lane_coverage"][config["pr_ci"]["id"]] = {
+            "dates": state["pr_ci_complete_dates"], "last_full": full
+        }
+    return collected_at, state
 
 
-def read_bytes(data, config, now):
+def read_bytes(data, config, now, *, reuse_compatible=False):
     if len(data) > MAX_COMPRESSED_BYTES:
         raise ValueError("published seed exceeds the compressed size limit")
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
         raw = stream.read(MAX_JSON_BYTES + 1)
     if len(raw) > MAX_JSON_BYTES:
         raise ValueError("published seed exceeds the uncompressed size limit")
-    return decode(raw, config, now)
+    return decode(raw, config, now, reuse_compatible=reuse_compatible)
 
 
 def file_bytes(path):
@@ -257,10 +302,18 @@ def _download(url):
     return data
 
 
-def get(config, now, *, repository=None, branch=None):
+class SeedReadError(ValueError):
+    """Transport or HTTP failure, as distinct from an invalid seed payload."""
+
+    def __init__(self, repository, branch, cause):
+        super().__init__(f"could not read published seed from {repository}@{branch}: {cause}")
+        self.status = cause.code if isinstance(cause, HTTPError) else None
+
+
+def get(config, now, *, repository=None, branch=None, reuse_compatible=False):
     override = os.environ.get("ASPIRE_CI_SEED_FILE")
     if override:
-        return read_bytes(file_bytes(override), config, now)
+        return read_bytes(file_bytes(override), config, now, reuse_compatible=reuse_compatible)
     repository, branch = location(repository, branch)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise ValueError("invalid published seed repository; expected owner/name")
@@ -268,9 +321,11 @@ def get(config, now, *, repository=None, branch=None):
     url = f"https://raw.githubusercontent.com/{repository}/refs/heads/{quote(branch, safe='/')}/{FILENAME}"
     try:
         data = _download(url)
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"could not read published seed from {repository}@{branch}: {exc}") from exc
-    return read_bytes(data, config, now)
+    except (OSError, HTTPException) as exc:
+        if isinstance(exc, HTTPError):
+            exc.close()
+        raise SeedReadError(repository, branch, exc) from exc
+    return read_bytes(data, config, now, reuse_compatible=reuse_compatible)
 
 
 def _newer_rows(remote_rows, cached_rows, remote, cached, published_at, local_at, retained):

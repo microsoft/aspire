@@ -1,18 +1,18 @@
-"""Tests for the parts of the CI health collector this extension adds.
+"""Tests for CI health collection, reporting, and lane caching."""
 
-Run from this directory: python3 -m unittest -v
-"""
-
+import copy
 import datetime as dt
 import json
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import ci_health as health
 import rolling_pages as pages
 import run
+from shared_json_store import SharedJsonStore
 
 
 def _period(passed, failed):
@@ -139,6 +139,22 @@ class LanePageTests(unittest.TestCase):
         self.assertIn('id="lane-pr"', html)
         self.assertNotIn('id="lane-github-ci-main"', html)
 
+    def test_pr_ci_legend_does_not_count_cancelled_reruns_as_still_failing(self):
+        html = pages.render_lane_html(self.REPORT, "github-pr-ci")
+
+        self.assertIn("not recovered (daily share)", html)
+
+    def test_lane_status_preserves_days_with_missing_coverage(self):
+        report = copy.deepcopy(self.REPORT)
+        lane = report["delivery"]["github-actions"][0]
+        missing = lane["daily"][-1]
+        missing["outcome"] = None
+
+        status = next(row for row in pages.lane_statuses(report) if row["id"] == lane["id"])
+
+        self.assertEqual(status["daily"][-1], {"date": missing["date"], "passed": None, "failed": None,
+                                              "partial": missing["partial"]})
+
     def test_unknown_lane_is_an_error(self):
         with self.assertRaises(KeyError):
             pages.render_lane_html(self.REPORT, "github-ci-release-missing")
@@ -211,6 +227,48 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(health._rolling_lane_url(config["lanes"][0]),
                          "https://github.com/dotnet/aspire-samples/actions/workflows/ci.yml"
                          "?query=event%3Apush+branch%3Amain")
+
+    def test_direct_collection_uses_the_repository_in_its_configuration(self):
+        config = self.other_repository()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prompt = root / "config.json"
+            prompt.write_text(json.dumps(config), encoding="utf-8")
+
+            def verify_repository(*args, **kwargs):
+                self.assertEqual(health.github_repository(), "dotnet/aspire-samples")
+                return "actual"
+
+            # Stop at the execution-bundle gate before collection sends any provider requests.
+            with patch.object(health, "_rolling_execution_source", side_effect=verify_repository), \
+                    self.assertRaisesRegex(ValueError, "execution bundle changed"):
+                health.collect_rolling_report(prompt, root, "2026-12-14T12:00:00Z", None,
+                                              "chart.png", "data.json", expected_source="expected")
+
+    def test_repository_with_punctuation_can_round_trip_its_cache(self):
+        dataset = run._dataset("Example/My_repo.Name")
+        identity = {"repository": "Example/My_repo.Name"}
+        with tempfile.TemporaryDirectory() as directory:
+            store = SharedJsonStore(directory)
+            store.write(dataset, identity, {"example": True}, expected_digest=None)
+            self.assertEqual(store.read(dataset, identity)["payload"], {"example": True})
+
+    def test_prune_keeps_current_canvas_report_and_ignores_unrelated_siblings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current = root / "20261210T000000Z-team-canvas"
+            latest = root / "20261214T000000Z-team-canvas"
+            older = root / "20261213T000000Z-team-canvas"
+            unrelated = root / "backup-team-canvas"
+            standalone = root / "standalone"
+            for path in (current, latest, older, unrelated, standalone):
+                path.mkdir()
+
+            run._prune(standalone, keep=2)
+            self.assertTrue(older.is_dir())
+            run._prune(current, keep=2)
+
+            self.assertEqual(set(root.iterdir()), {current, latest, unrelated, standalone})
 
     def test_other_repository_report_passes_validation(self):
         # Without explicit diagnostics lanes, failure evidence comes from diagnostics_lane in

@@ -1,4 +1,9 @@
-"""Compile repository source definitions into the collector's lane configuration."""
+"""Resolve source definitions into concrete, non-overlapping run populations.
+
+A source names a GitHub workflow or Azure DevOps pipeline. A lane pairs it
+with a specific branch. Keep discovery separate from compilation so a newly
+discovered release branch adds a lane without changing the others' identities.
+"""
 
 import hashlib
 import json

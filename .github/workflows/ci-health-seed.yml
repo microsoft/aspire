@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 */3 * * *'
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild all history instead of reusing the published snapshot
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -19,8 +24,16 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Collect and publish GitHub-only seed
         env:
           GH_TOKEN: ${{ github.token }}
           CI_HEALTH_RATE_LIMIT_WAIT_SECONDS: '18000'
-        run: python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py --out-dir artifacts/ci-health-seed --publish
+          REBUILD_SEED: ${{ inputs.rebuild }}
+        run: |
+          args=(--out-dir artifacts/ci-health-seed --publish)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REBUILD_SEED" == true ]]; then
+            args+=(--rebuild)
+          fi
+          python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py "${args[@]}"

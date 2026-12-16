@@ -786,7 +786,8 @@ def _daily_chart(lane, *, with_trend=False):
         outcome = row["outcome"]
         if outcome is not None and outcome["evaluated"]:
             passed = (rate_bottom - _TOP) * outcome["passed"] / outcome["evaluated"]
-            # PR bars split first-try failures into "fixed by rerun" and "still failing".
+            # The unrecovered PR segment includes canceled or unfinished reruns,
+            # not just runs whose final conclusion was failure.
             recovered_count = outcome.get("recovered", 0)
             recovered = (rate_bottom - _TOP) * recovered_count / outcome["evaluated"]
             failed = (rate_bottom - _TOP) - passed - recovered
@@ -1036,7 +1037,7 @@ def _pr_section(pr, report):
             '<p class="sub legend">Pull-request runs, a separate population from rolling CI &middot; '
             '<span class="key passed"></span>green first try '
             '<span class="key recovered"></span>fixed by rerun '
-            '<span class="key failed"></span>still failing (daily share) &middot; '
+            '<span class="key failed"></span>not recovered (daily share) &middot; '
             '<span class="key first-key"></span>7-day first-try rate</p>'
             + card + '</section>')
 
@@ -1429,9 +1430,14 @@ def _status_word(label):
 
 
 def _daily(lane):
-    return [{"date": day["date"], "passed": day["outcome"]["passed"],
-             "failed": day["outcome"]["failed"], "partial": day.get("partial", False)}
-            for day in lane.get("daily", [])[-14:]]
+    # No coverage is different from a covered day with zero runs.
+    rows = []
+    for day in lane.get("daily", [])[-14:]:
+        outcome = day["outcome"]
+        rows.append({"date": day["date"], "passed": outcome["passed"] if outcome is not None else None,
+                     "failed": outcome["failed"] if outcome is not None else None,
+                     "partial": day.get("partial", False)})
+    return rows
 
 
 def _runs(lane, count=10):

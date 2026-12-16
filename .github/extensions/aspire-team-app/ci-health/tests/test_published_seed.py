@@ -10,13 +10,15 @@ import time
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
+import zipfile
 
 import ci_health as health
 import publish_seed
 import published_seed as seed
 import run
 import sources
-from shared_json_store import SharedJsonStore, _digest
+from shared_json_store import SharedJsonStore, StoreConflict, _digest
 
 
 class PublishedSeedTests(unittest.TestCase):
@@ -97,6 +99,64 @@ class PublishedSeedTests(unittest.TestCase):
         content.pop("sha256")
         with self.assertRaisesRegex(ValueError, "allowlist"):
             seed.decode(json.dumps({**content, "sha256": _digest(content)}), self.config, self.now)
+
+    def test_seed_accepts_evidence_that_hit_the_archive_entry_size_limit(self):
+        attempt = self.state["evidence"]["attempts"]["github:1:1"]
+        attempt.update(kind="other", reason="archive_entry_size_limit", failed_test_cases=0)
+        raw = seed.encode(self.config, self.OLDER, self.state)
+
+        _, decoded = seed.decode(raw, self.config, self.now)
+
+        self.assertEqual(decoded["evidence"]["attempts"]["github:1:1"]["reason"], "archive_entry_size_limit")
+
+    def test_carried_failure_keeps_matching_evidence_without_listing_artifacts(self):
+        record = health.carry_rolling_unverified(self.state["records"][0], self.dates[-2], self.NOW)
+        key = "github:1:1"
+        expected = self.state["evidence"]["attempts"][key]
+
+        def unavailable(_):
+            self.fail("a carried-forward run should not request artifacts")
+
+        for cache in (self.state["evidence"], None):
+            with self.subTest(cached=cache is not None):
+                diagnostics, result = health.build_rolling_test_evidence(
+                    [record], self.config, self.NOW, cache, unavailable, unavailable, force_full=True)
+                actual = result["attempts"][key]
+                self.assertEqual(diagnostics["runs"][0]["failure_evidence"], actual)
+                if cache is not None:
+                    self.assertEqual(actual, expected)
+                else:
+                    self.assertEqual((actual["kind"], actual["reason"]), ("other", "missing_artifact"))
+
+    def test_artifact_inspection_retries_after_a_quota_wait_exhausts_the_budget(self):
+        record = self.state["records"][0]
+        timestamp = record["created_at"]
+        artifact = {"id": 10, "name": "logs-linux", "created_at": timestamp}
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("results.trx", f'<TestRun><UnitTestResult outcome="Failed" '
+                             f'startTime="{timestamp}" /></TestRun>')
+        artifact["size_in_bytes"] = len(archive.getvalue())
+
+        clock = 0
+
+        def download(*_):
+            nonlocal clock
+            clock = 201
+            return archive.getvalue()
+
+        def inspect(cache, downloader):
+            return health.build_rolling_test_evidence(
+                [record], self.config, self.NOW, cache, lambda _: [artifact], downloader)[1]
+
+        with patch.object(health.time, "monotonic", side_effect=lambda: clock):
+            initial = inspect(None, download)
+            self.assertEqual(initial["attempts"]["github:1:1"]["reason"], "collection_time_limit")
+            refresh = health.select_rolling_refresh(self.config, self.NOW, {**self.state, "evidence": initial})
+            self.assertIn(timestamp[:10], refresh["selection"]["negative_evidence_retry_dates"])
+            result = inspect(initial, lambda *_: archive.getvalue())["attempts"]["github:1:1"]
+
+        self.assertEqual((result["kind"], result["failed_test_cases"]), ("test", 1))
 
     def test_newer_github_seed_keeps_azure_records_and_refreshes_incrementally(self):
         local = {"now": self.OLDER, "state": self.state}
@@ -233,6 +293,107 @@ class PublishedSeedTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"radical/aspire@ci-health-data: HTTP Error 404"):
                 seed.get(self.config, self.now)
 
+    def test_scheduled_read_failure_retries_once_without_collecting_or_publishing(self):
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "schedule",
+               "GITHUB_REPOSITORY": "microsoft/aspire"}
+        for error in (TimeoutError("timed out"), HTTPError("", 503, "unavailable", {}, io.BytesIO()),
+                      HTTPError("", 403, "forbidden", {}, io.BytesIO())):
+            with self.subTest(error=error), TemporaryDirectory(dir=".") as directory, \
+                    patch.dict(os.environ, env, clear=True), \
+                    patch.object(seed, "_download", side_effect=error) as download, \
+                    patch.object(sources, "discover", side_effect=AssertionError("started collection")), \
+                    patch("sys.stderr"), \
+                    patch.object(publish_seed, "publish") as publish:
+                with self.assertRaisesRegex(ValueError, "could not read published seed"):
+                    publish_seed.main(["--out-dir", directory, "--publish"])
+                self.assertEqual(download.call_count, 2)
+                publish.assert_not_called()
+
+    def test_raw_404_only_bootstraps_if_git_confirms_missing_branch(self):
+        error = HTTPError("", 404, "not found", {}, io.BytesIO())
+        for status in (0, 2, 128):
+            with self.subTest(status=status), patch.object(seed, "_download", side_effect=error), \
+                    patch.object(publish_seed.subprocess, "run", return_value=subprocess.CompletedProcess(
+                        [], status, stdout=f"{'a' * 40}\trefs/heads/{seed.BRANCH}\n" if status == 0 else "",
+                        stderr="unavailable" if status == 128 else "")), patch("sys.stderr"), \
+                    patch.dict(os.environ, {}, clear=True):
+                if status == 2:
+                    prior, reason = publish_seed._load_prior_state(self.config, self.now, "microsoft/aspire", False)
+                    self.assertIsNone(prior)
+                    self.assertIn("bootstrap", reason)
+                else:
+                    with self.assertRaises(ValueError):
+                        publish_seed._load_prior_state(self.config, self.now, "microsoft/aspire", False)
+
+    def test_retention_change_and_changed_lane_reuse_other_lanes_and_pr_dates(self):
+        old_config = sources.compile_config(publish_seed.github_config(self.raw_config))
+        config = copy.deepcopy(old_config)
+        changed = next(lane for lane in config["lanes"] if lane["id"] != self.github)
+        changed["event"] = "schedule" if changed["event"] != "schedule" else "push"
+        config["history_retention_days"] = 91
+        response = gzip.compress(seed.encode(old_config, self.OLDER, self.state))
+        with patch.dict(os.environ, {}, clear=True), patch.object(seed, "_download", return_value=response):
+            prior, _ = publish_seed._load_prior_state(config, self.now, "microsoft/aspire", False)
+        refresh = health.select_rolling_refresh(config, self.NOW, prior)
+        self.assertEqual(refresh["selection"]["full_history_lanes"], [changed["id"]])
+        self.assertEqual(refresh["lane_dates"][self.github], ["2026-09-15", *self.dates[-3:]])
+        self.assertEqual(refresh["pr_dates"], refresh["lane_dates"][self.github])
+        self.assertEqual([row["id"] for row in prior["records"]], [1])
+        self.assertIn("github:1:1", prior["evidence"]["attempts"])
+
+    def test_pr_workflow_change_reuses_delivery_history(self):
+        config = copy.deepcopy(self.config)
+        config["pr_ci"]["workflow"] = "replacement.yml"
+        response = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
+        with patch.dict(os.environ, {}, clear=True), patch.object(seed, "_download", return_value=response):
+            prior, _ = publish_seed._load_prior_state(config, self.now, "microsoft/aspire", False)
+        config["lanes"] = [lane for lane in config["lanes"] if lane["provider"] == sources.GITHUB]
+        refresh = health.select_rolling_refresh(config, self.NOW, prior)
+        self.assertEqual(refresh["lane_dates"][self.github], self.dates[-3:])
+        self.assertEqual(refresh["pr_dates"], self.dates)
+        self.assertEqual(prior["pr_ci_records"], [])
+        self.assertIn("github:1:1", prior["evidence"]["attempts"])
+
+    def test_unknown_seed_schema_does_not_start_collection(self):
+        envelope = json.loads(seed.encode(self.config, self.OLDER, self.state))
+        del envelope["sha256"]
+        envelope["schema_version"] += 1
+        response = gzip.compress(json.dumps({**envelope, "sha256": _digest(envelope)}).encode())
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "schedule",
+               "GITHUB_REPOSITORY": "microsoft/aspire"}
+        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, env, clear=True), \
+                patch.object(seed, "_download", return_value=response) as download, \
+                patch.object(sources, "discover", side_effect=AssertionError("started collection")), \
+                patch.object(publish_seed, "publish") as publish:
+            with self.assertRaisesRegex(ValueError, "unsupported published seed schema"):
+                publish_seed.main(["--out-dir", directory, "--publish"])
+            download.assert_called_once()
+            publish.assert_not_called()
+
+    def test_rebuild_flag_is_only_accepted_on_manual_dispatch(self):
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "microsoft/aspire",
+               "GITHUB_EVENT_NAME": "schedule"}
+        with patch.dict(os.environ, env, clear=True), patch("sys.stderr"), self.assertRaises(SystemExit):
+            publish_seed.main(["--out-dir", "not-written", "--publish", "--rebuild"])
+        with patch.dict(os.environ, {**env, "GITHUB_EVENT_NAME": "workflow_dispatch"}, clear=True), \
+                patch.object(publish_seed, "collect", side_effect=ValueError("started manual collection")):
+            with self.assertRaisesRegex(ValueError, "started manual collection"):
+                publish_seed.main(["--out-dir", "not-written", "--publish", "--rebuild"])
+
+    def test_scheduled_run_refuses_a_seed_with_no_retained_dates(self):
+        response = gzip.compress(seed.encode(self.config, self.OLDER, self.state))
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "schedule",
+               "GITHUB_REPOSITORY": "microsoft/aspire"}
+        with TemporaryDirectory(dir=".") as directory, patch.dict(os.environ, env, clear=True), \
+                patch.object(run, "_now", return_value=self.now + health.dt.timedelta(days=100)), \
+                patch.object(seed, "_download", return_value=response), \
+                patch.object(sources, "discover", return_value=({}, None)), \
+                patch.object(publish_seed.GitHubQuota, "__call__", side_effect=AssertionError("started collection")), \
+                patch.object(publish_seed, "publish") as publish:
+            with self.assertRaisesRegex(ValueError, "would rebuild all CI history"):
+                publish_seed.main(["--out-dir", directory, "--publish"])
+            publish.assert_not_called()
+
     def test_count_limit_applies_before_records_are_exposed(self):
         raw = seed.encode(self.config, self.OLDER, self.state)
         for limit in ("MAX_RECORDS", "MAX_EVIDENCE"):
@@ -292,6 +453,83 @@ class PublishedSeedTests(unittest.TestCase):
             with patch.object(run, "_now", return_value=self.now):
                 publish_seed.main(args)
             publish.assert_called_once_with(data, "fork")
+
+    def test_publish_replaces_local_data_branch_with_only_the_latest_seed(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo = root / "checkout"
+            remote = root / "remote"
+            subprocess.run(["git", "--no-pager", "init", "-q", repo], check=True)
+            subprocess.run(["git", "--no-pager", "init", "-q", "--bare", remote], check=True)
+            env = {**os.environ, "PYTHONPATH": str(Path(publish_seed.__file__).parent),
+                   "GITHUB_ACTIONS": "true"}
+
+            def git(*args):
+                return subprocess.check_output(["git", "--no-pager", "--git-dir", remote, *args])
+
+            for data in (gzip.compress(b"previous seed"), gzip.compress(b"latest seed")):
+                subprocess.run(
+                    [sys.executable, "-c",
+                     "import sys, publish_seed; publish_seed.publish(sys.stdin.buffer.read(), sys.argv[1])",
+                     str(remote)],
+                    input=data, cwd=repo, env=env, check=True, capture_output=True)
+
+            ref = f"refs/heads/{seed.BRANCH}"
+            self.assertEqual(git("rev-list", "--count", ref).strip(), b"1")
+            self.assertEqual(git("ls-tree", "--name-only", ref).decode().splitlines(), [seed.FILENAME])
+            self.assertEqual(git("show", f"{ref}:{seed.FILENAME}"), data)
+
+    def test_cache_lock_blocks_a_live_writer_and_releases_when_it_dies(self):
+        with TemporaryDirectory() as directory:
+            store = SharedJsonStore(directory)
+            dataset, identity = "ci-health", {"repository": "example/repo"}
+            child = """
+import sys
+from shared_json_store import SharedJsonStore
+
+class PausedStore(SharedJsonStore):
+    def read(self, dataset, identity):
+        print("locked", flush=True)
+        sys.stdin.read()
+        return super().read(dataset, identity)
+
+PausedStore(sys.argv[1]).write("ci-health", {"repository": "example/repo"}, {"generation": 1})
+"""
+            with subprocess.Popen([sys.executable, "-c", child, directory],
+                                  env={**os.environ, "PYTHONPATH": str(Path(run.__file__).parent)},
+                                  text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as writer:
+                try:
+                    self.assertEqual(writer.stdout.readline(), "locked\n")
+                    with self.assertRaises(StoreConflict):
+                        store.write(dataset, identity, {"generation": 2})
+                finally:
+                    writer.kill()
+                    writer.wait(timeout=5)
+
+            store.write(dataset, identity, {"generation": 2})
+            self.assertEqual(store.read(dataset, identity)["payload"], {"generation": 2})
+
+    def test_legacy_cache_is_reused_after_presentation_settings_change(self):
+        payload = {"now": self.OLDER, "state": self.state,
+                   "public": {"config": self.config, "collection": {"complete": True}}}
+        # The old key included display settings even though the provider data
+        # does not depend on them.
+        legacy_config = {key: value for key, value in self.config.items() if key != "lanes"}
+        legacy_config["pr_ci"] = {key: value for key, value in self.config["pr_ci"].items()
+                                  if key != "skip_success_under_minutes"}
+        legacy_identity = {**run._identity(self.config), "config": legacy_config}
+        edited = {**self.config, "health_thresholds": {"green": 75, "orange": 55},
+                  "pr_ci": {**self.config["pr_ci"], "label": "Pull request checks"}}
+        with TemporaryDirectory() as directory:
+            store = SharedJsonStore(directory)
+            store.write(run.DATASET, legacy_identity, payload)
+
+            recovered, _, _ = run._seed(store, edited, self.now)
+            self.assertIsNotNone(recovered)
+            self.assertEqual(recovered["state"]["records"], self.state["records"])
+
+            changed_workflow = {**edited, "pr_ci": {**edited["pr_ci"], "workflow": "different.yml"}}
+            self.assertIsNone(run._seed(store, changed_workflow, self.now)[0])
 
     def test_success_cleanup_preserves_report_and_shared_seed(self):
         with TemporaryDirectory(dir=".") as directory:

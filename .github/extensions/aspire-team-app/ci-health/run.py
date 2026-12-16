@@ -33,7 +33,7 @@ import ci_health as health
 import published_seed
 import rolling_pages as pages
 import sources
-from shared_json_store import SharedJsonStore, StoreIncompatible
+from shared_json_store import SharedJsonStore, StoreConflict, StoreIncompatible
 
 DATASET = "aspire-team-ci-health"
 # Collections written by the standalone Rolling CI Health workflow use the same
@@ -41,6 +41,8 @@ DATASET = "aspire-team-ci-health"
 LEGACY_DATASET = "rolling-ci-health"
 SCAN_LIMIT = 20
 KEEP_RUNS = 5
+# Seven days lets an inactive repo keep its recent state without storing every
+# cache identity indefinitely. Cleanup never removes this run's active identity.
 STALE_CACHE_SECONDS = 7 * 24 * 60 * 60
 
 
@@ -67,13 +69,16 @@ def _dataset(repository):
 
 
 def _shared_config(config):
-    """The configuration minus its lanes. Lanes are cached independently (see
-    ci_health.select_rolling_refresh), so they are not part of the cache identity."""
-    shared = {key: value for key, value in config.items() if key != "lanes"}
+    """Identify reusable observations, not how the report presents them."""
+    # Lanes are compared individually by the collector. The primary lane
+    # selects the headline; unlike the diagnostics lane it doesn't decide
+    # which evidence to gather.
+    shared = {key: value for key, value in config.items()
+              if key not in {"lanes", "health_thresholds", "primary_lane"}}
     if isinstance(shared.get("pr_ci"), dict):
         # The duration heuristic classifies retained records, not provider inputs.
         shared["pr_ci"] = {key: value for key, value in shared["pr_ci"].items()
-                           if key != "skip_success_under_minutes"}
+                           if key not in {"label", "skip_success_under_minutes"}}
     return shared
 
 
@@ -158,13 +163,18 @@ def _gates(public, html):
             "checks": {name: "passed" if ok else "failed" for name, ok in checks.items()}}
 
 
-def _prune(root, keep):
-    """Keep the newest canvas reports."""
-    runs = sorted((path for path in root.iterdir()
-                   if path.is_dir() and path.name.endswith("-team-canvas")),
-                  key=lambda path: path.name, reverse=True)
-    for path in runs[keep:]:
-        shutil.rmtree(path, ignore_errors=True)
+def _prune(out, keep):
+    # Only canvas-owned reports have UTC timestamp names such as
+    # 20261214T183430Z-team-canvas. A standalone --out doesn't own its siblings.
+    canvas_run = re.compile(r"[0-9]{8}T[0-9]{6}Z-team-canvas")
+    if not canvas_run.fullmatch(out.name):
+        return
+    previous = sorted((path for path in out.parent.iterdir()
+                       if path != out and not path.is_symlink()
+                       and path.is_dir() and canvas_run.fullmatch(path.name)),
+                      reverse=True)
+    for path in previous[keep - 1:]:
+        shutil.rmtree(path)
 
 
 def _published_state(local, config, now):
@@ -218,16 +228,18 @@ def _cleanup(out, store, dataset, identity):
             continue
         try:
             if path in stale:
-                # A concurrent writer can refresh an old identity while this report is rendered.
-                if path.with_suffix(".lock").exists() or path.stat() != stale[path]:
-                    continue
-            if path.is_dir() and not path.is_symlink():
+                # Check and delete under the same lock as writers; keep the
+                # legacy marker check for snapshots owned by older collectors.
+                with store.lock_writes(path.parent):
+                    if not path.with_suffix(".lock").exists() and path.stat() == stale[path]:
+                        path.unlink()
+            elif path.is_dir() and not path.is_symlink():
                 shutil.rmtree(path)
             else:
                 path.unlink(missing_ok=True)
         except FileNotFoundError:
             continue
-        except OSError as exc:
+        except (OSError, StoreConflict) as exc:
             print(f"Could not prune CI health data at {path}: {exc}", file=sys.stderr)
     return {"before_bytes": before, "after_bytes": size()}
 
@@ -259,6 +271,9 @@ def run(out, config_path=None):
 
     store = SharedJsonStore()
     seed, expected_digest, seed_source = _seed(store, config, now)
+    # The public seed can warm GitHub lanes, but only the local store can supply
+    # Azure DevOps observations. Keep the local digest for the final write so
+    # another canvas instance's newer collection is not overwritten.
     merged, seed_metadata, seed_warning = _published_state(seed, config, now)
     if seed_metadata is None:
         seed_metadata = {"kind": "local_cache" if seed is not None else "none"}
@@ -324,7 +339,7 @@ def run(out, config_path=None):
                 expected_digest=expected_digest)
     summary["cleanup"] = _cleanup(out, store, dataset, identity)
     _write_json(out / "run-summary.json", summary)
-    _prune(out.parent, KEEP_RUNS)
+    _prune(out, KEEP_RUNS)
     return {"ok": True, "audit": str(out), "repository": repository, "summary": str(out / "run-summary.json"),
             "seed": seed_source, "cleanup": summary["cleanup"],
             "seconds": round(time.monotonic() - started, 1)}
