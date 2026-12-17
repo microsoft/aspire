@@ -81,7 +81,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
-        var expected = DeployCommandStrings.ResourceManager.GetString(resourceName) ?? SharedCommandStrings.ResourceManager.GetString(resourceName);
+        var expected = GetExpectedSliceError(resourceName);
 
         var result = provider.GetRequiredService<RootCommand>().Parse(arguments);
 
@@ -99,7 +99,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         // An explicit selection that normalizes to nothing must not fall back to a full deployment.
         var result = provider.GetRequiredService<RootCommand>().Parse(["deploy", "--slice", slice]);
 
-        Assert.Contains(result.Errors, error => error.Message == SharedCommandStrings.InvalidSliceName);
+        Assert.Equal(GetExpectedSliceError(nameof(SharedCommandStrings.InvalidSliceName)), Assert.Single(result.Errors).Message);
     }
 
     [Theory]
@@ -152,9 +152,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
             }
             else
             {
-                var expected = resourceName == nameof(DeployCommandStrings.SliceOptionsRequireDeploy)
-                    ? string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy")
-                    : DeployCommandStrings.ResourceManager.GetString(resourceName) ?? SharedCommandStrings.ResourceManager.GetString(resourceName);
+                var expected = GetExpectedSliceError(resourceName);
                 Assert.Equal(expected, interactionService.DisplayedErrors.Count == 0 ? error.ToString().Trim() : Assert.Single(interactionService.DisplayedErrors));
             }
         }
@@ -229,6 +227,15 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
         Assert.False(launched);
     }
+
+    private static string? GetExpectedSliceError(string resourceName) => resourceName switch
+    {
+        nameof(SharedCommandStrings.InvalidSliceName) =>
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, "--slice"),
+        nameof(DeployCommandStrings.SliceOptionsRequireDeploy) =>
+            string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy"),
+        _ => DeployCommandStrings.ResourceManager.GetString(resourceName)
+    };
 
     private static (int, JsonDocument) CreateAppHostInformation(string targetPath) => (0, JsonDocument.Parse(JsonSerializer.Serialize(new
     {

@@ -56,7 +56,7 @@ internal sealed class DeployCommand : PipelineCommandBase
 
     protected override Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken) =>
         AppHostLauncher.HasMissingSliceValue(parseResult, _sliceOption)
-            ? Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand, SharedCommandStrings.InvalidSliceName))
+            ? Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand, AppHostLauncher.GetInvalidSliceNameError(_sliceOption)))
             : base.ExecuteAsync(parseResult, cancellationToken);
 
     protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
