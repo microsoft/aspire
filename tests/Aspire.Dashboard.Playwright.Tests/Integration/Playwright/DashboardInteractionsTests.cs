@@ -1111,7 +1111,7 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
 
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task PasswordField_NativeRevealControl_IsSuppressedInsideShadowRoot()
+    public async Task PasswordField_NativeRevealControl_IsSuppressedOnlyWhenCustomToggleExists()
     {
         await RunTestAsync(async page =>
         {
@@ -1120,17 +1120,25 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
             await page.EvaluateAsync(
                 """
                 async () => {
-                    const field = document.createElement('fluent-text-input');
-                    field.id = 'password-reveal-test-field';
-                    field.setAttribute('type', 'password');
                     await customElements.whenDefined('fluent-text-input');
-                    document.body.appendChild(field);
+                    for (const [id, hasRevealToggle] of [
+                        ['secret-field', true],
+                        ['login-token-field', false]
+                    ]) {
+                        const field = document.createElement('fluent-text-input');
+                        field.id = id;
+                        field.setAttribute('type', 'password');
+                        if (hasRevealToggle) {
+                            field.setAttribute('data-aspire-secret-input', 'true');
+                        }
+                        document.body.appendChild(field);
+                    }
                 }
                 """);
 
             // Only Edge parses ::-ms-reveal. Other Chromium builds, including Playwright's bundled browser,
             // drop the rule while parsing and leave the adopted suppression sheet empty.
-            var result = await page.Locator("#password-reveal-test-field").EvaluateAsync<string>(
+            var result = await page.Locator("#secret-field").EvaluateAsync<string>(
                 """
                 field => {
                     const sheets = field.shadowRoot.adoptedStyleSheets;
@@ -1143,9 +1151,17 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
                 }
                 """);
             var expected = await page.EvaluateAsync<bool>("() => CSS.supports('selector(::-ms-reveal)')")
-                ? "input::-ms-reveal { display: none; }"
+                ? ":host([data-aspire-secret-input]) input::-ms-reveal { display: none; }"
                 : "empty-sheet-adopted";
             Assert.Equal(expected, result);
+
+            var fields = await page.EvaluateAsync<bool>(
+                """
+                () =>
+                    document.querySelector('#secret-field').hasAttribute('data-aspire-secret-input') &&
+                    !document.querySelector('#login-token-field').hasAttribute('data-aspire-secret-input')
+                """);
+            Assert.True(fields);
         });
     }
 

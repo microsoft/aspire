@@ -32,12 +32,12 @@ fluentDropdownStyleSheet.replaceSync(`
 `);
 
 // Edge adds a native reveal button to password inputs once the user types. Secret text inputs
-// render their own reveal button, so hide the native one to avoid two eye icons. The input lives in the
+// with an Aspire reveal button hide the native one to avoid two eye icons. The input lives in the
 // component's shadow root, where page-level CSS can't reach ::-ms-reveal.
 // See https://developer.mozilla.org/docs/Web/CSS/::-ms-reveal
 const fluentTextInputStyleSheet = new CSSStyleSheet();
 fluentTextInputStyleSheet.replaceSync(`
-    input::-ms-reveal {
+    :host([data-aspire-secret-input]) input::-ms-reveal {
         display: none;
     }
 `);
