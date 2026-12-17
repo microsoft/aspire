@@ -298,7 +298,8 @@ internal sealed class LogsCommand : BaseCommand
         try
         {
             using var client = TelemetryCommandHelpers.CreateApiClient(_httpClientFactory, api.ApiToken!, runId);
-            var output = await ConsoleLogSnapshotHelper.QueryAsync(client, api.BaseUrl!, resourceName, search, head ?? tail,
+            // Match the live CLI's uncapped snapshot instead of the Dashboard API's default tail.
+            var output = await ConsoleLogSnapshotHelper.QueryAsync(client, api.BaseUrl!, resourceName, search, head ?? tail ?? int.MaxValue,
                 includeHidden || resourceName is not null, fromStart: head is not null, cancellationToken);
             if (format == OutputFormat.Json)
             {

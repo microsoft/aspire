@@ -492,7 +492,7 @@ The diagnostic commands still work after the AppHost and Dashboard stop. An agen
 
 Retain existing per-application pruning, pinning, telemetry limits, and schema compatibility rules. A run ID is a handle while data is retained, not a durable archive.
 
-Console-log capture remains unchanged: logs are persisted only when their stream is viewed or exported. Historical APIs return the captured subset and cannot reconstruct lines never captured. Document this limitation in CLI help; missing console output is not evidence that nothing was logged.
+Console-log capture remains unchanged: logs are persisted only when their stream is viewed or exported. Without `--head` or `--tail`, `aspire logs --run-id` returns all matching retained console lines. Direct HTTP requests that omit `limit` still return at most the newest 200 matching lines. Neither can reconstruct lines never captured. Document this limitation in CLI help; missing console output is not evidence that nothing was logged.
 
 After an unclean shutdown, the end time can remain null. Listing metadata does not prove that the run is still active or that all telemetry was flushed. Discovery and query can race with retention; report a run-specific error if it disappears before its read lease is acquired.
 
