@@ -1,10 +1,16 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Diagnostics;
 
 internal static class WslExecutableResourceBuilderExtensions
 {
+    // Sentinel written to stdout only when `sh` inside the distribution ran the requirement script and it exited
+    // non-zero. Using an explicit marker lets the validator tell a failed check apart from wsl.exe failing before
+    // Linux starts, even when wsl.exe also writes non-fatal configuration or proxy warnings to stderr.
+    private const string RequirementFailedMarker = "__ASPIRE_WSL_REQUIREMENT_FAILED__";
+
     // Distribution boot dominates the check: a stopped distribution takes several seconds to start.
     private static readonly TimeSpan s_requirementCheckTimeout = TimeSpan.FromMinutes(1);
 
@@ -93,7 +99,7 @@ internal static class WslExecutableResourceBuilderExtensions
     /// <see cref="AddWslExecutable"/> starts.
     /// </summary>
     /// <param name="builder">The WSL executable resource builder.</param>
-    /// <param name="script">A POSIX <c>sh</c> script that exits with status 0 when the requirement is met. It should not write output.</param>
+    /// <param name="script">A POSIX <c>sh</c> script that exits with status 0 when the requirement is met.</param>
     /// <param name="failureMessage">The message to report when the requirement isn't met, including how to fix it.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <exception cref="InvalidOperationException">The resource was not created by <see cref="AddWslExecutable"/>.</exception>
@@ -119,35 +125,62 @@ internal static class WslExecutableResourceBuilderExtensions
         IResourceBuilder<ParameterResource>? distribution,
         RequiredCommandValidationContext context)
     {
-        var distributionName = await GetDistributionAsync(distribution, context.CancellationToken).ConfigureAwait(false);
+        string? distributionName;
+        try
+        {
+            distributionName = await GetDistributionAsync(distribution, context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (MissingParameterValueException)
+        {
+            // RequiredCommandValidator does not catch exceptions from validation callbacks. Defer missing required
+            // parameter failures to ExecutableCreator's argument resolution so the resource fails through the
+            // standard missing-parameter path instead of faulting BeforeResourceStartedEvent.
+            return context.Success();
+        }
+
         var distributionLabel = distributionName is null ? "Default WSL distribution" : $"WSL distribution '{distributionName}'";
 
         foreach (var requirement in resource.Annotations.OfType<WslRequirementAnnotation>())
         {
-            var (exitCode, output) = await RunRequirementScriptAsync(context.ResolvedPath, distributionName, requirement, context.CancellationToken).ConfigureAwait(false);
-            if (exitCode == 0)
+            var outcome = await RunRequirementScriptAsync(context.ResolvedPath, distributionName, requirement, context.CancellationToken).ConfigureAwait(false);
+            if (outcome.Kind == RequirementOutcomeKind.Met)
             {
                 continue;
             }
 
-            // Requirement scripts are silent, so any output comes from wsl.exe itself and explains why the script
-            // couldn't run, for example:
+            if (outcome.Kind == RequirementOutcomeKind.NotMet)
+            {
+                return context.Failure($"{distributionLabel}: {requirement.FailureMessage}");
+            }
+
+            // When the marker is absent, wsl.exe exited before the shell wrapper could complete, for example:
             //   There is no distribution with the supplied name.
             //   Error code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND
-            return context.Failure(string.IsNullOrEmpty(output)
-                ? $"{distributionLabel}: {requirement.FailureMessage}"
-                : $"{distributionLabel} couldn't run the requirement check: {output}");
+            var details = string.IsNullOrEmpty(outcome.Details)
+                ? "wsl.exe exited without diagnostic output."
+                : outcome.Details;
+
+            return context.Failure($"{distributionLabel} couldn't run the requirement check: {details}");
         }
 
         return context.Success();
     }
 
-    private static async Task<(int ExitCode, string Output)> RunRequirementScriptAsync(
+    private static async Task<RequirementCheckOutcome> RunRequirementScriptAsync(
         string wslPath,
         string? distributionName,
         WslRequirementAnnotation requirement,
         CancellationToken cancellationToken)
     {
+        // Run the requirement in a subshell so `exit`, `set -e`, or a trailing `#` comment inside the caller's
+        // script cannot skip the marker when the check evaluates to false. Positional parameters ($1, $2, ...)
+        // are inherited by the subshell.
+        var wrappedScript =
+            $"(\n{requirement.Script}\n)\n" +
+            "status=$?\n" +
+            $"if [ \"$status\" -ne 0 ]; then printf '\\n%s\\n' '{RequirementFailedMarker}'; fi\n" +
+            "exit \"$status\"";
+
         var startInfo = new ProcessStartInfo(wslPath)
         {
             RedirectStandardOutput = true,
@@ -167,7 +200,7 @@ internal static class WslExecutableResourceBuilderExtensions
         startInfo.ArgumentList.Add("--exec");
         startInfo.ArgumentList.Add("sh");
         startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add(requirement.Script);
+        startInfo.ArgumentList.Add(wrappedScript);
         startInfo.ArgumentList.Add("sh");
         foreach (var argument in requirement.Arguments)
         {
@@ -178,22 +211,77 @@ internal static class WslExecutableResourceBuilderExtensions
         timeout.CancelAfter(s_requirementCheckTimeout);
 
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start wsl.exe.");
+        Task<string>? stdoutTask = null;
+        Task<string>? stderrTask = null;
         try
         {
             // Read both streams concurrently so a full pipe buffer can't block the process.
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
+            stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
 
-            var output = string.Join(' ', $"{await stdoutTask.ConfigureAwait(false)}\n{await stderrTask.ConfigureAwait(false)}"
+            var stdout = await stdoutTask.ConfigureAwait(false);
+            var stderr = await stderrTask.ConfigureAwait(false);
+
+            if (process.ExitCode == 0)
+            {
+                return RequirementCheckOutcome.Met();
+            }
+
+            // wsl.exe can emit non-fatal warnings (for example:
+            //   wsl: A localhost proxy configuration was detected, but not mirrored into WSL...
+            //   wsl: Unknown key '...' in C:\Users\...\.wslconfig:1)
+            // even when the Linux shell ran normally. Check for the wrapper's stdout marker line rather than
+            // assuming any output means wsl.exe failed to start the shell.
+            var stdoutLines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (stdoutLines.Contains(RequirementFailedMarker, StringComparer.Ordinal))
+            {
+                return RequirementCheckOutcome.NotMet();
+            }
+
+            var output = string.Join(' ', $"{stdout}\n{stderr}"
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            return (process.ExitCode, output);
+
+            return RequirementCheckOutcome.UnableToRun(output);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
-            process.Kill(entireProcessTree: true);
-            return (-1, $"wsl.exe didn't complete the requirement check within {s_requirementCheckTimeout.TotalSeconds} seconds.");
+            TryKillProcessTree(process);
+            ObserveFault(stdoutTask);
+            ObserveFault(stderrTask);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return RequirementCheckOutcome.UnableToRun(
+                $"wsl.exe didn't complete the requirement check within {s_requirementCheckTimeout.TotalSeconds} seconds.");
         }
+    }
+
+    private static void TryKillProcessTree(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // The process exited concurrently while cancellation was being handled.
+        }
+    }
+
+    private static void ObserveFault(Task? task)
+    {
+        _ = task?.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private static async Task<string?> GetDistributionAsync(IResourceBuilder<ParameterResource>? distribution, CancellationToken cancellationToken)
@@ -212,5 +300,19 @@ internal static class WslExecutableResourceBuilderExtensions
         public string Script { get; } = script;
         public string[] Arguments { get; } = arguments;
         public string FailureMessage { get; } = failureMessage;
+    }
+
+    private enum RequirementOutcomeKind
+    {
+        Met,
+        NotMet,
+        UnableToRun
+    }
+
+    private readonly record struct RequirementCheckOutcome(RequirementOutcomeKind Kind, string? Details = null)
+    {
+        public static RequirementCheckOutcome Met() => new(RequirementOutcomeKind.Met);
+        public static RequirementCheckOutcome NotMet() => new(RequirementOutcomeKind.NotMet);
+        public static RequirementCheckOutcome UnableToRun(string details) => new(RequirementOutcomeKind.UnableToRun, details);
     }
 }
