@@ -130,6 +130,8 @@ Run IDs are unique within a Dashboard data root, across applications. This match
 
 Detached launches through `aspire start` or `aspire run --detach` forward an explicit ID as `--run-id <id>` to the child `aspire run`, before any `--` AppHost argument separator. The child CLI passes the ID through normal Dashboard configuration. Launch-profile settings may override that value; no separate run-ID environment marker forces the CLI choice. Captured startup metadata continues to use the environment handoff.
 
+For polyglot AppHosts, the CLI passes the run configuration and captured metadata to the final managed server that starts the Dashboard. Capture can overlap server preparation and SDK bootstrap; neither waits for the metadata.
+
 A requested ID:
 
 - Contains 1-64 ASCII characters: letters, digits, hyphens, or underscores, beginning and ending with a letter or digit.

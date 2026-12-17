@@ -741,6 +741,22 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
+            // Only the final server starts the Dashboard. Keep Git capture overlapped with server
+            // preparation and SDK bootstrap, but pass the metadata before this process starts.
+            var runMetadata = context.RunMetadataTask is { } metadataTask
+                ? await metadataTask.WaitAsync(cancellationToken)
+                : null;
+            if (runMetadata is not null)
+            {
+                foreach (var (key, value) in runMetadata)
+                {
+                    if (!launchSettingsEnvVars.Keys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        launchSettingsEnvVars.Add(key, value);
+                    }
+                }
+            }
+
             // Step 4: Start the AppHost server process. The linked stop CTS is the only termination
             // trigger we hand to the session; cancelling it (here or via the outer cancellationToken)
             // is how we ask the session to kill its child process. The outer cancellationToken IS
@@ -956,24 +972,25 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     return Task.CompletedTask;
                 }
 
-                async Task PrepareGuestLaunchEnvironmentAsync()
+                Task PrepareGuestLaunchEnvironmentAsync()
                 {
-                    if (context.RunMetadataTask is { } metadataTask)
+                    if (runMetadata is not null)
                     {
-                        var metadata = await metadataTask.WaitAsync(appHostSystemToken);
                         var metadataEnvironment = CreateGuestEnvironmentVariables(
-                            metadata,
+                            runMetadata,
                             launchProfileEnvironmentVariables,
                             certEnvVars,
                             defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
                             args: context.UnmatchedTokens);
                         // Preserve profile precedence without resetting certificate bundles or other
                         // runtime setup that has already modified the guest environment.
-                        foreach (var key in metadata.Keys)
+                        foreach (var key in runMetadata.Keys)
                         {
                             environmentVariables[key] = metadataEnvironment[key];
                         }
                     }
+
+                    return Task.CompletedTask;
                 }
 
                 // Pass appHostSystemToken so a fatal backchannel failure (or user cancellation, since
