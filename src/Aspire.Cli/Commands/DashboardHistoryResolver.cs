@@ -52,7 +52,7 @@ internal sealed class DashboardHistoryResolver(
             GetDashboardInfoResponse? info;
             try
             {
-                info = await connection.GetDashboardInfoV2Async(cancellationToken).ConfigureAwait(false);
+                info = await DashboardInfoLookup.GetAsync(connection, DashboardInfoLookup.Timeout, logger, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
