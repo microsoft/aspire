@@ -859,6 +859,30 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task GraphFlow_AnimationToggle_PausesAndResumesTheMovementOfTheCalls()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
+        Assert.Equal(["resource-graph-container"], context.Summary.Find(".resource-graph-container").ClassList);
+        Assert.Equal("Pause trace flow animation", context.Summary.Find(".graph-flow-animation").GetAttribute("aria-label"));
+
+        await ClickAsync(context.Summary, ".graph-flow-animation");
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.Equal(["resource-graph-container", "graph-flow-paused"], context.Summary.Find(".resource-graph-container").ClassList);
+            Assert.Equal("Resume trace flow animation", context.Summary.Find(".graph-flow-animation").GetAttribute("aria-label"));
+        });
+        Assert.False(Services.GetRequiredService<DashboardViewPreferences>().AnimateGraphFlow);
+
+        await ClickAsync(context.Summary, ".graph-flow-animation");
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+            Assert.Equal(["resource-graph-container"], context.Summary.Find(".resource-graph-container").ClassList));
+        Assert.True(Services.GetRequiredService<DashboardViewPreferences>().AnimateGraphFlow);
+    }
+
+    [Fact]
     public async Task GraphFlow_WindowChoice_LoadsTheCallsOfThatWindow()
     {
         var context = await RenderGraphFlowAsync();
@@ -887,7 +911,9 @@ public class ApplicationSummaryTests : DashboardTestContext
         await WaitForGraphFlowAsync(context.Summary, () =>
         {
             Assert.Equal(["frontend", "api"], context.Summary.FindAll(".graph-flow-details-name").Select(name => name.TextContent));
-            Assert.Equal(["View latest trace", "View latest failed trace", "View traces"], context.Summary.FindAll(".graph-flow-details-links a").Select(link => link.TextContent));
+            // Each resource is shown with its icon, as elsewhere in the dashboard.
+            Assert.Equal(2, context.Summary.FindAll(".graph-flow-details-resource svg").Count);
+            Assert.Equal(["View latest trace", "View latest failed trace", "View traces"], context.Summary.FindAll(".graph-flow-details-links a").Select(link => link.TextContent.Trim()));
             var flow = Assert.IsType<GraphFlowDto>(context.GetLastFlow());
             Assert.Equal(("frontend-TestId", "api-TestId"), (flow.SelectedSource, flow.SelectedTarget));
         });

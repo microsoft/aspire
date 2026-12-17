@@ -73,7 +73,7 @@
         <div class="resources-summary-layout home-resource-graph-layout"
              hidden="@(CurrentGroupOverview != GroupOverview.Graph)">
             <div id="@GraphContainerId"
-                 class="resource-graph-container"
+                 class="resource-graph-container @(ViewPreferences.AnimateGraphFlow ? null : "graph-flow-paused")"
                  tabindex="0"
                  role="region"
                  aria-label="@ControlsStringsLoc[nameof(ControlsStrings.OverviewGraphAccessibleLabel)]">
@@ -90,9 +90,9 @@
                         var showFlow = ViewPreferences.ShowGraphFlow;
                         var flowToggleText = Loc[showFlow ? nameof(Dashboard.Resources.Resources.GraphFlowHide) : nameof(Dashboard.Resources.Resources.GraphFlowShow)].Value;
                     }
-                    <div class="graph-flow-controls">
+                    <div class="graph-control-group">
                         <button type="button"
-                                class="graph-flow-toggle @(showFlow ? "selected" : null)"
+                                class="graph-control-button graph-flow-toggle @(showFlow ? "selected" : null)"
                                 aria-pressed="@(showFlow ? "true" : "false")"
                                 aria-label="@flowToggleText"
                                 data-tooltip="@flowToggleText"
@@ -113,6 +113,23 @@
                                             @onclick="@(() => SelectGraphFlowWindowAsync(option.Window))">@option.Text</button>
                                 }
                             </div>
+                            var animateFlow = ViewPreferences.AnimateGraphFlow;
+                            var animationToggleText = Loc[animateFlow ? nameof(Dashboard.Resources.Resources.GraphFlowAnimationPause) : nameof(Dashboard.Resources.Resources.GraphFlowAnimationResume)].Value;
+                            @* Hidden by CSS when the system asks for reduced motion, because the calls don't move then. *@
+                            <button type="button"
+                                    class="graph-control-button graph-flow-animation"
+                                    aria-label="@animationToggleText"
+                                    data-tooltip="@animationToggleText"
+                                    @onclick="ToggleGraphFlowAnimationAsync">
+                                @if (animateFlow)
+                                {
+                                    <FluentIcon Value="@(new Icons.Regular.Size20.Pause())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                                }
+                                else
+                                {
+                                    <FluentIcon Value="@(new Icons.Regular.Size20.Play())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                                }
+                            </button>
                         }
                     </div>
                 </div>
@@ -122,44 +139,51 @@
                 }
                 @if (SelectedFlowEdge is { } selectedFlowEdge)
                 {
+                    var flowSource = GetFlowResourceAppearance(selectedFlowEdge.Source);
+                    var flowTarget = GetFlowResourceAppearance(selectedFlowEdge.Target);
                     <ResourceGraphFlowDetails Edge="@selectedFlowEdge"
                                               WindowText="@ResourceGraphFlowMapper.FormatWindow(ViewPreferences.GraphFlowWindow)"
+                                              SourceIcon="@flowSource.Icon"
+                                              SourceColor="@flowSource.Color"
+                                              TargetIcon="@flowTarget.Icon"
+                                              TargetColor="@flowTarget.Color"
                                               OnClose="@CloseFlowDetailsAsync" />
                 }
-                <div class="resource-graph-controls">
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-export"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
-                                  OnClick="@ExportResourceGraphAsync">
-                        <FluentIcon Value="new Icons.Regular.Size24.ArrowDownload()" Color="Color.Primary" />
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-zoom-in"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]">
-                        <FluentIcon Value="new Icons.Regular.Size24.ZoomIn()" Color="Color.Primary" />
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-zoom-out"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]">
-                        <FluentIcon Value="new Icons.Regular.Size24.ZoomOut()" Color="Color.Primary" />
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-reset"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]">
-                        <FluentIcon Value="new Icons.Regular.Size24.ArrowReset()" Color="Color.Primary" />
-                    </FluentButton>
+                @* The buttons in the corners are grouped like the toolbar at the top, so that all of the graph's controls look alike. *@
+                <div class="resource-graph-controls graph-control-group">
+                    <button type="button"
+                            class="graph-control-button graph-export"
+                            data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
+                            aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
+                            @onclick="ExportResourceGraphAsync">
+                        <FluentIcon Value="@(new Icons.Regular.Size20.ArrowDownload())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                    </button>
+                    <button type="button"
+                            class="graph-control-button graph-zoom-in"
+                            data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]"
+                            aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]">
+                        <FluentIcon Value="@(new Icons.Regular.Size20.ZoomIn())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                    </button>
+                    <button type="button"
+                            class="graph-control-button graph-zoom-out"
+                            data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]"
+                            aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]">
+                        <FluentIcon Value="@(new Icons.Regular.Size20.ZoomOut())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                    </button>
+                    <button type="button"
+                            class="graph-control-button graph-reset"
+                            data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
+                            aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]">
+                        <FluentIcon Value="@(new Icons.Regular.Size20.ArrowReset())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                    </button>
                 </div>
-                <div class="resource-graph-controls resource-graph-game-launch">
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-game"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]">
-                        <FluentIcon Value="new AspireIcons.Size24.GameBot()" Color="Color.Primary" />
-                    </FluentButton>
+                <div class="resource-graph-controls graph-control-group resource-graph-game-launch">
+                    <button type="button"
+                            class="graph-control-button graph-game"
+                            data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]"
+                            aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]">
+                        <FluentIcon Value="@(new AspireIcons.Size24.GameBot())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                    </button>
                 </div>
             </div>
         </div>

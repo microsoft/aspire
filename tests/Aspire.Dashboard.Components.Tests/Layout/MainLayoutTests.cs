@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Threading.Channels;
@@ -237,6 +237,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.GroupOverview:
                 case BrowserStorageKeys.GraphLayout:
                 case BrowserStorageKeys.GraphFlow:
+                case BrowserStorageKeys.GraphFlowAnimation:
                 case BrowserStorageKeys.GraphFlowWindow:
                 case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
@@ -294,6 +295,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.GroupOverview:
                 case BrowserStorageKeys.GraphLayout:
                 case BrowserStorageKeys.GraphFlow:
+                case BrowserStorageKeys.GraphFlowAnimation:
                 case BrowserStorageKeys.GraphFlowWindow:
                 case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
@@ -336,6 +338,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.GroupOverview:
                 case BrowserStorageKeys.GraphLayout:
                 case BrowserStorageKeys.GraphFlow:
+                case BrowserStorageKeys.GraphFlowAnimation:
                 case BrowserStorageKeys.GraphFlowWindow:
                 case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
@@ -378,7 +381,7 @@ public partial class MainLayoutTests : DashboardTestContext
             {
                 // The view preferences are read with the layout too, and aren't what this test is about.
                 if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview or BrowserStorageKeys.GraphLayout
-                    or BrowserStorageKeys.GraphFlow or BrowserStorageKeys.GraphFlowWindow or BrowserStorageKeys.HideEmptyPanels)
+                    or BrowserStorageKeys.GraphFlow or BrowserStorageKeys.GraphFlowAnimation or BrowserStorageKeys.GraphFlowWindow or BrowserStorageKeys.HideEmptyPanels)
                 {
                     return (false, null);
                 }
@@ -410,6 +413,7 @@ public partial class MainLayoutTests : DashboardTestContext
             BrowserStorageKeys.GroupOverview,
             BrowserStorageKeys.GraphLayout,
             BrowserStorageKeys.GraphFlow,
+            BrowserStorageKeys.GraphFlowAnimation,
             BrowserStorageKeys.GraphFlowWindow,
             BrowserStorageKeys.HideEmptyPanels,
             BrowserStorageKeys.TimeFormat,

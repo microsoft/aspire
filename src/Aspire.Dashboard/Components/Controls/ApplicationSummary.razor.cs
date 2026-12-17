@@ -1049,6 +1049,14 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private Task ToggleGraphFlowAsync() => ViewPreferences.SetShowGraphFlowAsync(!ViewPreferences.ShowGraphFlow);
 
+    // The icon and color a resource has on the graph, for the details of the calls to and from it.
+    private (Icon? Icon, string Color) GetFlowResourceAppearance(string resourceName) =>
+        _resourceByName.TryGetValue(resourceName, out var resource)
+            ? (ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16), ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(resource)))
+            : (null, "currentColor");
+
+    private Task ToggleGraphFlowAnimationAsync() => ViewPreferences.SetAnimateGraphFlowAsync(!ViewPreferences.AnimateGraphFlow);
+
     private Task SelectGraphFlowWindowAsync(GraphFlowWindow window) => ViewPreferences.SetGraphFlowWindowAsync(window);
 
     private Task SelectFlowEdgeAsync(string source, string target) => InvokeAsync(async () =>

@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    assignRouteChannels,
     assignRoutePorts,
     buildRoutePath,
     computeLayeredLayout,
-    getRouteMidpoint,
+    getRouteLabelPoints,
 } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-layout.js";
 
 const footprint = { left: 50, right: 50, top: 50, bottom: 70 };
@@ -247,20 +248,54 @@ test("a tree is laid out without crossings", () => {
     assert.equal(countCrossings(computeLayeredLayout(nodes, edges)), 0);
 });
 
-test("route paths leave and enter horizontally", () => {
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }]), "M0,0C50,0 50,60 100,60");
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }, { x: 200, y: 60 }]), "M0,0C50,0 50,60 100,60C150,60 150,60 200,60");
+test("route paths turn at right angles with round corners, and leave and enter horizontally", () => {
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }]), "M0,0L26,0C39.26,0 50,10.74 50,24L50,36C50,49.26 60.74,60 74,60L100,60");
+    // A level segment continues the line it follows instead of adding a corner.
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }, { x: 200, y: 60 }]), "M0,0L26,0C39.26,0 50,10.74 50,24L50,36C50,49.26 60.74,60 74,60L200,60");
     assert.equal(buildRoutePath([]), "");
 });
 
-test("the label of a route is halfway along it", () => {
-    assert.deepEqual(getRouteMidpoint([{ x: 0, y: 0 }, { x: 100, y: 60 }]), { x: 50, y: 30 });
-    assert.deepEqual(getRouteMidpoint([{ x: 0, y: 0 }, { x: 100, y: 60 }, { x: 200, y: 0 }]), { x: 100, y: 60 });
-    assert.deepEqual(
-        getRouteMidpoint([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 20 }, { x: 300, y: 20 }]),
-        { x: 150, y: 10 });
+test("a route turns at the bend of its lane, but never beyond its points", () => {
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }], undefined, [30]), "M0,0L15,0C23.28,0 30,6.72 30,15L30,36C30,49.26 40.74,60 54,60L100,60");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }], undefined, [500]), "M0,0L76,0C89.26,0 100,10.74 100,24L100,60");
 });
 
+test("the places for the label of a route are along it, horizontal stretches first", () => {
+    const points = [{ x: 0, y: 0 }, { x: 100, y: 60 }];
+
+    // The route is 50 across, 60 down and 50 across. Halfway is on the vertical stretch, a fifth of the way isn't.
+    assert.deepEqual(getRouteLabelPoints(points, undefined, undefined, 0, [0.5, 0.2]), [{ x: 32, y: 0 }, { x: 50, y: 30 }]);
+    // The start of the route is under the resource it leaves.
+    assert.deepEqual(getRouteLabelPoints(points, undefined, undefined, 20, [0]), [{ x: 20, y: 0 }]);
+    assert.deepEqual(getRouteLabelPoints([], undefined, undefined, 0, [0.5]), []);
+});
+
+test("routes that cross the same gap get their own lanes, and routes along the same points share one", () => {
+    const down = { points: [{ x: 0, y: 0 }, { x: 100, y: 100 }], reversed: false };
+    const lower = { points: [{ x: 0, y: 20 }, { x: 100, y: 120 }], reversed: false };
+    const along = { points: [{ x: 0, y: 0 }, { x: 100, y: 100 }], reversed: false };
+    const level = { points: [{ x: 0, y: 200 }, { x: 100, y: 200 }], reversed: false };
+
+    const routes = assignRouteChannels(new Map([["down", down], ["lower", lower], ["along", along], ["level", level]]));
+
+    // The route that starts lower turns first, so that neither crosses the other.
+    assert.deepEqual(routes.get("lower").bends, [45]);
+    assert.deepEqual(routes.get("down").bends, [55]);
+    assert.deepEqual(routes.get("along").bends, [55]);
+    assert.deepEqual(routes.get("level").bends, [undefined]);
+});
+
+test("a long route that steps by a few pixels from layer to layer is straightened, but keeps its ends", () => {
+    const route = { points: [{ x: 0, y: 0 }, { x: 100, y: 6 }, { x: 200, y: -3 }, { x: 300, y: 0 }], reversed: false };
+
+    const straightened = assignRouteChannels(new Map([["a", route]])).get("a");
+
+    assert.deepEqual(straightened.points.map(point => point.y), [0, 0, 0, 0]);
+    assert.deepEqual(straightened.bends, [undefined, undefined, undefined]);
+    // A step at the end of a route can't be straightened away. It is made once, instead of at every layer.
+    const stepped = assignRouteChannels(new Map([["b", { points: [{ x: 0, y: 0 }, { x: 100, y: 3 }, { x: 200, y: 5 }], reversed: false }]])).get("b");
+    assert.deepEqual(stepped.points.map(point => point.y), [0, 5, 5]);
+});
 function arrangeWithPorts(nodes, edges, options) {
     const layout = computeLayeredLayout(nodes, edges, options);
     return { layout, routes: assignRoutePorts(layout.nodes, edges, layout.edges) };
@@ -394,54 +429,28 @@ test("route paths end with a straight stretch for the arrow of an edge", () => {
     const arrival = center => ({ center, radius: 50, run: 70 });
     const to = { x: 300, y: 100 };
 
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(to)), "M0,0C115,0 115,100 230,100L300,100");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(to)), "M0,0L91,0C104.26,0 115,10.74 115,24L115,76C115,89.26 125.74,100 139,100L300,100");
     // Away from the middle of a resource the border is reached sooner, so the end moves back for the arrow to reach it.
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival({ x: 300, y: 70 })), "M0,0C120,0 120,100 240,100L310,100");
-    // Only the last segment of a route has a straight end.
-    assert.equal(
-        buildRoutePath([{ x: 0, y: 0 }, { x: 150, y: 60 }, to], arrival(to)),
-        "M0,0C75,0 75,60 150,60C190,60 190,100 230,100L300,100");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival({ x: 300, y: 70 })), "M0,0L96,0C109.26,0 120,10.74 120,24L120,76C120,89.26 130.74,100 144,100L310,100");
     // A route that runs back against the layers enters from the other side.
-    assert.equal(buildRoutePath([{ x: 300, y: 0 }, { x: 0, y: 100 }], arrival({ x: 0, y: 100 })), "M300,0C185,0 185,100 70,100L0,100");
-    // A short segment is left some curve, and no segment at all has no straight end.
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 40 }], arrival({ x: 100, y: 40 })), "M0,0C25,0 25,40 50,40L100,40");
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 0, y: 40 }], arrival({ x: 0, y: 40 })), "M0,0C0,0 0,40 0,40");
+    assert.equal(buildRoutePath([{ x: 300, y: 0 }, { x: 0, y: 100 }], arrival({ x: 0, y: 100 })), "M300,0L209,0C195.74,0 185,10.74 185,24L185,76C185,89.26 174.26,100 161,100L0,100");
+    // A route with no room across goes straight down.
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 0, y: 40 }], arrival({ x: 0, y: 40 })), "M0,0L0,40");
     assert.equal(buildRoutePath([], arrival(to)), "");
 });
 
-// The point of the curve that buildRoutePath draws from one point to the next.
-function getCurvePoint(from, to, t) {
-    const middle = (to.x - from.x) / 2;
-    const controls = [from, { x: from.x + middle, y: from.y }, { x: to.x - middle, y: to.y }, to];
-    const weights = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3];
-    return {
-        x: controls.reduce((sum, point, i) => sum + point.x * weights[i], 0),
-        y: controls.reduce((sum, point, i) => sum + point.y * weights[i], 0)
-    };
-}
+test("a route ends at the side of a square resource, and at its round corner away from the middle", () => {
+    const to = { x: 300, y: 0 };
+    const arrival = offset => ({ center: { x: 300, y: -offset }, radius: 50, cornerRadius: 20, run: 10, inset: 0 });
 
-test("the label of a route with a straight end is on the curve, halfway between the resources", () => {
-    const from = { x: 0, y: 0 };
-    const to = { x: 300, y: 100 };
-    const arrival = { center: { x: 300, y: 70 }, radius: 50, run: 70 };
+    // Within the straight part of the side, the side is half the size from the middle.
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(30)), "M0,0L250,0");
+    // Further out, the corner curves back: 10 into a corner of radius 20 is √300 out from where it starts.
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(40)), `M0,0L${Math.round((300 - 30 - Math.sqrt(300)) * 100) / 100},0`);
+});
+test("a route that draws its own arrow ends where the arrow starts", () => {
+    const to = { x: 300, y: 0 };
+    const arrival = { center: to, radius: 50, run: 10, inset: 11 };
 
-    const middle = getRouteMidpoint([from, to], arrival);
-    // The end of the path moves to x = 310, so the middle of the way is x = 155.
-    assert.ok(Math.abs(middle.x - 155) < 1e-6);
-    const entry = { x: 240, y: 100 };
-    const onCurve = Array.from({ length: 2001 }, (_, i) => getCurvePoint(from, entry, i / 2000))
-        .some(point => Math.hypot(point.x - middle.x, point.y - middle.y) < 0.2);
-    assert.ok(onCurve, `(${middle.x}, ${middle.y}) should be on the curve`);
-
-    // Without room for a straight end, and for routes where the label isn't on the last segment, nothing changes.
-    const noRun = { center: to, radius: 0, run: 0 };
-    const unchanged = getRouteMidpoint([from, to], noRun);
-    assert.ok(Math.abs(unchanged.x - 150) < 1e-6 && Math.abs(unchanged.y - 50) < 1e-6);
-    const route = [from, { x: 100, y: 60 }, { x: 200, y: 20 }, to];
-    assert.deepEqual(getRouteMidpoint(route, arrival), getRouteMidpoint(route));
-    assert.deepEqual(getRouteMidpoint([from, { x: 100, y: 60 }, to], arrival), { x: 100, y: 60 });
-
-    // A route that runs back against the layers.
-    const back = getRouteMidpoint([{ x: 300, y: 0 }, { x: 0, y: 100 }], { center: { x: 0, y: 100 }, radius: 50, run: 70 });
-    assert.ok(Math.abs(back.x - 150) < 1e-6);
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival), "M0,0L239,0");
 });

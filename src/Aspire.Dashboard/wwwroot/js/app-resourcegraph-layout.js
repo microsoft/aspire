@@ -13,10 +13,22 @@
 //   6. Stack the components that aren't connected to each other, and put the resources without any relationship in a
 //      grid below them.
 //
-// assignRoutePorts then moves the ends of the edges that meet at a resource apart, and buildRoutePath draws a route so
-// that the arrow marker at its end sits on the line.
+// assignRoutePorts then moves the ends of the edges that meet at a resource apart, assignRouteChannels gives the routes
+// that cross the same gap between layers their own lanes, and buildRoutePath draws a route with right angles, so that
+// the arrow at its end sits on a straight line.
 //
 // It has no DOM or D3 dependency so that it can be tested with node:test.
+
+// The radius of the rounded corners of a route. A corner can only use half of the straight stretches on either side of it,
+// so short stretches get tighter corners.
+const cornerRadius = 24;
+// Points closer in height than this are joined by a straight line instead of a turn.
+const flatTolerance = 0.5;
+// Points between the ends of a route that are closer in height than this to their neighbor are made level with it.
+const stepTolerance = 16;
+// Cubic Bézier control points this far along the tangents draw a quarter circle.
+// See https://spencermortensen.com/articles/bezier-circle/
+const arcControl = 0.5523;
 
 const defaultOptions = {
     // Free space between the footprints of neighboring layers. Edge labels sit in it.
@@ -210,30 +222,242 @@ export function assignRoutePorts(positions, edges, routes, options) {
 }
 
 /**
- * How a route ends at a resource that is a circle.
+ * Gives every vertical stretch of the routes that cross the same gap between two layers its own lane. Routes are drawn
+ * with right angles: they leave a point horizontally, turn to run vertically to the height of the next point and turn
+ * again to enter it horizontally. Without lanes, all the routes crossing a gap would run vertically along its middle,
+ * on top of each other. Stretches that start higher and go down are further right, and stretches that go up are left
+ * of those, which keeps most of them from crossing each other's horizontal stretches. Routes that follow the same
+ * points, such as a reference and the calls along it, share a lane.
  *
- * An arrow marker sits a fixed distance in front of the end of its path, which is the radius of the circle for the
+ * @param {Map<string, { points: { x: number, y: number }[], reversed: boolean }>} routes
+ * @param {{ laneSpacing?: number, laneExtent?: number }} [options] The distance between lanes and how far from the middle
+ * of a gap the outermost lane can be.
+ * @returns {Map<string, { points: { x: number, y: number }[], reversed: boolean, bends: (number | undefined)[] }>}
+ * The routes with the x of the vertical stretch between every point and the next. Horizontal segments have none.
+ */
+export function assignRouteChannels(routes, options) {
+    const laneSpacing = options?.laneSpacing ?? 10;
+    const laneExtent = options?.laneExtent ?? 40;
+
+    const gaps = new Map();
+    const bendsById = new Map();
+    const straightened = new Map();
+    for (const [id, route] of routes) {
+        let points = straightened.get(route.points);
+        if (!points) {
+            points = straightenRoute(route.points);
+            straightened.set(route.points, points);
+        }
+        const bends = new Array(Math.max(0, points.length - 1)).fill(undefined);
+        bendsById.set(id, { points, bends });
+        for (let i = 1; i < points.length; i++) {
+            const from = points[i - 1];
+            const to = points[i];
+            if (Math.abs(to.y - from.y) < flatTolerance) {
+                continue;
+            }
+
+            // Lanes are about where lines are drawn, not which way they go, so every stretch is ordered left to right.
+            const [left, right] = from.x <= to.x ? [from, to] : [to, from];
+            const gapKey = `${round(left.x)}|${round(right.x)}`;
+            let gap = gaps.get(gapKey);
+            if (!gap) {
+                gap = { middle: (left.x + right.x) / 2, segments: new Map() };
+                gaps.set(gapKey, gap);
+            }
+            const segmentKey = `${round(left.y)}|${round(right.y)}`;
+            let segment = gap.segments.get(segmentKey);
+            if (!segment) {
+                segment = { left, right, users: [] };
+                gap.segments.set(segmentKey, segment);
+            }
+            segment.users.push({ bends, index: i - 1 });
+        }
+    }
+
+    for (const gap of gaps.values()) {
+        const segments = [...gap.segments.values()];
+        const ups = segments.filter(segment => segment.right.y < segment.left.y).sort((a, b) => a.left.y - b.left.y || a.right.y - b.right.y);
+        const downs = segments.filter(segment => segment.right.y > segment.left.y).sort((a, b) => b.left.y - a.left.y || b.right.y - a.right.y);
+        const lanes = [...ups, ...downs];
+        const spacing = lanes.length > 1 ? Math.min(laneSpacing, (2 * laneExtent) / (lanes.length - 1)) : 0;
+        lanes.forEach((segment, index) => {
+            const x = gap.middle + (index - (lanes.length - 1) / 2) * spacing;
+            for (const { bends, index: segmentIndex } of segment.users) {
+                bends[segmentIndex] = x;
+            }
+        });
+    }
+
+    const result = new Map();
+    for (const [id, route] of routes) {
+        const { points, bends } = bendsById.get(id);
+        result.set(id, { ...route, points, bends });
+    }
+    return result;
+}
+
+// A route has a point in every layer it crosses. The points between its ends only carry the line, and the ends of a
+// route are moved apart where they meet a resource, so a long route can step up and down by a few pixels from layer to
+// layer. Drawn with right angles, every one of those steps would be a small zigzag. Points that are nearly level with
+// their neighbor are made level with it instead. The ends stay where they are.
+function straightenRoute(points) {
+    const result = points.map(point => ({ x: point.x, y: point.y }));
+    const last = result.length - 1;
+    for (let i = 1; i < last; i++) {
+        if (Math.abs(result[i].y - result[i - 1].y) < stepTolerance) {
+            result[i].y = result[i - 1].y;
+        }
+    }
+    for (let i = last - 1; i >= 1; i--) {
+        if (Math.abs(result[i].y - result[i + 1].y) < stepTolerance) {
+            result[i].y = result[i + 1].y;
+        }
+    }
+    return result;
+}
+
+/**
+ * How a route ends at a resource, which is a circle or a square with round corners.
+ *
+ * An arrow marker sits a fixed distance in front of the end of its path, which is the radius of the resource for the
  * arrow to land on its border. That only works if the path is straight there, so the path runs straight for the last
- * stretch.
+ * stretch. A route that draws its own arrow instead gives an `inset`: its path ends that far in front of the border,
+ * where the arrow starts.
  *
- * @typedef {{ center: { x: number, y: number }, radius: number, run: number }} RouteArrival
- * `center` and `radius` are those of the resource. `run` is how far the end of the route is straight, which must cover
- * the radius and the length of the arrow.
+ * @typedef {{ center: { x: number, y: number }, radius: number, cornerRadius?: number, run: number, inset?: number }} RouteArrival
+ * `center` and `radius` are those of the resource: the radius of a circle, or half the size of a square, whose corners
+ * are rounded with `cornerRadius`. `run` is how far the end of the route is straight, which must cover the radius and the
+ * length of the arrow, or only the arrow with an inset.
  */
 
 /**
- * Builds the SVG path of an edge. The path leaves and enters every point horizontally, which is how arrow markers end
- * up pointing straight into the resource they reference.
+ * Builds the SVG path of an edge. The path is drawn with right angles with rounded corners: it leaves every point
+ * horizontally, runs vertically at the bend of its segment, and enters the next point horizontally. That is also how
+ * arrows end up pointing straight into the resource they reference.
  *
  * @param {{ x: number, y: number }[]} points
- * @param {RouteArrival} [arrival] Gives the path a straight end that fits an arrow marker.
+ * @param {RouteArrival} [arrival] Gives the path a straight end that fits an arrow.
+ * @param {(number | undefined)[]} [bends] The x of the vertical stretch of every segment, from assignRouteChannels. A
+ * segment without one turns halfway between its points.
  */
-export function buildRoutePath(points, arrival) {
-    if (points.length === 0) {
+export function buildRoutePath(points, arrival, bends) {
+    const corners = getRouteCorners(points, arrival, bends);
+    if (corners.length === 0) {
         return '';
     }
 
-    let path = `M${round(points[0].x)},${round(points[0].y)}`;
+    let path = `M${round(corners[0].x)},${round(corners[0].y)}`;
+    for (let i = 1; i < corners.length - 1; i++) {
+        const previous = corners[i - 1];
+        const corner = corners[i];
+        const next = corners[i + 1];
+        const before = Math.hypot(corner.x - previous.x, corner.y - previous.y);
+        const after = Math.hypot(next.x - corner.x, next.y - corner.y);
+        // Each corner can use up to half of the stretches on either side of it, so that neighboring corners never overlap.
+        const radius = Math.min(cornerRadius, before / 2, after / 2);
+        if (radius <= 0) {
+            path += `L${round(corner.x)},${round(corner.y)}`;
+            continue;
+        }
+        const start = { x: corner.x - (corner.x - previous.x) / before * radius, y: corner.y - (corner.y - previous.y) / before * radius };
+        const end = { x: corner.x + (next.x - corner.x) / after * radius, y: corner.y + (next.y - corner.y) / after * radius };
+        // Round the corner with a quarter circle: its control points are on the two stretches, the same fraction of
+        // the radius from where the curve starts and ends.
+        const control1 = { x: start.x + (corner.x - start.x) * arcControl, y: start.y + (corner.y - start.y) * arcControl };
+        const control2 = { x: end.x + (corner.x - end.x) * arcControl, y: end.y + (corner.y - end.y) * arcControl };
+        path += `L${round(start.x)},${round(start.y)}` +
+            `C${round(control1.x)},${round(control1.y)} ${round(control2.x)},${round(control2.y)} ${round(end.x)},${round(end.y)}`;
+    }
+    if (corners.length > 1) {
+        const last = corners[corners.length - 1];
+        path += `L${round(last.x)},${round(last.y)}`;
+    }
+    return path;
+}
+
+/**
+ * Gets the places along a route where its label can go, best first. They are spread along the part of the route that
+ * isn't under its resources, starting with the middle. The places on horizontal stretches come first: a label on a
+ * vertical stretch would cover the lanes beside it.
+ *
+ * @param {{ x: number, y: number }[]} points
+ * @param {RouteArrival} arrival The arrival the route is drawn with.
+ * @param {(number | undefined)[] | undefined} bends The bends the route is drawn with.
+ * @param {number} start How much of the start of the route the resource it leaves covers.
+ * @param {number[]} fractions Where along the visible part of the route, from 0 to 1, best first.
+ * @returns {{ x: number, y: number }[]}
+ */
+export function getRouteLabelPoints(points, arrival, bends, start, fractions) {
+    const corners = getRouteCorners(points, arrival, bends);
+    const stretches = [];
+    let total = 0;
+    for (let i = 1; i < corners.length; i++) {
+        const length = Math.hypot(corners[i].x - corners[i - 1].x, corners[i].y - corners[i - 1].y);
+        stretches.push({ from: corners[i - 1], to: corners[i], offset: total, length });
+        total += length;
+    }
+    if (stretches.length === 0) {
+        return [];
+    }
+
+    const visibleStart = Math.min(start, total);
+    const candidates = fractions.map((fraction, order) => {
+        const distance = visibleStart + (total - visibleStart) * fraction;
+        const stretch = stretches.find(candidate => distance <= candidate.offset + candidate.length) ?? stretches[stretches.length - 1];
+        const t = stretch.length === 0 ? 0 : (distance - stretch.offset) / stretch.length;
+        return {
+            point: { x: stretch.from.x + (stretch.to.x - stretch.from.x) * t, y: stretch.from.y + (stretch.to.y - stretch.from.y) * t },
+            horizontal: Math.abs(stretch.to.y - stretch.from.y) < flatTolerance,
+            order
+        };
+    });
+    candidates.sort((a, b) => Number(b.horizontal) - Number(a.horizontal) || a.order - b.order);
+    return candidates.map(candidate => candidate.point);
+}
+
+/**
+ * Where the tip of an arrow goes that a route draws itself, at the end of a path built with an `inset` arrival. The path
+ * enters the resource horizontally, so the arrow points straight left or right.
+ *
+ * @param {{ x: number, y: number }[]} points
+ * @param {RouteArrival} arrival
+ * @param {number} arrowLength
+ * @returns {{ x: number, y: number, angle: number } | null}
+ */
+export function getRouteArrow(points, arrival, arrowLength) {
+    if (points.length < 2) {
+        return null;
+    }
+
+    const from = points[points.length - 2];
+    const to = points[points.length - 1];
+    const { end } = getArrival(from, to, arrival);
+    const direction = to.x < from.x ? -1 : 1;
+    return { x: end.x + direction * arrowLength, y: end.y, angle: direction > 0 ? 0 : 180 };
+}
+
+// The points a route turns at, from its start to its end, without the rounding of its corners.
+function getRouteCorners(points, arrival, bends) {
+    if (points.length === 0) {
+        return [];
+    }
+
+    const corners = [{ x: points[0].x, y: points[0].y }];
+    const add = point => {
+        const last = corners[corners.length - 1];
+        if (Math.abs(point.x - last.x) <= 1e-6 && Math.abs(point.y - last.y) <= 1e-6) {
+            return;
+        }
+        // A point on the line through the last two isn't a corner. Extend the line instead.
+        const previous = corners[corners.length - 2];
+        if (previous && Math.abs((last.x - previous.x) * (point.y - last.y) - (last.y - previous.y) * (point.x - last.x)) <= 1e-6 &&
+            (last.x - previous.x) * (point.x - last.x) + (last.y - previous.y) * (point.y - last.y) > 0) {
+            corners[corners.length - 1] = { x: point.x, y: point.y };
+            return;
+        }
+        corners.push({ x: point.x, y: point.y });
+    };
     for (let i = 1; i < points.length; i++) {
         const from = points[i - 1];
         let to = points[i];
@@ -242,78 +466,49 @@ export function buildRoutePath(points, arrival) {
             ({ end, entry: to } = getArrival(from, to, arrival));
         }
 
-        const middle = (to.x - from.x) / 2;
-        path += `C${round(from.x + middle)},${round(from.y)} ${round(to.x - middle)},${round(to.y)} ${round(to.x)},${round(to.y)}`;
-        if (end && end.x !== to.x) {
-            path += `L${round(end.x)},${round(end.y)}`;
+        if (Math.abs(to.y - from.y) >= flatTolerance) {
+            // The bend stays between the two points, and before the straight end that an arrow needs.
+            const bend = bends?.[i - 1] ?? (from.x + to.x) / 2;
+            const x = Math.min(Math.max(bend, Math.min(from.x, to.x)), Math.max(from.x, to.x));
+            add({ x, y: from.y });
+            add({ x, y: to.y });
+        }
+        add(to);
+        if (end) {
+            add(end);
         }
     }
-    return path;
-}
-
-/**
- * Gets the point halfway along a route, where an edge's label goes. Routes are polylines with a point in every layer
- * they cross, and their curves are symmetric between two points, so the middle of the middle segment is on the curve.
- *
- * @param {{ x: number, y: number }[]} points
- * @param {RouteArrival} [arrival] The arrival the route is drawn with. The label stays between the resources.
- */
-export function getRouteMidpoint(points, arrival) {
-    if (points.length === 0) {
-        return { x: 0, y: 0 };
-    }
-
-    const segments = points.length - 1;
-    if (segments % 2 === 0) {
-        return points[segments / 2];
-    }
-
-    const from = points[(segments - 1) / 2];
-    const to = points[(segments + 1) / 2];
-    if (arrival && segments === 1) {
-        // The straight end takes room from the curve. It's no longer symmetric around the middle of the two points, so
-        // look for the point of the curve that is.
-        const { end, entry } = getArrival(from, to, arrival);
-        return getCurvePointAtX(from, entry, (from.x + end.x) / 2);
-    }
-    return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    return corners;
 }
 
 // Where the path of the last segment of a route ends and where it turns straight.
 function getArrival(from, to, arrival) {
     const direction = to.x < from.x ? -1 : 1;
-    // The path enters horizontally, so away from the center line it meets the border of the circle sooner than one
-    // radius from the center. Move the end back so that the arrow lands on the border.
-    const offset = to.y - arrival.center.y;
-    const shift = arrival.radius - Math.sqrt(Math.max(0, arrival.radius * arrival.radius - offset * offset));
-    const end = { x: to.x + direction * shift, y: to.y };
-    // Leave the first half of the segment to the curve.
+    // The path enters horizontally, so away from the center line it can meet the border of the resource sooner than
+    // its radius from the center. Move the end back so that the arrow lands on the border.
+    const shift = arrival.radius - getHorizontalBorderDistance(arrival, to.y - arrival.center.y);
+    let end = { x: to.x + direction * shift, y: to.y };
+    if (arrival.inset !== undefined) {
+        // End in front of the border instead of where a marker needs the path to end.
+        end = { x: end.x - direction * (arrival.radius + arrival.inset), y: to.y };
+    }
+    // Leave the first half of the segment to the turn.
     const run = Math.min(arrival.run, Math.max(0, direction * (end.x - from.x)) / 2);
     return { end, entry: { x: end.x - direction * run, y: end.y } };
 }
 
-// The curve between two points that it leaves and enters horizontally, at x. Its x grows steadily from one point to the
-// other, so the parameter that reaches x is found by bisection.
-function getCurvePointAtX(from, to, x) {
-    const span = to.x - from.x;
-    if (span === 0) {
-        return { x: from.x, y: (from.y + to.y) / 2 };
+// How far from the center of a resource a horizontal line at the offset meets its border. A resource is a circle, or a
+// square with round corners when the arrival has a corner radius.
+function getHorizontalBorderDistance(arrival, offset) {
+    const { radius, cornerRadius } = arrival;
+    if (cornerRadius === undefined) {
+        return Math.sqrt(Math.max(0, radius * radius - offset * offset));
     }
 
-    let low = 0;
-    let high = 1;
-    for (let i = 0; i < 30; i++) {
-        const t = (low + high) / 2;
-        const curveX = from.x + span * (1.5 * t - 1.5 * t * t + t * t * t);
-        if ((curveX < x) === (span > 0)) {
-            low = t;
-        } else {
-            high = t;
-        }
-    }
-
-    const t = (low + high) / 2;
-    return { x, y: from.y + (to.y - from.y) * (3 * t * t - 2 * t * t * t) };
+    // Along the straight part of a side, the border is the half size away. In a corner, it is on the corner's circle.
+    const straight = radius - cornerRadius;
+    const intoCorner = Math.abs(offset) - straight;
+    return intoCorner <= 0 ? radius : straight + Math.sqrt(Math.max(0, cornerRadius * cornerRadius - intoCorner * intoCorner));
 }
 
 function compareText(a, b) {

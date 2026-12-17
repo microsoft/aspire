@@ -113,6 +113,12 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     public bool ShowGraphFlow { get; private set; } = true;
 
     /// <summary>
+    /// Gets a value indicating whether the calls the resource graph draws move to show their traffic. A system preference
+    /// for reduced motion turns the movement off whatever this is.
+    /// </summary>
+    public bool AnimateGraphFlow { get; private set; } = true;
+
+    /// <summary>
     /// Gets how far back the resource graph looks for the calls it draws from traces.
     /// </summary>
     public GraphFlowWindow GraphFlowWindow { get; private set; } = DefaultGraphFlowWindow;
@@ -186,6 +192,18 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GraphFlow, showGraphFlow).ConfigureAwait(false);
     }
 
+    public async Task SetAnimateGraphFlowAsync(bool animateGraphFlow)
+    {
+        if (AnimateGraphFlow == animateGraphFlow)
+        {
+            return;
+        }
+
+        AnimateGraphFlow = animateGraphFlow;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GraphFlowAnimation, animateGraphFlow).ConfigureAwait(false);
+    }
+
     public async Task SetGraphFlowWindowAsync(GraphFlowWindow graphFlowWindow)
     {
         if (GraphFlowWindow == graphFlowWindow || !Enum.IsDefined(graphFlowWindow))
@@ -219,6 +237,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
                 BrowserStorageKeys.GroupOverview,
                 BrowserStorageKeys.GraphLayout,
                 BrowserStorageKeys.GraphFlow,
+                BrowserStorageKeys.GraphFlowAnimation,
                 BrowserStorageKeys.GraphFlowWindow,
                 BrowserStorageKeys.HideEmptyPanels
             ]).ConfigureAwait(false);
@@ -237,17 +256,20 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
                 : DefaultGraphLayout;
             var showGraphFlowResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.GraphFlow);
             var showGraphFlow = !showGraphFlowResult.Success || showGraphFlowResult.Value;
+            var animateGraphFlowResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.GraphFlowAnimation);
+            var animateGraphFlow = !animateGraphFlowResult.Success || animateGraphFlowResult.Value;
             var graphFlowWindowResult = snapshot.GetUnprotected<string>(BrowserStorageKeys.GraphFlowWindow);
             var graphFlowWindow = graphFlowWindowResult.Success && Enum.TryParse<GraphFlowWindow>(graphFlowWindowResult.Value, out var window) && Enum.IsDefined(window)
                 ? window
                 : DefaultGraphFlowWindow;
             if (density != Density || groupOverview != GroupOverview || graphLayout != GraphLayout || showGraphFlow != ShowGraphFlow ||
-                graphFlowWindow != GraphFlowWindow || hideEmptyPanels != HideEmptyPanels)
+                animateGraphFlow != AnimateGraphFlow || graphFlowWindow != GraphFlowWindow || hideEmptyPanels != HideEmptyPanels)
             {
                 Density = density;
                 GroupOverview = groupOverview;
                 GraphLayout = graphLayout;
                 ShowGraphFlow = showGraphFlow;
+                AnimateGraphFlow = animateGraphFlow;
                 GraphFlowWindow = graphFlowWindow;
                 HideEmptyPanels = hideEmptyPanels;
                 Changed?.Invoke();

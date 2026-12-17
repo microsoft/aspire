@@ -37,6 +37,7 @@ internal static class BrowserStorageKeys
     public const string GroupOverview = "Aspire_ResourceOverview_GroupView";
     public const string GraphLayout = "Aspire_ResourceOverview_GraphLayout";
     public const string GraphFlow = "Aspire_ResourceOverview_GraphFlow";
+    public const string GraphFlowAnimation = "Aspire_ResourceOverview_GraphFlowAnimation";
     public const string GraphFlowWindow = "Aspire_ResourceOverview_GraphFlowWindow";
     public const string HideEmptyPanels = "Aspire_ResourceOverview_HideEmptyPanels";
     public const string LastSelectedResources = "Aspire_ResourcePane_LastSelectedResources";

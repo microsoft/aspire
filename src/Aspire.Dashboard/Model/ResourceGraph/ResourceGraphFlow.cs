@@ -68,10 +68,16 @@ internal sealed class ResourceGraphFlow
     /// Gets a value indicating whether the window had more calls than were summarized.
     /// </summary>
     public required bool IsTruncated { get; init; }
+
+    /// <summary>
+    /// Gets the time window the calls were summarized for, or <see langword="null"/> when nothing was loaded.
+    /// </summary>
+    public GraphFlowWindow? Window { get; init; }
 }
 
-// What the graph script needs to draw the flow. The edge's severity is a CSS class suffix there.
-internal sealed record GraphFlowDto(IReadOnlyList<GraphFlowEdgeDto> Edges, string? SelectedSource, string? SelectedTarget);
+// What the graph script needs to draw the flow. The edge's severity is a CSS class suffix there. The graph keeps drawing
+// the calls that a refresh no longer has until the window changes, so it is told which window the calls are from.
+internal sealed record GraphFlowDto(IReadOnlyList<GraphFlowEdgeDto> Edges, string? SelectedSource, string? SelectedTarget, string? Window);
 
 internal sealed record GraphFlowEdgeDto(string Source, string Target, string Severity, bool IsAsync, bool IsActive, double CallsPerMinute, string Label, string Tooltip);
 
@@ -180,7 +186,8 @@ internal static class ResourceGraphFlowMapper
             MaxCallCount = MaxCallCount
         }, cancellationToken).ConfigureAwait(false);
 
-        return Map(response, nodes, activeTime);
+        var flow = Map(response, nodes, activeTime);
+        return new ResourceGraphFlow { Edges = flow.Edges, IsTruncated = flow.IsTruncated, Window = window };
     }
 
     public static GraphFlowDto ToDto(ResourceGraphFlow flow, (string Source, string Target)? selected, IStringLocalizer<ResourceStrings> loc)
@@ -204,7 +211,7 @@ internal static class ResourceGraphFlowMapper
                 GetTooltip(edge, loc)));
         }
 
-        return new GraphFlowDto(edges, selected?.Source, selected?.Target);
+        return new GraphFlowDto(edges, selected?.Source, selected?.Target, flow.Window?.ToString());
     }
 
     public static string GetTooltip(ResourceGraphFlowEdge edge, IStringLocalizer<ResourceStrings> loc)
