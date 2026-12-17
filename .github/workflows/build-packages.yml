@@ -6,12 +6,20 @@ on:
       versionOverrideArg:
         required: false
         type: string
+    outputs:
+      csharpHardcodedText:
+        value: ${{ jobs.build_packages.outputs.csharpHardcodedText }}
+      dashboardHardcodedText:
+        value: ${{ jobs.build_packages.outputs.dashboardHardcodedText }}
 
 jobs:
   build_packages:
     name: Build packages
     if: ${{ github.repository == 'microsoft/aspire' }}
     runs-on: 8-core-ubuntu-latest
+    outputs:
+      csharpHardcodedText: ${{ steps.csharp_hardcoded_text.outcome }}
+      dashboardHardcodedText: ${{ steps.dashboard_hardcoded_text.outcome }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,29 +50,32 @@ jobs:
       # The build above compiles every src project in report mode, so the hardcoded C# text report (ASPIRELOC001)
       # reads its SARIF logs instead of paying for a second build. With AspireHardcodedTextReportDir set,
       # eng/Build.props keeps the CLI, Dashboard and TerminalHost in that build without packing them, even with
-      # SkipBundleDeps. It's report-only for now: findings and report errors never fail the job. See
-      # "Report hardcoded C# text" in docs/contributing.md.
+      # SkipBundleDeps. The required test result checks the report outcomes separately so packages
+      # and package-dependent tests are still available when a report fails.
       - name: Report hardcoded C# text
+        id: csharp_hardcoded_text
         continue-on-error: true
         shell: bash
         run: |
-          # Exit code 2 means the report couldn't run. Capture it so the summary says so instead of staying empty.
           status=0
           ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
             --baseline src/HardcodedTextBaseline.json \
+            --fail-on-new \
             --write-baseline artifacts/hardcoded-text/HardcodedTextBaseline.json \
             --summary artifacts/hardcoded-text/summary.md || status=$?
           if [ -f artifacts/hardcoded-text/summary.md ]; then
             cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "$status" -ne 0 ]; then
+          if [ "$status" -eq 1 ] && [ -f artifacts/hardcoded-text/HardcodedTextBaseline.json ]; then
+            echo "New hardcoded C# text. See the findings above or the step log." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$status" -ne 0 ]; then
             echo "The hardcoded C# text report couldn't run (exit code $status). See this step's log." >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
 
-      # The Razor report parses markup without a build, so it adds only a few seconds. Report-only like the step
-      # above; see "Report hardcoded Dashboard text" in docs/contributing.md.
+      # The Dashboard report scans source without a second build.
       - name: Report hardcoded Dashboard text
+        id: dashboard_hardcoded_text
         continue-on-error: true
         shell: bash
         run: |
@@ -72,11 +83,15 @@ jobs:
           mkdir -p artifacts/hardcoded-text
           # A compiler failure can happen before the script emits a report.
           status=0
-          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs | tee artifacts/hardcoded-text/dashboard.txt || status=$?
+          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs -- \
+            --baseline src/Aspire.Dashboard/HardcodedTextBaseline.json \
+            --fail-on-new \
+            --write-baseline artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json \
+            | tee artifacts/hardcoded-text/dashboard.txt || status=$?
           {
             echo "### Hardcoded Dashboard text"
             echo
-            if [ "$status" -eq 0 ]; then
+            if [ "$status" -eq 0 ] || { [ "$status" -eq 1 ] && [ -f artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json ]; }; then
               tail -n 1 artifacts/hardcoded-text/dashboard.txt
               echo
               echo "See this step's log for each candidate."
@@ -86,8 +101,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
-      # A contributor who moves text to a resource can copy this baseline into src/ instead of running the
-      # report build locally. It's written from this run's build, so it matches the PR's code.
+      # Contributors can use these baselines to remove debt fixed by the PR without rerunning the build locally.
       - name: Upload hardcoded text report
         if: ${{ always() }}
         continue-on-error: true
@@ -96,6 +110,7 @@ jobs:
           name: hardcoded-text-report
           path: |
             artifacts/hardcoded-text/HardcodedTextBaseline.json
+            artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json
             artifacts/hardcoded-text/summary.md
             artifacts/hardcoded-text/dashboard.txt
           if-no-files-found: ignore

@@ -3,12 +3,6 @@
   "entries": [
     {
       "file": "src/Aspire.AppHost.Sdk/Aspire.RuntimeIdentifier.Tool/Program.cs",
-      "sink": "RootCommand(description)",
-      "text": "Aspire.RuntimeIdentifier.Tool v{0}",
-      "count": 1
-    },
-    {
-      "file": "src/Aspire.AppHost.Sdk/Aspire.RuntimeIdentifier.Tool/Program.cs",
       "sink": "Symbol.Description",
       "text": "List of RIDs that are supported. Comma-separated.",
       "count": 1
@@ -2214,12 +2208,6 @@
       "sink": "HealthCheckResult.Unhealthy(description)",
       "text": "Model has not been loaded.",
       "count": 2
-    },
-    {
-      "file": "src/Aspire.Hosting.Foundry/Project/ProjectResource.cs",
-      "sink": "IReportingStep.CompleteAsync(completionText)",
-      "text": "https://ai.azure.com/nextgen/r/{0},{1},,{2},{3}/home",
-      "count": 1
     },
     {
       "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",

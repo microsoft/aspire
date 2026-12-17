@@ -1056,3 +1056,12 @@ jobs:
         run: |
           echo "One or more dependent jobs failed."
           exit 1
+
+      - name: Fail if hardcoded text reports found new text or could not complete
+        if: >-
+          ${{ always() && needs.build_packages.result == 'success' &&
+              (needs.build_packages.outputs.csharpHardcodedText != 'success' ||
+               needs.build_packages.outputs.dashboardHardcodedText != 'success') }}
+        run: |
+          echo "A hardcoded text report failed. See the C# and Dashboard report steps in Build packages."
+          exit 1

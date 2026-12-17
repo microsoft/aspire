@@ -5,14 +5,15 @@
 // /p:AspireHardcodedTextReportDir=<dir>, and compares them with a counted baseline.
 //
 // Usage (from the repository root):
-//   dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]
+//   dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--fail-on-new] [--write-baseline <file>] [--summary <file.md>]
 //
 // <sarif-dir>       Defaults to artifacts/hardcoded-text.
 // --baseline        Lists only findings that aren't covered by the baseline, and counts entries that can be removed.
+// --fail-on-new     Returns 1 if findings are not covered by the supplied baseline.
 // --write-baseline  Writes the current findings as a new baseline.
 // --summary         Writes a markdown summary grouped by sink, top-level src directory and file.
 //
-// Findings never change the exit code. It's 2 when the report can't run: bad arguments, a missing or invalid baseline,
+// Exit code 2 means the report can't run: bad arguments, a missing or invalid baseline,
 // unreadable SARIF logs or none at all, a log without the ASPIRELOC002 status, sink list errors or entries that match
 // no API in any built project, an analyzer error, or --write-baseline after a build that skipped baselined files.
 // See "Report hardcoded C# text" in docs/contributing.md.
@@ -24,12 +25,13 @@ using System.Text.Json.Nodes;
 
 const string RuleId = "ASPIRELOC001";
 const string StatusRuleId = "ASPIRELOC002";
-const string Usage = "Usage (from the repository root): dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]";
+const string Usage = "Usage (from the repository root): dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--fail-on-new] [--write-baseline <file>] [--summary <file.md>]";
 
 string? sarifArgument = null;
 string? baselinePath = null;
 string? writeBaselinePath = null;
 string? summaryPath = null;
+var failOnNew = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -42,6 +44,12 @@ for (var i = 0; i < args.Length; i++)
         }
 
         sarifArgument = args[i];
+        continue;
+    }
+
+    if (args[i] == "--fail-on-new")
+    {
+        failOnNew = true;
         continue;
     }
 
@@ -70,6 +78,12 @@ for (var i = 0; i < args.Length; i++)
             Console.Error.WriteLine(Usage);
             return 2;
     }
+}
+
+if (failOnNew && baselinePath is null)
+{
+    Console.Error.WriteLine("--fail-on-new requires --baseline.");
+    return 2;
 }
 
 var sarifDirectory = Path.GetFullPath(sarifArgument ?? Path.Combine("artifacts", "hardcoded-text"));
@@ -203,7 +217,7 @@ try
         Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
     }
 
-    return 0;
+    return failOnNew && listed.Count > 0 ? 1 : 0;
 }
 catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException or FormatException)
 {

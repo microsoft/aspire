@@ -192,16 +192,76 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task FailsOnlyOnFindingsBeyondTheBaseline()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        Write(workspace, "baseline.json", """{"rule":"DashboardHardcodedText","entries":[]}""");
+        Write(workspace, $"{Dashboard}/Example.razor", "<button>Save changes</button>\n<span>stderr</span>");
+
+        var result = await RunAsync(workspace, "--fail-on-new", "--baseline", "baseline.json", "--write-baseline", "updated.json");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal($"{Dashboard}/Example.razor:1:9: text: \"Save changes\"", result.StandardOutput.Split('\n')[0].TrimEnd());
+
+        var covered = await RunAsync(workspace, "--fail-on-new", "--baseline", "updated.json");
+
+        Assert.Equal(0, covered.ExitCode);
+        Assert.Equal("1 candidate(s) in 1 of 1 Razor file(s).\n0 not in the baseline.", covered.StandardOutput.TrimEnd().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ReportsLibraryDefaultsAndLiteralJavaScriptDisplayFallbacks()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        Write(workspace, $"{Dashboard}/Example.razor", "<div />");
+        Write(workspace, $"{Dashboard}/Dialog.cs", """
+            using Microsoft.FluentUI.AspNetCore.Components;
+            class Dialog(IDialogService dialogs)
+            {
+                void Open()
+                {
+                    dialogs.ShowConfirmationAsync(message);
+                    dialogs.ShowConfirmationAsync(message, title: Loc["Confirmation"], primaryButton: Loc["Yes"], secondaryButton: Loc["No"]);
+                }
+            }
+            """);
+        Write(workspace, $"{Dashboard}/wwwroot/js/app-example.js", """
+            tooltip.innerText = labels.copyError || 'Copy failed';
+            tooltip.textContent = labels.copyError || labels.genericError;
+            // tooltip.textContent = labels.unused || 'Comment';
+            const locale = { moduleType: 'locale', format: { shortMonths: ['Jan'], months: culture.months } };
+            Plotly.register(locale);
+            """);
+
+        var result = await RunAsync(workspace);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [
+                "0 candidate(s) in 0 of 1 Razor file(s).",
+                $"{Dashboard}/Dialog.cs:6:9: Fluent confirmation title: \"Confirmation\"",
+                $"{Dashboard}/Dialog.cs:6:9: Fluent confirmation primaryButton: \"Yes\"",
+                $"{Dashboard}/Dialog.cs:6:9: Fluent confirmation secondaryButton: \"No\"",
+                $"{Dashboard}/wwwroot/js/app-example.js:1:41: JavaScript display fallback: \"Copy failed\"",
+                $"{Dashboard}/wwwroot/js/app-example.js:4:64: Plotly shortMonths: \"Jan\"",
+                "5 candidate(s) from Dashboard libraries and JavaScript."
+            ],
+            result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
     public async Task ReportsAnIncompleteScanWhenRazorIsMalformed()
     {
         using var workspace = TemporaryWorkspace.Create(output);
+        Write(workspace, "baseline.json", """{"rule":"DashboardHardcodedText","entries":[]}""");
         Write(workspace, $"{Dashboard}/Broken.razor", "<p>Incomplete file</p>\n@(true");
         const string validPath = $"{Dashboard}/Valid.razor";
         Write(workspace, validPath, "<p>Save changes</p>");
 
-        var result = await RunAsync(workspace);
+        var result = await RunAsync(workspace, "--fail-on-new", "--baseline", "baseline.json", "--write-baseline", "updated.json");
 
         Assert.Equal(2, result.ExitCode);
+        Assert.False(File.Exists(Path.Combine(workspace.Path, "updated.json")));
         Assert.StartsWith($"{Dashboard}/Broken.razor(2,2): Error RZ1006:", result.StandardError);
         Assert.Equal(
             [
@@ -223,10 +283,10 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
         Assert.StartsWith($"Dashboard hardcoded text report could not run: expected {Dashboard}", result.StandardError);
     }
 
-    private Task<ProcessResult> RunAsync(TemporaryWorkspace workspace)
+    private Task<ProcessResult> RunAsync(TemporaryWorkspace workspace, params string[] args)
     {
         var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
-        return TestProcessRunner.RunAsync(output, dotnet, ["run", s_appPath], workspace.Path);
+        return TestProcessRunner.RunAsync(output, dotnet, ["run", s_appPath, "--", .. args], workspace.Path);
     }
 
     private static void Write(TemporaryWorkspace workspace, string path, string contents)

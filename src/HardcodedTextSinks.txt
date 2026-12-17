@@ -148,3 +148,6 @@ Aspire.Cli.Commands.BaseCommand..ctor(description)
 # OpenTelemetry semantic-convention attribute names shown as field labels; they must stay as written.
 !text service.name
 !text service.instance.id
+# A tool identifier and version, and a portal URL. Neither contains translated prose.
+!text Aspire.RuntimeIdentifier.Tool v{0}
+!text https://ai.azure.com/nextgen/r/{0},{1},,{2},{3}/home

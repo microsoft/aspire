@@ -80,16 +80,16 @@ public sealed class ReportHardcodedTextTests : IDisposable
         results[2]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource", ["status"] = "rejected" });
         results[3]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "external", ["status"] = "underReview" });
         File.WriteAllText(path, root.ToJsonString());
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath, ("src/App/X.cs", "Rejected", 1), ("src/App/X.cs", "Under review", 1), ("src/App/X.cs", "Plain", 1));
 
-        var result = await RunToolAsync(_sarifDirectory);
+        var result = await RunToolAsync(_sarifDirectory, "--fail-on-new", "--baseline", baselinePath);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(
             [
-                $"src/App/X.cs:20:1: {Sink}: \"Rejected\"",
-                $"src/App/X.cs:30:1: {Sink}: \"Under review\"",
-                $"src/App/X.cs:40:1: {Sink}: \"Plain\"",
-                "3 candidate(s) in 1 of 3 C# file(s)."
+                "3 candidate(s) in 1 of 3 C# file(s).",
+                "0 not in the baseline; 0 baseline entries can be lowered or removed."
             ],
             Lines(result.StandardOutput));
     }
@@ -112,9 +112,9 @@ public sealed class ReportHardcodedTextTests : IDisposable
             ("src/App/Z.cs", "Gone", 1));
 
         var newBaselinePath = Path.Combine(_workspace.Path, "new-baseline.json");
-        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath, "--write-baseline", newBaselinePath);
+        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath, "--write-baseline", newBaselinePath, "--fail-on-new");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             [
                 $"src/App/X.cs:20:1: {Sink}: \"Hello\"",
@@ -146,7 +146,7 @@ public sealed class ReportHardcodedTextTests : IDisposable
             """.ReplaceLineEndings("\n"),
             File.ReadAllText(newBaselinePath).ReplaceLineEndings("\n"));
 
-        var roundTrip = await RunToolAsync(_sarifDirectory, "--baseline", newBaselinePath);
+        var roundTrip = await RunToolAsync(_sarifDirectory, "--baseline", newBaselinePath, "--fail-on-new");
 
         Assert.Equal(0, roundTrip.ExitCode);
         Assert.Equal(
@@ -330,8 +330,10 @@ public sealed class ReportHardcodedTextTests : IDisposable
     public async Task AnalyzerErrorsFail()
     {
         WriteSarif("App.net10.0.sarif", Status(errors: ["HardcodedTextSinks.txt(12): unknown option 'mark'."]), ("src/App/X.cs", 10, "Hello"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath);
 
-        var result = await RunToolAsync(_sarifDirectory);
+        var result = await RunToolAsync(_sarifDirectory, "--fail-on-new", "--baseline", baselinePath);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("unknown option 'mark'", result.StandardError, StringComparison.Ordinal);
