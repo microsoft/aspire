@@ -398,21 +398,36 @@ static IEnumerable<string> Validate(Entry entry)
             continue;
         }
 
-        // A translation may swap backticks for quotes, but a different code span is not a
-        // match just because it contains the old text, e.g. `aspire init --help`.
-        var codeSpans = kind == "code spans" ? Matches(pattern, targetText) : [];
-        var outsideCode = codeSpans.Length > 0 ? pattern.Replace(targetText, " ") : targetText;
+        var checksDelimitedText = kind is "code spans" or "commands";
+        var codeSpans = checksDelimitedText ? Matches(Tokens.CodeSpans, targetText) : [];
+        var outsideCode = checksDelimitedText ? Tokens.CodeSpans.Replace(targetText, " ") : targetText;
+        var delimitedText = checksDelimitedText ? Matches(Tokens.CommandDelimiters, targetText) : [];
+        var prose = checksDelimitedText ? Tokens.CommandDelimiters.Replace(targetText, " ") : targetText;
         var missing = sourceTokens
             .Where(token => token.Trim().Length > 0)
             .GroupBy(token => token, StringComparer.Ordinal)
-            .Where(group => (kind == "URLs"
-                ? pattern.Matches(targetText).Count(match => Regex.IsMatch(match.Value, $@"\A{Regex.Escape(group.Key)}{trail}"))
-                : codeSpans.Count(token => token == group.Key) + Regex.Count(outsideCode, $"{lead}{Regex.Escape(group.Key)}{trail}")) < group.Count())
+            .Where(group => CountTargetMatches(group.Key) < group.Count())
             .Select(group => group.Key)
             .ToArray();
         if (missing.Length > 0)
         {
             yield return $"{kind} missing from target: {Describe(missing)}.";
+        }
+
+        int CountTargetMatches(string token)
+        {
+            var escaped = Regex.Escape(token);
+            if (kind == "URLs")
+            {
+                return pattern.Matches(targetText).Count(match => Regex.IsMatch(match.Value, $@"\A{escaped}{trail}"));
+            }
+
+            // Delimiters can change, but a command inside them must match in full:
+            // 'aspire init example' cannot satisfy a source `aspire init`.
+            var isCommand = checksDelimitedText && Tokens.CommandStart.IsMatch(token);
+            return isCommand
+                ? delimitedText.Count(command => command.Trim() == token.Trim()) + Regex.Count(prose, $"{lead}{escaped}{trail}")
+                : codeSpans.Count(span => span == token) + Regex.Count(outsideCode, $"{lead}{escaped}{trail}");
         }
     }
 }
@@ -843,27 +858,32 @@ static class Tokens
     ];
 
     private const string CommandTrail = @"(?![\w-]|[ \t]+-{1,2}[A-Za-z])";
+    private const string CommandPrefix = @"(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+";
+
+    // A span closes at a backtick run of the same length, so ``foo`bar`` is one span.
+    // A fence's language line isn't content. https://spec.commonmark.org/0.31.2/#code-spans
+    public static readonly Regex CodeSpans = new(@"(?<!`)(?<t>`+)(?!`)(?:[A-Za-z]*\n(?=[\s\S]*?\n\k<t>))?(?<token>(?:(?!\k<t>)[\s\S])+?)(?<!`)\k<t>(?!`)");
+    public static readonly Regex CommandStart = new($@"\A{CommandPrefix}");
+
+    // Match the outer delimiter first: "dotnet run `pwd`" is one quoted command,
+    // not a `pwd` span and two fragments of prose.
+    public static readonly Regex CommandDelimiters = new(CodeSpans + "|" + string.Join("|",
+        new[] { "''", "\"\"", "“”", "‘’", "«»", "‹›", "„“", "‚‘", "「」", "『』" }.Select(pair =>
+            $@"{(pair == "''" ? @"(?<![\w\\])" : @"(?<!\\)")}{Regex.Escape(pair[..1])}[ \t\p{{Zs}}]*(?<token>{CommandPrefix}[^{Regex.Escape(pair[1..])}\r\n]+){Regex.Escape(pair[1..])}")));
 
     // Each source match must appear verbatim in the target between the lead and trail boundaries,
     // so a changed literal (--no--all, --allow, aspire ps2, aspire.html, aspire.dev:8443) isn't
     // accepted just because the source text is a substring of it.
     public static readonly (string Kind, Regex Pattern, string Lead, string Trail)[] Verbatim =
     [
-        // The content of a code span, which must survive even if the translation swaps backticks
-        // for quotes in plain-text help. Apply the command boundary to that fallback so
-        // `aspire init` doesn't match 'aspire init --help'. A span closes at a backtick run of
-        // the same length, so ``foo`bar`` is one span. A fence's language line isn't content.
-        // https://spec.commonmark.org/0.31.2/#code-spans
-        ("code spans", new(@"(?<!`)(?<t>`+)(?!`)(?:[A-Za-z]*\n(?=[\s\S]*?\n\k<t>))?(?<token>(?:(?!\k<t>)[\s\S])+?)(?<!`)\k<t>(?!`)"), "(?<![A-Za-z0-9_-])", CommandTrail),
+        ("code spans", CodeSpans, "(?<![A-Za-z0-9_-])", CommandTrail),
         ("flags", new(@"(?<![\w-])(?<token>--[A-Za-z][A-Za-z0-9_-]*)"), @"(?<![\w-])", "(?![A-Za-z0-9_-])"),
         // Sentence punctuation can follow a URL, but not when more URL text follows it. An '@'
         // continues it too: in "https://aspire.dev@other.example" the host is other.example.
         ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", "(?![A-Za-z0-9/_~%#?=&+(@-]|[.:,;!][A-Za-z0-9/_~%#?=&+-])"),
         // Commands quoted in source text, for example 'aspire config list --all'. The target may
         // use language-specific quotes, so only the command itself is compared.
-        // Don't accept the source command as a prefix when a translation adds an option inside
-        // localized quotes, for example „aspire update --help“ for 'aspire update'.
-        ("commands", new("""(?<q>['"])(?<token>(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", CommandTrail),
+        ("commands", new($$"""(?<q>['"])(?<token>{{CommandPrefix}}(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", CommandTrail),
     ];
 
     public const string IncompleteLink = " (incomplete link)";
