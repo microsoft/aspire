@@ -67,12 +67,13 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("--tail", "")]
-    [InlineData("--head", "&fromStart=true")]
-    public async Task HistoricalConsoleLogsResolveLocalRunAndUseDiscoveredCredentials(string limitOption, string directionQuery)
+    [InlineData("--tail", "", false)]
+    [InlineData("--head", "&fromStart=true", true)]
+    public async Task HistoricalConsoleLogsResolveLocalRunAndUseDiscoveredCredentials(string limitOption, string directionQuery, bool useEnvironmentDefault)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var root = workspace.WorkspaceRoot.FullName;
+        const string relativeRoot = "retained-data";
+        var root = Path.Combine(workspace.WorkspaceRoot.FullName, relativeRoot);
         WriteRun(root, "before", null);
         var interaction = new TestInteractionService();
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -108,10 +109,18 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             options.InteractionServiceFactory = _ => interaction;
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
         });
+        services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
+        {
+            [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = useEnvironmentDefault ? relativeRoot : "unused"
+        }));
         services.AddSingleton<IHttpClientFactory>(new MockHttpClientFactory(handler));
         using var provider = services.BuildServiceProvider();
-        var result = provider.GetRequiredService<RootCommand>().Parse(
-            ["logs", "api", "--run-id", "before", "--data-directory", root, limitOption, "2", "--format", "json"]);
+        var arguments = new List<string> { "logs", "api", "--run-id", "before", limitOption, "2", "--format", "json" };
+        if (!useEnvironmentDefault)
+        {
+            arguments.AddRange(["--data-directory", relativeRoot]);
+        }
+        var result = provider.GetRequiredService<RootCommand>().Parse(arguments.ToArray());
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync());
         Assert.Equal(new[]
@@ -224,8 +233,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
         var resolver = new DashboardHistoryResolver(monitor, provider.GetRequiredService<DashboardHistoryReaderLauncher>(),
-            new MockHttpClientFactory(handler), NullLogger<DashboardHistoryResolver>.Instance);
-        await using var session = await resolver.ResolveAsync("before", root, null, CancellationToken.None);
+            new MockHttpClientFactory(handler), new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
+        await using var session = await resolver.ResolveAsync("before", root, null, workspace.WorkspaceRoot.FullName, CancellationToken.None);
         Assert.Equal("before", session.RunId);
         Assert.Equal("http://localhost:18888", session.BaseUrl);
     }
@@ -476,8 +485,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             new LayoutProcessRunner(factory));
         var httpFactory = provider.GetRequiredService<IHttpClientFactory>();
         var resolver = new DashboardHistoryResolver(new TestAuxiliaryBackchannelMonitor(), launcher,
-            httpFactory, NullLogger<DashboardHistoryResolver>.Instance);
-        var session = await resolver.ResolveAsync("reader-smoke", root, null, CancellationToken.None);
+            httpFactory, new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
+        var session = await resolver.ResolveAsync("reader-smoke", root, null, workspace.WorkspaceRoot.FullName, CancellationToken.None);
         using var ownedProcess = Process.GetProcessById(Assert.Single(factory.CreatedExecutions).ProcessId);
         try
         {

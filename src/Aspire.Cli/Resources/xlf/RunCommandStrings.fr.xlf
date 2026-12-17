@@ -152,6 +152,11 @@
         <target state="translated">Une instance en cours d’exécution de cet AppHost a été détectée et va être arrêtée. Pour exécuter plusieurs instances isolées simultanément, lancez-les depuis des répertoires différents, comme des répertoires git worktree.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ListRunsFailed">
+        <source>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</source>
+        <target state="new">Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</target>
+        <note>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</note>
+      </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
         <target state="translated">Journaux</target>

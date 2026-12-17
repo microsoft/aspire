@@ -152,6 +152,11 @@
         <target state="translated">이 AppHost의 실행 중인 인스턴스가 발견되어 중지됩니다. 여러 개의 격리된 인스턴스를 동시에 실행하려면 git worktree 디렉터리와 같은 서로 다른 디렉터리에서 실행합니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ListRunsFailed">
+        <source>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</source>
+        <target state="new">Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</target>
+        <note>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</note>
+      </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
         <target state="translated">로그</target>

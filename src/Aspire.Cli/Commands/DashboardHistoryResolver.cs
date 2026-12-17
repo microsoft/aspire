@@ -7,6 +7,7 @@ using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Resources;
 using Aspire.Dashboard.Utils;
+using Aspire.Hosting;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -16,13 +17,31 @@ internal sealed class DashboardHistoryResolver(
     IAuxiliaryBackchannelMonitor monitor,
     DashboardHistoryReaderLauncher readerLauncher,
     IHttpClientFactory httpClientFactory,
+    IEnvironment environment,
     ILogger<DashboardHistoryResolver> logger)
 {
+    internal static string ResolveDataDirectory(string? dataDirectory, string workingDirectory, IEnvironment environment)
+    {
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            dataDirectory = environment.GetEnvironmentVariable(DashboardConfigNames.DashboardDataDirectoryName.EnvVarName);
+            if (string.IsNullOrWhiteSpace(dataDirectory))
+            {
+                var aspireHome = AspireHomeDirectory.GetDefault(
+                    environment.GetEnvironmentVariable(AspireHomeDirectory.EnvironmentVariable),
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                dataDirectory = Path.Combine(aspireHome, "dashboard");
+            }
+        }
+
+        return Path.GetFullPath(dataDirectory, workingDirectory);
+    }
+
     internal async Task<DashboardHistorySession> ResolveAsync(
-        string runId, string? dataDirectory, string? appHostPath, CancellationToken cancellationToken)
+        string runId, string? dataDirectory, string? appHostPath, string workingDirectory, CancellationToken cancellationToken)
     {
         ValidateId(runId);
-        var root = DashboardRunHistory.GetDataRoot(dataDirectory);
+        var root = ResolveDataDirectory(dataDirectory, workingDirectory, environment);
         var metadata = DashboardRunHistory.ReadRun(root, runId, appHostPath)
             ?? throw new HistoricalTelemetryException("run_not_found", HttpStatusCode.NotFound);
 

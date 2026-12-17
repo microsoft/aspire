@@ -164,10 +164,9 @@ internal static class TelemetryCommandHelpers
         {
             if (dashboardUrl is null)
             {
-                return await resolver.ResolveAsync(runId,
-                    dataDirectory is null ? null : Path.GetFullPath(dataDirectory, workingDirectory),
+                return await resolver.ResolveAsync(runId, dataDirectory,
                     appHost is null ? null : Path.GetFullPath(appHost.ToString(), workingDirectory),
-                    cancellationToken).ConfigureAwait(false);
+                    workingDirectory, cancellationToken).ConfigureAwait(false);
             }
 
             var api = await GetDashboardApiAsync(connectionResolver, interactionService, httpClientFactory, logger,
@@ -180,7 +179,7 @@ internal static class TelemetryCommandHelpers
             await resolver.CheckSupportAsync(session, runId, cancellationToken).ConfigureAwait(false);
             return session;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             interactionService.DisplayError(ex is HistoricalTelemetryException ? ex.Message : TelemetryCommandStrings.HistoricalQueryFailed);
             logger.LogDebug(ex, "Could not resolve historical Dashboard telemetry.");

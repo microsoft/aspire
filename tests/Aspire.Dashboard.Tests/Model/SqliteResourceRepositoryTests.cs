@@ -97,6 +97,31 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
     }
 
     [Fact]
+    public async Task ConsoleSnapshot_UntimestampedLinesUseMostRecentCaptureTimestampBeforeFiltering()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        using var context = CreateRepository(workspace.Path);
+        var writer = (IResourceRepositoryWriter)context.Repository;
+        await writer.ReplaceResourcesAsync([CreateResource("api", "api"), CreateResource("worker", "worker")]);
+        await writer.AddConsoleLogsAsync("api", [
+            new ConsoleLogLine { LineNumber = 1, Text = "initial match" },
+            new ConsoleLogLine { LineNumber = 2, Text = "2026-10-12T04:00:00Z newer match" }
+        ]);
+        await writer.AddConsoleLogsAsync("worker", [
+            new ConsoleLogLine { LineNumber = 1, Text = "2026-10-12T03:00:00Z filtered out" }
+        ]);
+        await writer.AddConsoleLogsAsync("api", [
+            new ConsoleLogLine { LineNumber = 3, Text = "untimestamped match" }
+        ]);
+
+        var tail = await context.Repository.GetConsoleLogSnapshotAsync(["api"], "match", 2, fromStart: false, CancellationToken.None);
+        Assert.Equal(["untimestamped match", "newer match"], tail.Select(line => line.Content));
+        Assert.Null(tail[0].Timestamp);
+        var head = await context.Repository.GetConsoleLogSnapshotAsync(["api"], "match", 2, fromStart: true, CancellationToken.None);
+        Assert.Equal(["initial match", "untimestamped match"], head.Select(line => line.Content));
+    }
+
+    [Fact]
     public async Task Resources_PersistAndReplayWithEquivalentValues()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);

@@ -75,9 +75,6 @@ The API can be enabled/disabled and configured via `Dashboard:Api` settings:
 | GET | `/api/telemetry/runs/{runId}` | Get one retained run's metadata |
 | GET | `/api/telemetry/console-logs` | Query a finite console-log snapshot |
 
-Console-log snapshots select the last `limit` matching lines by default. Set
-`fromStart=true` to select the first `limit` matching lines instead.
-
 The catalog accepts an optional absolute `appHostPath` identity filter. Telemetry
 and resource snapshot endpoints accept an optional `runId`; omitting it preserves
 the existing current-run behavior. Historical queries are finite and read-only:
@@ -105,7 +102,8 @@ migrated by history queries.
 Console snapshots return `{ "logs": [...] }`, with `resourceName`, optional
 `timestamp`, `content`, and `isError` per line. They support repeated resource
 filters, search, limit, and hidden-resource filtering. The limit selects the
-global newest tail before chronological output. Console capture remains lazy,
+global newest tail by default or the oldest head with `fromStart=true`. Both
+are returned in chronological order. Console capture remains lazy,
 so console lines never previously viewed or exported can be absent.
 
 See [Telemetry run history](agent-run-history.md) for request-scoped database

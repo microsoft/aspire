@@ -4,11 +4,15 @@
 using System.Text.Json;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Hosting;
 using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -80,6 +84,70 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
         Assert.Empty(document.RootElement.EnumerateArray());
         Assert.False(Directory.Exists(dataDirectory));
+    }
+
+    [Theory]
+    [InlineData("explicit-data", "env-data", "explicit-data")]
+    [InlineData(null, "env-data", "env-data")]
+    [InlineData(null, " ", "aspire-home/dashboard")]
+    public async Task RunsCommand_UsesExplicitDirectoryBeforeInjectedDefaults(string? explicitDirectory, string? environmentDirectory, string expectedDirectory)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var metadata = new DashboardRunMetadata
+        {
+            RunId = "expected-run",
+            StartedAtUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            SchemaVersion = DashboardRunHistory.SchemaVersion,
+            DatabaseFileName = "dashboard.db"
+        };
+        var runDirectory = workspace.WorkspaceRoot.CreateSubdirectory(Path.Combine(expectedDirectory, "runs", metadata.RunId));
+        await File.WriteAllTextAsync(Path.Combine(runDirectory.FullName, "run.json"),
+            JsonSerializer.Serialize(metadata, DashboardRunHistoryJsonContext.Default.DashboardRunMetadata));
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options => options.InteractionServiceFactory = _ => interaction);
+        services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
+        {
+            [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = environmentDirectory,
+            [AspireHomeDirectory.EnvironmentVariable] = "aspire-home"
+        }));
+        using var provider = services.BuildServiceProvider();
+        var arguments = new List<string> { "runs", "--format", "json" };
+        if (explicitDirectory is not null)
+        {
+            arguments.AddRange(["--data-directory", explicitDirectory]);
+        }
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(arguments.ToArray());
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        using var document = JsonDocument.Parse(Assert.Single(interaction.DisplayedRawText).Text);
+        Assert.Equal(metadata.RunId, Assert.Single(document.RootElement.EnumerateArray()).GetProperty("runId").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunsCommand_CatalogFailuresReportLocalizedErrorAndLogDetails(bool malformedCatalog)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dataDirectory = "invalid\0path";
+        if (malformedCatalog)
+        {
+            var root = workspace.WorkspaceRoot.CreateSubdirectory("dashboard-data");
+            var run = root.CreateSubdirectory(Path.Combine("runs", "bad-run"));
+            await File.WriteAllTextAsync(Path.Combine(run.FullName, "run.json"), "{");
+            dataDirectory = root.FullName;
+        }
+        var interaction = new TestInteractionService();
+        var logger = new FakeLogger<RunsCommand>();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options => options.InteractionServiceFactory = _ => interaction);
+        services.AddSingleton<ILogger<RunsCommand>>(logger);
+        using var provider = services.BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(["runs", "--data-directory", dataDirectory, "--format", "json"]);
+
+        Assert.Equal(CliExitCodes.InvalidCommand, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(RunCommandStrings.ListRunsFailed, Assert.Single(interaction.DisplayedErrors));
+        Assert.Empty(interaction.DisplayedRawText);
+        Assert.IsType(malformedCatalog ? typeof(InvalidDataException) : typeof(ArgumentException), Assert.Single(logger.Collector.GetSnapshot()).Exception);
     }
 
     [Fact]

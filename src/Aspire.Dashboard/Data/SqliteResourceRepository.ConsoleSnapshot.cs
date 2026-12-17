@@ -24,17 +24,26 @@ public sealed partial class SqliteResourceRepository
         // Console timestamps are embedded in content, not separate schema columns:
         //   2026-10-12T03:00:00.123456789Z message
         // Keep all nine fractional digits. Untimestamped lines inherit the preceding capture's
-        // time for ordering only; their output timestamp remains absent. capture ID breaks ties.
-        // SQLite applies the global limit after filtering; only the requested rows cross into managed memory.
+        // time for ordering only; their output timestamp remains absent. Each running count group
+        // has at most one timestamp, so MAX carries that timestamp forward even when clocks go backwards.
+        // Group before filtering because a timestamp can come from a line outside the requested resources or search.
         var rows = connection.Query<ConsoleSnapshotRecord>("""
+            WITH timestamps AS MATERIALIZED (
+                SELECT console_log_id, console_timestamp(content) AS timestamp_key
+                FROM console_logs
+            ), timestamp_groups AS (
+                SELECT console_log_id, timestamp_key,
+                    COUNT(timestamp_key) OVER (ORDER BY console_log_id ROWS UNBOUNDED PRECEDING) AS timestamp_group
+                FROM timestamps
+            ), capture_sort_keys AS (
+                SELECT console_log_id, MAX(timestamp_key) OVER (PARTITION BY timestamp_group) AS sort_key
+                FROM timestamp_groups
+            )
             SELECT c.resource_name AS ResourceName, c.content AS Content, c.is_stderr AS IsError,
-                COALESCE(console_timestamp(c.content), (
-                    SELECT console_timestamp(p.content) FROM console_logs p
-                    WHERE p.console_log_id < c.console_log_id AND console_timestamp(p.content) IS NOT NULL
-                    ORDER BY p.console_log_id DESC LIMIT 1
-                ), '') AS SortKey,
+                COALESCE(s.sort_key, '') AS SortKey,
                 c.console_log_id AS CaptureId
-            FROM console_logs c
+            FROM capture_sort_keys s
+            JOIN console_logs c ON c.console_log_id = s.console_log_id
             WHERE c.resource_name IN @ResourceNames
                 AND (@Search IS NULL OR instr(lower(c.content), lower(@Search)) > 0)
             ORDER BY CASE WHEN @FromStart THEN SortKey END,

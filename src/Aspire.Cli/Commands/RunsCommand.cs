@@ -9,6 +9,7 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Shared;
+using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
 namespace Aspire.Cli.Commands;
@@ -30,8 +31,14 @@ internal sealed class RunsCommand : BaseCommand
         Description = SharedCommandStrings.FormatOptionDescription
     };
 
-    public RunsCommand(CommonCommandServices services) : base("runs", RunCommandStrings.RunsDescription, services)
+    private readonly IEnvironment _environment;
+    private readonly ILogger<RunsCommand> _logger;
+
+    public RunsCommand(CommonCommandServices services, IEnvironment environment, ILogger<RunsCommand> logger)
+        : base("runs", RunCommandStrings.RunsDescription, services)
     {
+        _environment = environment;
+        _logger = logger;
         Options.Add(s_appHostOption);
         Options.Add(s_dataDirectoryOption);
         Options.Add(s_formatOption);
@@ -42,9 +49,11 @@ internal sealed class RunsCommand : BaseCommand
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
+            var workingDirectory = ExecutionContext.WorkingDirectory.FullName;
             var appHost = parseResult.GetValue(s_appHostOption);
-            var appHostPath = appHost is null ? null : Path.GetFullPath(appHost, ExecutionContext.WorkingDirectory.FullName);
-            var runs = DashboardRunHistory.ReadRuns(parseResult.GetValue(s_dataDirectoryOption), appHostPath).ToArray();
+            var appHostPath = appHost is null ? null : Path.GetFullPath(appHost, workingDirectory);
+            var dataDirectory = DashboardHistoryResolver.ResolveDataDirectory(parseResult.GetValue(s_dataDirectoryOption), workingDirectory, _environment);
+            var runs = DashboardRunHistory.ReadRuns(dataDirectory, appHostPath).ToArray();
             if (parseResult.GetValue(s_formatOption) == OutputFormat.Json)
             {
                 InteractionService.DisplayRawText(
@@ -78,9 +87,10 @@ internal sealed class RunsCommand : BaseCommand
 
             return Task.FromResult(CommandResult.Success());
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
         {
-            return Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand, exception.Message));
+            _logger.LogDebug(exception, "Could not list retained Dashboard runs.");
+            return Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.ListRunsFailed));
         }
     }
 }
