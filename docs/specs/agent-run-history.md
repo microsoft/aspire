@@ -446,7 +446,7 @@ Clients use the new discovery/detail contract as a support check. Missing discov
 
 ## Temporary Dashboard lifecycle
 
-For local run-scoped telemetry, the CLI first resolves the retained run and root. Prefer a reachable Dashboard that serves that root and can read the requested run. Wait up to five seconds for each AppHost to return its Dashboard information, then skip unresponsive AppHosts. If no suitable Dashboard is found, start a temporary Dashboard; do not start the AppHost.
+For local run-scoped telemetry, the CLI first resolves the retained run and root. Prefer a Dashboard on that root whose reported active run ID matches the requested run. Same-root Dashboards share a catalog, but only the owner can read an active run. If no matching Dashboard is reachable, try other Dashboards on that root, which can serve stopped runs. Wait up to five seconds for each AppHost to return its Dashboard information, then skip unresponsive AppHosts. If no suitable Dashboard is found, start a temporary Dashboard; do not start the AppHost.
 
 Share bundle acquisition, binary selection, process launching, authentication setup, and layout leases with `aspire dashboard run`, rather than maintaining a second launcher. The automatic invocation differs from the user-facing foreground command:
 

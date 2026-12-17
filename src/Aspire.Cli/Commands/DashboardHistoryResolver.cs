@@ -48,6 +48,7 @@ internal sealed class DashboardHistoryResolver(
 
         // Enumerate all connections, not the workspace-scoped or currently selected AppHost.
         await monitor.ScanAsync(cancellationToken, pruneOrphanedSockets: false).ConfigureAwait(false);
+        var otherDashboards = new List<(string ApiBaseUrl, string ApiToken)>();
         foreach (var connection in monitor.Connections)
         {
             GetDashboardInfoResponse? info;
@@ -67,18 +68,25 @@ internal sealed class DashboardHistoryResolver(
                 continue;
             }
 
-            var session = new DashboardHistorySession(
-                DashboardUrls.NormalizeDashboardRequestUrl(info.ApiBaseUrl, stripLoginPath: false)!, info.ApiToken);
-            try
+            // Same-root Dashboards share a catalog, but only the owner can serve an active run.
+            if (string.Equals(info.RunId, metadata.RunId, StringComparison.OrdinalIgnoreCase))
             {
-                await CheckSupportAsync(session, metadata.RunId, cancellationToken).ConfigureAwait(false);
-                return session;
+                if (await TryUseDashboardAsync(info.ApiBaseUrl, info.ApiToken).ConfigureAwait(false) is { } owner)
+                {
+                    return owner;
+                }
             }
-            // Only an unreachable server permits launching a reader. An explicit server response
-            // (authentication, API-disabled, busy, incompatible) must not bypass that server's policy.
-            catch (HttpRequestException ex) when (ex.StatusCode is null)
+            else
             {
-                await session.DisposeAsync().ConfigureAwait(false);
+                otherDashboards.Add((info.ApiBaseUrl, info.ApiToken));
+            }
+        }
+
+        foreach (var (apiBaseUrl, apiToken) in otherDashboards)
+        {
+            if (await TryUseDashboardAsync(apiBaseUrl, apiToken).ConfigureAwait(false) is { } session)
+            {
+                return session;
             }
         }
 
@@ -92,6 +100,25 @@ internal sealed class DashboardHistoryResolver(
         {
             await reader.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+
+        async Task<DashboardHistorySession?> TryUseDashboardAsync(string apiBaseUrl, string apiToken)
+        {
+            var session = new DashboardHistorySession(
+                DashboardUrls.NormalizeDashboardRequestUrl(apiBaseUrl, stripLoginPath: false)!, apiToken);
+            try
+            {
+                await CheckSupportAsync(session, metadata.RunId, cancellationToken).ConfigureAwait(false);
+                return session;
+            }
+            // An explicit response (authentication, API-disabled, busy, incompatible) must
+            // not trigger a fallback to another Dashboard or a temporary reader.
+            catch (HttpRequestException ex) when (ex.StatusCode is null)
+            {
+                logger.LogDebug("Could not reach Dashboard for run history: {Error}", ex.HttpRequestError);
+                await session.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
         }
     }
 
