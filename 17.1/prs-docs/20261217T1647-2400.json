@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Documents WithFederatedCredential (microsoft/aspire#23281)",
+  "mergedAt": "2026-12-17T16:47:14Z",
+  "number": 2400,
+  "runDate": "2026-12-17T18:05:21Z",
+  "status": "included",
+  "title": "[docs] Document WithFederatedCredential for Azure user-assigned identities"
+}
