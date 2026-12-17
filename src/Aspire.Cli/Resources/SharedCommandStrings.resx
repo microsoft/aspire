@@ -203,8 +203,8 @@
     <comment>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</comment>
   </data>
   <data name="InvalidSliceName" xml:space="preserve">
-    <value>The --slice option requires one or more non-empty slice names without semicolons.</value>
-    <comment>Validation error for the '--slice' option. '--slice' is a command-line option and must not be translated.</comment>
+    <value>The {0} option requires one or more non-empty slice names without semicolons.</value>
+    <comment>{0} is the command-line option name (for example, '--slice') and must not be translated.</comment>
   </data>
   <data name="LaunchProfileNotSupported" xml:space="preserve">
     <value>The --launch-profile option is not supported for {0} AppHosts.</value>

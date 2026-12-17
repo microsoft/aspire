@@ -121,10 +121,13 @@ internal sealed class AppHostLauncher(
                 (optionResult.Tokens.Count == 0 ||
                     optionResult.Tokens.Any(token => token.Value.Contains(';') || SplitSliceNames(token.Value).Length == 0)))
             {
-                result.AddError(SharedCommandStrings.InvalidSliceName);
+                result.AddError(GetInvalidSliceNameError(sliceOption));
             }
         });
     }
+
+    internal static string GetInvalidSliceNameError(Option<string[]> sliceOption) =>
+        string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, sliceOption.Name);
 
     internal static bool HasMissingSliceValue(ParseResult parseResult, Option<string[]> sliceOption)
     {

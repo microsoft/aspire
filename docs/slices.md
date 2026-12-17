@@ -50,6 +50,9 @@ value is one string containing slice names separated by spaces or commas.
 The CLI checks that the AppHost supports slices before using `--slice`. An unknown
 slice fails before resources start rather than falling back to a full run.
 
+For .NET project AppHosts, `--launch-profile` can name a `Project` profile created
+by the build. With `--no-build`, the profile and build output must already exist.
+
 ## Startup behavior
 
 Members of a selected slice are eligible to start automatically. A member already
