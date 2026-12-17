@@ -134,6 +134,34 @@ public class DashboardRunStateTests
         Assert.Null(state.RunId);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("incident-42")]
+    public async Task Environment_ResumesOnlyTheConfirmedRunFromThisAppHost(string? requestedId)
+    {
+        var configuration = CreateConfiguration(requestedId);
+        using var state = new DashboardRunState(configuration);
+        var initial = new Dictionary<string, object>();
+        state.ConfigureEnvironment(initial);
+        Assert.Equal("Run", initial[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
+        Assert.Equal(requestedId, initial.GetValueOrDefault(DashboardConfigNames.DashboardRunIdName.EnvVarName));
+
+        var effectiveId = requestedId ?? "generated-id";
+        var effectiveDirectory = Path.GetFullPath("effective-dashboard-root");
+        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = effectiveId, DataDirectory = effectiveDirectory });
+        var restart = new Dictionary<string, object>();
+        state.ConfigureEnvironment(restart);
+        Assert.Equal("Resume", restart[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
+        Assert.Equal(effectiveId, restart[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+        Assert.Equal(effectiveDirectory, restart[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+
+        using var newAppHost = new DashboardRunState(configuration);
+        var newLaunch = new Dictionary<string, object>(restart);
+        newAppHost.ConfigureEnvironment(newLaunch);
+        Assert.Equal("Run", newLaunch[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
+        Assert.Equal(requestedId, newLaunch.GetValueOrDefault(DashboardConfigNames.DashboardRunIdName.EnvVarName));
+    }
+
     [Fact]
     public void Environment_PreservesMetadataKeyCaseAndInitialCustomValues()
     {

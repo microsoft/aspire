@@ -88,6 +88,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
     private readonly string _applicationMarkerFileName;
     private readonly string? _temporaryDirectory;
     private readonly FileLock? _runLock;
+    private readonly bool _createdRun;
     private DashboardRunMetadata _metadata;
     private readonly ILogger<DashboardRunStore> _logger;
     private readonly TimeProvider _timeProvider;
@@ -124,11 +125,12 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
             runId = requestedId;
         }
         PersistenceMode = options.Value.Data.PersistenceMode;
-        if (requestedId is { Length: > 0 } && PersistenceMode != DashboardPersistenceMode.Run)
+        if (requestedId is { Length: > 0 } && PersistenceMode is not (DashboardPersistenceMode.Run or DashboardPersistenceMode.Resume))
         {
-            throw new InvalidOperationException("A requested Dashboard run ID requires Run persistence.");
+            throw new InvalidOperationException("A requested Dashboard run ID requires Run or Resume persistence.");
         }
 
+        DashboardRunMetadata? resumedMetadata = null;
         // Persistent data can contain environment variables, telemetry, and console logs. Restrict the
         // persistence directory so the database, WAL, shared-memory, and metadata files aren't exposed
         // to other local users even when the data root was created with a permissive umask.
@@ -153,6 +155,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
                 {
                     File.WriteAllText(Path.Combine(CurrentWorkingDirectory, _applicationMarkerFileName), string.Empty);
                     _runLock = runLock;
+                    _createdRun = true;
                 }
                 catch
                 {
@@ -164,6 +167,13 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
                     throw;
                 }
                 _metadataPath = Path.Combine(CurrentWorkingDirectory, "run.json");
+                break;
+            case DashboardPersistenceMode.Resume when requestedId is { Length: > 0 }:
+                _runsDirectory = GetRunsDirectory(DataDirectory);
+                (_runLock, resumedMetadata, CurrentWorkingDirectory) = ReopenRetainedRun(_runsDirectory, requestedId);
+                DatabasePath = Path.Combine(CurrentWorkingDirectory, DatabaseFileName);
+                _metadataPath = Path.Combine(CurrentWorkingDirectory, "run.json");
+                _applicationMarkerFileName = GetApplicationDirectoryName(DashboardOptions.GetApplicationNameOrDefault(resumedMetadata.ApplicationName));
                 break;
             case DashboardPersistenceMode.Resume:
                 var resumesDirectory = GetResumesDirectory(options.Value.Data.Directory);
@@ -205,7 +215,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
                 throw new InvalidOperationException($"Unexpected dashboard persistence mode: {PersistenceMode}");
         }
 
-        _metadata = new DashboardRunMetadata
+        _metadata = resumedMetadata ?? new DashboardRunMetadata
         {
             SchemaVersion = SchemaVersion,
             RunId = runId,
@@ -298,7 +308,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
     public string DatabasePath { get; }
     public string RunId => _metadata.RunId;
     public DashboardPersistenceMode PersistenceMode { get; }
-    public bool SupportsRunSelection => PersistenceMode == DashboardPersistenceMode.Run;
+    public bool SupportsRunSelection => _runsDirectory is not null;
 
     public IReadOnlyList<DashboardRunDescriptor> GetRuns() =>
         _runs.Value.Where(run => !run.IsPruned).ToArray();
@@ -500,10 +510,9 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
             {
                 Directory.Delete(_temporaryDirectory, recursive: true);
             }
-            else if (PersistenceMode == DashboardPersistenceMode.Run && Directory.Exists(CurrentWorkingDirectory))
+            else if (_createdRun && Directory.Exists(CurrentWorkingDirectory))
             {
-                // Run metadata is published only after the host starts listening. If startup fails first, remove
-                // the initialized database so the attempted run never appears as empty historical data.
+                // Only a newly created run can be deleted when startup fails before publication.
                 _deleteRunDirectory(CurrentWorkingDirectory);
             }
         }
@@ -514,6 +523,44 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
     }
 
     private void WriteMetadata(DashboardRunMetadata metadata) => WriteMetadata(metadata, _metadataPath!);
+
+    private (FileLock Lock, DashboardRunMetadata Metadata, string Directory) ReopenRetainedRun(string runsDirectory, string runId)
+    {
+        if (!Directory.Exists(runsDirectory))
+        {
+            throw RunNotFound();
+        }
+
+        FileLock runLock;
+        try
+        {
+            runLock = OpenRunLock(Path.Combine(runsDirectory, runId));
+        }
+        catch (IOException ex) when (DashboardRunHistory.IsLockContention(ex))
+        {
+            throw new InvalidOperationException($"Dashboard run '{runId}' in '{DataDirectory}' is already in use and cannot be resumed.", ex);
+        }
+
+        try
+        {
+            // Resolve the original spelling after taking the shared, case-insensitive lock.
+            var directory = DashboardRunHistory.FindRunDirectory(DataDirectory, runId) ?? throw RunNotFound();
+            var metadata = DashboardRunHistory.ReadMetadata(directory) ?? throw RunNotFound();
+            if (metadata.SchemaVersion != SchemaVersion || !DashboardSqliteDatabase.IsCompatible(Path.Combine(directory, DatabaseFileName)))
+            {
+                throw new InvalidOperationException($"Dashboard run '{runId}' in '{DataDirectory}' has a missing or incompatible database and cannot be resumed.");
+            }
+
+            return (runLock, metadata with { EndedAtUtc = null, CleanShutdown = false }, directory);
+        }
+        catch
+        {
+            runLock.Dispose();
+            throw;
+        }
+
+        InvalidOperationException RunNotFound() => new($"Dashboard run '{runId}' is missing from '{DataDirectory}' and cannot be resumed.");
+    }
 
     private static void WriteMetadata(DashboardRunMetadata metadata, string metadataPath)
     {
