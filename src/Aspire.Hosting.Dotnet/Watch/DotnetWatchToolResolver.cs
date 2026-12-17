@@ -233,8 +233,8 @@ internal sealed class DotnetWatchToolResolver
 
     /// <summary>
     /// Checks that the .NET installation of the <c>dotnet</c> executable <paramref name="dotnetExecutablePath"/> has a
-    /// runtime for each shared framework that <paramref name="target"/> references, under the roll-forward policy that its
-    /// launch passes. Returns <see langword="null"/> when it does.
+    /// runtime for each shared framework that <paramref name="target"/> references, and for each framework that those
+    /// reference in turn, under the roll-forward policy that its launch passes. Returns <see langword="null"/> when it does.
     /// </summary>
     public async Task<DotnetWatchUnavailable?> CheckRuntimeAsync(DotnetExecTarget target, string dotnetExecutablePath, CancellationToken cancellationToken)
     {
@@ -252,17 +252,36 @@ internal sealed class DotnetWatchToolResolver
                 $"Make sure that '{dotnetExecutablePath}' belongs to a working .NET installation.");
         }
 
-        // The launch passes --roll-forward, which takes precedence over DOTNET_ROLL_FORWARD and the file's settings.
-        var missing = DotnetWatchPayload.FindMissingFrameworks(target.RuntimeConfig, installed, environmentRollForward: null, commandLineRollForward: target.RollForward);
-        if (missing.Count == 0)
+        // The launch passes --roll-forward, which takes precedence over DOTNET_ROLL_FORWARD and the files' settings, and
+        // inherits DOTNET_ROLL_FORWARD_TO_PRERELEASE from this process, as the listing does.
+        var resolution = DotnetWatchPayload.ResolveFrameworks(
+            target.RuntimeConfig,
+            installed,
+            environmentRollForward: null,
+            commandLineRollForward: target.RollForward,
+            rollForwardToPrerelease: DotnetWatchPayload.IsRollForwardToPrereleaseOn(Environment.GetEnvironmentVariable("DOTNET_ROLL_FORWARD_TO_PRERELEASE")));
+        if (resolution.Problem is { } problem)
+        {
+            return new DotnetWatchUnavailable(
+                DotnetWatchUnavailableReason.RuntimeMissing,
+                $"The .NET installation of '{dotnetExecutablePath}' cannot resolve the shared frameworks of '{target.AssemblyPath}': {problem}",
+                $"Make sure that '{dotnetExecutablePath}' belongs to a working .NET installation.");
+        }
+
+        if (resolution.Missing.Count == 0)
         {
             return null;
         }
 
         return new DotnetWatchUnavailable(
             DotnetWatchUnavailableReason.RuntimeMissing,
-            $"'{target.AssemblyPath}' needs {FormatList(missing.Select(static f => $"{f.Name} {f.Version}"), "and")}, or a newer version that the roll-forward policy {target.RollForward} allows, and the .NET installation of '{dotnetExecutablePath}' has none.",
+            $"'{target.AssemblyPath}' needs {FormatList(resolution.Missing.Select(DescribeMissingFramework), "and")}, or a newer version that the roll-forward policy {target.RollForward} allows, and the .NET installation of '{dotnetExecutablePath}' has none.",
             $"Install the missing .NET runtime into the .NET installation of '{dotnetExecutablePath}'.");
+
+        static string DescribeMissingFramework(DotnetMissingFramework framework) =>
+            framework.RequiredBy is { } requiredBy
+                ? $"{framework.Name} {framework.Version} (which {requiredBy.Name} {requiredBy.Version} requires)"
+                : $"{framework.Name} {framework.Version}";
     }
 
     // A restored package has the layout <root>/lib/<tfm>/Aspire.Hosting.Dotnet.dll, and NuGet extracts its nuspec into

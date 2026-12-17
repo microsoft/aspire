@@ -247,6 +247,29 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task EachCasingOfASelectedFrameworkIsAnEvaluationOfItsOwn(int sdkMajor)
+    {
+        using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);
+
+        // MSBuild builds the library once per casing of the framework, and String.StartsWith compares case-sensitively,
+        // so only the NET10.0 build ends with the Release configuration.
+        var library = fixture.Project("Library", """<PropertyGroup><Configuration Condition="$(TargetFramework.StartsWith('NET'))">Release</Configuration></PropertyGroup>""");
+        var lower = fixture.Project("Lower", """<ItemGroup><ProjectReference Include="../Library/Library.csproj" SetTargetFramework="TargetFramework=net10.0" /></ItemGroup>""");
+        var upper = fixture.Project("Upper", """<ItemGroup><ProjectReference Include="../Library/Library.csproj" SetTargetFramework="TargetFramework=NET10.0" /></ItemGroup>""");
+
+        var graph = await fixture.EvaluateAsync(fixture.CreateRequest(Watcher, [lower, upper], workingDirectory: fixture.Path, sdkSelectionDirectory: fixture.Path));
+
+        Assert.Equal(
+            [("net10.0", "Debug"), ("NET10.0", "Release")],
+            graph.Projects[library].Evaluations.Select(static evaluation => (evaluation.SelectedTargetFramework, evaluation.Properties["Configuration"])));
+        Assert.Equal(
+            [new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, library, "Configuration")],
+            DotnetWatchProjectGraph.FindBuildContextProblems(graph, upper, requireAnyCpuPlatform: false));
+    }
+
+    [Theory]
     [InlineData("", true, 10)]
     [InlineData("", true, 11)]
     [InlineData("profile.pubxml", false, 10)]

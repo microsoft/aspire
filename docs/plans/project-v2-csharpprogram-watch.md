@@ -1394,7 +1394,10 @@ record them. Across the work items:
   (W9's contract tests, W12's watch groups) passes it with `--runtimeconfig` and the payload's `deps.json`
   with `--depsfile`, and the `--list-runtimes` check reads it; a shipped GA payload without it is reported as
   incomplete, not as a missing runtime. Watchers start with `--roll-forward Minor` and
-  the WatchHost with `--roll-forward Major`, and the check applies the same policy. Per D40, a payload can be
+  the WatchHost with `--roll-forward Major`, and the check applies the same policy. Like the .NET host, the
+  check also follows the runtimeconfig of each framework that it selects, so a watcher is not reported as
+  runnable when the newest ASP.NET Core patch of its major requires a newer `Microsoft.NETCore.App` patch
+  than the installation has (the host never selects an older ASP.NET Core patch instead). Per D40, a payload can be
   prerelease: it keeps its own runtimeconfig, and a build check fails stable-versioned builds
   (`StabilizePackageVersion=true`) whenever one is pinned.
 - **Fix while landing.** Add the packing gate (see the rules above); fix the stale "default" rows of

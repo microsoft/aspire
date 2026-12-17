@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Concurrent;
 using System.Text;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Shared.DotnetWatch;
@@ -15,15 +14,15 @@ namespace Aspire.Hosting.Dotnet.Watch;
 /// <remarks>
 /// <c>--list-runtimes</c> lists the installation that the <c>dotnet</c> executable belongs to, ignores
 /// <c>global.json</c>, and takes a few
-/// milliseconds. A failed listing is not cached, so a later check can succeed once the installation is repaired.
+/// milliseconds. A failed listing is not cached, even one that fails after its callers stopped waiting, so a later check
+/// can succeed once the installation is repaired.
 /// </remarks>
 internal sealed class DotnetWatchRuntimeInventory
 {
     private static readonly TimeSpan s_listTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Func<string, CancellationToken, Task<string>> _listRuntimesAsync;
-    private readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<DotnetInstalledFramework>>>> _inventories =
-        new(StringComparers.FileSystemPath);
+    private readonly SharedQueryCache<IReadOnlyList<DotnetInstalledFramework>> _inventories = new(StringComparers.FileSystemPath);
 
     public DotnetWatchRuntimeInventory()
         : this(RunListRuntimesAsync)
@@ -44,21 +43,9 @@ internal sealed class DotnetWatchRuntimeInventory
     public async Task<IReadOnlyList<DotnetInstalledFramework>> GetInstalledFrameworksAsync(string dotnetExecutablePath, CancellationToken cancellationToken)
     {
         var key = Path.IsPathRooted(dotnetExecutablePath) ? Path.GetFullPath(dotnetExecutablePath) : dotnetExecutablePath;
-        var inventory = _inventories.GetOrAdd(
-            key,
-            static (dotnetExecutable, self) => new(() => self.ListAsync(dotnetExecutable), LazyThreadSafetyMode.ExecutionAndPublication),
-            this);
 
-        try
-        {
-            // Callers share one listing: a caller's cancellation stops its own wait, not the listing.
-            return await inventory.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch when (inventory.Value.IsFaulted || inventory.Value.IsCanceled)
-        {
-            _inventories.TryRemove(KeyValuePair.Create(key, inventory));
-            throw;
-        }
+        // Callers share one listing, which has its own timeout, so a caller's cancellation stops only its own wait.
+        return await _inventories.GetAsync(key, () => ListAsync(key), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<DotnetInstalledFramework>> ListAsync(string dotnetExecutablePath)

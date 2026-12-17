@@ -90,6 +90,11 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
         Assert.Equal(
             [$"The evaluations of '{app.Path}' differ."],
             DotnetWatchProjectGraph.Compare(multiTargeted, With(multiTargeted, app with { Evaluations = [.. app.Evaluations, inner with { HasRuntimeGlobalProperties = true }] })).Differences);
+
+        // MSBuild builds each casing of a selected framework separately, so another casing is another build context.
+        Assert.Equal(
+            [$"The evaluations of '{app.Path}' differ."],
+            DotnetWatchProjectGraph.Compare(multiTargeted, With(multiTargeted, app with { Evaluations = [.. app.Evaluations, inner with { SelectedTargetFramework = "NET8.0" }] })).Differences);
     }
 
     [Fact]
@@ -179,7 +184,7 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
         AssertInvalid(new DotnetWatchEvaluationOutput(DotnetWatchProjectEvaluationProtocol.Version, s_sdk, [], [], Error: null), [app]);
 
         // Compare matches evaluations by build context, so each context has at most one.
-        AssertInvalid(Output(new DotnetWatchEvaluatedProject { Path = app, Evaluations = [new() { SelectedTargetFramework = "net8.0" }, new() { SelectedTargetFramework = "NET8.0" }] }), [app]);
+        AssertInvalid(Output(new DotnetWatchEvaluatedProject { Path = app, Evaluations = [new() { SelectedTargetFramework = "net8.0" }, new() { SelectedTargetFramework = "net8.0" }] }), [app]);
         AssertInvalid(Output(new DotnetWatchEvaluatedProject { Path = app, Evaluations = [null!] }), [app]);
 
         var tooMany = Enumerable.Range(0, DotnetWatchProjectEvaluationProtocol.MaxProjects + 1)

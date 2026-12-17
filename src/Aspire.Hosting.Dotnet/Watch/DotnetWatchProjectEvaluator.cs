@@ -3,7 +3,6 @@
 
 using System.Buffers.Binary;
 using System.Collections;
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -83,7 +82,7 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
     private readonly string? _watchHostDirectory;
     private readonly TimeSpan _sdkQueryTimeout;
     private readonly TimeSpan _evaluationTimeout;
-    private readonly ConcurrentDictionary<string, Lazy<Task<DotnetWatchSdkSelection>>> _sdkSelections = new(StringComparer.Ordinal);
+    private readonly SharedQueryCache<DotnetWatchSdkSelection> _sdkSelections = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Creates an evaluator that runs the adapter in <paramref name="watchHostDirectory"/>.
@@ -367,23 +366,13 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
         CancellationToken cancellationToken)
     {
         var dotnetExecutablePath = request.DotnetExecutablePath is { Length: > 0 } path ? path : "dotnet";
-        var key = CreateSdkSelectionKey(dotnetExecutablePath, request.SdkSelectionDirectory, environment);
-        var selection = _sdkSelections.GetOrAdd(
-            key,
-            _ => new(() => QuerySdkAsync(dotnetExecutablePath, request.SdkSelectionDirectory, environment, sdkQueryPath), LazyThreadSafetyMode.ExecutionAndPublication));
 
-        try
-        {
-            // Requests with the same key share one query: a caller's cancellation stops its own wait, not the query, which
-            // has its own timeout.
-            return await selection.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch when (selection.Value.IsFaulted || selection.Value.IsCanceled)
-        {
-            // A failed query is not cached: the installation or global.json can be fixed while the AppHost runs.
-            _sdkSelections.TryRemove(KeyValuePair.Create(key, selection));
-            throw;
-        }
+        // Requests with the same key share one query, which has its own timeout, so a caller's cancellation stops only its
+        // own wait. A failed query is not kept: the installation or global.json can be fixed while the AppHost runs.
+        return await _sdkSelections.GetAsync(
+            CreateSdkSelectionKey(dotnetExecutablePath, request.SdkSelectionDirectory, environment),
+            () => QuerySdkAsync(dotnetExecutablePath, request.SdkSelectionDirectory, environment, sdkQueryPath),
+            cancellationToken).ConfigureAwait(false);
     }
 
     // `dotnet` selects the SDK from the nearest global.json above its working directory, and the environment can change

@@ -455,6 +455,53 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ShippedWatcherNeedsTheRuntimeThatTheSelectedAspNetCoreRequires()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var layout = new WatchLayout(workspace.Path);
+        var listRuntimesOutput = CreateAspNetCoreInstallation(
+            layout,
+            """{ "runtimeOptions": { "rollForward": "LatestPatch", "framework": { "name": "Microsoft.NETCore.App", "version": "10.0.16" } } }""",
+            netCoreVersion: "10.0.2",
+            out _);
+        var resolver = layout.CreateResolver(runtimeInventory: new DotnetWatchRuntimeInventory((_, _) => Task.FromResult(listRuntimesOutput)));
+        var tool = resolver.ResolveTool("10.0.405");
+        Assert.True(tool.IsAvailable, tool.Unavailable?.Details);
+
+        var unavailable = await resolver.CheckRuntimeAsync(tool.Value.Watcher, layout.DotnetExecutablePath, CancellationToken.None);
+
+        Assert.NotNull(unavailable);
+        Assert.Equal(DotnetWatchUnavailableReason.RuntimeMissing, unavailable.Reason);
+        Assert.Equal(
+            $"'{tool.Value.Watcher.AssemblyPath}' needs Microsoft.NETCore.App 10.0.16 (which Microsoft.AspNetCore.App 10.0.16 requires), or a newer version that the roll-forward policy Minor allows, and the .NET installation of '{layout.DotnetExecutablePath}' has none.",
+            unavailable.Details);
+    }
+
+    [Fact]
+    public async Task InvalidRuntimeConfigOfAnInstalledFrameworkIsReported()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var layout = new WatchLayout(workspace.Path);
+        var listRuntimesOutput = CreateAspNetCoreInstallation(
+            layout,
+            """{ "runtimeOptions": { "framework": { "name": "Microsoft.NETCore.App" } } }""",
+            netCoreVersion: "10.0.16",
+            out var aspNetCoreRuntimeConfig);
+        var resolver = layout.CreateResolver(runtimeInventory: new DotnetWatchRuntimeInventory((_, _) => Task.FromResult(listRuntimesOutput)));
+        var tool = resolver.ResolveTool("10.0.405");
+        Assert.True(tool.IsAvailable, tool.Unavailable?.Details);
+
+        var unavailable = await resolver.CheckRuntimeAsync(tool.Value.Watcher, layout.DotnetExecutablePath, CancellationToken.None);
+
+        Assert.NotNull(unavailable);
+        Assert.Equal(DotnetWatchUnavailableReason.RuntimeMissing, unavailable.Reason);
+        Assert.StartsWith(
+            $"The .NET installation of '{layout.DotnetExecutablePath}' cannot resolve the shared frameworks of '{tool.Value.Watcher.AssemblyPath}': ",
+            unavailable.Details);
+        Assert.Contains(aspNetCoreRuntimeConfig, unavailable.Details);
+    }
+
+    [Fact]
     public async Task WatchHostRollsForwardToNewerRuntimeMajors()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -511,6 +558,45 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
             failed.Details);
         Assert.Null(retried);
         Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task RuntimeListingThatFailsAfterItsCallersStoppedWaitingIsRetried()
+    {
+        var listings = 0;
+        var firstListing = new TaskCompletionSource<string>();
+        var inventory = new DotnetWatchRuntimeInventory((_, _) => Interlocked.Increment(ref listings) == 1
+            ? firstListing.Task
+            : Task.FromResult("Microsoft.NETCore.App 10.0.16 [/dotnet/shared/Microsoft.NETCore.App]"));
+        using var cancellation = new CancellationTokenSource();
+
+        var canceled = inventory.GetInstalledFrameworksAsync("dotnet", cancellation.Token);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+
+        // On a thread without a synchronization context the listing's continuations, which remove the failed listing, run
+        // before SetException returns; the test runner's context could queue them instead.
+        await Task.Run(() => firstListing.SetException(new InvalidOperationException("'dotnet --list-runtimes' exited with code 1.")));
+
+        var frameworks = await inventory.GetInstalledFrameworksAsync("dotnet", CancellationToken.None);
+
+        Assert.Equal("10.0.16", Assert.Single(frameworks).Version.ToString());
+        Assert.Equal(2, listings);
+    }
+
+    // Lays out ASP.NET Core 10.0.16 with the given runtime configuration in the layout's .NET installation, and returns what
+    // --list-runtimes reports for it with the .NET runtime netCoreVersion, for example:
+    //   Microsoft.AspNetCore.App 10.0.16 [/tmp/x/dotnet/shared/Microsoft.AspNetCore.App]
+    //   Microsoft.NETCore.App 10.0.2 [/tmp/x/dotnet/shared/Microsoft.NETCore.App]
+    private static string CreateAspNetCoreInstallation(WatchLayout layout, string aspNetCoreRuntimeConfig, string netCoreVersion, out string aspNetCoreRuntimeConfigPath)
+    {
+        var shared = Path.Combine(Path.GetDirectoryName(layout.DotnetExecutablePath)!, "shared");
+        var aspNetCore = Directory.CreateDirectory(Path.Combine(shared, "Microsoft.AspNetCore.App", "10.0.16"));
+        aspNetCoreRuntimeConfigPath = Path.Combine(aspNetCore.FullName, "Microsoft.AspNetCore.App.runtimeconfig.json");
+        File.WriteAllText(aspNetCoreRuntimeConfigPath, aspNetCoreRuntimeConfig);
+        return
+            $"Microsoft.AspNetCore.App 10.0.16 [{Path.Combine(shared, "Microsoft.AspNetCore.App")}]\n" +
+            $"Microsoft.NETCore.App {netCoreVersion} [{Path.Combine(shared, "Microsoft.NETCore.App")}]";
     }
 
     private static DotnetWatchToolResolver CreateResolver(

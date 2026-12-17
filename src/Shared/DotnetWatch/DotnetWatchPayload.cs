@@ -254,54 +254,55 @@ internal static partial class DotnetWatchPayload
     }
 
     /// <summary>
-    /// Returns the framework references of <paramref name="runtimeConfig"/> that no framework in
-    /// <paramref name="installed"/> satisfies, with the .NET host's roll-forward rules.
+    /// Resolves the shared frameworks that <paramref name="runtimeConfig"/> references, and those that the selected
+    /// frameworks reference in turn, against the frameworks of an installation as <c>dotnet --list-runtimes</c> reports
+    /// them (<paramref name="installed"/>), as the .NET host does, and returns what the host could not resolve.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The policy of each reference comes from, in increasing precedence, the file's <c>runtimeOptions</c>, the reference
+    /// The policy of each reference comes from, in increasing precedence, its file's <c>runtimeOptions</c>, the reference
     /// itself, the <c>DOTNET_ROLL_FORWARD</c> environment variable (<paramref name="environmentRollForward"/>), and the
-    /// <c>--roll-forward</c> option (<paramref name="commandLineRollForward"/>); the default is <c>Minor</c>
+    /// <c>--roll-forward</c> option (<paramref name="commandLineRollForward"/>), which also apply to the references in the
+    /// frameworks' own runtime configurations; the default is <c>Minor</c>
     /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/docs/design/features/framework-version-resolution.md#roll-forward"/>).
     /// The legacy <c>DOTNET_ROLL_FORWARD_ON_NO_CANDIDATE_FX</c> variable only changes that default, below the file's
     /// settings, and is not modeled: Aspire's launches pass <c>--roll-forward</c>, which overrides it.
     /// </para>
     /// <para>
-    /// A framework satisfies a reference when it is not older by semantic version precedence (so
-    /// <c>11.0.0-rc.1</c> never satisfies <c>11.0.0-rc.2</c>, and no prerelease satisfies its release) and the policy
-    /// allows the step from the referenced version to it. A release reference may still roll forward to a prerelease when
-    /// no release qualifies, and a prerelease reference may roll forward to a release, so prerelease ordering, not
-    /// <c>DOTNET_ROLL_FORWARD_TO_PRERELEASE</c>, decides whether a framework exists; that variable only changes which
-    /// one the host picks
-    /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/fx_reference.cpp#L9-L58"/>).
+    /// A framework satisfies a reference when it is not older by semantic version precedence (so <c>11.0.0-rc.1</c> never
+    /// satisfies <c>11.0.0-rc.2</c>, and no prerelease satisfies its release) and the policy allows the step from the
+    /// referenced version to it
+    /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/fx_reference.cpp#L9-L60"/>).
+    /// Of those, the host selects the lowest version, or the highest for <c>LatestMinor</c> and <c>LatestMajor</c>,
+    /// looking at releases first for a release reference unless <c>DOTNET_ROLL_FORWARD_TO_PRERELEASE</c> is <c>1</c>
+    /// (<paramref name="rollForwardToPrerelease"/>), and then rolls a release forward to the latest patch of its major and
+    /// minor version
+    /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/fxr/fx_resolver.cpp#L18-L320"/>).
     /// </para>
     /// <para>
-    /// Each reference is checked on its own. The host also resolves the references between shared frameworks (each
-    /// <c>Microsoft.AspNetCore.App</c> version requires the matching <c>Microsoft.NETCore.App</c>), which installations
-    /// of matching runtime patches satisfy.
+    /// The host then reads the selected framework's own runtime configuration, in which, for example,
+    /// <c>Microsoft.AspNetCore.App</c> 10.0.16 references <c>Microsoft.NETCore.App</c> 10.0.16. It reconciles each of its
+    /// references with the earlier references to the same framework (the higher version, with the more restrictive
+    /// settings of both), and starts over when that changes a framework that it already selected
+    /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/fxr/fx_resolver.cpp#L367-L569"/>).
+    /// It never selects an older version instead, so an installation with <c>Microsoft.NETCore.App</c> 10.0.2 and
+    /// <c>Microsoft.AspNetCore.App</c> 10.0.2 and 10.0.16 cannot run a program that references 10.0.0 of both.
+    /// </para>
+    /// <para>
+    /// Unlike the host, which stops at the first framework that it cannot find, the resolution goes on with the other
+    /// references, so that the result names every missing framework. The versions that the host ignores, those without a
+    /// <c>.deps.json</c> file or listed in <c>DOTNET_DISABLE_RUNTIME_VERSIONS</c>, are not in the output of
+    /// <c>--list-runtimes</c> either
+    /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/fxr/framework_info.cpp#L89-L103"/>).
     /// </para>
     /// </remarks>
-    public static IReadOnlyList<DotnetFrameworkReference> FindMissingFrameworks(
+    public static DotnetFrameworkResolution ResolveFrameworks(
         DotnetRuntimeConfig runtimeConfig,
         IReadOnlyList<DotnetInstalledFramework> installed,
         DotnetRollForward? environmentRollForward,
-        DotnetRollForward? commandLineRollForward)
-    {
-        var missing = new List<DotnetFrameworkReference>();
-        foreach (var reference in runtimeConfig.Frameworks)
-        {
-            var rollForward = commandLineRollForward ?? environmentRollForward ?? reference.RollForward ?? runtimeConfig.RollForward ?? DotnetRollForward.Minor;
-            var applyPatches = reference.ApplyPatches ?? runtimeConfig.ApplyPatches ?? true;
-            if (!installed.Any(framework =>
-                string.Equals(framework.Name, reference.Name, StringComparison.Ordinal) &&
-                CanRollForward(reference.Version, framework.Version, rollForward, applyPatches)))
-            {
-                missing.Add(reference);
-            }
-        }
-
-        return missing;
-    }
+        DotnetRollForward? commandLineRollForward,
+        bool rollForwardToPrerelease) =>
+        new FrameworkResolver(runtimeConfig, installed, environmentRollForward, commandLineRollForward, rollForwardToPrerelease).Resolve();
 
     /// <summary>
     /// Parses a roll-forward policy name as the .NET host does (case-insensitive), or returns <see langword="null"/>.
@@ -319,39 +320,29 @@ internal static partial class DotnetWatchPayload
         return null;
     }
 
-    // A port of the .NET host's fx_reference_t::is_compatible_with_higher_version, with the "no downgrades" rule.
-    private static bool CanRollForward(SemVersion required, SemVersion candidate, DotnetRollForward rollForward, bool applyPatches)
+    /// <summary>
+    /// Returns whether a value of <c>DOTNET_ROLL_FORWARD_TO_PRERELEASE</c> turns on roll-forward to prereleases, as the .NET
+    /// host reads it: with C's <c>atoi</c>, as the integer that the value starts with, which must be 1
+    /// (<see href="https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/runtime_config.cpp#L30-L36"/>).
+    /// For example, <c>1</c>, <c> 1</c>, <c>+01</c>, and <c>1abc</c> turn it on, while <c>0</c>, <c>-1</c>, <c>10</c>,
+    /// <c>true</c>, and an empty value do not.
+    /// </summary>
+    public static bool IsRollForwardToPrereleaseOn(string? value)
     {
-        var comparison = SemVersion.ComparePrecedence(candidate, required);
-        if (comparison <= 0)
+        var text = value.AsSpan().TrimStart();
+        var negative = text.StartsWith("-");
+        if (negative || text.StartsWith("+"))
         {
-            return comparison == 0;
+            text = text[1..];
         }
 
-        var range = rollForward switch
+        var digits = 0;
+        while (digits < text.Length && char.IsAsciiDigit(text[digits]))
         {
-            DotnetRollForward.Disable => CompatibilityRange.Exact,
-            DotnetRollForward.LatestPatch => CompatibilityRange.Patch,
-            DotnetRollForward.Minor or DotnetRollForward.LatestMinor => CompatibilityRange.Minor,
-            _ => CompatibilityRange.Major,
-        };
-
-        if (candidate.Major != required.Major && range < CompatibilityRange.Major)
-        {
-            return false;
+            digits++;
         }
 
-        if (candidate.Minor != required.Minor && range < CompatibilityRange.Minor)
-        {
-            return false;
-        }
-
-        if (candidate.Patch != required.Patch && range == CompatibilityRange.Patch && !applyPatches)
-        {
-            return false;
-        }
-
-        return range != CompatibilityRange.Exact;
+        return !negative && text[..digits].TrimStart('0') is "1";
     }
 
     private static List<string> FindApplicationProblems(string assemblyPath)
@@ -559,6 +550,287 @@ internal static partial class DotnetWatchPayload
             return (rollForward, applyPatches);
         }
     }
+
+    // The host's fx_reference_t: a framework reference with the settings that its policy, the legacy applyPatches setting,
+    // and DOTNET_ROLL_FORWARD_TO_PRERELEASE give it.
+    private sealed record FrameworkReference(
+        string Name,
+        SemVersion Version,
+        CompatibilityRange Range,
+        bool RollToHighestVersion,
+        bool PreferRelease,
+        bool ApplyPatches);
+
+    // A port of the host's framework resolution (fx_resolver_t::resolve_frameworks and read_framework, linked from
+    // ResolveFrameworks). It keeps the legacy applyPatches setting, which the host of .NET 11 no longer reads, as the host
+    // of .NET 10 applies it, like RollForwardSettingsReader keeps it.
+    private sealed class FrameworkResolver(
+        DotnetRuntimeConfig runtimeConfig,
+        IReadOnlyList<DotnetInstalledFramework> installed,
+        DotnetRollForward? environmentRollForward,
+        DotnetRollForward? commandLineRollForward,
+        bool rollForwardToPrerelease)
+    {
+        // The host gives up after this many restarts. Each restart raises a version or narrows a policy, so few happen.
+        private const int MaxRestarts = 100;
+
+        private readonly ILookup<string, DotnetInstalledFramework> _installed = installed.ToLookup(static framework => framework.Name, StringComparer.Ordinal);
+
+        // The effective reference to each framework, which survives restarts as in the host, with the framework whose runtime
+        // configuration requires its version (null when the program's own does).
+        private readonly Dictionary<string, (FrameworkReference Reference, DotnetInstalledFramework? RequiredBy)> _effective = new(StringComparer.Ordinal);
+
+        // What the current pass selected or did not find.
+        private readonly Dictionary<string, DotnetInstalledFramework> _selected = new(StringComparer.Ordinal);
+        private readonly List<DotnetMissingFramework> _missing = [];
+        private string? _problem;
+
+        private enum Step
+        {
+            Done,
+            Restart,
+            Stop,
+        }
+
+        public DotnetFrameworkResolution Resolve()
+        {
+            for (var restarts = 0; ; restarts++)
+            {
+                _selected.Clear();
+                _missing.Clear();
+                var step = Read(runtimeConfig, parent: null, requiredBy: null);
+                if (step == Step.Restart && restarts < MaxRestarts)
+                {
+                    continue;
+                }
+
+                return step switch
+                {
+                    Step.Done => new([.. _missing], Problem: null),
+                    Step.Stop => new([], _problem),
+                    _ => new([], $"The shared frameworks of '{runtimeConfig.Path}' did not resolve after {MaxRestarts} restarts."),
+                };
+            }
+        }
+
+        // Resolves the references of a runtime configuration: the program's own, or that of the framework requiredBy, which
+        // the parent reference selected.
+        private Step Read(DotnetRuntimeConfig config, FrameworkReference? parent, DotnetInstalledFramework? requiredBy)
+        {
+            var references = config.Frameworks.Select(reference => CreateReference(reference, config)).ToList();
+
+            // The first reference to a framework is its effective reference until a reconciliation changes it.
+            foreach (var reference in references)
+            {
+                _effective.TryAdd(reference.Name, (reference, requiredBy));
+            }
+
+            foreach (var original in references)
+            {
+                // A framework that rolls to its highest version rolls the frameworks that it references to theirs too.
+                var reference = parent is { RollToHighestVersion: true } ? original with { RollToHighestVersion = true } : original;
+                var (current, currentRequiredBy) = _effective[reference.Name];
+
+                // Reconciliation: the higher version, with the more restrictive settings of both references, if the lower one
+                // can roll forward to the higher version at all.
+                var isHigher = SemVersion.ComparePrecedence(reference.Version, current.Version) >= 0;
+                var (lower, higher) = isHigher ? (current, reference) : (reference, current);
+                if (!IsCompatibleWithHigherVersion(lower, higher.Version))
+                {
+                    var (lowerRequiredBy, higherRequiredBy) = isHigher ? (currentRequiredBy, requiredBy) : (requiredBy, currentRequiredBy);
+                    _problem =
+                        $"{reference.Name} {lower.Version}, which {DescribeRequirer(lowerRequiredBy)} requires with the roll-forward policy {GetRollForward(lower)}, " +
+                        $"does not roll forward to {higher.Version}, which {DescribeRequirer(higherRequiredBy)} requires.";
+                    return Step.Stop;
+                }
+
+                var effective = higher with
+                {
+                    Range = (CompatibilityRange)Math.Min((int)higher.Range, (int)lower.Range),
+                    RollToHighestVersion = higher.RollToHighestVersion || lower.RollToHighestVersion,
+                    PreferRelease = higher.PreferRelease || lower.PreferRelease,
+                    ApplyPatches = higher.ApplyPatches && lower.ApplyPatches,
+                };
+                var effectiveRequiredBy = SemVersion.ComparePrecedence(reference.Version, current.Version) > 0 ? requiredBy : currentRequiredBy;
+
+                if (_selected.ContainsKey(reference.Name))
+                {
+                    // The pass selected the framework for the earlier effective reference; the host selects it again for the
+                    // new one.
+                    if (effective != current)
+                    {
+                        _effective[reference.Name] = (effective, effectiveRequiredBy);
+                        return Step.Restart;
+                    }
+
+                    continue;
+                }
+
+                _effective[reference.Name] = (effective, effectiveRequiredBy);
+                var missingIndex = _missing.FindIndex(missing => missing.Name == reference.Name);
+                if (missingIndex >= 0)
+                {
+                    // Missing already: name the highest version that the frameworks require.
+                    _missing[missingIndex] = new(reference.Name, effective.Version, effectiveRequiredBy);
+                    continue;
+                }
+
+                if (Select(effective) is not { } framework)
+                {
+                    // The host stops here; going on names every missing framework.
+                    _missing.Add(new(reference.Name, effective.Version, effectiveRequiredBy));
+                    continue;
+                }
+
+                _selected.Add(reference.Name, framework);
+
+                // A framework without a runtime configuration references no other framework, as for the host
+                // (https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/runtime_config.cpp#L394-L408).
+                // The host finds a framework's files in the folder named after its version.
+                var frameworkConfigPath = Path.Combine(framework.Location, framework.Version.ToString(), framework.Name + ".runtimeconfig.json");
+                if (!File.Exists(frameworkConfigPath))
+                {
+                    continue;
+                }
+
+                DotnetRuntimeConfig frameworkConfig;
+                try
+                {
+                    frameworkConfig = ReadRuntimeConfig(frameworkConfigPath);
+                }
+                catch (InvalidDataException ex)
+                {
+                    _problem = ex.Message;
+                    return Step.Stop;
+                }
+
+                var step = Read(frameworkConfig, effective, framework);
+                if (step != Step.Done)
+                {
+                    return step;
+                }
+            }
+
+            return Step.Done;
+        }
+
+        private FrameworkReference CreateReference(DotnetFrameworkReference reference, DotnetRuntimeConfig config)
+        {
+            var rollForward = commandLineRollForward ?? environmentRollForward ?? reference.RollForward ?? config.RollForward ?? DotnetRollForward.Minor;
+            return new(
+                reference.Name,
+                reference.Version,
+                rollForward switch
+                {
+                    DotnetRollForward.Disable => CompatibilityRange.Exact,
+                    DotnetRollForward.LatestPatch => CompatibilityRange.Patch,
+                    DotnetRollForward.Minor or DotnetRollForward.LatestMinor => CompatibilityRange.Minor,
+                    _ => CompatibilityRange.Major,
+                },
+                RollToHighestVersion: rollForward is DotnetRollForward.LatestMinor or DotnetRollForward.LatestMajor,
+                // A release reference prefers releases unless DOTNET_ROLL_FORWARD_TO_PRERELEASE is 1
+                // (https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/runtime_config.cpp#L278-L283).
+                PreferRelease: !reference.Version.IsPrerelease && !rollForwardToPrerelease,
+                ApplyPatches: reference.ApplyPatches ?? config.ApplyPatches ?? true);
+        }
+
+        // The version that the host selects for an effective reference, or null when it finds none.
+        private DotnetInstalledFramework? Select(FrameworkReference reference)
+        {
+            var candidates = _installed[reference.Name];
+
+            // Without roll-forward the host takes the referenced version only: for Disable, and for LatestPatch with the
+            // legacy applyPatches=false on a release.
+            if (reference.Range == CompatibilityRange.Exact ||
+                (reference.Range == CompatibilityRange.Patch && !reference.ApplyPatches && !reference.Version.IsPrerelease))
+            {
+                return candidates.FirstOrDefault(framework => SemVersion.ComparePrecedence(framework.Version, reference.Version) == 0);
+            }
+
+            return (reference.PreferRelease ? Search(candidates, reference, releaseOnly: true) : null) ??
+                Search(candidates, reference, releaseOnly: false);
+        }
+
+        private static DotnetInstalledFramework? Search(IEnumerable<DotnetInstalledFramework> candidates, FrameworkReference reference, bool releaseOnly)
+        {
+            // The lowest compatible version, or the highest for LatestMinor and LatestMajor. LatestPatch takes the lowest:
+            // the roll to the latest patch below makes it the highest anyway.
+            var rollToHighestVersion = reference.Range != CompatibilityRange.Patch && reference.RollToHighestVersion;
+            DotnetInstalledFramework? best = null;
+            foreach (var candidate in candidates)
+            {
+                if ((!releaseOnly || !candidate.Version.IsPrerelease) &&
+                    SemVersion.ComparePrecedence(candidate.Version, reference.Version) >= 0 &&
+                    IsCompatibleWithHigherVersion(reference, candidate.Version) &&
+                    (best is null || (rollToHighestVersion ? IsNewer(candidate, best) : IsNewer(best, candidate))))
+                {
+                    best = candidate;
+                }
+            }
+
+            // A release then rolls forward to the latest patch of its major and minor version.
+            if (best is null || best.Version.IsPrerelease)
+            {
+                return best;
+            }
+
+            var start = best.Version;
+            foreach (var candidate in candidates)
+            {
+                if ((!releaseOnly || !candidate.Version.IsPrerelease) &&
+                    (reference.ApplyPatches || candidate.Version.Patch == start.Patch) &&
+                    candidate.Version.Major == start.Major &&
+                    candidate.Version.Minor == start.Minor &&
+                    IsNewer(candidate, best))
+                {
+                    best = candidate;
+                }
+            }
+
+            return best;
+
+            static bool IsNewer(DotnetInstalledFramework candidate, DotnetInstalledFramework other) =>
+                SemVersion.ComparePrecedence(candidate.Version, other.Version) > 0;
+        }
+
+        // A port of fx_reference_t::is_compatible_with_higher_version, for a version that is not lower than the reference's.
+        private static bool IsCompatibleWithHigherVersion(FrameworkReference reference, SemVersion higherVersion)
+        {
+            var version = reference.Version;
+            if (SemVersion.ComparePrecedence(version, higherVersion) == 0)
+            {
+                return true;
+            }
+
+            if (version.Major != higherVersion.Major && reference.Range < CompatibilityRange.Major)
+            {
+                return false;
+            }
+
+            if (version.Minor != higherVersion.Minor && reference.Range < CompatibilityRange.Minor)
+            {
+                return false;
+            }
+
+            if (version.Patch != higherVersion.Patch && reference.Range == CompatibilityRange.Patch && !reference.ApplyPatches)
+            {
+                return false;
+            }
+
+            return reference.Range != CompatibilityRange.Exact;
+        }
+
+        private static DotnetRollForward GetRollForward(FrameworkReference reference) => reference.Range switch
+        {
+            CompatibilityRange.Exact => DotnetRollForward.Disable,
+            CompatibilityRange.Patch => DotnetRollForward.LatestPatch,
+            CompatibilityRange.Minor => reference.RollToHighestVersion ? DotnetRollForward.LatestMinor : DotnetRollForward.Minor,
+            _ => reference.RollToHighestVersion ? DotnetRollForward.LatestMajor : DotnetRollForward.Major,
+        };
+
+        private string DescribeRequirer(DotnetInstalledFramework? requiredBy) =>
+            requiredBy is null ? $"'{runtimeConfig.Path}'" : $"{requiredBy.Name} {requiredBy.Version}";
+    }
 }
 
 /// <summary>
@@ -592,6 +864,24 @@ internal sealed record DotnetRuntimeConfig(
 /// A shared framework that <c>dotnet --list-runtimes</c> reports: its name, version, and the folder of its versions.
 /// </summary>
 internal sealed record DotnetInstalledFramework(string Name, SemVersion Version, string Location);
+
+/// <summary>
+/// What <see cref="DotnetWatchPayload.ResolveFrameworks"/> found: the shared frameworks that the installation lacks, or why
+/// the frameworks cannot be resolved at all.
+/// </summary>
+/// <param name="Missing">Each framework that no installed version satisfies.</param>
+/// <param name="Problem">Why the resolution stopped, for example an invalid runtime configuration of a framework, or
+/// <see langword="null"/>.</param>
+internal sealed record DotnetFrameworkResolution(IReadOnlyList<DotnetMissingFramework> Missing, string? Problem);
+
+/// <summary>
+/// A shared framework that an installation lacks.
+/// </summary>
+/// <param name="Name">The framework's name.</param>
+/// <param name="Version">The highest version that is required.</param>
+/// <param name="RequiredBy">The framework whose runtime configuration requires that version, or <see langword="null"/>
+/// when the program's own does.</param>
+internal sealed record DotnetMissingFramework(string Name, SemVersion Version, DotnetInstalledFramework? RequiredBy);
 
 /// <summary>
 /// A framework-dependent program that Aspire starts with <c>dotnet exec</c>: a .NET watcher or the watch host.

@@ -467,13 +467,16 @@ internal sealed record DotnetWatchProjectEvaluation
 
     /// <summary>
     /// Returns whether <paramref name="other"/> ran in the same build context: with the same runtime global properties,
-    /// and with the same selected target framework in any casing. MSBuild compares global property values ordinally, so
-    /// it builds two casings of one framework separately; they select the same framework, so a project keeps the
-    /// evaluation of the first and reports the outputs of both.
+    /// and with the same selected target framework in the same casing. MSBuild compares global property values
+    /// ordinally, so it builds two casings of one framework separately, and string property functions compare
+    /// case-sensitively (<c>$(TargetFramework.StartsWith('net'))</c> is false for <c>NET10.0</c>), so each casing can end
+    /// with other properties. The casing alone does not separate their outputs: the SDK lowercases the framework in output
+    /// paths
+    /// (<see href="https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.NET.DefaultOutputPaths.targets#L139-L148"/>).
     /// </summary>
     public bool HasSameContext(DotnetWatchProjectEvaluation other) =>
         HasRuntimeGlobalProperties == other.HasRuntimeGlobalProperties &&
-        string.Equals(SelectedTargetFramework, other.SelectedTargetFramework, StringComparison.OrdinalIgnoreCase);
+        string.Equals(SelectedTargetFramework, other.SelectedTargetFramework, StringComparison.Ordinal);
 }
 
 /// <summary>
