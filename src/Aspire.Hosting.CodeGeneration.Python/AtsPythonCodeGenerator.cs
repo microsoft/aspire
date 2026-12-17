@@ -266,7 +266,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         _ => typeId
     };
 
-    private static string GetParamHandler(AtsParameterInfo param, string paramName)
+    private string GetParamHandler(AtsParameterInfo param, string paramName)
     {
         if (param.IsCallback)
         {
@@ -279,7 +279,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         return GetTransportArgument(param.Type, paramName);
     }
 
-    private static string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
+    private string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
     {
         if (param.IsCallback)
         {
@@ -292,17 +292,26 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         return GetTransportArgument(param.Type, paramName);
     }
 
-    private static string GetTransportArgument(AtsTypeRef? type, string expression) =>
+    private string GetTransportArgument(AtsTypeRef? type, string expression) =>
         type?.Category switch
         {
             // Both arrays and read-only list interfaces use the Array category, but only
             // the interfaces can bind to a List<T> handle.
-            AtsTypeCategory.Array when type.ClrType?.IsArray == true => $"_as_collection_argument({expression}, sequence=True, copy_list=True)",
-            AtsTypeCategory.Array or AtsTypeCategory.List => $"_as_collection_argument({expression}, sequence=True)",
-            AtsTypeCategory.Dict => $"_as_collection_argument({expression}, sequence=False)",
+            AtsTypeCategory.Array or AtsTypeCategory.List => GetCollectionTransportArgument(expression, type.ElementType, sequence: true,
+                copyList: type.Category == AtsTypeCategory.Array && type.ClrType?.IsArray == true),
+            AtsTypeCategory.Dict => GetCollectionTransportArgument(expression, type.ValueType, sequence: false, copyList: false),
             AtsTypeCategory.Dto => $"_TransportArgument({expression}, copy_collections=True, dto_type={GetDtoClassName(type.TypeId)})",
             _ => expression
         };
+
+    private string GetCollectionTransportArgument(string expression, AtsTypeRef? itemType, bool sequence, bool copyList)
+    {
+        var itemTypeArgument = itemType is { Category: AtsTypeCategory.Array or AtsTypeCategory.List or AtsTypeCategory.Dict or AtsTypeCategory.Dto }
+            ? $", item_type={MapDtoPropertyTypeToPython(itemType)}"
+            : "";
+        var copyListArgument = copyList ? ", copy_list=True" : "";
+        return $"_as_collection_argument({expression}, sequence={(sequence ? "True" : "False")}{copyListArgument}{itemTypeArgument})";
+    }
 
     private static string GetCallbackRegistrationOptions(AtsParameterInfo parameter)
     {
@@ -2701,7 +2710,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         return string.Equals(singleParam.Name, paramName, StringComparison.Ordinal);
     }
 
-    private static void BuildOptionConstructor(
+    private void BuildOptionConstructor(
         System.Text.StringBuilder builder,
         AtsCapabilityInfo capability,
         string optionName,

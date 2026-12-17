@@ -1807,13 +1807,13 @@ internal sealed class PythonModuleBuilder
             return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
-        def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False) -> typing.Any:
+        def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False, item_type: typing.Any = None) -> typing.Any:
             if copy_list and isinstance(value, AspireList):
                 return value._to_array()
             # A value can be callable or implement both collection interfaces.
             is_collection = _is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)
             if is_collection:
-                return _TransportArgument(value, sequence)
+                return _TransportArgument(value, sequence, item_type=item_type)
             return value
 
 
@@ -1824,7 +1824,7 @@ internal sealed class PythonModuleBuilder
             if origin is collections.abc.Mapping and isinstance(value, collections.abc.Mapping):
                 return _TransportArgument(value, sequence=False, item_type=typing.get_args(field_type)[1])
             if typing.is_typeddict(field_type):
-                return _TransportArgument(value, dto_type=field_type)
+                return _TransportArgument(value, copy_collections=True, dto_type=field_type)
             return value
 
 
