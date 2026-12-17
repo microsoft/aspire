@@ -620,6 +620,8 @@ path_rules:
       - eng/Signing.props
       - eng/Publishing.props
       # Script behavior and packaging fixtures.
+      - build.cmd
+      - dotnet.cmd
       - restore.cmd
       - eng/restore-toolset.ps1
       - eng/scripts/ci-resource-monitor.ps1

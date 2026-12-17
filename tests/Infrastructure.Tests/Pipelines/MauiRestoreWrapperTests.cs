@@ -10,31 +10,29 @@ namespace Infrastructure.Tests;
 public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
     [RequiresTools(["pwsh"])]
-    public async Task RestoreRunsMauiHookOnlyWhenRequested(bool restoreMaui)
+    public async Task RestoreRunsMauiHookOnlyWhenRequested(bool restoreMaui, bool build)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
         var eng = Directory.CreateDirectory(Path.Combine(root, "eng")).FullName;
         var common = Directory.CreateDirectory(Path.Combine(eng, "common")).FullName;
-        foreach (var path in new[] { "restore.cmd", "eng/build.ps1", "eng/common/build.ps1", "eng/restore-toolset.ps1" })
+        foreach (var path in new[] { "restore.cmd", "build.cmd", "dotnet.cmd", "eng/build.ps1", "eng/common/build.ps1", "eng/restore-toolset.ps1" })
         {
             File.Copy(Path.Combine(RepoRoot.Path, path), Path.Combine(root, path));
         }
 
         await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), "<Solution />");
-        if (OperatingSystem.IsWindows())
-        {
-            await File.WriteAllTextAsync(Path.Combine(root, "dotnet.cmd"), "@>>\"%~dp0workload-invocations\" echo %*\r\n@exit /b 0\r\n");
-        }
-        else if (OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS())
         {
             var dotnet = Path.Combine(root, "dotnet.sh");
             await File.WriteAllTextAsync(dotnet, """
                 #!/bin/sh
                 printf '%s\n' "$*" >> "$(dirname "$0")/workload-invocations"
+                printf '%s\n' "Workload diagnostic" >&2
                 """);
             File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
@@ -43,6 +41,24 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         await File.WriteAllTextAsync(Path.Combine(common, "tools.ps1"), """
             $EngRoot = Split-Path $PSScriptRoot -Parent
             $RepoRoot = Split-Path $EngRoot -Parent
+            function InitializeDotNetCli {
+              $sdk = New-Item -ItemType Directory -Path (Join-Path $RepoRoot 'stub sdk')
+              $toolset = New-Item -ItemType Directory -Path (Join-Path $RepoRoot 'artifacts/toolset') -Force
+              Add-Type -OutputAssembly (Join-Path $sdk.FullName 'dotnet.exe') -OutputType ConsoleApplication -TypeDefinition @'
+            using System;
+            using System.IO;
+
+            public static class StubSdk
+            {
+                public static void Main(string[] args)
+                {
+                    File.WriteAllLines("workload-invocations", new[] { string.Join(" ", args) });
+                    Console.Error.WriteLine("Workload diagnostic");
+                }
+            }
+            '@
+              Set-Content -Path (Join-Path $toolset.FullName 'sdk.txt') -Value $sdk.FullName
+            }
             function InitializeNativeTools {}
             function InitializeToolset { 'Toolset.proj' }
             function MSBuild {
@@ -50,22 +66,30 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
                 throw "Unexpected MSBuild arguments: $args"
               }
               New-Item -ItemType File -Path (Join-Path $RepoRoot 'restore-executed') | Out-Null
+              if ($args -contains '/p:Build=True') {
+                New-Item -ItemType File -Path (Join-Path $RepoRoot 'build-executed') | Out-Null
+              }
             }
             function Write-PipelineTelemetryError($Category, $Message) { Write-Host $Message }
             function ExitWithExitCode($Code) { exit $Code }
             """);
 
         var flag = restoreMaui ? "-mauirestore" : "";
+        var launcher = build ? "build.cmd -build" : "restore.cmd";
+        var action = build ? "-build" : "-restore";
         var result = OperatingSystem.IsWindows()
-            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"restore.cmd {flag} -warnAsError false"], root)
-            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 -restore {flag} -warnAsError false; exit $LASTEXITCODE"], root);
+            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root)
+            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root);
 
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
+        Assert.Equal(build, File.Exists(Path.Combine(root, "build-executed")));
         var invocations = Path.Combine(root, "workload-invocations");
         if (restoreMaui && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
         {
             Assert.Equal(["workload install maui"], await File.ReadAllLinesAsync(invocations));
+            Assert.Contains("Workload diagnostic", result.Output);
+            Assert.Contains("MAUI workload installed successfully.", result.Output);
         }
         else
         {
@@ -76,8 +100,10 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         Assert.Equal(restoreMaui, File.Exists(solution));
         if (restoreMaui)
         {
-            Assert.Contains(XDocument.Load(solution).Descendants("Project"),
-                project => ((string?)project.Attribute("Path"))?.EndsWith("/AspireWithMaui.MauiClient.csproj", StringComparison.Ordinal) == true);
+            var clientProjectPath = Assert.Single(XDocument.Load(solution).Descendants("Project")
+                .Select(project => (string?)project.Attribute("Path")),
+                path => path?.EndsWith("/AspireWithMaui.MauiClient.csproj", StringComparison.Ordinal) == true);
+            Assert.Equal("AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj", clientProjectPath);
         }
     }
 }

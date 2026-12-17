@@ -120,6 +120,8 @@ if ($null -ne $remainingArguments -and $actionPassedIn -ne $true) {
 $arguments = @()
 if (!$actionPassedIn) {
   $arguments += '-restore', '-build'
+} elseif ($restoreMaui -and $remainingArguments -notcontains '-restore' -and $remainingArguments -notcontains '-r') {
+  $arguments += '-restore'
 }
 
 foreach ($argument in $PSBoundParameters.Keys)

@@ -135,7 +135,8 @@ if ($restoreMaui) {
       Join-Path $RepoRoot "dotnet.sh"
     }
 
-    & $dotnetCmd workload install maui 2>&1 | Out-Host
+    # Windows PowerShell can turn redirected native stderr into a terminating error.
+    & $dotnetCmd workload install maui
     if ($LASTEXITCODE -ne 0) {
       Write-Host ""
       Write-Warning "Failed to install MAUI workload. You may need to run this command manually:"

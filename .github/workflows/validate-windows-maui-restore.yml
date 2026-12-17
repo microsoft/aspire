@@ -3,6 +3,8 @@ name: Validate Windows MAUI restore
 on:
   pull_request:
     paths:
+      - build.cmd
+      - dotnet.cmd
       - restore.cmd
       - eng/build.ps1
       - eng/common/build.ps1
@@ -34,6 +36,6 @@ jobs:
           ./.dotnet/dotnet.exe test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj --no-restore --no-launch-profile -- --filter-class '*.MauiRestoreWrapperTests' --filter-not-trait 'quarantined=true' --filter-not-trait 'outerloop=true' --results-directory artifacts/maui-restore --report-trx --report-trx-filename restore.trx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $trx = [xml](Get-Content artifacts/maui-restore/restore.trx -Raw)
-          if ($trx.TestRun.ResultSummary.Counters.passed -ne 2) {
-            throw 'Expected both MAUI restore wrapper cases to pass on Windows.'
+          if ($trx.TestRun.ResultSummary.Counters.passed -ne 3) {
+            throw 'Expected all three MAUI restore wrapper cases to pass on Windows.'
           }
