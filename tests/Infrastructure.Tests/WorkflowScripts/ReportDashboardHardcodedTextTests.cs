@@ -213,11 +213,12 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("class Dialog(IDialogService dialogs)", "", "", "dialogs")]
-    [InlineData("class Dialog", "[Inject] public IDialogService dialogs { get; set; }", "", "dialogs")]
-    [InlineData("class Dialog", "private Microsoft.FluentUI.AspNetCore.Components.IDialogService dialogs;", "", "this.dialogs")]
-    [InlineData("class Dialog", "", "IDialogService dialogs", "dialogs")]
-    public async Task ReportsFluentDefaultsAndLiteralMessages(string declaration, string member, string parameters, string receiver)
+    [InlineData("class Dialog(IDialogService dialogs)", "", "", "dialogs", "null")]
+    [InlineData("class Dialog", "[Inject] public IDialogService dialogs { get; set; }", "", "dialogs", "default")]
+    [InlineData("class Dialog", "private Microsoft.FluentUI.AspNetCore.Components.IDialogService dialogs;", "", "this.dialogs", "default(string)")]
+    [InlineData("class Dialog", "", "IDialogService dialogs", "dialogs", "(string?)null")]
+    [InlineData("class Dialog", "public IDialogService? dialogs { get; set; }", "", "dialogs?", "(null)")]
+    public async Task ReportsFluentDefaultsAndLiteralMessages(string declaration, string member, string parameters, string receiver, string title)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         Write(workspace, $"{Dashboard}/Example.razor", "<div />");
@@ -228,7 +229,7 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 {{member}}
                 void Open({{parameters}})
                 {
-                    {{receiver}}.ShowConfirmationAsync("Delete resource?", title: null);
+                    {{receiver}}.ShowConfirmationAsync(("Delete resource?"), title: {{title}});
                     {{receiver}}.ShowConfirmationAsync(message, Loc["Confirmation"], Loc["Yes"], Loc["No"]);
                 }
             }
@@ -251,6 +252,31 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 "4 candidate(s) from Fluent confirmation dialogs."
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Theory]
+    [InlineData("var dialogs = new OtherDialogService();", "")]
+    [InlineData("", "OtherDialogService dialogs")]
+    public async Task IgnoresNonFluentReceiversThatShadowFluentMembers(string statement, string parameters)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        Write(workspace, $"{Dashboard}/Example.razor", "<div />");
+        Write(workspace, $"{Dashboard}/Dialog.cs", $$"""
+            class Dialog
+            {
+                public IDialogService dialogs { get; set; }
+                void Open({{parameters}})
+                {
+                    {{statement}}
+                    dialogs.ShowConfirmationAsync("Not a Fluent dialog");
+                }
+            }
+            """);
+
+        var result = await RunAsync(workspace);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0 candidate(s) in 0 of 1 Razor file(s).", result.StandardOutput.TrimEnd());
     }
 
     [Fact]

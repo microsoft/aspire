@@ -231,11 +231,13 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 #### Find hardcoded text
 
-The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look under `Build packages` for the report steps. Each finding prints `path:line:col: kind: "text"`. An exit code of `1` means CI found new text; `2` means the scan couldn't run or was incomplete. A complete scan with no new findings exits `0`. The existing baseline entries don't fail unrelated changes. Omit `--fail-on-new` for a local report without enforcement.
+The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. This is separate from the **RESX Translator Notes** CI check, which checks notes on new or changed resource strings.
+
+Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either check.
 
 To fix a finding, add the English string to the relevant `Resources/*Strings.resx` and add a [translator note](#translator-notes). Use the generated resource property in the C# call, or a typed localizer lookup like `@Loc[nameof(ControlsStrings.SaveButton)]` in Razor. For JavaScript, pass localized text from the component, for example through a `data-` attribute, instead of falling back to English. For Fluent dialogs, pass localized labels rather than relying on library defaults. If the text isn't meant to be translated, explain why and use a narrow exclusion instead.
 
-After removing existing debt, download the `hardcoded-text-report` artifact from the latest CI run. Copy `HardcodedTextBaseline.json` and `DashboardHardcodedTextBaseline.json` to `src/` as applicable. Review the diff before committing it. A scan that finds new text or is incomplete doesn't write a replacement baseline.
+After removing existing debt, download the `hardcoded-text-report` artifact from the latest CI run. Copy `HardcodedTextBaseline.json` and `DashboardHardcodedTextBaseline.json` to `src/` as applicable. Review the diff before committing it. CI doesn't publish a replacement baseline for a scan that finds new text or is incomplete.
 
 The checks cover known user-facing APIs, Razor markup, and Fluent confirmation text. CI doesn't scan Dashboard JavaScript: review catches new display fallbacks and Plotly labels using the [Dashboard localization rules](../.github/instructions/dashboard.instructions.md). Reviewers also use the [CLI](../.github/instructions/cli.instructions.md) and [hosting](../.github/instructions/hosting-core.instructions.md) rules for text the checks can't trace to the UI.
 
@@ -243,7 +245,7 @@ The checks cover known user-facing APIs, Razor markup, and Fluent confirmation t
 
 `ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource.
 
-The analyzer in `src/Aspire.Localization.Analyzers` still emits `Info` diagnostics; ordinary builds don't load it. CI reuses the package build's SARIF logs and enforces the result afterward. To run the same check locally, build in report mode with an empty directory, then run the report from the repository root:
+The analyzer in `src/Aspire.Localization.Analyzers` emits `Info` diagnostics. The advisory CI job builds separately in report mode so an incomplete scan can't affect the required package build. To run the check locally, build in report mode with an empty directory, then run the report from the repository root:
 
 ```bash
 rm -rf artifacts/hardcoded-text

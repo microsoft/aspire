@@ -35,10 +35,8 @@
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.Cli\Aspire.Cli.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.Dashboard\Aspire.Dashboard.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.TerminalHost\Aspire.TerminalHost.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
-    <!-- The hardcoded C# text report (AspireHardcodedTextReportDir) needs these compiled too. Building them in this
-         parallel build costs much less than a second, serial build after it, which delayed the Linux test jobs.
-         src/AspireHardcodedTextReport.targets turns off packing for them so the package output stays the same as with
-         SkipBundleDeps. See "Report hardcoded C# text" in docs/contributing.md. -->
+    <!-- A report-mode build with SkipBundleDeps still needs to analyze the bundle components.
+         src/AspireHardcodedTextReport.targets keeps any package output unchanged. -->
     <ProjectToBuild Include="$(RepoRoot)src\Aspire.Cli\Aspire.Cli.csproj;$(RepoRoot)src\Aspire.Dashboard\Aspire.Dashboard.csproj;$(RepoRoot)src\Aspire.TerminalHost\Aspire.TerminalHost.csproj"
                     Condition="'$(SkipBundleDeps)' == 'true' and '$(AspireHardcodedTextReportDir)' != ''" />
     <ProjectToBuild Include="$(RepoRoot)eng\dcppack\**\*.csproj" Condition="'$(SkipBundleDeps)' != 'true'" />

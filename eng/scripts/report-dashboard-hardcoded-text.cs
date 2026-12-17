@@ -388,29 +388,35 @@ static IEnumerable<Finding> FindFluentDefaults(string source, string path)
     var root = tree.GetRoot();
     foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
     {
-        var (receiver, memberOnly) = invocation.Expression switch
+        var target = invocation.Expression switch
         {
-            MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax id, Name.Identifier.ValueText: "ShowConfirmationAsync" }
-                => (id.Identifier.ValueText, false),
-            MemberAccessExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id }, Name.Identifier.ValueText: "ShowConfirmationAsync" }
-                => (id.Identifier.ValueText, true),
+            MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ShowConfirmationAsync" } member => member.Expression,
+            MemberBindingExpressionSyntax { Name.Identifier.ValueText: "ShowConfirmationAsync" }
+                when invocation.Parent is ConditionalAccessExpressionSyntax conditional => conditional.Expression,
+            _ => null
+        };
+        var (receiver, memberOnly) = target switch
+        {
+            IdentifierNameSyntax id => (id.Identifier.ValueText, false),
+            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id } => (id.Identifier.ValueText, true),
             _ => (null, false)
         };
-        if (receiver is null || !IsFluentReceiver(invocation, receiver, memberOnly))
+        if (target is null || receiver is null || !IsFluentReceiver(invocation, receiver, memberOnly))
         {
             continue;
         }
 
         var arguments = invocation.ArgumentList.Arguments;
-        var position = invocation.SpanStart;
-        var location = tree.GetLineSpan(invocation.Span).StartLinePosition;
+        var position = target.SpanStart;
+        var location = tree.GetLineSpan(target.Span).StartLinePosition;
         for (var i = 0; i < parameters.Length; i++)
         {
             var argument = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == parameters[i]);
             argument ??= i < arguments.Count && arguments[i].NameColon is null ? arguments[i] : null;
-            var text = argument?.Expression switch
+            var text = Unwrap(argument?.Expression) switch
             {
-                null or LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } when i > 0 => defaults[i - 1],
+                null or DefaultExpressionSyntax or LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression or (int)SyntaxKind.DefaultLiteralExpression }
+                    when i > 0 => defaults[i - 1],
                 LiteralExpressionSyntax { Token.Value: string literal } => literal,
                 _ => null
             };
@@ -421,15 +427,30 @@ static IEnumerable<Finding> FindFluentDefaults(string source, string path)
         }
     }
 
+    static ExpressionSyntax? Unwrap(ExpressionSyntax? expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => Unwrap(parenthesized.Expression),
+        CastExpressionSyntax cast => Unwrap(cast.Expression),
+        _ => expression
+    };
+
     static bool IsFluentReceiver(InvocationExpressionSyntax invocation, string name, bool memberOnly)
     {
         foreach (var scope in invocation.Ancestors())
         {
+            if (!memberOnly && scope is BlockSyntax block &&
+                block.Statements.OfType<LocalDeclarationStatementSyntax>().FirstOrDefault(statement =>
+                    statement.Declaration.Variables.Any(v => v.Identifier.ValueText == name)) is { } local)
+            {
+                return IsFluentType(local.Declaration.Type);
+            }
+
             var parameters = scope switch
             {
                 MethodDeclarationSyntax method => method.ParameterList,
                 ConstructorDeclarationSyntax constructor => constructor.ParameterList,
                 LocalFunctionStatementSyntax localFunction => localFunction.ParameterList,
+                ParenthesizedLambdaExpressionSyntax lambda => lambda.ParameterList,
                 TypeDeclarationSyntax type => type.ParameterList,
                 _ => null
             };
@@ -454,6 +475,7 @@ static IEnumerable<Finding> FindFluentDefaults(string source, string path)
     {
         IdentifierNameSyntax { Identifier.ValueText: "IDialogService" or "DialogService" } => true,
         QualifiedNameSyntax qualified => IsFluentType(qualified.Right),
+        NullableTypeSyntax nullable => IsFluentType(nullable.ElementType),
         _ => false
     };
 }
