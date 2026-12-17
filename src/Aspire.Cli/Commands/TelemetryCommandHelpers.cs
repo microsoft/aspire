@@ -181,7 +181,7 @@ internal static class TelemetryCommandHelpers
             {
                 return null;
             }
-            var session = new DashboardHistorySession(api.BaseUrl!, api.ApiToken!);
+            var session = new DashboardHistorySession(api.BaseUrl!, api.ApiToken);
             await resolver.CheckSupportAsync(session, runId, cancellationToken).ConfigureAwait(false);
             return session;
         }

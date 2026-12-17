@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
@@ -391,6 +392,50 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal(ownerStatusCode is null ? [28888, 18888] : new[] { 28888 }, requestedPorts);
     }
 
+    [Fact]
+    public async Task HistoricalResolutionUsesUnsecuredOwnerDashboard()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot.FullName;
+        WriteRun(root, "before", null);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("unsecured", new TestAppHostAuxiliaryBackchannel
+        {
+            GetDashboardInfoV2Handler = _ => Task.FromResult<GetDashboardInfoResponse?>(new GetDashboardInfoResponse
+            {
+                ApiBaseUrl = "http://localhost:28888",
+                ApiToken = null,
+                DashboardUrls = ["http://localhost:28888"],
+                DataDirectory = root,
+                RunId = "before"
+            })
+        });
+        var requests = 0;
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            requests++;
+            Assert.Equal("http://localhost:28888/api/telemetry/runs/before", request.RequestUri!.ToString());
+            Assert.False(request.Headers.Contains(TelemetryCommandHelpers.ApiKeyHeaderName));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"runId":"before"}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var factory = new TestChildProcessFactory();
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var launcher = new DashboardHistoryReaderLauncher(new TestBundleService(true), new LayoutProcessRunner(factory));
+        var resolver = new DashboardHistoryResolver(monitor, launcher,
+            new MockHttpClientFactory(handler), DataDirectoryEnvironment(root), NullLogger<DashboardHistoryResolver>.Instance);
+
+        await using var session = await resolver.ResolveAsync("before", null, root, TestContext.Current.CancellationToken);
+
+        Assert.Equal("http://localhost:28888", session.BaseUrl);
+        Assert.Null(session.ApiToken);
+        Assert.Equal("before", session.RunId);
+        Assert.Equal(1, requests);
+        Assert.Empty(factory.CreatedExecutions);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -515,6 +560,14 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
     [InlineData("HOME", false)]
     [InlineData("ASPIRE_CLI_BUNDLE_LEASE_DIRECTORY", true)]
     [InlineData("ASPIRE_HOME", true)]
+    [InlineData("Kestrel__Endpoints__Public__Url", true)]
+    [InlineData("kestrel__endpoints__public__url", true)]
+    [InlineData("Kestrel:Endpoints:Public:Url", true)]
+    [InlineData("ASPNETCORE_Kestrel__Endpoints__Public__Url", true)]
+    [InlineData("DOTNET_Kestrel__Endpoints__Public__Url", true)]
+    [InlineData("KestrelFutureSetting", false)]
+    [InlineData("ASPNETCORE_ENVIRONMENT", false)]
+    [InlineData("DOTNET_ENVIRONMENT", false)]
     public void ReaderFiltersInheritedConfigurationByPrefix(string name, bool expected)
     {
         Assert.Equal(expected, DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable(name));
@@ -601,9 +654,11 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
                 [DashboardConfigNames.DashboardFrontendAuthModeName.EnvVarName] = "Unsecured",
                 ["Logging__Console__LogLevel__Default"] = "None",
                 ["Logging__Console__LogToStandardErrorThreshold"] = "Trace",
-                ["Logging__Console__FormatterName"] = "json"
+                ["Logging__Console__FormatterName"] = "json",
+                ["Kestrel__Endpoints__Inherited__Url"] = "http://0.0.0.0:0"
             }
             : new Dictionary<string, string>();
+        var output = new ConcurrentQueue<string>();
         var factory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (_, arguments, values, directory, options) =>
@@ -617,9 +672,18 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
                         values.TryAdd(key, value);
                     }
                 }
+                var announce = options.StandardOutputCallback;
                 return realFactory.Create(
                     new ProcessStartInfo(dashboardExecutable!, arguments) { WorkingDirectory = directory.FullName },
-                    options with { EnvironmentVariables = new Dictionary<string, string>(values) });
+                    options with
+                    {
+                        EnvironmentVariables = new Dictionary<string, string>(values),
+                        StandardOutputCallback = line =>
+                        {
+                            output.Enqueue(line);
+                            announce?.Invoke(line);
+                        }
+                    });
             }
         };
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
@@ -647,6 +711,9 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             Assert.Empty(console.Logs);
             using var response = await client.GetAsync(session.BaseUrl + "/api/telemetry/logs?limit=1");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            // Kestrel announces every bound address at startup, so inherited endpoints would appear here.
+            Assert.All(output.Where(line => line.Contains("Now listening on:", StringComparison.Ordinal)),
+                line => Assert.Contains("://127.0.0.1:", line, StringComparison.Ordinal));
         }
         finally
         {

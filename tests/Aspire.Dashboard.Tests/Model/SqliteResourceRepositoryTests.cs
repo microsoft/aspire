@@ -98,6 +98,28 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
     }
 
     [Fact]
+    public async Task ConsoleSnapshot_NanosecondFractionDoesNotRoundIntoNextSecond()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        using var context = CreateRepository(workspace.Path);
+        var writer = (IResourceRepositoryWriter)context.Repository;
+        await writer.ReplaceResourcesAsync([CreateResource("api", "api"), CreateResource("worker", "worker")]);
+        await writer.AddConsoleLogsAsync("api", [
+            new ConsoleLogLine { LineNumber = 1, Text = "2026-10-12T23:59:59.999999999Z end of day" },
+            new ConsoleLogLine { LineNumber = 2, Text = "2026-10-13T05:30:00.500000000+05:30 offset" }
+        ]);
+        await writer.AddConsoleLogsAsync("worker", [
+            new ConsoleLogLine { LineNumber = 1, Text = "2026-10-13T00:00:00.000000000Z next day" }
+        ]);
+
+        var resources = context.Repository.GetResources();
+        var head = await context.Repository.GetConsoleLogSnapshotAsync(resources, ["api", "worker"], null, 3, fromStart: true, CancellationToken.None);
+        Assert.Equal(["end of day", "next day", "offset"], head.Select(line => line.Content));
+        var tail = await context.Repository.GetConsoleLogSnapshotAsync(resources, ["api", "worker"], null, 2, fromStart: false, CancellationToken.None);
+        Assert.Equal(["next day", "offset"], tail.Select(line => line.Content));
+    }
+
+    [Fact]
     public async Task ConsoleSnapshot_UntimestampedLinesUseMostRecentCaptureTimestampBeforeFiltering()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);

@@ -82,8 +82,12 @@ public sealed partial class SqliteResourceRepository
 
     private static (string? Timestamp, string? SortKey, string Content) ParseSnapshotTimestamp(string content)
     {
+        // Lines can carry up to 9 fractional digits, e.g. "2026-10-12T23:59:59.999999999+05:30 text".
+        // DateTimeOffset keeps only 7 and rounds, which can carry into the next second, so parse the
+        // whole seconds and offset alone and append the original fraction to the UTC sort key.
         var match = SnapshotTimestampRegex().Match(content);
-        if (!match.Success || !DateTimeOffset.TryParse(match.Value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
+        if (!match.Success || !DateTimeOffset.TryParse(match.Groups["seconds"].Value + match.Groups["offset"].Value,
+                CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
         {
             return (null, null, content);
         }
@@ -97,7 +101,7 @@ public sealed partial class SqliteResourceRepository
         return (match.Value, timestamp.UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + fraction, text);
     }
 
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(?<fraction>\d{1,9}))?(?:Z|[+-]\d{2}:\d{2})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<seconds>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(?<fraction>\d{1,9}))?(?<offset>Z|[+-]\d{2}:\d{2})", RegexOptions.CultureInvariant)]
     private static partial Regex SnapshotTimestampRegex();
 
     // Dapper.AOT emits row factories outside this class, so the result type must be accessible.

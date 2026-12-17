@@ -95,17 +95,32 @@ internal sealed class DashboardHistoryReaderLauncher(
         name.StartsWith("ASPIRE_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("DOTNET_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("LOGGING_", StringComparison.OrdinalIgnoreCase);
+        name.StartsWith("LOGGING_", StringComparison.OrdinalIgnoreCase) ||
+        IsListenerEnvironmentVariable(name);
+
+    // The reader holds an API key, so it must listen only on the loopback URL set above. ASP.NET Core reads
+    // configuration from unprefixed, DOTNET_ and ASPNETCORE_ environment variables, and Kestrel binds every
+    // endpoint in the "Kestrel" section (e.g. Kestrel__Endpoints__Public__Url) alongside the Dashboard's own.
+    // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/endpoints#configure-endpoints
+    private static bool IsListenerEnvironmentVariable(string name)
+    {
+        var key = name.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase) ? name["ASPNETCORE_".Length..]
+            : name.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ? name["DOTNET_".Length..]
+            : name;
+
+        return key.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("Kestrel:", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 internal sealed class DashboardHistorySession(
     string baseUrl,
-    string apiToken,
+    string? apiToken,
     DashboardLauncher? dashboard = null) : IAsyncDisposable
 {
     private int _disposed;
     public string BaseUrl { get; } = baseUrl;
-    public string ApiToken { get; } = apiToken;
+    public string? ApiToken { get; } = apiToken;
     public string? DisplayUrl => dashboard is null ? BaseUrl : null;
     public string? RunId { get; set; }
 
