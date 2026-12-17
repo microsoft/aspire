@@ -239,7 +239,12 @@ public sealed class CliChildProcessFactoryEnvironmentTests(ITestOutputHelper out
             "Logging__Console__FutureSetting",
             "Kestrel__Endpoints__Public__Url",
             "ASPNETCORE_Kestrel__Endpoints__Public__Url",
-            "DOTNET_Kestrel__Endpoints__Public__Url"
+            "DOTNET_Kestrel__Endpoints__Public__Url",
+            "ASPNETCORE_Dashboard__Api__AuthMode",
+            "DOTNET_Dashboard__Data__PersistenceMode",
+            "ASPNETCORE_ASPIRE_DASHBOARD_FUTURE_SETTING",
+            "ASPNETCORE_Logging__LogLevel__Default",
+            "ASPNETCORE_AllowedHosts"
         ];
         var overrides = inheritedNames
             .Select(name => new EnvVarOverride(lowerCase ? name.ToLowerInvariant() : name, "inherited"))

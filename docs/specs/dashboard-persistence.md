@@ -140,15 +140,18 @@ An AppHost-launched Dashboard receives the normalized application name and defau
 `aspire start` and `aspire run` accept `--run-id <id>` and report the effective
 Dashboard run ID. Named IDs require `Run` persistence and must be unique across
 applications within the data root, using case-insensitive comparison on every
-platform. The Dashboard reserves the ID under an exclusive canonical lock
-before creating its database. Hosting waits for that publication before starting
-application workloads and aborts AppHost startup if reservation fails. The CLI
-does not check availability before building or stopping an existing instance.
-Successful publication is announced on stdout with the effective run ID and
-data root, including when the HTTP API is disabled. Startup failures are
-classified by the Dashboard process exit code; duplicate IDs use Dashboard
-exit code `103`, which Hosting maps to CLI exit code `24` and
-`run_id_already_exists`. No startup-status file is written.
+platform. For an AppHost launch, Hosting reserves the run ID under an exclusive
+canonical lock before any resource starts, including the Dashboard, and passes the
+reserved run to the Dashboard with `DASHBOARD__RUN__RESERVEDBYHOST`. A failed
+reservation aborts AppHost startup before any application resource starts;
+duplicate IDs fail with `run_id_already_exists` and CLI exit code `24`. Hosting
+reports the run ID and data root over the AppHost backchannel, so it doesn't wait
+for the Dashboard to publish the run. The CLI does not check availability before
+building or stopping an existing instance. A standalone Dashboard reserves its own
+run before creating its database and reports startup failures through its process
+exit code; duplicate IDs use Dashboard exit code `103`. No startup-status file is
+written. See [Authoritative reservation and AppHost startup](agent-run-history.md#authoritative-reservation-and-apphost-startup)
+for the reservation and Dashboard capability contract.
 
 `DashboardOptions.Run` binds `RunId` and a string name/value `Metadata` dictionary.
 Use `DASHBOARD__RUN__RUNID` and `DASHBOARD__RUN__METADATA__<key>` for environment
