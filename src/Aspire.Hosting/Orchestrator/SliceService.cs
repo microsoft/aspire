@@ -167,7 +167,7 @@ internal sealed class SliceService(
         var groups = string.Join("; ", new[]
         {
             FormatGroup("starts automatically", localResources.Where(resource => !resource.ExplicitStart && !resource.Excluded).Select(resource => resource.Name)),
-            FormatGroup("not in slice", localResources.Where(resource => resource.Excluded).Select(resource => resource.Name)),
+            FormatGroup("not in slice", localResources.Where(resource => resource.Excluded && !resource.ExplicitStart).Select(resource => resource.Name)),
             FormatGroup("explicit start", localResources.Where(resource => resource.ExplicitStart).Select(resource => resource.Name))
         }.OfType<string>());
         logger.LogInformation(
