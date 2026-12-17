@@ -2806,12 +2806,15 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // Launch the checked artifact, not MSBuild's RunCommand/RunArguments, which can
             // redirect to another AppHost or discard the required scoped step arguments.
             // Extension launch also resolves its own artifact and expects a dotnet run argument list.
-            runOptions.DisableExtensionLaunch = true;
-            runOptions.AppHostArgumentStartIndex = 2;
-            runOptions.KillOnParentExit = true;
+            var scopedRunOptions = runOptions with
+            {
+                DisableExtensionLaunch = true,
+                RedactedArgumentStartIndex = 2,
+                KillOnParentExit = true
+            };
             return await _runner.RunAppHostCommandAsync(
                 effectiveAppHostFile, "dotnet", effectiveAppHostFile.Directory!, ["exec", scopedTargetPath, .. context.Arguments],
-                env, context.BackchannelCompletionSource, runOptions, cancellationToken);
+                env, context.BackchannelCompletionSource, scopedRunOptions, cancellationToken);
         }
 
         // Single-file RunCommand metadata is safe to reuse because the CLI-owned build above
