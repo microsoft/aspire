@@ -57,6 +57,25 @@ public class GitHubSourceTests
     }
 
     [Fact]
+    public async Task DiscoversBothReleasesWhenTheirCombinedPagesExceedTheListingBudget()
+    {
+        var cutoff = DateTimeOffset.Parse("2026-12-14T17:00:00Z");
+        var workflow = new WorkflowSource("ci", "ci.yml", "push", [SeedConfig.ReleaseSelector], []);
+        var config = new SeedConfig(27, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), [workflow]);
+        using var quota = new GitHubQuotaHandler(new LargeReleaseResponses(), TimeProvider.System, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        using var http = new HttpClient(quota, disposeHandler: false);
+        using var client = new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/"));
+        var source = new GitHubSource(client, quota);
+
+        var result = await source.DiscoverLanesAsync(config, cutoff, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["release/17.0", "release/18.0"], result.Lanes.Select(lane => lane.Branch));
+        var coverage = Assert.Single(result.ReleaseCoverage).Value!;
+        Assert.Equal("2026-11-18", coverage["start"]!.GetValue<string>());
+        Assert.Equal("2026-12-14", coverage["through"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task DeliveryCanCountSecondAttemptButPrDoesNot()
     {
         using var quota = new GitHubQuotaHandler(new AttemptResponses(), TimeProvider.System, TimeSpan.Zero, TimeSpan.FromMinutes(1));
@@ -124,6 +143,37 @@ public class GitHubSourceTests
                 ? """{"total_count":1,"workflow_runs":[{"id":1,"event":"push","head_branch":"release/17.0","created_at":"2026-10-01T00:00:00Z"}]}"""
                 : """{"total_count":0,"workflow_runs":[]}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload) });
+        }
+    }
+
+    private sealed class LargeReleaseResponses : HttpMessageHandler
+    {
+        // Each page fits independently, but two pages exceed a single 16 MiB listing.
+        private readonly string _padding = new('x', 9 * 1024 * 1024);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            var created = uri.Query.Split('&').Single(part => part.StartsWith("created=", StringComparison.Ordinal));
+            var interval = Uri.UnescapeDataString(created["created=".Length..]).Split("..");
+            var start = interval[0][..10];
+            var end = interval[1][..10];
+            var hasOld = Contains("2026-11-20");
+            var hasNew = Contains("2026-12-12");
+            var pageTwo = uri.Query.EndsWith("&page=2", StringComparison.Ordinal);
+            var count = (hasOld ? 1 : 0) + (hasNew ? 1 : 0);
+            var row = hasOld && !pageTwo
+                ? """{"id":1,"event":"push","head_branch":"release/17.0","created_at":"2026-11-20T12:00:00Z"}"""
+                : """{"id":2,"event":"push","head_branch":"release/18.0","created_at":"2026-12-12T12:00:00Z"}""";
+            var body = $$"""{"total_count":{{count}},"workflow_runs":[{{(count > 0 ? row : "")}}],"padding":"{{_padding}}"}""";
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+            if (count == 2 && !pageTwo)
+            {
+                response.Headers.Add("Link", $"<{uri.AbsoluteUri}&page=2>; rel=\"next\"");
+            }
+            return Task.FromResult(response);
+
+            bool Contains(string day) => string.CompareOrdinal(start, day) <= 0 && string.CompareOrdinal(day, end) <= 0;
         }
     }
 }

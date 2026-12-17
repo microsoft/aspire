@@ -191,9 +191,9 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
         var endpoint = $"{Actions}/workflows/{Uri.EscapeDataString(workflow)}/runs?per_page=100" +
             $"&created={Uri.EscapeDataString(interval)}&event={Uri.EscapeDataString(@event)}" +
             (branch is null ? "" : $"&branch={Uri.EscapeDataString(branch)}");
-        var pages = await RequestAsync(ct => client.GetPagesAsync(endpoint, ct), cancellationToken).ConfigureAwait(false);
         try
         {
+            var pages = await RequestAsync(ct => client.GetPagesAsync(endpoint, ct), cancellationToken).ConfigureAwait(false);
             var rows = CompletePageRows(pages, "workflow_runs", cap: 1000);
             foreach (var row in rows)
             {
@@ -206,10 +206,12 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
             }
             return rows;
         }
-        catch (InvalidDataException) when (end > start)
+        catch (Exception error) when (end > start &&
+            (error is InvalidDataException or GitHubApiException { DownloadFailure: GitHubDownloadFailure.SizeLimit }))
         {
-            // The REST API caps filtered run searches at 1,000 results.
-            // Split an unverifiable range; never treat a capped day as covered.
+            // GitHub caps filtered searches at 1,000 runs, and the HTTP client
+            // bounds the combined bytes of all pages. Split and verify both
+            // halves from scratch; partial results don't establish coverage.
             var midpoint = start.AddDays((end.DayNumber - start.DayNumber) / 2);
             var head = await ReadRangeAsync(workflow, @event, branch, start, midpoint, cutoff, cancellationToken).ConfigureAwait(false);
             var tail = await ReadRangeAsync(workflow, @event, branch, midpoint.AddDays(1), end, cutoff, cancellationToken).ConfigureAwait(false);

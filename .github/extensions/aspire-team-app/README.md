@@ -286,7 +286,9 @@ Only an explicit rebuild has a longer collection and quota-wait budget.
 
 The C# producer lives in `tools/CiHealth`. It discovers release branches for
 the workflows in `tools/CiHealth/config.json` and keeps quiet release lanes
-while their selector still matches and they have retained runs. Partial
+while their selector still matches and they have retained runs. It splits
+date ranges that hit GitHub's result cap or the client's pagination byte
+limit and checks each half before recording coverage. Partial
 artifact expiry or a truncated download cannot lower an already verified
 failure count for the same attempt. The collector retries a truncated
 download once, within the attempt's inspection deadline. A failed command
