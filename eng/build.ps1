@@ -100,6 +100,9 @@ for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
       throw "No property value supplied for $($remainingArguments[$i])."
     }
     $normalizedArguments += "/p:$($remainingArguments[++$i])"
+  } elseif ($remainingArguments[$i] -in '-res', '-rest', '-resto', '-restor') {
+    # Arcade binds these prefixes to -restore; don't add a second restore switch.
+    $normalizedArguments += '-restore'
   } else {
     $normalizedArguments += $remainingArguments[$i]
   }

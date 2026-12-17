@@ -365,6 +365,7 @@ path_rules:
     reason: the reusable workflow, PR installer, scenario script, and diagnostics staging script implement starter validation
   - paths:
       - .github/workflows/native-dashboard-validation.yml
+      - dotnet.cmd
       - eng/scripts/test-native-dashboard.ps1
       - tests/Aspire.Dashboard.Tests/Aspire.Dashboard.Tests.csproj
       - tests/Aspire.Dashboard.Playwright.Tests/Aspire.Dashboard.Playwright.Tests.csproj

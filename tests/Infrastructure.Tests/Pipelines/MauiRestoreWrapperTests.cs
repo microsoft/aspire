@@ -10,11 +10,12 @@ namespace Infrastructure.Tests;
 public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, null)]
+    [InlineData(true, true, null)]
+    [InlineData(true, true, "-rest")]
     [RequiresTools(["pwsh"])]
-    public async Task RestoreRunsMauiHookOnlyWhenRequested(bool restoreMaui, bool build)
+    public async Task RestoreRunsMauiHookOnlyWhenRequested(bool restoreMaui, bool build, string? explicitRestore)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
@@ -42,9 +43,11 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             $EngRoot = Split-Path $PSScriptRoot -Parent
             $RepoRoot = Split-Path $EngRoot -Parent
             function InitializeDotNetCli {
-              $sdk = New-Item -ItemType Directory -Path (Join-Path $RepoRoot 'stub sdk')
+              $sdk = New-Item -ItemType Directory -Path (Join-Path $RepoRoot 'stub sdk') -Force
               $toolset = New-Item -ItemType Directory -Path (Join-Path $RepoRoot 'artifacts/toolset') -Force
-              Add-Type -OutputAssembly (Join-Path $sdk.FullName 'dotnet.exe') -OutputType ConsoleApplication -TypeDefinition @'
+              $dotnet = Join-Path $sdk.FullName 'dotnet.exe'
+              if (-not (Test-Path $dotnet)) {
+                Add-Type -OutputAssembly $dotnet -OutputType ConsoleApplication -TypeDefinition @'
             using System;
             using System.IO;
 
@@ -52,11 +55,12 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             {
                 public static void Main(string[] args)
                 {
-                    File.WriteAllLines("workload-invocations", new[] { string.Join(" ", args) });
+                    File.AppendAllLines("workload-invocations", new[] { string.Join(" ", args) });
                     Console.Error.WriteLine("Workload diagnostic");
                 }
             }
             '@
+              }
               Set-Content -Path (Join-Path $toolset.FullName 'sdk.txt') -Value $sdk.FullName
             }
             function InitializeNativeTools {}
@@ -78,8 +82,8 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         var launcher = build ? "build.cmd -build" : "restore.cmd";
         var action = build ? "-build" : "-restore";
         var result = OperatingSystem.IsWindows()
-            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root)
-            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root);
+            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {explicitRestore} {flag} -warnAsError false"], root)
+            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {explicitRestore} {flag} -warnAsError false; exit $LASTEXITCODE"], root);
 
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
