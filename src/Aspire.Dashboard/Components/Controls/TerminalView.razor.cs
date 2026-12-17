@@ -130,6 +130,9 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
     public required IStringLocalizer<Resources.ControlsStrings> ControlsLoc { get; init; }
 
     [Inject]
+    public required IStringLocalizer<Resources.Resources> ResourcesLoc { get; init; }
+
+    [Inject]
     public required TerminalViewSessionRegistry ViewSessions { get; init; }
 
     protected override void OnParametersSet()
@@ -451,9 +454,9 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
     // A failed mount may follow a transport close before any frame was received.
     // Show its connection/renderer error, not a claim that output was preserved.
     private string? ConnectionError => _state.ConnectionError ??
-        (_terminalError is "mount-failed" or "renderer-failed" or "disconnected" ? _terminalError : null);
+        (_terminalError is "mount-failed" or "graphics-unavailable" or "renderer-failed" or "disconnected" ? _terminalError : null);
 
-    private bool ShowDisconnectedRecovery => _state.Disconnected && ConnectionError is not "mount-failed";
+    private bool ShowDisconnectedRecovery => _state.Disconnected && ConnectionError is not ("mount-failed" or "graphics-unavailable");
 
     private string GetErrorMessage(string? error) => Loc[error switch
     {

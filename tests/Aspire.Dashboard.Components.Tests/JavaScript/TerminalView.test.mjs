@@ -1273,6 +1273,61 @@ test("Firefox keeps WebGL2 on automatic retries and explicit reconnects", async 
     assert.equal(timers.size, 0);
 });
 
+test("unavailable WebGPU and WebGL2 stop retries even when the worker also rejects the mount", async () => {
+    const { id } = mount();
+    const message = "WebGPU unavailable (No WebGPU adapter is available); WebGL2 initialization failed: Could not create an OffscreenCanvas WebGL2 context";
+    attempts[0].options.onStatus(message, "error");
+    attempts[0].reject(new Error(message));
+    await settle();
+    assert.equal(snapshots.at(-1).connectionError, "graphics-unavailable");
+    assert.equal(snapshots.at(-1).error, "graphics-unavailable");
+    assert.equal(attempts[0].options.signal.aborted, true);
+    assert.equal(timers.size, 0);
+
+    terminal.reconnectTerminal(id, attempts[0].options.url);
+    attempts[1].resolve();
+    await settle();
+    assert.equal(snapshots.at(-1).connected, true);
+    assert.equal(snapshots.at(-1).error, null);
+});
+
+test("a WebGL2-only mount without a graphics context stops retries", async () => {
+    navigator.userAgent = "Firefox/142.0";
+    mount();
+    assert.equal(attempts[0].options.renderer, "webgl2");
+    attempts[0].reject(new Error("Could not create an OffscreenCanvas WebGL2 context"));
+    await settle();
+    assert.equal(snapshots.at(-1).error, "graphics-unavailable");
+    assert.equal(timers.size, 0);
+});
+
+test("a replacement without graphics retains output and keeps its diagnosis if the old renderer fails", async () => {
+    const { id, element } = mount();
+    const original = attempts[0];
+    original.client.screenText = "Retained output";
+    original.resolve();
+    await settle();
+    original.close(1006);
+    retry();
+    attempts[1].reject(new Error("Could not create an OffscreenCanvas WebGL2 context"));
+    await settle();
+    assert.equal(terminal.getTerminalSnapshot(element).screenText, "Retained output");
+    assert.equal(terminal.getToolbarState(id).connectionError, "graphics-unavailable");
+    original.options.onStatus("WebGL2 context lost", "error");
+    await settle();
+    assert.equal(original.client.disposed, true);
+    assert.equal(terminal.getToolbarState(id).connectionError, "graphics-unavailable");
+    assert.equal(timers.size, 0);
+});
+
+test("WebGL2 context loss during initialization still retries", async () => {
+    mount();
+    attempts[0].reject(new Error("WebGPU unavailable (No WebGPU adapter is available); WebGL2 initialization failed: WebGL2 context lost"));
+    await settle();
+    assert.equal(snapshots.at(-1).error, "mount-failed");
+    assert.equal(retry(), 500);
+});
+
 test("mount failure reports an error and retries with a fresh abortable generation", async () => {
     const { id } = mount();
     attempts[0].reject();

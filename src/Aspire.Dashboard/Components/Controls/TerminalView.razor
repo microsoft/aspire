@@ -40,14 +40,24 @@
                                                     OnReconnect="@(_state.RetriesExhausted ? EventCallback.Factory.Create(this, RetryAsync) : default)"
                                                     OnCollapsedChanged="@(collapsed => _bannerCollapsed = collapsed)" />
                     }
-                    @if (ConnectionError is "mount-failed" && _terminalError is not "mount-failed")
+                    @if (ConnectionError is "graphics-unavailable")
+                    {
+                        <div class="terminal-error">
+                            <span role="alert">@Loc[nameof(Resources.TerminalStrings.TerminalGraphicsUnavailable)]</span>
+                            @if (!string.IsNullOrEmpty(ResourceName))
+                            {
+                                <a href="@DashboardUrls.ConsoleLogsUrl(WindowResourceName ?? ResourceName).TrimStart('/')">@ResourcesLoc[nameof(Resources.Resources.ResourceDetailsViewConsoleLogs)]</a>
+                            }
+                        </div>
+                    }
+                    else if (ConnectionError is "mount-failed" && _terminalError is not "mount-failed")
                     {
                         <div class="terminal-error">
                             <span role="alert">@GetErrorMessage(ConnectionError)</span>
                             <FluentButton Appearance="ButtonAppearance.Default" OnClick="RetryAsync">@Loc[nameof(Resources.TerminalStrings.TerminalRetry)]</FluentButton>
                         </div>
                     }
-                    @if (_terminalError is not null && !(ShowDisconnectedRecovery && _terminalError is "disconnected" or "renderer-failed"))
+                    @if (_terminalError is not null and not "graphics-unavailable" && !(ShowDisconnectedRecovery && _terminalError is "disconnected" or "renderer-failed"))
                     {
                         <div class="terminal-error">
                             <span role="alert">@GetErrorMessage(_terminalError)</span>
