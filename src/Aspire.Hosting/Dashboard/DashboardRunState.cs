@@ -115,6 +115,8 @@ internal sealed class DashboardRunState : IDisposable
         {
             // Hosting reserved the run under its resolved data root and holds the run lock, so the Dashboard
             // must use that root and open the reserved run. A restarted Dashboard reopens the same run.
+            // The AppHost's Dashboard always runs as a local executable that shares the AppHost's filesystem.
+            // Running the aspire-dashboard resource as a container isn't supported, so no path mapping is needed.
             environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = _dataDirectory;
             environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = "Run";
             environment[DashboardConfigNames.DashboardRunIdName.EnvVarName] = runId;
