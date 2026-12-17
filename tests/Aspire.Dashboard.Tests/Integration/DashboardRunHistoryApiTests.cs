@@ -10,6 +10,7 @@ using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Model;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Hosting;
+using Aspire.Otlp.Serialization;
 using Aspire.Shared;
 using Aspire.DashboardService.Proto.V1;
 using Google.Protobuf.Collections;
@@ -18,6 +19,7 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Proto.Logs.V1;
+using OpenTelemetry.Proto.Trace.V1;
 using VerifyXunit;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
@@ -224,6 +226,91 @@ public sealed class DashboardRunHistoryApiTests(ITestOutputHelper output)
         using var historical = SqliteRepositoryTestHelpers.CreateResourceRepository(
             Path.Combine(workspace.Path, "runs", "first", "dashboard.db"), new MockKnownPropertyLookup(), readOnly: true);
         Assert.False(historical.Repository.GetResource("uncaptured")!.ConsoleLogsLoaded);
+    }
+
+    [Fact]
+    public async Task RetainedRunsIsolateStructuredLogsSpansAndTraces()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var runIds = new[] { "first", "second" };
+        foreach (var id in runIds)
+        {
+            DashboardRunHistoryTests.Publish(workspace.Path, DashboardRunHistoryTests.Metadata(id, null));
+            var databasePath = Path.Combine(workspace.Path, "runs", id, "dashboard.db");
+            using (var resources = SqliteRepositoryTestHelpers.CreateResourceRepository(databasePath, new MockKnownPropertyLookup()))
+            {
+                await ((IResourceRepositoryWriter)resources.Repository).ReplaceResourcesAsync([CreateResource("api", false)]);
+            }
+            using var telemetry = SqliteRepositoryTestHelpers.CreateTelemetryRepository(databasePath);
+            var writer = (ITelemetryRepositoryWriter)telemetry.Repository;
+            var otlpResource = Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers.CreateResource(name: "api", instanceId: "instance");
+            await writer.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+            {
+                new ResourceLogs
+                {
+                    Resource = otlpResource,
+                    ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(message: id + "-log") } } }
+                }
+            });
+            await writer.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+            {
+                new ResourceSpans
+                {
+                    Resource = otlpResource,
+                    ScopeSpans =
+                    {
+                        new ScopeSpans
+                        {
+                            Scope = CreateScope(),
+                            Spans = { CreateSpan(traceId: id + "-trace", spanId: id + "-span", startTime: DateTime.UtcNow, endTime: DateTime.UtcNow.AddSeconds(1)) }
+                        }
+                    }
+                }
+            });
+        }
+
+        await using var app = CreateReader(workspace.Path);
+        await app.StartAsync().DefaultTimeout();
+        using var client = Client(app);
+        foreach (var id in runIds)
+        {
+            var otherId = runIds.Single(runId => runId != id);
+            // Test helpers store the UTF-8 bytes of the ID string; the API returns OTLP hex IDs.
+            var traceId = ToHexId(id + "-trace");
+            var otherTraceId = ToHexId(otherId + "-trace");
+
+            var logs = await GetTelemetryAsync($"/api/telemetry/logs?runId={id}");
+            var logBody = Assert.Single(Assert.Single(Assert.Single(logs.ResourceLogs!).ScopeLogs!).LogRecords!).Body;
+            Assert.Equal(id + "-log", logBody?.StringValue);
+
+            var spans = await GetTelemetryAsync($"/api/telemetry/spans?runId={id}");
+            var span = Assert.Single(Assert.Single(Assert.Single(spans.ResourceSpans!).ScopeSpans!).Spans!);
+            Assert.Equal(traceId, span.TraceId);
+            Assert.Equal($"Test span. Id: {id}-span", span.Name);
+
+            var traces = await GetTelemetryAsync($"/api/telemetry/traces?runId={id}");
+            Assert.Equal([traceId], AllSpans(traces).Select(s => s.TraceId).Distinct());
+
+            var trace = await GetTelemetryAsync($"/api/telemetry/traces/{traceId}?runId={id}");
+            Assert.Equal(traceId, Assert.Single(AllSpans(trace)).TraceId);
+
+            using var otherTrace = await client.GetAsync($"/api/telemetry/traces/{otherTraceId}?runId={id}").DefaultTimeout();
+            Assert.Equal(HttpStatusCode.NotFound, otherTrace.StatusCode);
+        }
+
+        async Task<OtlpTelemetryDataJson> GetTelemetryAsync(string url)
+        {
+            using var response = await client.GetAsync(url).DefaultTimeout();
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var content = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse).DefaultTimeout();
+
+            return Assert.IsType<OtlpTelemetryDataJson>(content?.Data);
+        }
+
+        static IEnumerable<OtlpSpanJson> AllSpans(OtlpTelemetryDataJson data) =>
+            data.ResourceSpans!.SelectMany(r => r.ScopeSpans!).SelectMany(s => s.Spans!);
+
+        static string ToHexId(string value) => Convert.ToHexStringLower(System.Text.Encoding.UTF8.GetBytes(value));
     }
 
     [Fact]

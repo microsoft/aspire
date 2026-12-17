@@ -34,8 +34,8 @@ internal sealed class DashboardHistoryReaderLauncher(
                 new ChildProcessOptions
                 {
                     Logger = NullLogger.Instance,
-                    // Keep runtime/OS variables, but discard inherited Aspire, Dashboard, and logging
-                    // configuration. Explicit reader and bundle settings are overlaid afterwards.
+                    // Keep runtime/OS variables, but discard inherited configuration that could change the
+                    // reader's data, auth, listeners, or diagnostics. Explicit reader settings are overlaid afterwards.
                     EnvironmentVariableFilter = IsReaderEnvironmentVariable,
                     StandardOutputCallback = line =>
                     {
@@ -91,25 +91,44 @@ internal sealed class DashboardHistoryReaderLauncher(
         }
     }
 
-    internal static bool IsReaderEnvironmentVariable(string name) =>
-        name.StartsWith("ASPIRE_", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("DOTNET_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("LOGGING_", StringComparison.OrdinalIgnoreCase) ||
-        IsListenerEnvironmentVariable(name);
-
-    // The reader holds an API key, so it must listen only on the loopback URL set above. ASP.NET Core reads
-    // configuration from unprefixed, DOTNET_ and ASPNETCORE_ environment variables, and Kestrel binds every
-    // endpoint in the "Kestrel" section (e.g. Kestrel__Endpoints__Public__Url) alongside the Dashboard's own.
-    // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/endpoints#configure-endpoints
-    private static bool IsListenerEnvironmentVariable(string name)
+    internal static bool IsReaderEnvironmentVariable(string name)
     {
+        // ASP.NET Core adds environment variables to app configuration three ways: unprefixed, and with the
+        // ASPNETCORE_ and DOTNET_ prefixes removed. So ASPNETCORE_Dashboard__Api__AuthMode becomes Dashboard:Api:AuthMode
+        // and applies whenever the unprefixed key isn't set. Remove one host prefix before matching.
+        // https://learn.microsoft.com/aspnet/core/fundamentals/configuration/#default-application-configuration-sources
+        // https://github.com/dotnet/aspnetcore/blob/main/src/DefaultBuilder/src/WebApplicationBuilder.cs
         var key = name.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase) ? name["ASPNETCORE_".Length..]
             : name.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ? name["DOTNET_".Length..]
             : name;
 
-        return key.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith("Kestrel:", StringComparison.OrdinalIgnoreCase);
+        // Keep product telemetry opt-outs so the reader honors them like any other Dashboard launch.
+        if (string.Equals(key, KnownConfigNames.DashboardTelemetryOptOut, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(key, DashboardConfigNames.Legacy.DebugSessionTelemetryOptOutName.EnvVarName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(key, DashboardConfigNames.Legacy.DebugSessionTelemetryOptOutName.ConfigKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return key.StartsWith("ASPIRE_", StringComparison.OrdinalIgnoreCase) ||
+            // Matches hierarchical DASHBOARD__ names and flat DASHBOARD_ legacy names (from DOTNET_DASHBOARD_*).
+            key.StartsWith("DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("DOTNET_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("LOGGING_", StringComparison.OrdinalIgnoreCase) ||
+            // Environment variable names can also use ":" as the configuration separator.
+            key.StartsWith("Dashboard:", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("Logging:", StringComparison.OrdinalIgnoreCase) ||
+            // The reader holds an API key, so it must listen only on the loopback URL set above. Kestrel binds every
+            // endpoint in the "Kestrel" section (e.g. Kestrel__Endpoints__Public__Url) alongside the Dashboard's own.
+            // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/endpoints#configure-endpoints
+            key.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
+            key.StartsWith("Kestrel:", StringComparison.OrdinalIgnoreCase) ||
+            // Host filtering rejects requests whose Host header isn't listed, including the CLI's 127.0.0.1 requests.
+            // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/host-filtering
+            string.Equals(key, "AllowedHosts", StringComparison.OrdinalIgnoreCase) ||
+            // OTEL_EXPORTER_OTLP_ENDPOINT turns on the Dashboard's self-diagnostics export. A CLI run inside an Aspire
+            // resource inherits it, and the reader would export spans for every history query to that endpoint.
+            key.StartsWith("OTEL_", StringComparison.OrdinalIgnoreCase);
     }
 }
 
