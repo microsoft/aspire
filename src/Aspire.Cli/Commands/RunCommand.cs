@@ -175,6 +175,11 @@ internal sealed class RunCommand : BaseCommand
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (AppHostLauncher.HasMissingSliceValue(parseResult, AppHostLauncher.s_sliceOption))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, SharedCommandStrings.InvalidSliceName);
+        }
+
         var passedAppHostProjectFile = parseResult.GetValue(AppHostLauncher.s_appHostOption);
         var detach = parseResult.GetValue(s_detachOption);
         var noBuild = parseResult.GetValue(s_noBuildOption);

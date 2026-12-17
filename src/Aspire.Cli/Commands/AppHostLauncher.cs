@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -90,7 +91,9 @@ internal sealed class AppHostLauncher(
     internal static readonly Option<string[]> s_sliceOption = new("--slice")
     {
         Description = SharedCommandStrings.SliceOptionDescription,
-        Arity = ArgumentArity.OneOrMore,
+        // A required value can consume the next option, e.g. --slice --launch-profile.
+        // Validate that each occurrence has a value without consuming other options.
+        Arity = ArgumentArity.ZeroOrMore,
         AllowMultipleArgumentsPerToken = true
     };
 
@@ -117,13 +120,36 @@ internal sealed class AppHostLauncher(
         command.Options.Add(sliceOption);
         command.Validators.Add(result =>
         {
-            if (result.GetResult(sliceOption) is { Tokens.Count: > 0 } optionResult &&
-                optionResult.GetValueOrDefault<string[]>() is { } values &&
-                values.Any(value => value.Contains(';') || SplitSliceNames(value).Length == 0))
+            if (result.GetResult(sliceOption) is { Implicit: false } optionResult &&
+                (optionResult.Tokens.Count == 0 ||
+                    optionResult.Tokens.Any(token => token.Value.Contains(';') || SplitSliceNames(token.Value).Length == 0)))
             {
                 result.AddError(SharedCommandStrings.InvalidSliceName);
             }
         });
+    }
+
+    internal static bool HasMissingSliceValue(ParseResult parseResult, Option<string[]> sliceOption)
+    {
+        if (parseResult.GetResult(sliceOption) is not { Implicit: false, IdentifierTokenCount: > 1 } sliceResult)
+        {
+            return false;
+        }
+
+        // System.CommandLine aggregates the values across occurrences. In
+        // "--slice catalog orders --slice", two values still leave the second option empty.
+        var values = new HashSet<Token>(sliceResult.Tokens, ReferenceEqualityComparer.Instance);
+        var tokens = parseResult.Tokens;
+        for (var i = 0; i < tokens.Count && tokens[i].Type != TokenType.DoubleDash; i++)
+        {
+            if (tokens[i] is { Type: TokenType.Option } token && token.Value == sliceOption.Name &&
+                (i + 1 == tokens.Count || !values.Contains(tokens[i + 1])))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
