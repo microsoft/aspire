@@ -34,12 +34,14 @@
   <!-- CoreCompile doesn't write SARIF when it's up to date. Force a recompile only if the requested log is missing. -->
   <Target Name="PrepareAspireHardcodedTextReport"
           BeforeTargets="CoreCompile"
-          Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
+          Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != '' And '$(UsingMicrosoftNoTargetsSdk)' != 'true' And '$(SkipCompilerExecution)' != 'true'">
     <PropertyGroup>
       <_AspireHardcodedTextReportStamp>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).stamp</_AspireHardcodedTextReportStamp>
       <_AspireHardcodedTextReportLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).sarif</_AspireHardcodedTextReportLog>
     </PropertyGroup>
     <MakeDir Directories="$(AspireHardcodedTextReportDir)" />
+    <WriteLinesToFile File="$(_AspireHardcodedTextReportLog).expected"
+                      Lines="$(_AspireHardcodedTextReportName).sarif" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Touch Files="$(_AspireHardcodedTextReportStamp)" AlwaysCreate="true" Condition="!Exists('$(_AspireHardcodedTextReportLog)')" />
     <ItemGroup>
       <CustomAdditionalCompileInputs Include="$(_AspireHardcodedTextReportStamp)" />

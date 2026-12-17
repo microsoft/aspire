@@ -235,9 +235,9 @@ The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcod
 
 To fix a finding, add the English string to the relevant `Resources/*Strings.resx` and add a [translator note](#translator-notes). Use the generated resource property in the C# call, or a typed localizer lookup like `@Loc[nameof(ControlsStrings.SaveButton)]` in Razor. For JavaScript, pass localized text from the component, for example through a `data-` attribute, instead of falling back to English. For Fluent dialogs, pass localized labels rather than relying on library defaults. If the text isn't meant to be translated, explain why and use a narrow exclusion instead.
 
-After removing existing debt, download the `hardcoded-text-report` artifact from the latest CI run. Copy `HardcodedTextBaseline.json` to `src/` and `DashboardHardcodedTextBaseline.json` to `src/Aspire.Dashboard/` as applicable. Review the diff before committing it: accept removed findings, not new debt. An incomplete report doesn't produce a replacement baseline.
+After removing existing debt, download the `hardcoded-text-report` artifact from the latest CI run. Copy `HardcodedTextBaseline.json` and `DashboardHardcodedTextBaseline.json` to `src/` as applicable. Review the diff before committing it. A scan that finds new text or is incomplete doesn't write a replacement baseline.
 
-The checks cover known user-facing APIs, Razor markup, and some first-party Dashboard paths into UI libraries. They don't follow every path text can take to the UI. Reviewers cover the rest with the [CLI](../.github/instructions/cli.instructions.md), [Dashboard](../.github/instructions/dashboard.instructions.md), and [hosting](../.github/instructions/hosting-core.instructions.md) localization rules.
+The checks cover known user-facing APIs, Razor markup, and Fluent confirmation text. CI doesn't scan Dashboard JavaScript: review catches new display fallbacks and Plotly labels using the [Dashboard localization rules](../.github/instructions/dashboard.instructions.md). Reviewers also use the [CLI](../.github/instructions/cli.instructions.md) and [hosting](../.github/instructions/hosting-core.instructions.md) rules for text the checks can't trace to the UI.
 
 ##### Report hardcoded C# text
 
@@ -248,7 +248,8 @@ The analyzer in `src/Aspire.Localization.Analyzers` still emits `Info` diagnosti
 ```bash
 rm -rf artifacts/hardcoded-text
 ./build.sh --restore --build /p:SkipNativeBuild=true /p:AspireHardcodedTextReportDir="$PWD/artifacts/hardcoded-text"
-dotnet run eng/scripts/report-hardcoded-text.cs -- --baseline src/HardcodedTextBaseline.json --fail-on-new
+dotnet run eng/scripts/report-hardcoded-text.cs -- \
+  --require-build-inventory --baseline src/HardcodedTextBaseline.json --fail-on-new
 ```
 
 Without `--baseline`, the report lists every finding on one line with the file, line, column, user-facing API and text, followed by a count:
@@ -262,7 +263,7 @@ With `--baseline`, it lists only findings that `src/HardcodedTextBaseline.json` 
 
 The report exits `2` when it can't run or would be incomplete:
 
-- the directory has no SARIF logs, or a log has no `ASPIRELOC002` status (an older analyzer or an interrupted build)
+- the directory has no SARIF logs, a log has no `ASPIRELOC002` status, or `--require-build-inventory` finds that the logs don't match the compilation markers written by the build
 - the baseline is missing, isn't valid JSON, or lists the same entry twice or a count below 1
 - the sink list is missing, empty, unreadable, has a line that can't be parsed, or has an entry that matches no API in any built project
 - the analyzer threw an exception, which report mode records in the status instead of failing the build
@@ -280,12 +281,12 @@ From the repository root, run:
 
 ```bash
 dotnet run eng/scripts/report-dashboard-hardcoded-text.cs -- \
-  --baseline src/Aspire.Dashboard/HardcodedTextBaseline.json --fail-on-new
+  --baseline src/DashboardHardcodedTextBaseline.json --fail-on-new
 ```
 
-The report checks literal text in Dashboard `.razor` markup and display attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It ignores component IDs, classes, non-display `data-*` attributes, and known invariant values. It also checks Fluent confirmation calls that rely on English defaults, known JavaScript display fallbacks, and literal Plotly locale labels. It doesn't evaluate C# or JavaScript expressions, render the whole Dashboard, or check vendored scripts.
+The report checks literal text in Dashboard `.razor` markup and display attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It ignores component IDs, classes, non-display `data-*` attributes, and known invariant values. It also checks literal arguments and English defaults in Fluent confirmation calls. It doesn't evaluate arbitrary C# expressions or render the Dashboard.
 
-This check doesn't need a build. To refresh its baseline locally after fixing text, pass `--write-baseline src/Aspire.Dashboard/HardcodedTextBaseline.json`. A Razor parse error marks the report incomplete and prevents a baseline write. The [C# report](#report-hardcoded-c-text) separately checks Dashboard code-behind and view models where text goes to a listed API.
+This check doesn't need a build. To refresh its baseline locally after fixing text, pass `--write-baseline src/DashboardHardcodedTextBaseline.json`. A Razor parse error marks the report incomplete and prevents a baseline write. The [C# report](#report-hardcoded-c-text) separately checks Dashboard code-behind and view models where text goes to a listed API.
 
 #### Translator notes
 

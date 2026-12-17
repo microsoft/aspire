@@ -119,10 +119,13 @@ public sealed class ReportHardcodedTextTests : IDisposable
             [
                 $"src/App/X.cs:20:1: {Sink}: \"Hello\"",
                 "3 candidate(s) in 2 of 3 C# file(s).",
-                "1 not in the baseline; 2 baseline entries can be lowered or removed.",
-                $"Wrote baseline to {newBaselinePath}."
+                "1 not in the baseline; 2 baseline entries can be lowered or removed."
             ],
             Lines(result.StandardOutput));
+        Assert.False(File.Exists(newBaselinePath));
+
+        var refresh = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath, "--write-baseline", newBaselinePath);
+        Assert.Equal(0, refresh.ExitCode);
         Assert.Equal(
             """
             {
@@ -155,6 +158,69 @@ public sealed class ReportHardcodedTextTests : IDisposable
                 "0 not in the baseline; 0 baseline entries can be lowered or removed."
             ],
             Lines(roundTrip.StandardOutput));
+    }
+
+    [Theory]
+    [InlineData("ASPIRELOC002")]
+    [InlineData(null)]
+    public async Task InvalidBaselineRuleIsIncomplete(string? rule)
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        var baseline = new JsonObject { ["entries"] = new JsonArray() };
+        if (rule is not null)
+        {
+            baseline["rule"] = rule;
+        }
+
+        File.WriteAllText(baselinePath, baseline.ToJsonString());
+
+        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath, "--fail-on-new");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("expected \"rule\" to be \"ASPIRELOC001\".", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("App.net10.0.sarif", 0, "")]
+    [InlineData("Lib.net10.0.sarif", 2, "Missing: Lib.net10.0.sarif")]
+    [InlineData(null, 2, "Unexpected: App.net10.0.sarif")]
+    public async Task VerifiesTheBuildInventory(string? marker, int expectedExitCode, string diagnostic)
+    {
+        WriteSarif("App.net10.0.sarif");
+        if (marker is not null)
+        {
+            File.WriteAllText(Path.Combine(_sarifDirectory, marker + ".expected"), marker);
+        }
+
+        var replacement = Path.Combine(_workspace.Path, "replacement.json");
+        var result = await RunToolAsync(_sarifDirectory, "--require-build-inventory", "--write-baseline", replacement);
+
+        Assert.Equal(expectedExitCode, result.ExitCode);
+        Assert.Equal(expectedExitCode == 0, File.Exists(replacement));
+        if (expectedExitCode == 0)
+        {
+            Assert.Equal("", result.StandardError);
+        }
+        else
+        {
+            Assert.Contains(diagnostic, result.StandardError, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("../Outside.cs", 0)]
+    [InlineData("src/App/X.cs", 1)]
+    public async Task OnlyFindingsWithinTheCheckoutAffectEnforcement(string file, int expectedExitCode)
+    {
+        WriteSarif("App.net10.0.sarif", (file, 10, "Hello"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath);
+
+        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath, "--fail-on-new");
+
+        Assert.Equal(expectedExitCode, result.ExitCode);
+        Assert.Equal($"{expectedExitCode} not in the baseline; 0 baseline entries can be lowered or removed.", Lines(result.StandardOutput)[^1]);
     }
 
     [Fact]

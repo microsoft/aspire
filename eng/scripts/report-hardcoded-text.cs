@@ -5,12 +5,13 @@
 // /p:AspireHardcodedTextReportDir=<dir>, and compares them with a counted baseline.
 //
 // Usage (from the repository root):
-//   dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--fail-on-new] [--write-baseline <file>] [--summary <file.md>]
+//   dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--require-build-inventory] [--baseline <file>] [--fail-on-new] [--write-baseline <file>] [--summary <file.md>]
 //
 // <sarif-dir>       Defaults to artifacts/hardcoded-text.
 // --baseline        Lists only findings that aren't covered by the baseline, and counts entries that can be removed.
 // --fail-on-new     Returns 1 if findings are not covered by the supplied baseline.
-// --write-baseline  Writes the current findings as a new baseline.
+// --require-build-inventory  Rejects missing or unexpected logs compared with the build's inventory.
+// --write-baseline  Writes findings as a new baseline only if the report exits successfully.
 // --summary         Writes a markdown summary grouped by sink, top-level src directory and file.
 //
 // Exit code 2 means the report can't run: bad arguments, a missing or invalid baseline,
@@ -25,13 +26,14 @@ using System.Text.Json.Nodes;
 
 const string RuleId = "ASPIRELOC001";
 const string StatusRuleId = "ASPIRELOC002";
-const string Usage = "Usage (from the repository root): dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--fail-on-new] [--write-baseline <file>] [--summary <file.md>]";
+const string Usage = "Usage (from the repository root): dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--require-build-inventory] [--baseline <file>] [--fail-on-new] [--write-baseline <file>] [--summary <file.md>]";
 
 string? sarifArgument = null;
 string? baselinePath = null;
 string? writeBaselinePath = null;
 string? summaryPath = null;
 var failOnNew = false;
+var requireBuildInventory = false;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -50,6 +52,12 @@ for (var i = 0; i < args.Length; i++)
     if (args[i] == "--fail-on-new")
     {
         failOnNew = true;
+        continue;
+    }
+
+    if (args[i] == "--require-build-inventory")
+    {
+        requireBuildInventory = true;
         continue;
     }
 
@@ -100,7 +108,8 @@ try
     // A reused directory keeps logs from projects or target frameworks that no longer build, and their findings
     // would leak into the report. Logs from one build are written within minutes of each other, so a wide spread
     // in write times means old logs are mixed in.
-    var sarifWriteTimes = Directory.EnumerateFiles(sarifDirectory, "*.sarif").Select(File.GetLastWriteTimeUtc).ToList();
+    var sarifPaths = Directory.GetFiles(sarifDirectory, "*.sarif");
+    var sarifWriteTimes = sarifPaths.Select(File.GetLastWriteTimeUtc).ToList();
 
     // No logs means the build didn't run in report mode. Treating that as a clean scan would report every baseline
     // entry as removable, and --write-baseline would replace the baseline with an empty one.
@@ -113,6 +122,31 @@ try
     if (sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
     {
         Console.Error.WriteLine($"warning: SARIF logs in '{sarifDirectory}' were written more than an hour apart. Delete the directory and rebuild so old logs don't add stale findings.");
+    }
+
+    if (requireBuildInventory)
+    {
+        // Each report-enabled compilation writes a marker before CoreCompile, even if the analyzer emits no findings.
+        // Checking baseline file coverage alone can't detect a missing compilation with no prior findings.
+        var expected = Directory.GetFiles(sarifDirectory, "*.sarif.expected").Select(p => Path.GetFileNameWithoutExtension(p)!);
+        var logs = sarifPaths.Select(p => Path.GetFileName(p)!);
+        var missing = expected.Except(logs, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var unexpected = logs.Except(expected, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (missing.Length != 0 || unexpected.Length != 0)
+        {
+            Console.Error.WriteLine("C# hardcoded text report is incomplete: SARIF logs don't match the build inventory. Use a fresh report directory and rebuild.");
+            foreach (var name in missing)
+            {
+                Console.Error.WriteLine($"  Missing: {name}");
+            }
+
+            foreach (var name in unexpected)
+            {
+                Console.Error.WriteLine($"  Unexpected: {name}");
+            }
+
+            return 2;
+        }
     }
 
     var repoRoot = FindRepoRoot(sarifDirectory) ?? FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
@@ -213,8 +247,11 @@ try
             return 2;
         }
 
-        WriteBaseline(writeBaselinePath, current.ToDictionary(c => c.Key, c => c.Value.Count));
-        Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
+        if (!failOnNew || listed.Count == 0)
+        {
+            WriteBaseline(writeBaselinePath, current.ToDictionary(c => c.Key, c => c.Value.Count));
+            Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
+        }
     }
 
     return failOnNew && listed.Count > 0 ? 1 : 0;
@@ -285,9 +322,7 @@ static Scan ReadScan(string sarifDirectory, string repoRoot)
                     var status = result!["properties"]?["customProperties"];
                     foreach (var analyzedFile in Lines(status, "Files"))
                     {
-                        var relative = GetSarifRelativePath(repoRoot, analyzedFile, path);
-                        // Files outside the checkout, like NuGet content files, aren't part of the count.
-                        if (!relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
+                        if (GetSarifRelativePath(repoRoot, analyzedFile, path) is { } relative)
                         {
                             scan.Files.Add(relative);
                         }
@@ -332,7 +367,10 @@ static Scan ReadScan(string sarifDirectory, string repoRoot)
                     throw new InvalidDataException($"'{path}' has an {RuleId} result without a valid absolute file URI: '{uri}'.");
                 }
 
-                var file = GetSarifRelativePath(repoRoot, fileUri.LocalPath, path);
+                if (GetSarifRelativePath(repoRoot, fileUri.LocalPath, path) is not { } file)
+                {
+                    continue;
+                }
 
                 // Multiline raw strings keep the checkout's line endings, so normalize them to keep LF and CRLF
                 // checkouts matching the same baseline entry.
@@ -356,11 +394,13 @@ static Scan ReadScan(string sarifDirectory, string repoRoot)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }
 
-static string GetSarifRelativePath(string repoRoot, string sourcePath, string logPath)
+static string? GetSarifRelativePath(string repoRoot, string sourcePath, string logPath)
 {
     try
     {
-        return Path.GetRelativePath(repoRoot, sourcePath).Replace('\\', '/');
+        var relative = Path.GetRelativePath(repoRoot, sourcePath).Replace('\\', '/');
+        // Linked sources outside the checkout, such as NuGet content files, are not actionable in this repo.
+        return relative == ".." || relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? null : relative;
     }
     catch (ArgumentException error)
     {
@@ -380,6 +420,11 @@ static Dictionary<BaselineKey, int> ReadBaseline(string path)
     try
     {
         var root = JsonNode.Parse(File.ReadAllText(path));
+        if (StringValue(root?["rule"]) != RuleId)
+        {
+            throw new InvalidDataException($"expected \"rule\" to be \"{RuleId}\".");
+        }
+
         foreach (var entry in root?["entries"]?.AsArray() ?? throw new InvalidDataException("missing \"entries\" array."))
         {
             var key = new BaselineKey(

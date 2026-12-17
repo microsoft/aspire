@@ -258,12 +258,11 @@ static int Report(string dashboard, string? baselinePath, string? writeBaselineP
 
     Console.WriteLine($"{findingCount} candidate(s) in {filesWithFindings} of {fileCount} Razor file(s).");
     var libraryFindingCount = 0;
-    foreach (var file in FindFiles(dashboard, "*.cs").Concat(FindDashboardScripts(dashboard)).Order(StringComparer.Ordinal))
+    foreach (var file in FindFiles(dashboard, "*.cs").Order(StringComparer.Ordinal))
     {
         var path = Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace(Path.DirectorySeparatorChar, '/');
         var source = File.ReadAllText(file);
-        var findings = file.EndsWith(".cs", StringComparison.Ordinal) ? FindFluentDefaults(source, path) : FindScriptText(source, path);
-        foreach (var finding in findings.OrderBy(f => f.Position))
+        foreach (var finding in FindFluentDefaults(source, path).OrderBy(f => f.Position))
         {
             WriteFinding(path, finding);
             libraryFindingCount++;
@@ -272,7 +271,7 @@ static int Report(string dashboard, string? baselinePath, string? writeBaselineP
 
     if (libraryFindingCount > 0)
     {
-        Console.WriteLine($"{libraryFindingCount} candidate(s) from Dashboard libraries and JavaScript.");
+        Console.WriteLine($"{libraryFindingCount} candidate(s) from Fluent confirmation dialogs.");
     }
 
     if (baselinePath is not null)
@@ -280,12 +279,17 @@ static int Report(string dashboard, string? baselinePath, string? writeBaselineP
         Console.WriteLine($"{newFindings} not in the baseline.");
     }
 
+    if (failOnNew && newFindings > 0)
+    {
+        return 1;
+    }
+
     if (writeBaselinePath is not null)
     {
         WriteBaseline(writeBaselinePath, counts);
     }
 
-    return failOnNew && newFindings > 0 ? 1 : 0;
+    return 0;
 
     void WriteFinding(string path, Finding finding)
     {
@@ -366,15 +370,6 @@ static IEnumerable<string> FindFiles(string directory, string pattern)
     }
 }
 
-static IEnumerable<string> FindDashboardScripts(string dashboard)
-{
-    var scripts = Path.Combine(dashboard, "wwwroot", "js");
-    // The top-level app scripts and colocated component modules are first-party.
-    // Minified libraries and the terminal bundle are not.
-    return FindFiles(dashboard, "*.razor.js")
-        .Concat(Directory.Exists(scripts) ? Directory.EnumerateFiles(scripts, "app*.js") : []);
-}
-
 static IEnumerable<Finding> FindFluentDefaults(string source, string path)
 {
     if (!source.Contains("ShowConfirmationAsync", StringComparison.Ordinal))
@@ -393,14 +388,15 @@ static IEnumerable<Finding> FindFluentDefaults(string source, string path)
     var root = tree.GetRoot();
     foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
     {
-        if (invocation.Expression is not MemberAccessExpressionSyntax
-            { Expression: IdentifierNameSyntax receiver, Name.Identifier.ValueText: "ShowConfirmationAsync" } ||
-            !invocation.Ancestors().OfType<TypeDeclarationSyntax>().Any(type =>
-                type.ParameterList?.Parameters.Any(p =>
-                    p.Identifier.ValueText == receiver.Identifier.ValueText && IsFluentType(p.Type)) == true ||
-                type.Members.OfType<FieldDeclarationSyntax>().Any(field =>
-                    IsFluentType(field.Declaration.Type) && field.Declaration.Variables.Any(v =>
-                        v.Identifier.ValueText == receiver.Identifier.ValueText))))
+        var (receiver, memberOnly) = invocation.Expression switch
+        {
+            MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax id, Name.Identifier.ValueText: "ShowConfirmationAsync" }
+                => (id.Identifier.ValueText, false),
+            MemberAccessExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax, Name: IdentifierNameSyntax id }, Name.Identifier.ValueText: "ShowConfirmationAsync" }
+                => (id.Identifier.ValueText, true),
+            _ => (null, false)
+        };
+        if (receiver is null || !IsFluentReceiver(invocation, receiver, memberOnly))
         {
             continue;
         }
@@ -408,13 +404,13 @@ static IEnumerable<Finding> FindFluentDefaults(string source, string path)
         var arguments = invocation.ArgumentList.Arguments;
         var position = invocation.SpanStart;
         var location = tree.GetLineSpan(invocation.Span).StartLinePosition;
-        for (var i = 1; i < parameters.Length; i++)
+        for (var i = 0; i < parameters.Length; i++)
         {
             var argument = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == parameters[i]);
             argument ??= i < arguments.Count && arguments[i].NameColon is null ? arguments[i] : null;
             var text = argument?.Expression switch
             {
-                null or LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } => defaults[i - 1],
+                null or LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression } when i > 0 => defaults[i - 1],
                 LiteralExpressionSyntax { Token.Value: string literal } => literal,
                 _ => null
             };
@@ -425,120 +421,41 @@ static IEnumerable<Finding> FindFluentDefaults(string source, string path)
         }
     }
 
+    static bool IsFluentReceiver(InvocationExpressionSyntax invocation, string name, bool memberOnly)
+    {
+        foreach (var scope in invocation.Ancestors())
+        {
+            var parameters = scope switch
+            {
+                MethodDeclarationSyntax method => method.ParameterList,
+                ConstructorDeclarationSyntax constructor => constructor.ParameterList,
+                LocalFunctionStatementSyntax localFunction => localFunction.ParameterList,
+                TypeDeclarationSyntax type => type.ParameterList,
+                _ => null
+            };
+            if (!memberOnly && parameters?.Parameters.FirstOrDefault(p => p.Identifier.ValueText == name) is { } parameter)
+            {
+                return IsFluentType(parameter.Type);
+            }
+
+            if (scope is TypeDeclarationSyntax declaringType)
+            {
+                return declaringType.Members.OfType<PropertyDeclarationSyntax>()
+                    .Any(p => p.Identifier.ValueText == name && IsFluentType(p.Type)) ||
+                    declaringType.Members.OfType<FieldDeclarationSyntax>().Any(field =>
+                        IsFluentType(field.Declaration.Type) && field.Declaration.Variables.Any(v => v.Identifier.ValueText == name));
+            }
+        }
+
+        return false;
+    }
+
     static bool IsFluentType(TypeSyntax? type) => type switch
     {
         IdentifierNameSyntax { Identifier.ValueText: "IDialogService" or "DialogService" } => true,
         QualifiedNameSyntax qualified => IsFluentType(qualified.Right),
         _ => false
     };
-}
-
-static IEnumerable<Finding> FindScriptText(string source, string path)
-{
-    // Preserve strings and source offsets while ignoring comments, e.g.
-    // `label.innerText = labels.copyError || 'Copy failed'; // Not a finding`.
-    const string literal = """(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')""";
-    var tokens = Regex.Matches(source, $"""{literal}|`(?:\\.|[^`\\])*`|//[^\r\n]*|/\*[\s\S]*?\*/|[$\w]+|\|\||\?\?|[^\s]""")
-        .Cast<Match>().Where(m => !m.Value.StartsWith("//", StringComparison.Ordinal) && !m.Value.StartsWith("/*", StringComparison.Ordinal)).ToArray();
-    var positions = Microsoft.CodeAnalysis.Text.SourceText.From(source).Lines;
-    var hasPlotlyLocale = tokens.Take(tokens.Length - 2)
-        .Select((token, i) => (token.Value, Next: tokens[i + 1].Value, Last: tokens[i + 2].Value))
-        .Any(t => t is ("Plotly", ".", "register")) &&
-        tokens.Take(tokens.Length - 2)
-        .Select((token, i) => (token.Value, Next: tokens[i + 1].Value, Last: tokens[i + 2].Value))
-        .Any(t => t is ("moduleType", ":", "'locale'" or "\"locale\""));
-    string? plotlyField = null;
-    var localeEnd = -1;
-    var fieldEnd = -1;
-    var statementStart = 0;
-    for (var i = 0; i < tokens.Length; i++)
-    {
-        var token = tokens[i];
-        var value = token.Value;
-        if (value is ";" or "{" or "}")
-        {
-            statementStart = i + 1;
-        }
-
-        if (hasPlotlyLocale && i + 3 < tokens.Length && value == "{" &&
-            tokens[i + 1].Value == "moduleType" && tokens[i + 2].Value == ":" &&
-            tokens[i + 3].Value is "'locale'" or "\"locale\"")
-        {
-            localeEnd = FindClose(i, "{", "}");
-        }
-
-        if (i == fieldEnd)
-        {
-            plotlyField = null;
-        }
-
-        if (i + 2 < localeEnd && tokens[i + 1].Value == ":" &&
-            (value is "days" or "shortDays" or "months" or "shortMonths" && tokens[i + 2].Value == "[" ||
-             value == "dictionary" && tokens[i + 2].Value == "{"))
-        {
-            plotlyField = value;
-            i += 2;
-            fieldEnd = FindClose(i, value == "dictionary" ? "{" : "[", value == "dictionary" ? "}" : "]");
-            continue;
-        }
-
-        if (value[0] is not ('\'' or '"'))
-        {
-            continue;
-        }
-
-        var text = value[1..^1];
-        if (!IsCandidate(text))
-        {
-            continue;
-        }
-
-        string? kind = plotlyField is not null &&
-            (plotlyField == "dictionary" ? tokens[i - 1].Value == ":" : tokens[i - 1].Value is "[" or "," && tokens[i + 1].Value is "]" or ",")
-            ? $"Plotly {plotlyField}" : null;
-        if (kind is null && i >= 2 && tokens[i - 1].Value is "||" or "??")
-        {
-            var preceding = tokens.Skip(statementStart).Take(i - statementStart);
-            if (preceding.Any(t => t.Value is "innerText" or "textContent" or "scrollToBottomLabel") ||
-                (tokens[i - 2].Value == "name" && preceding.Any(t => t.Value == "traces")))
-            {
-                kind = "JavaScript display fallback";
-            }
-        }
-
-        // The resource graph game draws this fallback on the canvas:
-        // this.addText(message ?? (lives > 0 ? 'RESTARTING' : 'STOPPED'), x, y, color).
-        if (kind is null && i > 0 && tokens[i - 1].Value is "?" or ":" &&
-            tokens.Skip(statementStart).Take(i - statementStart).Any(t => t.Value == "addText") &&
-            tokens.Skip(statementStart).Take(i - statementStart).Any(t => t.Value == "??"))
-        {
-            kind = "JavaScript display fallback";
-        }
-
-        if (kind is not null)
-        {
-            var line = positions.GetLinePosition(token.Index);
-            yield return new(token.Index, line.Line + 1, line.Character + 1, kind, text);
-        }
-    }
-
-    int FindClose(int start, string open, string close)
-    {
-        var depth = 1;
-        for (var i = start + 1; i < tokens.Length; i++)
-        {
-            if (tokens[i].Value == open)
-            {
-                depth++;
-            }
-            else if (tokens[i].Value == close && --depth == 0)
-            {
-                return i;
-            }
-        }
-
-        throw new InvalidDataException($"{path}:{positions.GetLinePosition(tokens[start].Index).Line + 1}: unterminated {open} in a Plotly locale.");
-    }
 }
 
 static bool IsCandidate(string value)

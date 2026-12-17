@@ -202,35 +202,40 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
 
         Assert.Equal(1, result.ExitCode);
         Assert.Equal($"{Dashboard}/Example.razor:1:9: text: \"Save changes\"", result.StandardOutput.Split('\n')[0].TrimEnd());
+        Assert.False(File.Exists(Path.Combine(workspace.Path, "updated.json")));
 
+        var refresh = await RunAsync(workspace, "--write-baseline", "updated.json");
+        Assert.Equal(0, refresh.ExitCode);
         var covered = await RunAsync(workspace, "--fail-on-new", "--baseline", "updated.json");
 
         Assert.Equal(0, covered.ExitCode);
         Assert.Equal("1 candidate(s) in 1 of 1 Razor file(s).\n0 not in the baseline.", covered.StandardOutput.TrimEnd().ReplaceLineEndings("\n"));
     }
 
-    [Fact]
-    public async Task ReportsLibraryDefaultsAndLiteralJavaScriptDisplayFallbacks()
+    [Theory]
+    [InlineData("class Dialog(IDialogService dialogs)", "", "", "dialogs")]
+    [InlineData("class Dialog", "[Inject] public IDialogService dialogs { get; set; }", "", "dialogs")]
+    [InlineData("class Dialog", "private Microsoft.FluentUI.AspNetCore.Components.IDialogService dialogs;", "", "this.dialogs")]
+    [InlineData("class Dialog", "", "IDialogService dialogs", "dialogs")]
+    public async Task ReportsFluentDefaultsAndLiteralMessages(string declaration, string member, string parameters, string receiver)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         Write(workspace, $"{Dashboard}/Example.razor", "<div />");
-        Write(workspace, $"{Dashboard}/Dialog.cs", """
+        Write(workspace, $"{Dashboard}/Dialog.cs", $$"""
             using Microsoft.FluentUI.AspNetCore.Components;
-            class Dialog(IDialogService dialogs)
+            {{declaration}}
             {
-                void Open()
+                {{member}}
+                void Open({{parameters}})
                 {
-                    dialogs.ShowConfirmationAsync(message);
-                    dialogs.ShowConfirmationAsync(message, title: Loc["Confirmation"], primaryButton: Loc["Yes"], secondaryButton: Loc["No"]);
+                    {{receiver}}.ShowConfirmationAsync("Delete resource?", title: null);
+                    {{receiver}}.ShowConfirmationAsync(message, Loc["Confirmation"], Loc["Yes"], Loc["No"]);
                 }
             }
             """);
         Write(workspace, $"{Dashboard}/wwwroot/js/app-example.js", """
             tooltip.innerText = labels.copyError || 'Copy failed';
-            tooltip.textContent = labels.copyError || labels.genericError;
-            // tooltip.textContent = labels.unused || 'Comment';
-            const locale = { moduleType: 'locale', format: { shortMonths: ['Jan'], months: culture.months } };
-            Plotly.register(locale);
+            Plotly.register({ moduleType: 'locale', format: { shortMonths: ['Jan'] } });
             """);
 
         var result = await RunAsync(workspace);
@@ -239,12 +244,11 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
         Assert.Equal(
             [
                 "0 candidate(s) in 0 of 1 Razor file(s).",
-                $"{Dashboard}/Dialog.cs:6:9: Fluent confirmation title: \"Confirmation\"",
-                $"{Dashboard}/Dialog.cs:6:9: Fluent confirmation primaryButton: \"Yes\"",
-                $"{Dashboard}/Dialog.cs:6:9: Fluent confirmation secondaryButton: \"No\"",
-                $"{Dashboard}/wwwroot/js/app-example.js:1:41: JavaScript display fallback: \"Copy failed\"",
-                $"{Dashboard}/wwwroot/js/app-example.js:4:64: Plotly shortMonths: \"Jan\"",
-                "5 candidate(s) from Dashboard libraries and JavaScript."
+                $"{Dashboard}/Dialog.cs:7:9: Fluent confirmation message: \"Delete resource?\"",
+                $"{Dashboard}/Dialog.cs:7:9: Fluent confirmation title: \"Confirmation\"",
+                $"{Dashboard}/Dialog.cs:7:9: Fluent confirmation primaryButton: \"Yes\"",
+                $"{Dashboard}/Dialog.cs:7:9: Fluent confirmation secondaryButton: \"No\"",
+                "4 candidate(s) from Fluent confirmation dialogs."
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }

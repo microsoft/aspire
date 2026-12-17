@@ -131,7 +131,7 @@ ignore:
   - benchmarks/**                                    # local profiling harnesses; outside Aspire.slnx and PR build/test inputs
   # The unconditional package job checks these baselines; no additional test selection is needed.
   - src/HardcodedTextBaseline.json
-  - src/Aspire.Dashboard/HardcodedTextBaseline.json
+  - src/DashboardHardcodedTextBaseline.json
   # Used only by the independently scheduled outerloop Podman deployment scenario.
   - tests/Shared/Docker/Dockerfile.e2e-podman
   # NOTE: src/Shared/**/*.cs and tests/Shared/**/*.cs are deliberately NOT ignored -- Layer 1 attributes

@@ -59,6 +59,7 @@ jobs:
         run: |
           status=0
           ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
+            --require-build-inventory \
             --baseline src/HardcodedTextBaseline.json \
             --fail-on-new \
             --write-baseline artifacts/hardcoded-text/HardcodedTextBaseline.json \
@@ -66,10 +67,8 @@ jobs:
           if [ -f artifacts/hardcoded-text/summary.md ]; then
             cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "$status" -eq 1 ] && [ -f artifacts/hardcoded-text/HardcodedTextBaseline.json ]; then
-            echo "New hardcoded C# text. See the findings above or the step log." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$status" -ne 0 ]; then
-            echo "The hardcoded C# text report couldn't run (exit code $status). See this step's log." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "The hardcoded C# text check failed (exit code $status). See the summary above or this step's log." >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
 
@@ -84,19 +83,19 @@ jobs:
           # A compiler failure can happen before the script emits a report.
           status=0
           ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs -- \
-            --baseline src/Aspire.Dashboard/HardcodedTextBaseline.json \
+            --baseline src/DashboardHardcodedTextBaseline.json \
             --fail-on-new \
             --write-baseline artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json \
             | tee artifacts/hardcoded-text/dashboard.txt || status=$?
           {
             echo "### Hardcoded Dashboard text"
             echo
-            if [ "$status" -eq 0 ] || { [ "$status" -eq 1 ] && [ -f artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json ]; }; then
+            if [ "$status" -eq 0 ]; then
               tail -n 1 artifacts/hardcoded-text/dashboard.txt
               echo
               echo "See this step's log for each candidate."
             else
-              echo "The hardcoded Dashboard text report couldn't run or was incomplete (exit code $status). See this step's log."
+              echo "The hardcoded Dashboard text check failed (exit code $status). See this step's log."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
