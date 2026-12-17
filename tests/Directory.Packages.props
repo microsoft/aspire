@@ -6,7 +6,7 @@
   <ItemGroup>
     <!-- unit test dependencies -->
     <PackageVersion Include="bUnit" Version="2.15.2" />
-    <PackageVersion Include="JsonSchema.Net" Version="9.7.3" />
+    <PackageVersion Include="JsonSchema.Net" Version="9.7.1" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.DotNet.RemoteExecutor" Version="$(MicrosoftDotNetRemoteExecutorVersion)" />
     <PackageVersion Include="Microsoft.DotNet.XUnitV3Extensions" Version="$(MicrosoftDotNetXUnitV3ExtensionsVersion)" />

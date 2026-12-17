@@ -135,7 +135,7 @@
     <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components" Version="$(MicrosoftFluentUIAspNetCoreComponentsVersion)" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="5.1.0" />
-    <PackageVersion Include="Microting.EntityFrameworkCore.MySql" Version="10.0.16" />
+    <PackageVersion Include="Microting.EntityFrameworkCore.MySql" Version="10.0.14" />
     <PackageVersion Include="Milvus.Client" Version="3.0.3" />
     <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
     <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
@@ -143,13 +143,13 @@
     <!-- Pin AspNetCore.HealthChecks.MySql's transitive dependency: https://github.com/advisories/GHSA-473q-m89c-ghf8 -->
     <PackageVersion Include="MySqlConnector" Version="3.0.0" />
     <PackageVersion Include="MySqlConnector.Logging.Microsoft.Extensions.Logging" Version="2.1.0" />
-    <PackageVersion Include="NATS.Net" Version="3.4.1" />
+    <PackageVersion Include="NATS.Net" Version="2.8.2" />
     <PackageVersion Include="NCrontab.Signed" Version="3.4.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <PackageVersion Include="Oracle.ManagedDataAccess.OpenTelemetry" Version="23.26.400" />
     <PackageVersion Include="Polly.Core" Version="8.9.1" />
     <PackageVersion Include="Polly.Extensions" Version="8.9.1" />
-    <PackageVersion Include="Qdrant.Client" Version="1.20.1" />
+    <PackageVersion Include="Qdrant.Client" Version="1.20.0" />
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
@@ -185,8 +185,8 @@
     <PackageVersion Include="Microsoft.Signed.Wix" Version="$(MicrosoftSignedWixVersion)" />
     <PackageVersion Include="Microsoft.DotNet.Build.Tasks.Archives" Version="$(MicrosoftDotNetBuildTasksArchivesVersion)" />
     <PackageVersion Include="Microsoft.DotNet.GenAPI.Task" Version="9.0.103-servicing.25065.25" />
-    <PackageVersion Include="Microsoft.TemplateEngine.Edge" Version="11.0.101" />
-    <PackageVersion Include="Microsoft.TemplateEngine.Orchestrator.RunnableProjects" Version="11.0.101" />
+    <PackageVersion Include="Microsoft.TemplateEngine.Edge" Version="11.0.100" />
+    <PackageVersion Include="Microsoft.TemplateEngine.Orchestrator.RunnableProjects" Version="11.0.100" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <!-- test dependencies shared with playground -->
     <PackageVersion Include="xunit.v3.assert" Version="$(XunitV3Version)" />
