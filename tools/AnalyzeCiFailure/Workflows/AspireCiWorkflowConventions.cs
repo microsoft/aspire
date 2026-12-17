@@ -105,9 +105,10 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
         }
 
         var firstTest = tests.Min(step => Field(step, "number")!.GetValue<int>());
-        var failures = steps.Where(step => Text(Field(step, "conclusion")) == "failure").ToArray();
 
-        return failures.Length > 0 && failures.All(step => Field(step, "number")!.GetValue<int>() < firstTest);
+        // A later diagnostics upload can fail even when setup prevented test execution.
+        return steps.Any(step => Text(Field(step, "conclusion")) == "failure" &&
+            Field(step, "number")!.GetValue<int>() < firstTest);
     }
 
     [GeneratedRegex(@"^Tests / (No-package tests|Package tests - (Linux|Windows|macOS)|CLI archive tests)( \(| / )")]

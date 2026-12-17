@@ -162,7 +162,8 @@ For C# jobs, `AspireCiWorkflowConventions` keeps the expected logs artifact
 identity but uses `OptionalDiagnostics` only when a completed failed job
 positively confirms pre-test failure. All four execution steps from
 `.github/workflows/run-tests.yml` must be present, completed and skipped, with
-every failed step preceding them. All step statuses, conclusions and source
+at least one failed step before the first execution step. A later log upload
+failure does not invalidate that proof. All step statuses, conclusions and source
 numbers must be known and consistent. Unknown or absent metadata, renamed or
 missing execution steps, tests that started or completed, cancellation, timeout,
 runner interruption and mixed execution remain conservative: TRX is required.

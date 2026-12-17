@@ -49,7 +49,6 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
     [InlineData("test", "name", "Unknown test execution")]
     [InlineData("test", "number", null)]
     [InlineData("upload", "status", "in_progress")]
-    [InlineData("upload", "conclusion", "failure")]
     [InlineData("upload", "conclusion", null)]
     public void UncertainOrStartedExecutionStillRequiresResults(string target, string field, string? value)
     {
@@ -69,6 +68,20 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         Assert.True(plan.RequiresResults);
         Assert.Throws<ValidationException>(() =>
             TestResultArtifacts.Select([], [plan], "2026-09-04T12:00:00Z", "2026-09-04T12:02:00Z"));
+    }
+
+    [Theory]
+    [InlineData("failure", "OptionalDiagnostics")]
+    [InlineData("success", "Required")]
+    public void FailedUploadDoesNotChangeWhetherAnEarlierFailureProvesTestsWereSkipped(string setupConclusion, string policy)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
+        job["steps"]![0]!["conclusion"] = setupConclusion;
+        job["steps"]![5]!["conclusion"] = "failure";
+
+        var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+
+        Assert.Equal(policy, plan.EvidencePolicy.ToString());
     }
 
     [Theory]

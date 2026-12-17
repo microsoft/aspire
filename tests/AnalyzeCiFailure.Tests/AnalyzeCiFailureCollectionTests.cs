@@ -12,13 +12,15 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
-    [InlineData("Build test project", "empty")]
-    [InlineData("Set up .NET Core", "missing")]
-    [InlineData("Build test project", "stale")]
+    [InlineData("Build test project", "empty", "success")]
+    [InlineData("Set up .NET Core", "missing", "success")]
+    [InlineData("Build test project", "stale", "success")]
+    [InlineData("Build test project", "missing", "failure")]
     [RequiresTools(["git"])]
-    public async Task PreTestFailureDoesNotBlockOtherObservedFailures(string failedStep, string artifact)
+    public async Task PreTestFailureDoesNotBlockOtherObservedFailures(string failedStep, string artifact, string uploadConclusion)
     {
         var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob(failedStep);
+        job["steps"]![5]!["conclusion"] = uploadConclusion;
         var result = await RunCollectionAsync("pre-test-" + artifact, useWorkflowAdapter: true, testJob: job);
 
         Assert.True(result.ExitCode == 0, result.Output);
