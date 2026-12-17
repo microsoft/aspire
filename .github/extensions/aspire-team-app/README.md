@@ -278,13 +278,17 @@ the scheduled job will not rebuild all history on an existing branch.
 To rebuild deliberately, enable **rebuild** when running the workflow manually.
 Regular runs have a 150-minute collection budget and may wait up to two
 minutes total for GitHub REST quota resets, within each command's remaining
-time. Only an explicit rebuild has a longer collection and quota-wait budget.
+time. This includes secondary throttling when GitHub sends `Retry-After`.
+Only an explicit rebuild has a longer collection and quota-wait budget.
 
 The C# producer lives in `tools/CiHealth`. It discovers release branches for
-the workflows in `tools/CiHealth/config.json` and carries forward compatible
-run records and failure evidence. A failed command logs a bounded receipt
-with its stage, elapsed time, and request counts. Actions uploads the receipt
-when one is available.
+the workflows in `tools/CiHealth/config.json` and keeps quiet release lanes
+while their selector still matches and they have retained runs. Partial
+artifact expiry or a truncated download cannot lower an already verified
+failure count for the same attempt. The collector retries a truncated
+download once, within the attempt's inspection deadline. A failed command
+logs a bounded receipt with its stage, elapsed time, and request counts.
+Actions uploads the receipt when one is available.
 
 With `gh` authenticated to GitHub.com, run this from the repository root to
 collect a snapshot without pushing anything:

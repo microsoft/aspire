@@ -11,8 +11,5 @@
     <InternalsVisibleTo Include="CiHealth.Tests" />
     <Compile Include="../Aspire.TestTools/ProcessRunner.cs" Link="SharedProcessRunner.cs" />
     <Compile Include="../Aspire.TestTools/GitHubApiClient.cs" Link="SharedGitHubApiClient.cs" />
-    <Compile Include="../Aspire.TestTools/TrxDocument.cs" Link="TrxDocument.cs" />
-    <Compile Include="../Aspire.TestTools/TrxReader.cs" Link="TrxReader.cs" />
-    <Compile Include="../Aspire.TestTools/MochaReader.cs" Link="MochaReader.cs" />
   </ItemGroup>
 </Project>

@@ -69,6 +69,23 @@ public class RefreshPlanTests
         Assert.NotNull(plan.PriorEvidence[RefreshPlan.EvidenceKey(carried)]);
     }
 
+    [Fact]
+    public void IncompleteArchiveReschedulesAnOlderDayUntilTheRetryBudgetIsSpent()
+    {
+        var prior = Load();
+        var row = prior["state"]!["records"]![0]!.AsObject();
+        var day = RefreshPlan.RunDay(row);
+        var attempt = prior["state"]!["evidence"]!["attempts"]![RefreshPlan.EvidenceKey(row)]!;
+        var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []);
+        var lanes = FixtureLanes(prior);
+
+        Assert.DoesNotContain(day, new RefreshPlan(config, lanes, prior, s_now).Lanes[0].Days);
+        attempt["incomplete_reasons"] = new JsonArray("malformed_archive");
+        Assert.Contains(day, new RefreshPlan(config, lanes, prior, s_now).Lanes[0].Days);
+        attempt["retry_count"] = 3;
+        Assert.DoesNotContain(day, new RefreshPlan(config, lanes, prior, s_now).Lanes[0].Days);
+    }
+
     private static JsonObject Load() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "python-seed.json")))!.AsObject();
 
     private static Population[] FixtureLanes(JsonObject prior) =>

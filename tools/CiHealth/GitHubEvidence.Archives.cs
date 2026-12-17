@@ -1,17 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Xml;
-using System.Xml.Linq;
 using Aspire.TestTools;
 
 namespace CiHealth;
@@ -27,15 +21,20 @@ internal static partial class GitHubEvidence
 
     private static async Task<JsonObject> InspectArtifactsAsync(
         JsonObject[] artifacts, AttemptWindow? window,
-        Func<long, string, long, CancellationToken, Task<long>> downloadArtifact, CancellationToken cancellationToken)
+        Func<long, string, long, CancellationToken, Task<long>> downloadArtifact, TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
         if (window is null || artifacts.Length == 0)
         {
-            return Evidence(window is null ? "missing_attempt_window" : "missing_artifact", 0);
+            var reason = window is null ? "missing_attempt_window" : "missing_artifact";
+            return WithCompleteness(Evidence(reason, 0), [reason]);
         }
 
-        var budget = new ArchiveBudget();
+        using var deadline = new CancellationTokenSource(s_inspectionTime, timeProvider);
+        using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        var budget = new ArchiveBudget(timeProvider, deadline.Token);
         var inLogs = false;
+        var artifactExpired = false;
         var failed = 0;
         var findings = new Findings();
         var seenFailures = new HashSet<CaseDigest>();
@@ -45,17 +44,33 @@ internal static partial class GitHubEvidence
             foreach (var artifact in artifacts)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (budget.TimedOut)
+                {
+                    findings.Add("collection_time_limit");
+                    break;
+                }
+
                 var isAggregate = Priority(artifact) == 0;
                 if (!isAggregate && !inLogs)
                 {
                     // Reject the aggregate as a tier, not a source of partial log evidence.
                     inLogs = true;
+                    var archiveUnavailable = findings.Incomplete.Contains("malformed_archive");
                     findings = new();
+                    if (archiveUnavailable)
+                    {
+                        findings.Add("malformed_archive");
+                    }
+                    if (artifactExpired)
+                    {
+                        findings.Add("expired_artifact");
+                    }
                 }
 
                 if (artifact["expired"] is JsonValue expiry && expiry.TryGetValue<bool>(out var expired) && expired)
                 {
                     findings.Add("expired_artifact");
+                    artifactExpired |= window.Value.Contains(Text(artifact["created_at"]));
                     continue;
                 }
                 if (!window.Value.Contains(Text(artifact["created_at"])))
@@ -73,22 +88,17 @@ internal static partial class GitHubEvidence
                     findings.Add("archive_size_limit");
                     continue;
                 }
-                if (budget.TimedOut)
-                {
-                    findings.Add("collection_time_limit");
-                    break;
-                }
                 if (isAggregate)
                 {
                     seenFailures.Clear();
                 }
 
-                staging ??= CreateStagingDirectory();
+                staging ??= Directory.CreateTempSubdirectory("ci-health-evidence-");
                 var path = Path.Combine(staging.FullName, "archive.zip");
                 ArchiveResult result;
                 try
                 {
-                    var count = await downloadArtifact(id, path, budget.CompressedRemaining, cancellationToken).ConfigureAwait(false);
+                    var count = await DownloadWithBodyRetryAsync(id, path, budget, downloadArtifact, downloadCancellation.Token).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (budget.TimedOut)
                     {
@@ -115,15 +125,27 @@ internal static partial class GitHubEvidence
                     // GitHub can expire the artifact between listing and download.
                     cancellationToken.ThrowIfCancellationRequested();
                     findings.Add("expired_artifact");
+                    artifactExpired = true;
                     continue;
                 }
-                // The shared client exposes a bounded, sanitized byte-limit message
-                // (": response exceeds the 262144000-byte limit."), not an HTTP error.
-                catch (GitHubApiException ex) when (ex.StatusCode is null &&
-                    ex.Message.EndsWith($": response exceeds the {budget.CompressedRemaining}-byte limit.", StringComparison.Ordinal))
+                catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.ResponseBody)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    // A truncated ZIP cannot be parsed. Use the published reason
+                    // the existing snapshot reader already understands.
+                    findings.Add("malformed_archive");
+                    continue;
+                }
+                catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.SizeLimit)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     findings.Add("archive_size_limit");
+                    break;
+                }
+                catch (OperationCanceledException) when (budget.TimedOut)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    findings.Add("collection_time_limit");
                     break;
                 }
                 finally
@@ -164,12 +186,31 @@ internal static partial class GitHubEvidence
         }
     }
 
-    private static DirectoryInfo CreateStagingDirectory()
+    private static async Task<long> DownloadWithBodyRetryAsync(long id, string path, ArchiveBudget budget,
+        Func<long, string, long, CancellationToken, Task<long>> downloadArtifact, CancellationToken cancellationToken)
     {
-        var path = $".ci-health-evidence-{Guid.NewGuid():N}";
-        return OperatingSystem.IsWindows()
-            ? Directory.CreateDirectory(path)
-            : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        for (var retry = 0; ; retry++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await downloadArtifact(id, path, budget.CompressedRemaining, cancellationToken).ConfigureAwait(false);
+            }
+            catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.ResponseBody)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Partial bytes still consumed bandwidth, and the client requires a fresh output path.
+                if (File.Exists(path))
+                {
+                    budget.CompressedRemaining = Math.Max(0, budget.CompressedRemaining - new FileInfo(path).Length);
+                    File.Delete(path);
+                }
+                if (retry == 1 || budget.CompressedRemaining == 0)
+                {
+                    throw;
+                }
+            }
+        }
     }
 
     private static JsonObject WithCompleteness(JsonObject evidence, SortedSet<string> reasons)
@@ -225,27 +266,15 @@ internal static partial class GitHubEvidence
                 }
 
                 // Bundle-level JSON labels (including Mocha) do not prove individual result provenance.
-                if (ReadReport(entry, budget, cancellationToken, result) is not { } root)
+                try
                 {
-                    continue;
+                    ReadReport(entry, isTrx, window, budget, seenFailures, result, cancellationToken);
                 }
-                switch (root.Name.LocalName)
+                catch (InspectionLimitException ex) when (ex.Message == "report_complexity_limit")
                 {
-                    case "TestRun":
-                        result.ParsedFiles++;
-                        CountTrx(root, window, budget, seenFailures, result, cancellationToken);
-                        break;
-                    case "testsuite":
-                    case "testsuites":
-                        result.ParsedFiles++;
-                        CountJUnit(root, window, budget, seenFailures, result, cancellationToken);
-                        break;
-                    default:
-                        if (isTrx)
-                        {
-                            result.Incomplete.Add("malformed_result");
-                        }
-                        break;
+                    // This report could not be parsed safely. Other entries still share
+                    // the attempt's byte, time, and tracked-failure limits.
+                    result.Incomplete.Add("malformed_result");
                 }
             }
             CheckDeadline(budget, cancellationToken);
@@ -310,214 +339,6 @@ internal static partial class GitHubEvidence
         return entries;
     }
 
-    private static XElement? ReadReport(ZipArchiveEntry entry, ArchiveBudget budget,
-        CancellationToken cancellationToken, ArchiveResult result)
-    {
-        if (entry.Length > MaxEntryBytes)
-        {
-            throw new InspectionLimitException("archive_entry_size_limit");
-        }
-
-        if (entry.IsEncrypted)
-        {
-            throw new InvalidDataException("Encrypted ZIP result entry.");
-        }
-        using var input = entry.Open();
-        using var content = new MemoryStream();
-        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
-        try
-        {
-            uint crc = uint.MaxValue;
-            while (true)
-            {
-                CheckDeadline(budget, cancellationToken);
-                var count = input.Read(buffer.AsSpan(0, (int)Math.Min(buffer.Length, entry.Length - content.Length + 1)));
-                if (count == 0)
-                {
-                    break;
-                }
-                if (content.Length + count > MaxEntryBytes)
-                {
-                    throw new InspectionLimitException("archive_entry_size_limit");
-                }
-                if (content.Length + count > entry.Length)
-                {
-                    throw new InvalidDataException("Invalid ZIP entry size.");
-                }
-                foreach (var value in buffer.AsSpan(0, count))
-                {
-                    crc = (crc >> 8) ^ s_crcTable[(crc ^ value) & 255];
-                }
-                content.Write(buffer.AsSpan(0, count));
-            }
-            if (content.Length != entry.Length || ~crc != entry.Crc32)
-            {
-                throw new InvalidDataException("Invalid ZIP entry integrity.");
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
-        }
-
-        try
-        {
-            content.Position = 0;
-            using var reader = XmlReader.Create(content, new XmlReaderSettings
-            {
-                DtdProcessing = DtdProcessing.Prohibit,
-                XmlResolver = null,
-                IgnoreComments = true,
-                IgnoreProcessingInstructions = true,
-            });
-            return XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
-        }
-        catch (XmlException)
-        {
-            result.Incomplete.Add("malformed_result");
-            return null;
-        }
-    }
-
-    private static void CountTrx(XElement report, AttemptWindow window, ArchiveBudget budget,
-        HashSet<CaseDigest> seenFailures, ArchiveResult result, CancellationToken cancellationToken)
-    {
-        // The report ID preserves matrix executions; the raw execution ID and
-        // position distinguish repeats, even in reports that omit some IDs.
-        var reportId = Attribute(report, "id");
-        var context = string.IsNullOrEmpty(reportId) ? ReportContext(report, budget, cancellationToken) : reportId;
-        var index = -1;
-        foreach (var row in report.DescendantsAndSelf())
-        {
-            index++;
-            if (row.Name.LocalName != "UnitTestResult")
-            {
-                continue;
-            }
-
-            CheckDeadline(budget, cancellationToken);
-            var start = Attribute(row, "startTime");
-            var end = Attribute(row, "endTime");
-            if (!window.Contains(start) || !string.IsNullOrEmpty(end) && !window.Contains(end))
-            {
-                result.Unverifiable = true;
-            }
-            else if (string.Equals(Attribute(row, "outcome"), "failed", StringComparison.OrdinalIgnoreCase) &&
-                seenFailures.Add(Digest(new(false, context, 0, index, Attribute(row, "executionId"), Attribute(row, "computerName"),
-                    Attribute(row, "testId"), Attribute(row, "testName"), start))))
-            {
-                result.Failed++;
-            }
-        }
-    }
-
-    private static void CountJUnit(XElement report, AttemptWindow window, ArchiveBudget budget,
-        HashSet<CaseDigest> seenFailures, ArchiveResult result, CancellationToken cancellationToken)
-    {
-        var suites = report.Name.LocalName == "testsuite" ? [report] :
-            report.Descendants().Where(element => element.Name.LocalName == "testsuite");
-        var suiteIndex = 0;
-        foreach (var suite in suites)
-        {
-            CheckDeadline(budget, cancellationToken);
-            var context = ReportContext(suite, budget, cancellationToken);
-            var caseIndex = -1;
-            foreach (var row in suite.Elements())
-            {
-                caseIndex++;
-                if (row.Name.LocalName != "testcase")
-                {
-                    continue;
-                }
-
-                CheckDeadline(budget, cancellationToken);
-                if (!window.Contains(Attribute(row, "timestamp")))
-                {
-                    result.Unverifiable = true;
-                }
-                else if (row.Elements().Any(child => child.Name.LocalName is "failure" or "error") &&
-                    seenFailures.Add(Digest(new(true, context, suiteIndex, caseIndex, null, null, null, null, null))))
-                {
-                    result.Failed++;
-                }
-            }
-            suiteIndex++;
-        }
-    }
-
-    private static string? Attribute(XElement element, string name) => (string?)element.Attribute(name);
-
-    private static CaseDigest Digest(CaseIdentity identity)
-    {
-        // Keep only a fixed-size identity across archives, not test names or host names.
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(identity), hash);
-        return new(BinaryPrimitives.ReadUInt64LittleEndian(hash), BinaryPrimitives.ReadUInt64LittleEndian(hash[8..]),
-            BinaryPrimitives.ReadUInt64LittleEndian(hash[16..]), BinaryPrimitives.ReadUInt64LittleEndian(hash[24..]));
-    }
-
-    private static string ReportContext(XElement element, ArchiveBudget budget, CancellationToken cancellationToken)
-    {
-        // ElementTree ignores prefix spelling and namespace declarations, but
-        // includes significant text and a suite's trailing text. NUL is not
-        // legal XML data, so it safely separates hashed record fields.
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        using var reader = element.CreateReader();
-        var inText = false;
-        while (reader.Read())
-        {
-            CheckDeadline(budget, cancellationToken);
-            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA)
-            {
-                if (!inText)
-                {
-                    hash.AppendData("\0T"u8);
-                }
-                hash.AppendData(Encoding.UTF8.GetBytes(reader.Value));
-                inText = true;
-                continue;
-            }
-
-            inText = false;
-            if (reader.NodeType == XmlNodeType.Element)
-            {
-                var empty = reader.IsEmptyElement;
-                AppendName("\0E"u8);
-                while (reader.MoveToNextAttribute())
-                {
-                    if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/")
-                    {
-                        AppendName("\0A"u8);
-                        hash.AppendData("\0"u8);
-                        hash.AppendData(Encoding.UTF8.GetBytes(reader.Value));
-                    }
-                }
-                reader.MoveToElement();
-                if (empty)
-                {
-                    hash.AppendData("\0/"u8);
-                }
-            }
-            else if (reader.NodeType == XmlNodeType.EndElement)
-            {
-                hash.AppendData("\0/"u8);
-            }
-        }
-        foreach (var tail in element.NodesAfterSelf().TakeWhile(node => node is XText).Cast<XText>())
-        {
-            hash.AppendData(Encoding.UTF8.GetBytes(tail.Value));
-        }
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
-
-        void AppendName(ReadOnlySpan<byte> prefix)
-        {
-            hash.AppendData(prefix);
-            hash.AppendData(Encoding.UTF8.GetBytes(reader.NamespaceURI));
-            hash.AppendData("\0"u8);
-            hash.AppendData(Encoding.UTF8.GetBytes(reader.LocalName));
-        }
-    }
-
     private static void CheckDeadline(ArchiveBudget budget, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -545,13 +366,13 @@ internal static partial class GitHubEvidence
 
     private sealed class InspectionLimitException(string reason) : Exception(reason);
 
-    private sealed class ArchiveBudget
+    private sealed class ArchiveBudget(TimeProvider clock, CancellationToken deadline)
     {
-        private readonly long _started = Stopwatch.GetTimestamp();
+        private readonly long _started = clock.GetTimestamp();
         public long CompressedRemaining { get; set; } = MaxCompressedBytes;
         public long UncompressedRemaining { get; set; } = MaxUncompressedBytes;
         public int EntriesRemaining { get; set; } = MaxArchiveEntries;
-        public bool TimedOut => Stopwatch.GetElapsedTime(_started) > s_inspectionTime;
+        public bool TimedOut => deadline.IsCancellationRequested || clock.GetElapsedTime(_started) >= s_inspectionTime;
     }
 
     private sealed class ArchiveResult
@@ -595,9 +416,6 @@ internal static partial class GitHubEvidence
             _ => 5,
         };
     }
-
-    private readonly record struct CaseIdentity(bool IsJUnit, string Context, int SuiteIndex, int CaseIndex, string? ExecutionId,
-        string? ComputerName, string? TestId, string? TestName, string? Start);
 
     private readonly record struct CaseDigest(ulong A, ulong B, ulong C, ulong D);
 }

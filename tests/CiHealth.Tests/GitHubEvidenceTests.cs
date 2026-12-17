@@ -6,6 +6,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aspire.TestTools;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace CiHealth.Tests;
@@ -157,10 +158,59 @@ public class GitHubEvidenceTests
         var expired = Artifact(1, "logs-first");
         expired["expired"] = true;
 
-        var refreshed = await GitHubEvidence.CollectAsync(Run(), prior, "2026-12-15T17:00:00Z",
-            (_, _) => Task.FromResult(listedExpired ? new JsonArray(expired) : new JsonArray()), UnexpectedDownload, cancellation);
+        var refreshed = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), prior, "2026-12-15T17:00:00Z",
+            (_, _) => Task.FromResult(listedExpired ? new JsonArray(expired) : new JsonArray()), UnexpectedDownload, cancellation));
 
-        Assert.True(JsonNode.DeepEquals(prior, refreshed));
+        Assert.Equal(1, refreshed["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal(listedExpired ? "expired_artifact" : "missing_artifact",
+            Assert.Single(refreshed["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialExpiryPreservesHigherVerifiedCountButAllowsHigherNewCount(bool listedExpired)
+    {
+        var previous = new JsonArray(Artifact(1, "logs-first"), Artifact(2, "logs-second"));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var cached = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(previous), Download, cancellationToken));
+        Assert.Equal(2, cached["failed_test_cases"]!.GetValue<int>());
+
+        var expired = Artifact(1, "logs-first");
+        expired["expired"] = listedExpired;
+        // Changed listing metadata forces reinspection even when GitHub has not marked the artifact expired.
+        expired["updated_at"] = Now;
+        var current = new JsonArray(expired, Artifact(2, "logs-second"));
+        var retained = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), cached, Now, (_, _) => Task.FromResult(current),
+            ExpiringDownload, cancellationToken));
+        Assert.Equal(2, retained["failed_test_cases"]!.GetValue<int>());
+        Assert.True(retained["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("expired_artifact", Assert.Single(retained["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+
+        current.Add(Artifact(3, "logs-third"));
+        current.Add(Artifact(4, "logs-fourth"));
+        var increased = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), cached, Now,
+            (_, _) => Task.FromResult(current), ExpiringDownload, cancellationToken));
+        Assert.Equal(3, increased["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("expired_artifact", Assert.Single(increased["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+
+        Task<long> ExpiringDownload(long id, string path, long maximum, CancellationToken token)
+        {
+            if (id == 1)
+            {
+                Assert.False(listedExpired);
+                throw new GitHubApiException("gone", HttpStatusCode.Gone);
+            }
+            return Download(id, path, maximum, token);
+        }
+
+        static async Task<long> Download(long id, string path, long maximum, CancellationToken token)
+        {
+            var archive = Archive(("report.trx", $"""<TestRun id="{id}"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+            await File.WriteAllBytesAsync(path, archive, token);
+            return archive.LongLength;
+        }
     }
 
     [Theory]
@@ -186,13 +236,205 @@ public class GitHubEvidenceTests
     {
         var artifact = Artifact(10, "logs-linux");
         var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
-            (_, _) => Task.FromResult(new JsonArray(artifact)), (_, _, maximum, _) =>
-                throw new GitHubApiException($"GET /repos/microsoft/aspire/actions/artifacts/10/zip: response exceeds the {maximum}-byte limit."),
+            (_, _) => Task.FromResult(new JsonArray(artifact)), (_, _, _, _) =>
+                throw new GitHubApiException("Size limit.") { DownloadFailure = GitHubDownloadFailure.SizeLimit },
             TestContext.Current.CancellationToken));
 
         Assert.Equal("archive_size_limit", result["reason"]!.GetValue<string>());
         Assert.Equal(0, result["failed_test_cases"]!.GetValue<int>());
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(GitHubDownloadFailure.ResponseBody)]
+    [InlineData(GitHubDownloadFailure.SizeLimit)]
+    public async Task BodyFailureIsRetriedFromCleanStagingAndPreservesVerifiedCountWhenExhausted(GitHubDownloadFailure? retryFailure)
+    {
+        var archive = Archive(("report.trx", $"""<TestRun id="full"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var listings = new JsonArray(Artifact(1, "logs-first"));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var prior = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(listings), Complete, cancellationToken));
+        var refreshedAt = "2026-12-15T17:00:00Z";
+        listings[0]!["updated_at"] = refreshedAt;
+        var allowances = new List<long>();
+        string? staging = null;
+        var refreshed = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), prior, refreshedAt,
+            (_, _) => Task.FromResult(listings), async (id, path, maximum, token) =>
+            {
+                staging = Path.GetDirectoryName(path)!;
+                Assert.Equal(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), Path.GetDirectoryName(staging));
+                Assert.False(File.Exists(path));
+                allowances.Add(maximum);
+                if (allowances.Count == 1)
+                {
+                    await File.WriteAllTextAsync(path, "short", token);
+                    throw new GitHubApiException("Remote IO.") { DownloadFailure = GitHubDownloadFailure.ResponseBody };
+                }
+                if (retryFailure is { } failure)
+                {
+                    throw new GitHubApiException("Retry failed.") { DownloadFailure = failure };
+                }
+                return await Complete(id, path, maximum, token);
+            }, cancellationToken));
+
+        Assert.Equal(2, allowances.Count);
+        Assert.Equal(5L, allowances[0] - allowances[1]);
+        Assert.False(Directory.Exists(staging));
+        Assert.Equal("structured_failed_test", refreshed["reason"]!.GetValue<string>());
+        Assert.Equal(1, refreshed["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal(retryFailure is not null, refreshed["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal(retryFailure switch
+        {
+            GitHubDownloadFailure.ResponseBody => ["malformed_archive"],
+            GitHubDownloadFailure.SizeLimit => ["archive_size_limit"],
+            _ => Array.Empty<string>(),
+        },
+            refreshed["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
+
+        if (retryFailure == GitHubDownloadFailure.ResponseBody)
+        {
+            var recovered = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), refreshed, refreshedAt,
+                (_, _) => Task.FromResult(listings), Complete, cancellationToken));
+            Assert.Equal(2L, recovered["retry_count"]!.GetValue<long>());
+            Assert.False(recovered["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        }
+
+        async Task<long> Complete(long id, string path, long maximum, CancellationToken token)
+        {
+            await File.WriteAllBytesAsync(path, archive, token);
+            return archive.LongLength;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExhaustedTransferIsOptionalButAuthorizationAndListingErrorsStillPropagate(bool duringListing)
+    {
+        var error = new GitHubApiException("forbidden", HttpStatusCode.Forbidden);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var calls = 0;
+        var observed = await Assert.ThrowsAsync<GitHubApiException>(() => GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => duringListing ? throw error : Task.FromResult(new JsonArray(Artifact(1, "logs-first"))),
+            (_, _, _, _) =>
+            {
+                calls++;
+                throw error;
+            }, cancellationToken));
+        Assert.Same(error, observed);
+        Assert.Equal(duringListing ? 0 : 1, calls);
+
+        var incomplete = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-first"))),
+            (_, _, _, _) => throw new GitHubApiException("Read failed.") { DownloadFailure = GitHubDownloadFailure.ResponseBody },
+            cancellationToken));
+        Assert.Equal("malformed_archive", incomplete["reason"]!.GetValue<string>());
+        Assert.Equal(0, incomplete["failed_test_cases"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task AttemptDeadlineCancelsInFlightDownloadAndRetainsEarlierArchiveFailures()
+    {
+        var clock = new FakeTimeProvider();
+        var archive = Archive(("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var downloadIds = new List<long>();
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-first"), Artifact(2, "logs-stalls"), Artifact(3, "logs-later"))),
+            async (id, path, _, token) =>
+            {
+                downloadIds.Add(id);
+                if (id == 2)
+                {
+                    clock.Advance(TimeSpan.FromMinutes(3));
+                    // Check before waiting so the pre-fix failure cannot hang the test.
+                    Assert.True(token.IsCancellationRequested);
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                }
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken, clock));
+
+        Assert.Equal([1L, 2L], downloadIds);
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("collection_time_limit", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task StreamsLargeJUnitTextAndDeduplicatesEquivalentNestedSuites()
+    {
+        var longText = new string('x', 3 * 1024 * 1024) + "🙂";
+        var archive = Archive(
+            ("results.xml", $"<testsuites xmlns=\"urn:junit\"><testsuite><testcase timestamp=\"{At}\"><failure>{longText}</failure></testcase><testsuite><testcase timestamp=\"{At}\"><error/></testcase></testsuite>tail</testsuite></testsuites>"),
+            ("copy.xml", $"<t:testsuites xmlns:t=\"urn:junit\"><t:testsuite><t:testcase timestamp=\"{At}\"><t:failure><![CDATA[{longText}]]></t:failure></t:testcase><t:testsuite><t:testcase timestamp=\"{At}\"><t:error></t:error></t:testcase></t:testsuite>tail</t:testsuite></t:testsuites>"));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))), async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+        Assert.Equal(2, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OversizedCDataDoesNotHideFailuresInLaterReports(bool separateArchives)
+    {
+        var text = new string('x', 5 * 1024 * 1024);
+        var cdata = ("cdata.xml", $"<testsuite><testcase timestamp=\"{At}\"><failure><![CDATA[{text}]]></failure></testcase></testsuite>");
+        var plain = ("plain.xml", $"<testsuite><testcase timestamp=\"{At}\"><failure>{text}</failure></testcase></testsuite>");
+        var first = separateArchives ? Archive(cdata) : Archive(cdata, plain);
+        var second = separateArchives ? Archive(plain) : null;
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(separateArchives
+                ? new JsonArray(Artifact(1, "logs-linux"), Artifact(2, "logs-windows"))
+                : new JsonArray(Artifact(1, "logs-linux"))), async (id, path, _, token) =>
+            {
+                var archive = id == 1 ? first : second!;
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("malformed_result", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectsMalformedOrOverlyDeepReportWithoutCountingItsParsedRows(bool deep)
+    {
+        var invalidSuffix = deep ? string.Concat(Enumerable.Repeat("<nested>", 129)) : "<";
+        var archive = Archive(("invalid.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/>{invalidSuffix}"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))), async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+        Assert.Equal(0, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("malformed_result", result["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task RejectsProvenFailureFromEntryWithInvalidCrc()
+    {
+        var archive = Archive(("report.trx", $"""<TestRun id="full"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        // Corrupt the CRC at offset 16 within the only central directory file header.
+        var header = archive.AsSpan().LastIndexOf("PK\u0001\u0002"u8);
+        Assert.InRange(header, 0, archive.Length - 17);
+        archive[header + 16] ^= 1;
+
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))), async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+        Assert.Equal(0, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("malformed_archive", result["reason"]!.GetValue<string>());
     }
 
     [Fact]

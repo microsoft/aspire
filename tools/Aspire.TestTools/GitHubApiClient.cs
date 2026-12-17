@@ -14,6 +14,16 @@ namespace Aspire.TestTools;
 /// <summary>Downloads GitHub text, retaining bounded partial content when a download fails.</summary>
 public sealed record GitHubTextDownload(string Text, string? Error);
 
+/// <summary>Describes failures specific to transferring a download body.</summary>
+public enum GitHubDownloadFailure
+{
+    /// <summary>The remote response body could not be read completely.</summary>
+    ResponseBody,
+
+    /// <summary>The body exceeded the requested byte limit.</summary>
+    SizeLimit,
+}
+
 /// <summary>
 /// A GitHub request failure with a sanitized message and the original cause.
 /// HTTP failures include only validated numeric rate-limit metadata and bounded hexadecimal request IDs.
@@ -29,6 +39,9 @@ public sealed class GitHubApiException : Exception
 
     /// <summary>Gets the response status, when a response was received.</summary>
     public HttpStatusCode? StatusCode { get; }
+
+    /// <summary>Gets the download failure category, when applicable.</summary>
+    public GitHubDownloadFailure? DownloadFailure { get; init; }
 }
 
 /// <summary>
@@ -480,7 +493,7 @@ public sealed class GitHubApiClient : IDisposable
 
     private static async Task<long> CopyBoundedAsync(HttpResponseMessage response, Stream output, long maximumBytes, HttpMethod method, Uri original, CancellationToken cancellationToken)
     {
-        using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        using var input = await OpenResponseBodyAsync(response, method, original, cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         var buffer = new byte[81920];
         long count = 0;
         try
@@ -489,7 +502,16 @@ public sealed class GitHubApiClient : IDisposable
             {
                 var remaining = maximumBytes - count;
                 var readSize = remaining >= buffer.Length ? buffer.Length : (int)remaining + 1;
-                var read = await input.ReadAsync(buffer.AsMemory(start: 0, readSize), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                int read;
+                try
+                {
+                    read = await input.ReadAsync(buffer.AsMemory(start: 0, readSize), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+                }
+                catch (Exception ex) when (ex is IOException or HttpRequestException)
+                {
+                    throw Error(method, original, ex is IOException ? "response body could not be read completely." : "request failed.",
+                        inner: ex, downloadFailure: GitHubDownloadFailure.ResponseBody);
+                }
                 cancellationToken.ThrowIfCancellationRequested();
                 if (read == 0)
                 {
@@ -501,13 +523,26 @@ public sealed class GitHubApiClient : IDisposable
                 count += accepted;
                 if (read > accepted)
                 {
-                    throw Error(method, original, $"response exceeds the {maximumBytes}-byte limit.");
+                    throw Error(method, original, $"response exceeds the {maximumBytes}-byte limit.",
+                        downloadFailure: GitHubDownloadFailure.SizeLimit);
                 }
             }
         }
         catch (IOException ex)
         {
             throw Error(method, original, "response body could not be read completely.", inner: ex);
+        }
+    }
+
+    private static async Task<Stream> OpenResponseBodyAsync(HttpResponseMessage response, HttpMethod method, Uri original, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            throw Error(method, original, "request failed.", inner: ex, downloadFailure: GitHubDownloadFailure.ResponseBody);
         }
     }
 
@@ -596,9 +631,10 @@ public sealed class GitHubApiClient : IDisposable
             inner: ex);
     }
 
-    private static GitHubApiException Error(HttpMethod method, Uri uri, string message, HttpStatusCode? status = null, Exception? inner = null)
+    private static GitHubApiException Error(HttpMethod method, Uri uri, string message, HttpStatusCode? status = null, Exception? inner = null,
+        GitHubDownloadFailure? downloadFailure = null)
         // Drop the query altogether: signed URLs, access tokens, and search text must not enter diagnostics.
-        => new($"{method} {uri.AbsolutePath}: {message}", status, inner);
+        => new($"{method} {uri.AbsolutePath}: {message}", status, inner) { DownloadFailure = downloadFailure };
 
     internal static async Task<string> GetDefaultTokenAsync(CancellationToken cancellationToken)
     {

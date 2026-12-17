@@ -735,6 +735,7 @@ public sealed class GitHubApiClientTests
             using var client = Create(http);
             var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 5, default));
             Assert.Equal("GET /artifact: response exceeds the 5-byte limit.", error.Message);
+            Assert.Equal(GitHubDownloadFailure.SizeLimit, error.DownloadFailure);
             Assert.Equal(6, stream.BytesRead);
             Assert.Equal("01234", await File.ReadAllTextAsync(path));
         }
@@ -757,8 +758,41 @@ public sealed class GitHubApiClientTests
             using var client = Create(http);
             Assert.Equal(8, await client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
             Assert.Equal("artifact", await File.ReadAllTextAsync(path));
-            await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
+            var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
+            Assert.Null(error.DownloadFailure);
             Assert.Equal("artifact", await File.ReadAllTextAsync(path));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FileDownloadReportsRemoteBodyFailureAndRetainsPartialFileWithoutRetrying()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(RepoRoot.Path, "artifacts", "github-http-tests", Guid.NewGuid().ToString("N")));
+        var path = Path.Combine(directory.FullName, "artifact.zip");
+        try
+        {
+            var calls = 0;
+            var cause = new IOException("https://blob.invalid/private?signature=secret");
+            using var stream = new GitHubDownloadStream("partial", _ => Task.FromException(cause));
+            using var handler = new GitHubHttpMessageHandler((_, _) =>
+            {
+                calls++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
+            });
+            using var http = new HttpClient(handler);
+            using var client = Create(http);
+
+            var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
+
+            Assert.Equal(GitHubDownloadFailure.ResponseBody, error.DownloadFailure);
+            Assert.Equal("GET /artifact: response body could not be read completely.", error.Message);
+            Assert.Same(cause, error.InnerException);
+            Assert.Equal(1, calls);
+            Assert.Equal("partial", await File.ReadAllTextAsync(path));
         }
         finally
         {

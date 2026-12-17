@@ -33,7 +33,8 @@ internal static partial class GitHubEvidence
         string observedAt,
         Func<long, CancellationToken, Task<JsonArray>> listArtifacts,
         Func<long, string, long, CancellationToken, Task<long>> downloadArtifact,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeProvider? timeProvider = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var runId = Integer(run["id"]) ?? throw new InvalidDataException("Missing GitHub run ID.");
@@ -75,15 +76,8 @@ internal static partial class GitHubEvidence
             : (AttemptWindow?)null;
         var artifacts = window is null ? [] : SelectArtifacts(listed, runId, Text(run["workflow"]));
         var digest = ArtifactIdentity(artifacts, window);
-        var cachedIdentity = Text(cached?["artifact_identity"]);
-        if (cachedIdentity?.StartsWith('{') == true)
-        {
-            // Legacy identities contain the canonical metadata bytes rather than their digest.
-            cachedIdentity = Sha256(Encoding.UTF8.GetBytes(cachedIdentity));
-        }
-
         var now = Timestamp(observedAt) ?? throw new InvalidDataException("Missing evidence observation timestamp.");
-        var sameArtifacts = cachedIdentity == digest;
+        var sameArtifacts = Text(cached?["artifact_identity"]) == digest;
         var priorRetries = Integer(cached?["retry_count"]) ?? 0;
         if (cached is not null && sameArtifacts && sameWindow && !NeedsRetry(cached, priorRetries, completed, now))
         {
@@ -94,10 +88,23 @@ internal static partial class GitHubEvidence
             return reused;
         }
 
-        var evidence = await InspectArtifactsAsync(artifacts, window, downloadArtifact, cancellationToken).ConfigureAwait(false);
-        if (Text(evidence["reason"]) is "missing_artifact" or "expired_artifact" && ReuseVerifiedFailure() is { } retained)
+        var evidence = await InspectArtifactsAsync(artifacts, window, downloadArtifact,
+            timeProvider ?? TimeProvider.System, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        // Missing bytes cannot disprove a count verified for this same attempt.
+        if (evidence["incomplete_reasons"] is JsonArray { Count: > 0 } currentReasons &&
+            ReuseVerifiedFailure() is { } retained &&
+            Integer(retained["failed_test_cases"]) > Integer(evidence["failed_test_cases"]))
         {
-            return retained;
+            var reasons = new SortedSet<string>(currentReasons.Select(node => node!.GetValue<string>()), StringComparer.Ordinal);
+            if (retained["incomplete_reasons"] is JsonArray priorReasons)
+            {
+                reasons.UnionWith(priorReasons.Select(node => node!.GetValue<string>()));
+            }
+            evidence["kind"] = "test";
+            evidence["reason"] = "structured_failed_test";
+            evidence["failed_test_cases"] = retained["failed_test_cases"]!.DeepClone();
+            WithCompleteness(evidence, reasons);
         }
         evidence["run_id"] = runId;
         evidence["lane_id"] = run["lane_id"]?.DeepClone();
@@ -116,7 +123,6 @@ internal static partial class GitHubEvidence
 
         JsonObject? ReuseVerifiedFailure()
         {
-            // Expiry is a loss of access, not new evidence about this attempt.
             if (!sameWindow || cached is null || Text(cached["reason"]) != "structured_failed_test")
             {
                 return null;
@@ -131,7 +137,7 @@ internal static partial class GitHubEvidence
     private static JsonObject PublishedCopy(JsonObject evidence) =>
         new(s_publishedFields.Where(evidence.ContainsKey).Select(field => KeyValuePair.Create(field, evidence[field]?.DeepClone())));
 
-    private static bool NeedsRetry(JsonObject cached, long retries, DateTimeOffset? completed, DateTimeOffset now)
+    internal static bool NeedsRetry(JsonObject cached, long retries, DateTimeOffset? completed, DateTimeOffset now)
     {
         if (retries >= 3)
         {
@@ -139,12 +145,14 @@ internal static partial class GitHubEvidence
         }
 
         var reason = Text(cached["reason"]);
-        return reason == "collection_time_limit" ||
-            (cached["incomplete_reasons"] as JsonArray)?.Any(node => Text(node) == "collection_time_limit") == true ||
+        return HasReason(cached, "collection_time_limit") || HasReason(cached, "malformed_archive") ||
             (completed is { } end && now - end < TimeSpan.FromHours(24) &&
              reason is "missing_artifact" or "expired_artifact" or "artifact_outside_attempt" or
                  "unverifiable_provenance" or "missing_attempt_window");
     }
+
+    private static bool HasReason(JsonObject evidence, string reason) =>
+        Text(evidence["reason"]) == reason || (evidence["incomplete_reasons"] as JsonArray)?.Any(node => Text(node) == reason) == true;
 
     private static JsonObject[] SelectArtifacts(JsonArray listed, long runId, string? workflow) =>
         listed.Select(node => node as JsonObject ?? throw new InvalidDataException("Invalid GitHub artifact metadata."))

@@ -149,20 +149,14 @@ internal sealed class RefreshPlan
 
     private bool RetryEvidence(JsonObject row, DateTimeOffset now)
     {
-        if (row["source_refresh"] is not null || PriorEvidence[EvidenceKey(row)] is not JsonObject item ||
-            item["retry_count"]!.GetValue<int>() >= 3)
+        if (row["source_refresh"] is not null || PriorEvidence[EvidenceKey(row)] is not JsonObject item)
         {
             return false;
         }
-        var reason = Text(item, "reason");
-        if (reason == "collection_time_limit" || (item["incomplete_reasons"] as JsonArray)?.Any(node =>
-                node?.GetValue<string>() == "collection_time_limit") == true)
-        {
-            return true;
-        }
-        return (reason is "missing_artifact" or "expired_artifact" or "artifact_outside_attempt" or "unverifiable_provenance" or "missing_attempt_window") &&
-            row["initial_completed_at"] is { } completed &&
-            now - DateTimeOffset.Parse(completed.GetValue<string>(), CultureInfo.InvariantCulture) < TimeSpan.FromHours(24);
+        return GitHubEvidence.NeedsRetry(item, item["retry_count"]!.GetValue<int>(),
+            row["initial_completed_at"] is { } completed
+                ? DateTimeOffset.Parse(completed.GetValue<string>(), CultureInfo.InvariantCulture)
+                : null, now);
     }
 
     internal static string EvidenceKey(JsonObject row) => $"{Text(row, "identity")}:{row["initial_attempt"]?.ToJsonString()}";
