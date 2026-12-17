@@ -103,7 +103,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(launched);
         Assert.Equal(0, processFactory.AttemptCount);
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        Assert.Equal(SharedCommandStrings.InvalidSliceName, Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, "--slice"),
+            Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Theory]
@@ -122,7 +123,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var result = provider.GetRequiredService<RootCommand>().Parse([commandName, $"--slice={name}"]);
 
-        Assert.Equal(SharedCommandStrings.InvalidSliceName, Assert.Single(result.Errors).Message);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, "--slice"),
+            Assert.Single(result.Errors).Message);
     }
 
     [Theory]
