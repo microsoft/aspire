@@ -1585,11 +1585,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var (launchProfile, selectorOption, profileUnverified) =
             GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
 
-        if (selectorOption is not null && profileUnverified)
-        {
-            return RejectSliceLaunch(context, selectorOption);
-        }
-
         // The dotnet run hook passes --no-build after building the AppHost. Starting dotnet watch
         // would build it again, so an explicit --no-build takes precedence over the watch default.
         var watch = !context.NoBuild && !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
