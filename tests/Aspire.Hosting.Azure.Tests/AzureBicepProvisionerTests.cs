@@ -80,7 +80,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         await deploymentState.SaveSectionAsync(cached);
         var provisioner = app.Services.GetRequiredService<IBicepProvisioner>();
 
-        Assert.True(await provisioner.ConfigureResourceAsync(registration.Resource, CancellationToken.None));
+        Assert.True(await provisioner.ConfigureResourceAsync(registration.Resource, scopedDeploymentLocation: null, CancellationToken.None));
         Assert.Equal("original-client", registration.Resource.Outputs["clientId"]);
         registration.Resource.Outputs.Clear();
 
@@ -88,7 +88,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         azureState.Data["TenantResourceSuffix"] = "dev-b";
         await deploymentState.SaveSectionAsync(azureState);
 
-        Assert.False(await provisioner.ConfigureResourceAsync(registration.Resource, CancellationToken.None));
+        Assert.False(await provisioner.ConfigureResourceAsync(registration.Resource, scopedDeploymentLocation: null, CancellationToken.None));
         Assert.Empty(registration.Resource.Outputs);
     }
 
@@ -129,7 +129,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         }
 
         var provisioner = app.Services.GetRequiredService<IBicepProvisioner>();
-        var reused = await provisioner.ConfigureResourceAsync(resource, TestContext.Current.CancellationToken);
+        var reused = await provisioner.ConfigureResourceAsync(resource, scopedDeploymentLocation: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(expectedReuse, reused);
         Assert.Equal(expectedReuse ? "custom" : null, resource.Outputs.GetValueOrDefault("value"));
@@ -1072,7 +1072,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
             services.GetRequiredService<IFileSystemService>(),
             NullLogger<BicepProvisioner>.Instance);
 
-        var reused = await provisioner.ConfigureResourceAsync(resource, CancellationToken.None);
+        var reused = await provisioner.ConfigureResourceAsync(resource, scopedDeploymentLocation: null, CancellationToken.None);
 
         Assert.False(reused);
         Assert.Empty(resource.Outputs);
@@ -1108,7 +1108,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
             services.GetRequiredService<IFileSystemService>(),
             NullLogger<BicepProvisioner>.Instance);
 
-        var reused = await provisioner.ConfigureResourceAsync(resource, CancellationToken.None);
+        var reused = await provisioner.ConfigureResourceAsync(resource, scopedDeploymentLocation: null, CancellationToken.None);
 
         Assert.False(reused);
         Assert.Empty(resource.Outputs);
@@ -1151,7 +1151,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
             services.GetRequiredService<IFileSystemService>(),
             NullLogger<BicepProvisioner>.Instance);
 
-        var reused = await provisioner.ConfigureResourceAsync(resource, CancellationToken.None);
+        var reused = await provisioner.ConfigureResourceAsync(resource, scopedDeploymentLocation: null, CancellationToken.None);
 
         Assert.True(reused);
 
@@ -1202,7 +1202,7 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
             services.GetRequiredService<IFileSystemService>(),
             NullLogger<BicepProvisioner>.Instance);
 
-        var reused = await provisioner.ConfigureResourceAsync(resource, CancellationToken.None);
+        var reused = await provisioner.ConfigureResourceAsync(resource, scopedDeploymentLocation: null, CancellationToken.None);
 
         Assert.True(reused);
 

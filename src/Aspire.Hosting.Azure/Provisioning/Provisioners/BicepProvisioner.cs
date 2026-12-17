@@ -46,7 +46,7 @@ internal sealed class BicepProvisioner(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     /// <inheritdoc />
-    public async Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
+    public async Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
     {
         var stateSection = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}", cancellationToken).ConfigureAwait(false);
         if (stateSection.Data.Count == 0)
@@ -61,7 +61,7 @@ internal sealed class BicepProvisioner(
             return false;
         }
 
-        var currentCheckSum = await BicepUtilities.GetCurrentChecksumAsync(resource, stateSection, executionContext, logger, cancellationToken).ConfigureAwait(false);
+        var currentCheckSum = await BicepUtilities.GetCurrentChecksumAsync(resource, stateSection, executionContext, logger, scopedDeploymentLocation, cancellationToken).ConfigureAwait(false);
         var configCheckSum = stateSection.Data[BicepUtilities.DeploymentStateChecksumKey]?.GetValue<string>();
 
         if (string.IsNullOrEmpty(configCheckSum))
@@ -383,7 +383,7 @@ internal sealed class BicepProvisioner(
             provisioningState: null);
         await deploymentStateManager.SaveSectionAsync(stateSection, cancellationToken).ConfigureAwait(false);
 
-        return await ConfigureResourceAsync(resource, cancellationToken).ConfigureAwait(false);
+        return await ConfigureResourceAsync(resource, scopedDeploymentLocation: null, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<bool> TryApplyTerminalReconciledDeploymentStateAsync(

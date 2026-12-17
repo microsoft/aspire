@@ -2021,7 +2021,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         public Func<AzureBicepResource, bool> CanReuse { get; init; } = _ => true;
         public ConcurrentQueue<string> ProvisionedResources { get; } = new();
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
         {
             return Task.FromResult(CanReuse(resource));
         }
@@ -2052,7 +2052,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
     private sealed class FailingBicepProvisioner : IBicepProvisioner
     {
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
         {
             return Task.FromResult(false);
         }

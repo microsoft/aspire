@@ -359,7 +359,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 // templates containing a module token, for example: module storage './storage.bicep' = { ... }.
                 var reuse = !(outsideSlice && resource is not AzureProvisioningResource &&
                     resource.GetBicepTemplateString().Split([' ', '\t', '\r', '\n', '/', '*'], StringSplitOptions.RemoveEmptyEntries).Contains("module", StringComparer.Ordinal)) &&
-                    await bicepProvisioner.ConfigureResourceAsync(resource, context.CancellationToken).ConfigureAwait(false);
+                    await bicepProvisioner.ConfigureResourceAsync(resource, outsideSlice ? provisioningContext.Location.Name : null, context.CancellationToken).ConfigureAwait(false);
                 if (reuse)
                 {
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();

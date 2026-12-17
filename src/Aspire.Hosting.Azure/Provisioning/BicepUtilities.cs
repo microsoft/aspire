@@ -141,7 +141,10 @@ internal static class BicepUtilities
     /// <summary>
     /// Gets the current checksum for a Bicep resource from deployment state.
     /// </summary>
-    public static async ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken = default)
+    public static ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken = default) =>
+        GetCurrentChecksumAsync(resource, section, executionContext, logger, scopedDeploymentLocation: null, cancellationToken);
+
+    internal static async ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, string? scopedDeploymentLocation, CancellationToken cancellationToken)
     {
         if (section.Data[DeploymentStateParametersKey]?.GetValue<string>() is not { Length: > 0 } jsonString)
         {
@@ -163,6 +166,24 @@ internal static class BicepUtilities
             }
 
             _ = resource.GetBicepTemplateString();
+
+            if (scopedDeploymentLocation is not null)
+            {
+                var location = AzureBicepResource.KnownParameters.Location;
+                var inferLocation = resource.HasLocationParameter &&
+                    (!resource.Parameters.TryGetValue(location, out var value) || value is null);
+                if (parameters.Any(parameter => !resource.Parameters.ContainsKey(parameter.Key) && !(inferLocation && parameter.Key == location)))
+                {
+                    logger.LogDebug("Cached deployment state for resource {ResourceName} contains a removed Bicep parameter binding.", resource.Name);
+                    return null;
+                }
+
+                if (inferLocation && parameters.ContainsKey(location))
+                {
+                    // Provisioning supplies location even when template rendering doesn't add a binding.
+                    parameters[location] = new JsonObject { ["value"] = scopedDeploymentLocation };
+                }
+            }
 
             await SetParametersAsync(parameters, resource, executionContext, skipKnownValues: true, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (scope is not null)
