@@ -6726,47 +6726,55 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.Equal("Resource 'worker' uses multiple replicas and a persistent lifetime. These features do not work together.", exception.Message);
     }
 
-    [Fact]
-    public async Task PersistentContainerWithOtlpExporterUsesStableServiceInstanceId()
+    [Theory]
+    [InlineData(null, null, "12345678")]
+    [InlineData("blue", null, "12345678-blue")]
+    [InlineData("green", null, "12345678-green")]
+    [InlineData(null, "database-custom", "custom")]
+    [InlineData(null, "custom-database", "custom-database")]
+    public async Task PersistentContainerWithOtlpExporterUsesStableServiceInstanceId(
+        string? resourceNameSuffix, string? containerName, string expectedInstanceId)
     {
-        var first = await CreateOtlpServiceInstanceIdAsync(builder =>
-        {
-            builder.AddContainer("database", "image")
-                .WithPersistentLifetime()
-                .WithOtlpExporter();
-        });
-        var second = await CreateOtlpServiceInstanceIdAsync(builder =>
-        {
-            builder.AddContainer("database", "image")
-                .WithPersistentLifetime()
-                .WithOtlpExporter();
-        });
+        var first = await CreateOtlpServiceInstanceIdAsync(ConfigureContainer, resourceNameSuffix);
+        var second = await CreateOtlpServiceInstanceIdAsync(ConfigureContainer, resourceNameSuffix);
 
-        Assert.Equal("12345678", first);
+        Assert.Equal(expectedInstanceId, first);
         Assert.Equal(first, second);
+
+        void ConfigureContainer(IDistributedApplicationBuilder builder)
+        {
+            var container = builder.AddContainer("database", "image")
+                .WithPersistentLifetime()
+                .WithOtlpExporter();
+            if (containerName is not null)
+            {
+                container.WithContainerName(containerName);
+            }
+        }
     }
 
-    [Fact]
-    public async Task PersistentExecutableWithOtlpExporterUsesStableServiceInstanceId()
+    [Theory]
+    [InlineData(null, "12345678")]
+    [InlineData("blue", "12345678-blue")]
+    public async Task PersistentExecutableWithOtlpExporterUsesStableServiceInstanceId(
+        string? resourceNameSuffix, string expectedInstanceId)
     {
-        var first = await CreateOtlpServiceInstanceIdAsync(builder =>
+        var first = await CreateOtlpServiceInstanceIdAsync(ConfigureExecutable, resourceNameSuffix);
+        var second = await CreateOtlpServiceInstanceIdAsync(ConfigureExecutable, resourceNameSuffix);
+
+        Assert.Equal(expectedInstanceId, first);
+        Assert.Equal(first, second);
+
+        static void ConfigureExecutable(IDistributedApplicationBuilder builder)
         {
             builder.AddExecutable("worker", "worker", Environment.CurrentDirectory)
                 .WithPersistentLifetime()
                 .WithOtlpExporter();
-        });
-        var second = await CreateOtlpServiceInstanceIdAsync(builder =>
-        {
-            builder.AddExecutable("worker", "worker", Environment.CurrentDirectory)
-                .WithPersistentLifetime()
-                .WithOtlpExporter();
-        });
-
-        Assert.Equal("12345678", first);
-        Assert.Equal(first, second);
+        }
     }
 
-    private static async Task<string> CreateOtlpServiceInstanceIdAsync(Action<IDistributedApplicationBuilder> configureBuilder)
+    private static async Task<string> CreateOtlpServiceInstanceIdAsync(
+        Action<IDistributedApplicationBuilder> configureBuilder, string? resourceNameSuffix)
     {
         var builder = DistributedApplication.CreateBuilder();
         configureBuilder(builder);
@@ -6784,7 +6792,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var appExecutor = CreateAppExecutor(
             distributedAppModel,
             kubernetesService: kubernetesService,
-            configuration: configuration);
+            configuration: configuration,
+            dcpOptions: new DcpOptions { DashboardPath = "./dashboard", ResourceNameSuffix = resourceNameSuffix });
 
         await appExecutor.RunApplicationAsync();
 
