@@ -213,8 +213,8 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
         var executable = layout.GetManagedPath()!;
         await File.WriteAllTextAsync(executable, string.Empty);
         var environment = new TestEnvironment();
-        var realProcesses = new ProcessExecutionFactory(environment, new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
-        var processes = new TestProcessExecutionFactory
+        var realProcesses = new CliChildProcessFactory(environment, new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
+        var processes = new TestChildProcessFactory
         {
             CreateExecutionFromStartInfoCallback = (startInfo, options) =>
             {
@@ -237,7 +237,7 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
                     startInfo.ArgumentList.Add("env | grep -Ei '^Aspire(__|:)Slice='");
                 }
 
-                return realProcesses.CreateExecution(startInfo, options);
+                return realProcesses.Create(startInfo, options);
             }
         };
         var runner = new TestDotNetCliRunner();

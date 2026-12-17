@@ -1655,7 +1655,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // Only delegate if the extension applies the explicit selection after the launch profile.
         var useCliForSliceLaunch = hasExplicitSlice && isExtensionHost && extensionBackchannel is not null &&
             !await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.AppHostSliceEnvironment, cancellationToken);
-        var runOptions = new ProcessInvocationOptions
+        var runOptions = new DotNetCliOptions
         {
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
@@ -1674,8 +1674,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // intervening job and opt back into the CLI job below.
             KillOnParentExit = false,
             Lifetime = ChildProcessLifetime.AppHost,
-            GracefulShutdownSignaler = _gracefulShutdownSignaler,
-            ShutdownService = _shutdownService,
             // The bundled AppHost run hook delegates dotnet run to aspire run. The SDK passes
             // its selected profile through DOTNET_LAUNCH_PROFILE rather than a CLI argument.
             // Preserve that selection for both direct launch and the dotnet run fallback,
@@ -1688,7 +1686,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                     return Task.CompletedTask;
                 }
                 : null,
-        };
+        }.WithGracefulShutdown(_gracefulShutdownSignaler, _shutdownService);
 
         // The backchannel completion source is the contract with RunCommand
         // We signal this when the backchannel is ready, RunCommand uses it for UX
@@ -1760,11 +1758,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 AppHostServerEnvironment.ApplyExplicitSlice(directRun.Environment, context);
 
                 // The direct command line has no "--" separator, so the forwarded-argument boundary
-                // has to be carried alongside it for logging. Clone rather than mutate because the
-                // caller may reuse runOptions for other invocations.
-                var directRunOptions = runOptions.Clone();
-                directRunOptions.AppHostArgumentStartIndex = directRun.AppHostArgumentStartIndex;
-                directRunOptions.KillOnParentExit = true;
+                // has to be carried alongside it for logging.
+                var directRunOptions = runOptions with
+                {
+                    RedactedArgumentStartIndex = directRun.AppHostArgumentStartIndex,
+                    KillOnParentExit = true
+                };
 
                 return await _runner.RunAppHostCommandAsync(
                     effectiveAppHostFile,
@@ -1781,9 +1780,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             AppHostServerEnvironment.ApplyExplicitSlice(env, context);
             if (hasExplicitSlice)
             {
-                runOptions.SdkRunEnvironmentOverrides = new Dictionary<string, string>
+                runOptions = runOptions with
                 {
-                    [KnownConfigNames.SliceSelection] = env[KnownConfigNames.SliceSelection]
+                    SdkRunEnvironmentOverrides = new Dictionary<string, string>
+                    {
+                        [KnownConfigNames.SliceSelection] = env[KnownConfigNames.SliceSelection]
+                    }
                 };
             }
 
@@ -2037,7 +2039,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var noRestore = isSingleFileAppHost && context.NoBuild ? false : context.NoRestore;
         using var buildActivity = _profilingTelemetry.StartAppHostBuild(noRestore, isExtensionHost, extensionHasBuildCapability);
 
-        var buildOptions = new ProcessInvocationOptions
+        var buildOptions = new DotNetCliOptions
         {
             StandardOutputCallback = buildOutputCollector.AppendOutput,
             StandardErrorCallback = buildOutputCollector.AppendError,
@@ -2738,7 +2740,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             ConfigureCliBundleBuildEnvironment(buildEnvironment, cliBundleLease);
 
             var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
-            var buildOptions = new ProcessInvocationOptions
+            var buildOptions = new DotNetCliOptions
             {
                 StandardOutputCallback = buildOutputCollector.AppendOutput,
                 StandardErrorCallback = buildOutputCollector.AppendError,
@@ -2786,7 +2788,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var runOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.AppHost);
         context.OutputCollector = runOutputCollector;
 
-        var runOptions = new ProcessInvocationOptions
+        var runOptions = new DotNetCliOptions
         {
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
@@ -2834,7 +2836,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Package);
         context.OutputCollector = outputCollector;
 
-        var options = new ProcessInvocationOptions
+        var options = new DotNetCliOptions
         {
             StandardOutputCallback = outputCollector.AppendOutput,
             StandardErrorCallback = outputCollector.AppendError,
@@ -2904,7 +2906,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         await _runner.InitUserSecretsAsync(
             projectFile,
-            new ProcessInvocationOptions(),
+            new DotNetCliOptions(),
             cancellationToken);
 
         // Re-query

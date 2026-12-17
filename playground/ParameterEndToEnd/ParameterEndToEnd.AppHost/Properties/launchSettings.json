@@ -3,47 +3,55 @@
   "profiles": {
     "https-UseContainer": {
       "commandName": "Project",
+      "commandLineArgs": "--Parameters:sourceCommandLine=from-command-line",
       "dotnetRunMessages": true,
       "launchBrowser": true,
       "applicationUrl": "https://ParameterEndToEnd.dev.localhost:16239;http://ParameterEndToEnd.dev.localhost:16240",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
+        "Parameters__sourceEnvironment": "from-environment",
         "ASPIRE_SHOW_DASHBOARD_RESOURCES": "true"
       }
     },
     "https-UseConnectionString": {
       "commandName": "Project",
+      "commandLineArgs": "--Parameters:sourceCommandLine=from-command-line",
       "dotnetRunMessages": true,
       "launchBrowser": true,
       "applicationUrl": "https://ParameterEndToEnd.dev.localhost:16239;http://ParameterEndToEnd.dev.localhost:16240",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
+        "Parameters__sourceEnvironment": "from-environment",
         "ASPIRE_SHOW_DASHBOARD_RESOURCES": "true",
         "SimulateProduction": "true"
       }
     },
     "http-UseContainer": {
       "commandName": "Project",
+      "commandLineArgs": "--Parameters:sourceCommandLine=from-command-line",
       "dotnetRunMessages": true,
       "launchBrowser": true,
       "applicationUrl": "http://ParameterEndToEnd.dev.localhost:16240",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
+        "Parameters__sourceEnvironment": "from-environment",
         "ASPIRE_SHOW_DASHBOARD_RESOURCES": "true",
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
       }
     },
     "http-UseConnectionString": {
       "commandName": "Project",
+      "commandLineArgs": "--Parameters:sourceCommandLine=from-command-line",
       "dotnetRunMessages": true,
       "launchBrowser": true,
       "applicationUrl": "http://ParameterEndToEnd.dev.localhost:16240",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "DOTNET_ENVIRONMENT": "Development",
+        "Parameters__sourceEnvironment": "from-environment",
         "ASPIRE_SHOW_DASHBOARD_RESOURCES": "true",
         "SimulateProduction": "true",
         "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true"
