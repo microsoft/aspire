@@ -203,25 +203,36 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal("api", ConsoleLogSnapshotHelper.ToLogEntry(line).ResourcePrefix);
     }
 
-    [Fact]
-    public async Task HistoricalResolutionUsesMatchingRootOutsideSelectedWorkspace()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoricalResolutionUsesMatchingRootOutsideSelectedWorkspace(bool firstAppHostDoesNotReply)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var root = workspace.WorkspaceRoot.FullName;
         WriteRun(root, "before", null);
         var monitor = new TestAuxiliaryBackchannelMonitor { SelectedAppHostPath = Path.Combine(root, "unrelated.csproj") };
-        monitor.AddConnection("historical", new TestAppHostAuxiliaryBackchannel
+        var dashboardInfo = new GetDashboardInfoResponse
         {
-            IsInScope = false,
-            DashboardInfoResponse = new GetDashboardInfoResponse
+            ApiBaseUrl = "http://localhost:18888",
+            ApiToken = "key",
+            DashboardUrls = ["http://localhost:18888"],
+            DataDirectory = root,
+            RunId = "another-active-run"
+        };
+        var pendingReply = new TaskCompletionSource<GetDashboardInfoResponse?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probeCount = 0;
+        for (var i = 0; i < (firstAppHostDoesNotReply ? 2 : 1); i++)
+        {
+            monitor.AddConnection($"historical-{i}", new TestAppHostAuxiliaryBackchannel
             {
-                ApiBaseUrl = "http://localhost:18888",
-                ApiToken = "key",
-                DashboardUrls = ["http://localhost:18888"],
-                DataDirectory = root,
-                RunId = "another-active-run"
-            }
-        });
+                IsInScope = false,
+                // The first RPC can ignore cancellation, regardless of the monitor's enumeration order.
+                GetDashboardInfoV2Handler = _ => ++probeCount == 1 && firstAppHostDoesNotReply
+                    ? pendingReply.Task
+                    : Task.FromResult<GetDashboardInfoResponse?>(dashboardInfo)
+            });
+        }
         using var handler = new MockHttpMessageHandler(request =>
         {
             Assert.Equal("/api/telemetry/runs/before", request.RequestUri!.AbsolutePath);
@@ -234,7 +245,9 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var resolver = new DashboardHistoryResolver(monitor, provider.GetRequiredService<DashboardHistoryReaderLauncher>(),
             new MockHttpClientFactory(handler), new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
-        await using var session = await resolver.ResolveAsync("before", root, null, workspace.WorkspaceRoot.FullName, CancellationToken.None);
+        await using var session = await resolver.ResolveAsync("before", root, null, workspace.WorkspaceRoot.FullName, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(firstAppHostDoesNotReply ? 2 : 1, probeCount);
         Assert.Equal("before", session.RunId);
         Assert.Equal("http://localhost:18888", session.BaseUrl);
     }
