@@ -2031,6 +2031,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Adds a test Redis resource from ATS documentation. */
     public TestRedisResource addTestRedis(String name) {
         return addTestRedis(name, null);
     }
@@ -2433,8 +2434,8 @@ public class TestCollectionContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** List property - should generate AspireList getter like Dictionary properties. */
     private AspireList<String> itemsField;
+    /** List property - should generate AspireList getter like Dictionary properties. */
     public AspireList<String> items() {
         if (itemsField == null) {
             itemsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCollectionContext.items");
@@ -2442,8 +2443,8 @@ public class TestCollectionContext extends HandleWrapperBase {
         return itemsField;
     }
 
-    /** Dictionary property - already works with AspireDict getter. */
     private AspireDict<String, String> metadataField;
+    /** Dictionary property - already works with AspireDict getter. */
     public AspireDict<String, String> metadata() {
         if (metadataField == null) {
             metadataField = new AspireDict<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCollectionContext.metadata");
@@ -2548,6 +2549,7 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public TestDatabaseResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -2620,6 +2622,7 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public TestDatabaseResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -2684,6 +2687,7 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public TestDatabaseResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -2697,18 +2701,22 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public TestDatabaseResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestDatabaseResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestDatabaseResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestDatabaseResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -2764,6 +2772,7 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return withDataVolumeImpl(name);
     }
 
+    /** Adds a data volume */
     public TestDatabaseResource withDataVolume() {
         return withDataVolume(null);
     }
@@ -2826,6 +2835,7 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public TestDatabaseResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -2852,6 +2862,7 @@ public class TestDatabaseResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public TestDatabaseResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -3020,8 +3031,8 @@ public class TestMutableCollectionContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the Tags property */
     private AspireList<String> tagsField;
+    /** Gets the Tags property */
     public AspireList<String> tags() {
         if (tagsField == null) {
             tagsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.tags");
@@ -3038,8 +3049,8 @@ public class TestMutableCollectionContext extends HandleWrapperBase {
         return (TestMutableCollectionContext) result;
     }
 
-    /** Gets the Counts property */
     private AspireDict<String, Number> countsField;
+    /** Gets the Counts property */
     public AspireDict<String, Number> counts() {
         if (countsField == null) {
             countsField = new AspireDict<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.counts");
@@ -3161,14 +3172,17 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a Redis resource with parameter-only resources whose generated names collide. */
     public TestRedisResource withPromiseCollisionResources(ResourceBuilderBase resource, ITestPromiseCollisionResourcePromise resourcePromise) {
         return withPromiseCollisionResources(new ITestPromiseCollisionResource(resource.getHandle(), resource.getClient()), resourcePromise);
     }
 
+    /** Configures a Redis resource with parameter-only resources whose generated names collide. */
     public TestRedisResource withPromiseCollisionResources(ITestPromiseCollisionResource resource, ResourceBuilderBase resourcePromise) {
         return withPromiseCollisionResources(resource, new ITestPromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
 
+    /** Configures a Redis resource with parameter-only resources whose generated names collide. */
     public TestRedisResource withPromiseCollisionResources(ResourceBuilderBase resource, ResourceBuilderBase resourcePromise) {
         return withPromiseCollisionResources(new ITestPromiseCollisionResource(resource.getHandle(), resource.getClient()), new ITestPromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
@@ -3183,18 +3197,22 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide. */
     public TestRedisResource withMutablePromiseCollisionResources(ResourceBuilderBase resource, ITestMutablePromiseCollisionResourcePromise resourcePromise) {
         return withMutablePromiseCollisionResources(new ITestMutablePromiseCollisionResource(resource.getHandle(), resource.getClient()), resourcePromise);
     }
 
+    /** Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide. */
     public TestRedisResource withMutablePromiseCollisionResources(ITestMutablePromiseCollisionResource resource, ResourceBuilderBase resourcePromise) {
         return withMutablePromiseCollisionResources(resource, new ITestMutablePromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
 
+    /** Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide. */
     public TestRedisResource withMutablePromiseCollisionResources(ResourceBuilderBase resource, ResourceBuilderBase resourcePromise) {
         return withMutablePromiseCollisionResources(new ITestMutablePromiseCollisionResource(resource.getHandle(), resource.getClient()), new ITestMutablePromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
 
+    /** Adds a child database to a test Redis resource */
     public TestDatabaseResource addTestChildDatabase(String name) {
         return addTestChildDatabase(name, null);
     }
@@ -3211,6 +3229,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return (TestDatabaseResource) result;
     }
 
+    /** Configures the Redis resource with persistence */
     public TestRedisResource withPersistence() {
         return withPersistence(null);
     }
@@ -3233,6 +3252,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public TestRedisResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -3260,8 +3280,8 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Gets the tags for the resource */
     private AspireList<String> getTagsField;
+    /** Gets the tags for the resource */
     public AspireList<String> getTags() {
         if (getTagsField == null) {
             getTagsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.Java.Tests/getTags");
@@ -3269,8 +3289,8 @@ public class TestRedisResource extends ResourceBuilderBase {
         return getTagsField;
     }
 
-    /** Gets the metadata for the resource */
     private AspireDict<String, String> getMetadataField;
+    /** Gets the metadata for the resource */
     public AspireDict<String, String> getMetadata() {
         if (getMetadataField == null) {
             getMetadataField = new AspireDict<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.Java.Tests/getMetadata");
@@ -3332,6 +3352,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public TestRedisResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -3396,6 +3417,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public TestRedisResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -3435,18 +3457,22 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public TestRedisResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestRedisResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestRedisResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestRedisResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -3478,6 +3504,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Gets the status of the resource asynchronously */
     public String getStatusAsync() {
         return getStatusAsync(null);
     }
@@ -3511,6 +3538,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the resource to be ready */
     public boolean waitForReadyAsync(double timeout) {
         return waitForReadyAsync(timeout, null);
     }
@@ -3554,6 +3582,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return withDataVolumeImpl(name, isReadOnly);
     }
 
+    /** Adds a data volume with persistence */
     public TestRedisResource withDataVolume() {
         return withDataVolume(null);
     }
@@ -3628,6 +3657,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public TestRedisResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -3654,6 +3684,7 @@ public class TestRedisResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public TestRedisResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -3940,6 +3971,7 @@ public class TestVaultResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public TestVaultResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -4012,6 +4044,7 @@ public class TestVaultResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public TestVaultResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -4076,6 +4109,7 @@ public class TestVaultResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public TestVaultResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -4089,18 +4123,22 @@ public class TestVaultResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public TestVaultResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestVaultResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestVaultResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestVaultResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -4206,6 +4244,7 @@ public class TestVaultResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public TestVaultResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -4232,6 +4271,7 @@ public class TestVaultResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public TestVaultResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }

@@ -2476,7 +2476,10 @@ class DistributedApplicationBuilder:
         return typing.cast(DistributedApplication, result)
 
     def add_container_registry(self, name: str, endpoint: str | ParameterResource, *, repository: str | ParameterResource | None = None, **kwargs: typing.Unpack["ContainerRegistryResourceKwargs"]) -> ContainerRegistryResource:  # type: ignore
-        """Adds a container registry resource"""
+        """Adds a container registry resource
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['name'] = name
         rpc_args['endpoint'] = endpoint
@@ -2548,7 +2551,10 @@ class DistributedApplicationBuilder:
         return typing.cast(ContainerResource, result)
 
     def add_dotnet_tool(self, name: str, package_id: str, **kwargs: typing.Unpack["DotnetToolResourceKwargs"]) -> DotnetToolResource:  # type: ignore
-        """Adds a .NET tool resource to the application model."""
+        """Adds a .NET tool resource to the application model.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['name'] = name
         rpc_args['packageId'] = package_id
@@ -2649,7 +2655,10 @@ class DistributedApplicationBuilder:
         return typing.cast(AbstractResourceWithConnectionString, result)
 
     def with_output_diffing(self, *, target_step: str = "publish", diff_step_name: str | None = None, description: str | None = None) -> typing.Self:
-        """Adds an opt-in target that checks for stale generated pipeline output."""
+        """Adds an opt-in target that checks for stale generated pipeline output.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         if target_step is not None:
             rpc_args['targetStep'] = target_step
@@ -2935,7 +2944,10 @@ class AbstractExecutionConfigurationBuilder:
         return typing.cast(AbstractExecutionConfigurationBuilder, result)
 
     def with_certificate_trust_config(self, config_context_factory: typing.Callable[[CertificateTrustScope], CertificateTrustExecutionConfigurationContext]) -> AbstractExecutionConfigurationBuilder:
-        """Adds a certificate trust configuration gatherer to the builder."""
+        """Adds a certificate trust configuration gatherer to the builder.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['configContextFactory'] = self._client.register_callback(config_context_factory)
         result = self._client.invoke_capability(
@@ -4013,7 +4025,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_cached_property
     def resource(self) -> AbstractResource:
-        """Gets the resource being built."""
+        """Gets the resource being built.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.resource',
             {'context': self._handle}
@@ -4022,7 +4037,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_cached_property
     def services(self) -> AbstractServiceProvider:
-        """Gets the service provider."""
+        """Gets the service provider.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.services',
             {'context': self._handle}
@@ -4031,7 +4049,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_cached_property
     def logger(self) -> AbstractLogger:
-        """Gets the logger instance."""
+        """Gets the logger instance.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.logger',
             {'context': self._handle}
@@ -4039,7 +4060,10 @@ class ContainerBuildOptionsCallbackContext:
         return typing.cast(AbstractLogger, result)
 
     def cancel(self) -> None:
-        """Cancel the operation."""
+        """Cancel the operation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.cancellationToken',
             {'context': self._handle}
@@ -4048,7 +4072,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_cached_property
     def execution_context(self) -> DistributedApplicationExecutionContext:
-        """Gets the distributed application execution context."""
+        """Gets the distributed application execution context.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.executionContext',
             {'context': self._handle}
@@ -4057,7 +4084,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_uncached_property
     def destination(self) -> ContainerImageDestination | None:
-        """Gets or sets the destination for the container image."""
+        """Gets or sets the destination for the container image.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.destination',
             {'context': self._handle}
@@ -4066,7 +4096,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @destination.setter
     def destination(self, value: ContainerImageDestination | None) -> None:
-        """Sets the Destination property"""
+        """Sets the Destination property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setDestination',
             {'context': self._handle, 'value': value}
@@ -4074,7 +4107,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_uncached_property
     def output_path(self) -> str | None:
-        """Gets or sets the output path for the container archive."""
+        """Gets or sets the output path for the container archive.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.outputPath',
             {'context': self._handle}
@@ -4083,7 +4119,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @output_path.setter
     def output_path(self, value: str | None) -> None:
-        """Sets the OutputPath property"""
+        """Sets the OutputPath property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setOutputPath',
             {'context': self._handle, 'value': value}
@@ -4091,7 +4130,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_uncached_property
     def image_format(self) -> ContainerImageFormat | None:
-        """Gets or sets the container image format."""
+        """Gets or sets the container image format.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.imageFormat',
             {'context': self._handle}
@@ -4100,7 +4142,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @image_format.setter
     def image_format(self, value: ContainerImageFormat | None) -> None:
-        """Sets the ImageFormat property"""
+        """Sets the ImageFormat property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setImageFormat',
             {'context': self._handle, 'value': value}
@@ -4108,7 +4153,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_uncached_property
     def target_platform(self) -> ContainerTargetPlatform | None:
-        """Gets or sets the target platform for the container."""
+        """Gets or sets the target platform for the container.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.targetPlatform',
             {'context': self._handle}
@@ -4117,7 +4165,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @target_platform.setter
     def target_platform(self, value: ContainerTargetPlatform | None) -> None:
-        """Sets the TargetPlatform property"""
+        """Sets the TargetPlatform property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setTargetPlatform',
             {'context': self._handle, 'value': value}
@@ -4125,7 +4176,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_uncached_property
     def local_image_name(self) -> str | None:
-        """Gets or sets the local image name for the built container."""
+        """Gets or sets the local image name for the built container.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.localImageName',
             {'context': self._handle}
@@ -4134,7 +4188,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @local_image_name.setter
     def local_image_name(self, value: str | None) -> None:
-        """Sets the LocalImageName property"""
+        """Sets the LocalImageName property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setLocalImageName',
             {'context': self._handle, 'value': value}
@@ -4142,7 +4199,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @_uncached_property
     def local_image_tag(self) -> str | None:
-        """Gets or sets the local image tag for the built container."""
+        """Gets or sets the local image tag for the built container.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.localImageTag',
             {'context': self._handle}
@@ -4151,7 +4211,10 @@ class ContainerBuildOptionsCallbackContext:
 
     @local_image_tag.setter
     def local_image_tag(self, value: str | None) -> None:
-        """Sets the LocalImageTag property"""
+        """Sets the LocalImageTag property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.setLocalImageTag',
             {'context': self._handle, 'value': value}
@@ -4286,7 +4349,10 @@ class ContainerImagePushOptions:
 
     @_uncached_property
     def remote_image_name(self) -> str | None:
-        """Gets or sets the remote image name (repository path without registry endpoint or tag)."""
+        """Gets or sets the remote image name (repository path without registry endpoint or tag).
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptions.remoteImageName',
             {'context': self._handle}
@@ -4295,7 +4361,10 @@ class ContainerImagePushOptions:
 
     @remote_image_name.setter
     def remote_image_name(self, value: str | None) -> None:
-        """Sets the RemoteImageName property"""
+        """Sets the RemoteImageName property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptions.setRemoteImageName',
             {'context': self._handle, 'value': value}
@@ -4303,7 +4372,10 @@ class ContainerImagePushOptions:
 
     @_uncached_property
     def remote_image_tag(self) -> str | None:
-        """Gets or sets the remote image tag."""
+        """Gets or sets the remote image tag.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptions.remoteImageTag',
             {'context': self._handle}
@@ -4312,7 +4384,10 @@ class ContainerImagePushOptions:
 
     @remote_image_tag.setter
     def remote_image_tag(self, value: str | None) -> None:
-        """Sets the RemoteImageTag property"""
+        """Sets the RemoteImageTag property
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptions.setRemoteImageTag',
             {'context': self._handle, 'value': value}
@@ -4336,7 +4411,10 @@ class ContainerImagePushOptionsCallbackContext:
 
     @_cached_property
     def resource(self) -> AbstractResource:
-        """Gets the resource being configured for container image push operations."""
+        """Gets the resource being configured for container image push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptionsCallbackContext.resource',
             {'context': self._handle}
@@ -4344,7 +4422,10 @@ class ContainerImagePushOptionsCallbackContext:
         return typing.cast(AbstractResource, result)
 
     def cancel(self) -> None:
-        """Cancel the operation."""
+        """Cancel the operation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptionsCallbackContext.cancellationToken',
             {'context': self._handle}
@@ -4353,7 +4434,10 @@ class ContainerImagePushOptionsCallbackContext:
 
     @_cached_property
     def options(self) -> ContainerImagePushOptions:
-        """Gets the container image push options that can be modified by the callback."""
+        """Gets the container image push options that can be modified by the callback.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ContainerImagePushOptionsCallbackContext.options',
             {'context': self._handle}
@@ -4566,7 +4650,10 @@ class DistributedApplicationExecutionContext:
 
     @_cached_property
     def run_config(self) -> RunConfiguration:
-        """Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value."""
+        """Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting/DistributedApplicationExecutionContext.runConfiguration',
             {'context': self._handle}
@@ -5660,7 +5747,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def execution_context(self) -> DistributedApplicationExecutionContext:
-        """Gets the `DistributedApplicationExecutionContext` for this session."""
+        """Gets the `DistributedApplicationExecutionContext` for this session.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.executionContext',
             {'context': self._handle}
@@ -5669,7 +5759,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def resource(self) -> AbstractResource:
-        """Gets the resource to which the annotation is applied."""
+        """Gets the resource to which the annotation is applied.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.resource',
             {'context': self._handle}
@@ -5678,7 +5771,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def certificate_path(self) -> ReferenceExpression:
-        """A value provider that will resolve to a path to the certificate file."""
+        """A value provider that will resolve to a path to the certificate file.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.certificatePath',
             {'context': self._handle}
@@ -5687,7 +5783,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def key_path(self) -> ReferenceExpression:
-        """A value provider that will resolve to a path to the private key for the certificate."""
+        """A value provider that will resolve to a path to the private key for the certificate.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.keyPath',
             {'context': self._handle}
@@ -5696,7 +5795,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def certificate_with_key_path(self) -> ReferenceExpression:
-        """A value provider that will resolve to a path to the certificate and key concatenated together in PEM format."""
+        """A value provider that will resolve to a path to the certificate and key concatenated together in PEM format.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.certificateWithKeyPath',
             {'context': self._handle}
@@ -5705,7 +5807,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def pfx_path(self) -> ReferenceExpression:
-        """A value provider that will resolve to a path to a PFX file for the key pair."""
+        """A value provider that will resolve to a path to a PFX file for the key pair.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.pfxPath',
             {'context': self._handle}
@@ -5713,7 +5818,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
         return typing.cast(ReferenceExpression, result)
 
     def cancel(self) -> None:
-        """Cancel the operation."""
+        """Cancel the operation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.cancellationToken',
             {'context': self._handle}
@@ -5722,7 +5830,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def arguments(self) -> CommandLineArgsEditor:
-        """Gets the editor used to manipulate the command-line arguments in polyglot callbacks."""
+        """Gets the editor used to manipulate the command-line arguments in polyglot callbacks.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.arguments',
             {'context': self._handle}
@@ -5731,7 +5842,10 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
 
     @_cached_property
     def env(self) -> EnvironmentEditor:
-        """Gets the editor used to set environment variables in polyglot callbacks."""
+        """Gets the editor used to set environment variables in polyglot callbacks.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.environment',
             {'context': self._handle}
@@ -5756,7 +5870,10 @@ class HttpsEndpointUpdateCallbackContext:
 
     @_cached_property
     def services(self) -> AbstractServiceProvider:
-        """Gets the `IServiceProvider` instance from the application."""
+        """Gets the `IServiceProvider` instance from the application.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.services',
             {'context': self._handle}
@@ -5765,7 +5882,10 @@ class HttpsEndpointUpdateCallbackContext:
 
     @_cached_property
     def resource(self) -> AbstractResource:
-        """Gets the `IResource` that is being configured for HTTPS."""
+        """Gets the `IResource` that is being configured for HTTPS.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.resource',
             {'context': self._handle}
@@ -5774,7 +5894,10 @@ class HttpsEndpointUpdateCallbackContext:
 
     @_cached_property
     def model(self) -> DistributedApplicationModel:
-        """Gets the `DistributedApplicationModel` instance."""
+        """Gets the `DistributedApplicationModel` instance.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.model',
             {'context': self._handle}
@@ -5782,7 +5905,10 @@ class HttpsEndpointUpdateCallbackContext:
         return typing.cast(DistributedApplicationModel, result)
 
     def cancel(self) -> None:
-        """Cancel the operation."""
+        """Cancel the operation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.cancellationToken',
             {'context': self._handle}
@@ -6583,7 +6709,10 @@ class ProgressContext:
         return self._handle
 
     def cancel(self) -> None:
-        """Cancel the operation."""
+        """Cancel the operation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting/ProgressContext.cancellationToken',
             {'context': self._handle}
@@ -7082,7 +7211,10 @@ class ResourceTestingContext:
 
     @_cached_property
     def testing_context(self) -> TestingContext:
-        """Gets the context for the containing testing invocation."""
+        """Gets the context for the containing testing invocation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ResourceTestingContext.testingContext',
             {'context': self._handle}
@@ -7091,7 +7223,10 @@ class ResourceTestingContext:
 
     @_cached_property
     def resource_name(self) -> str:
-        """Gets the logical resource name associated with every result published through this context."""
+        """Gets the logical resource name associated with every result published through this context.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ResourceTestingContext.resourceName',
             {'context': self._handle}
@@ -7100,7 +7235,10 @@ class ResourceTestingContext:
 
     @_cached_property
     def output_path(self) -> str:
-        """Gets the absolute host path to this resource's private output directory."""
+        """Gets the absolute host path to this resource's private output directory.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ResourceTestingContext.outputPath',
             {'context': self._handle}
@@ -7108,7 +7246,10 @@ class ResourceTestingContext:
         return typing.cast(str, result)
 
     def cancel(self) -> None:
-        """Cancel the operation."""
+        """Cancel the operation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ResourceTestingContext.cancellationToken',
             {'context': self._handle}
@@ -7116,7 +7257,10 @@ class ResourceTestingContext:
         token.cancel()
 
     def wait_for_completion(self, *, timeout: int | None = None) -> bool:
-        """Waits until every replica of this resource has reached an authoritative terminal outcome."""
+        """Waits until every replica of this resource has reached an authoritative terminal outcome.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
@@ -7127,7 +7271,10 @@ class ResourceTestingContext:
         return result
 
     def publish_result(self, result: TestResult) -> None:
-        """Publishes an observed test result for this resource."""
+        """Publishes an observed test result for this resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
         rpc_args['result'] = result
         self._client.invoke_capability(
@@ -7422,7 +7569,10 @@ class TestingContext:
 
     @_cached_property
     def output_path(self) -> str:
-        """Gets the absolute host path to the unique output directory for this invocation."""
+        """Gets the absolute host path to the unique output directory for this invocation.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/TestingContext.outputPath',
             {'context': self._handle}
@@ -7724,7 +7874,10 @@ class AbstractResource(abc.ABC):
 
     @abc.abstractmethod
     def with_container_registry(self, registry: AbstractResource) -> typing.Self:
-        """Configures the resource to use the specified container registry for container image operations."""
+        """Configures the resource to use the specified container registry for container image operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_dockerfile_base_image(self, *, build_image: str | None = None, runtime_image: str | None = None) -> typing.Self:
@@ -7800,11 +7953,17 @@ class AbstractResource(abc.ABC):
 
     @abc.abstractmethod
     def with_process_command_factory(self, command_name: str, display_name: str, create_process_spec: typing.Callable[[ExecuteCommandContext], ProcessCommandSpecExportData], *, options: ProcessCommandResultExportOptions | None = None) -> typing.Self:
-        """Adds a command to the resource that starts a local process created by a callback when invoked."""
+        """Adds a command to the resource that starts a local process created by a callback when invoked.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def subscribe_https_endpoints_update(self, callback: typing.Callable[[HttpsEndpointUpdateCallbackContext], None]) -> typing.Self:
-        """Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup."""
+        """Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_relationship(self, resource_builder: AbstractResource, type: str) -> typing.Self:
@@ -7840,15 +7999,24 @@ class AbstractResource(abc.ABC):
 
     @abc.abstractmethod
     def with_trait(self, name: str, value: str) -> typing.Self:
-        """Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values."""
+        """Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_tags(self, tags: typing.Iterable[str]) -> typing.Self:
-        """Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags."""
+        """Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_display_order(self, order: int) -> typing.Self:
-        """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
+        """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_terminal(self, *, configure: typing.Callable[[TerminalOptions], None] | None = None) -> typing.Self:
@@ -7856,11 +8024,17 @@ class AbstractResource(abc.ABC):
 
     @abc.abstractmethod
     def with_testing(self, *, callback: typing.Callable[[ResourceTestingContext], None] | None = None) -> typing.Self:
-        """Marks a resource for testing with an optional runtime result collector."""
+        """Marks a resource for testing with an optional runtime result collector.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_testing_timeout(self, timeout: float) -> typing.Self:
-        """Configures the runtime result collector deadline for an existing test resource."""
+        """Configures the runtime result collector deadline for an existing test resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_pipeline_step_factory(self, step_name: str, callback: typing.Callable[[PipelineStepContext], None], *, depends_on: typing.Iterable[str] | None = None, required_by: typing.Iterable[str] | None = None, tags: typing.Iterable[str] | None = None, description: str | None = None) -> typing.Self:
@@ -7896,7 +8070,10 @@ class AbstractResource(abc.ABC):
 
     @abc.abstractmethod
     def with_container_build_options(self, callback: typing.Callable[[ContainerBuildOptionsCallbackContext], None]) -> typing.Self:
-        """Configures container build options for a compute resource using an async callback."""
+        """Configures container build options for a compute resource using an async callback.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_optional_string(self, *, value: str | None = None, enabled: bool = True) -> typing.Self:
@@ -7984,15 +8161,24 @@ class AbstractComputeResource(AbstractResource):
 
     @abc.abstractmethod
     def with_image_push_options(self, callback: typing.Callable[[ContainerImagePushOptionsCallbackContext], None]) -> typing.Self:
-        """Adds an asynchronous callback to configure container image push options for the resource."""
+        """Adds an asynchronous callback to configure container image push options for the resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_remote_image_name(self, remote_image_name: str) -> typing.Self:
-        """Sets the remote image name (without registry endpoint or tag) for container push operations."""
+        """Sets the remote image name (without registry endpoint or tag) for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def with_remote_image_tag(self, remote_image_tag: str) -> typing.Self:
-        """Sets the remote image tag for container push operations."""
+        """Sets the remote image tag for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
 
 class AbstractContainerFilesDestinationResource(AbstractResource):
@@ -8168,7 +8354,10 @@ class AbstractResourceWithEnvironment(AbstractResource):
 
     @abc.abstractmethod
     def with_https_certificate_config(self, callback: typing.Callable[[HttpsCertificateConfigurationCallbackAnnotationContext], None]) -> typing.Self:
-        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication."""
+        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
 
     @abc.abstractmethod
     def test_with_env_callback(self, callback: typing.Callable[[TestEnvironmentContext], None]) -> typing.Self:
@@ -8314,7 +8503,10 @@ class _BaseResource(AbstractResource):
         return self._handle
 
     def with_container_registry(self, registry: AbstractResource) -> typing.Self:
-        """Configures the resource to use the specified container registry for container image operations."""
+        """Configures the resource to use the specified container registry for container image operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['registry'] = registry
         result = self._client.invoke_capability(
@@ -8534,7 +8726,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_process_command_factory(self, command_name: str, display_name: str, create_process_spec: typing.Callable[[ExecuteCommandContext], ProcessCommandSpecExportData], *, options: ProcessCommandResultExportOptions | None = None) -> typing.Self:
-        """Adds a command to the resource that starts a local process created by a callback when invoked."""
+        """Adds a command to the resource that starts a local process created by a callback when invoked.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['commandName'] = command_name
         rpc_args['displayName'] = display_name
@@ -8549,7 +8744,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def subscribe_https_endpoints_update(self, callback: typing.Callable[[HttpsEndpointUpdateCallbackContext], None]) -> typing.Self:
-        """Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup."""
+        """Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsEndpointUpdateCallbackContext",))
         result = self._client.invoke_capability(
@@ -8652,7 +8850,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_trait(self, name: str, value: str) -> typing.Self:
-        """Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values."""
+        """Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['name'] = name
         rpc_args['value'] = value
@@ -8664,7 +8865,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_tags(self, tags: typing.Iterable[str]) -> typing.Self:
-        """Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags."""
+        """Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['tags'] = tags
         result = self._client.invoke_capability(
@@ -8675,7 +8879,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_display_order(self, order: int) -> typing.Self:
-        """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
+        """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['order'] = order
         result = self._client.invoke_capability(
@@ -8698,7 +8905,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_testing(self, *, callback: typing.Callable[[ResourceTestingContext], None] | None = None) -> typing.Self:
-        """Marks a resource for testing with an optional runtime result collector."""
+        """Marks a resource for testing with an optional runtime result collector.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         if callback is not None:
             rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext",))
@@ -8710,7 +8920,10 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_testing_timeout(self, timeout: float) -> typing.Self:
-        """Configures the runtime result collector deadline for an existing test resource."""
+        """Configures the runtime result collector deadline for an existing test resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['timeout'] = timeout
         result = self._client.invoke_capability(
@@ -8814,7 +9027,10 @@ class _BaseResource(AbstractResource):
         return typing.cast(AbstractExecutionConfigurationBuilder, result)
 
     def with_container_build_options(self, callback: typing.Callable[[ContainerBuildOptionsCallbackContext], None]) -> typing.Self:
-        """Configures container build options for a compute resource using an async callback."""
+        """Configures container build options for a compute resource using an async callback.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerBuildOptionsCallbackContext",))
         result = self._client.invoke_capability(
@@ -10276,7 +10492,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         return self
 
     def with_https_certificate_config(self, callback: typing.Callable[[HttpsCertificateConfigurationCallbackAnnotationContext], None]) -> typing.Self:
-        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication."""
+        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsCertificateConfigurationCallbackAnnotationContext",))
         result = self._client.invoke_capability(
@@ -10323,7 +10542,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         return self
 
     def with_image_push_options(self, callback: typing.Callable[[ContainerImagePushOptionsCallbackContext], None]) -> typing.Self:
-        """Adds an asynchronous callback to configure container image push options for the resource."""
+        """Adds an asynchronous callback to configure container image push options for the resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImagePushOptionsCallbackContext",))
         result = self._client.invoke_capability(
@@ -10334,7 +10556,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         return self
 
     def with_remote_image_name(self, remote_image_name: str) -> typing.Self:
-        """Sets the remote image name (without registry endpoint or tag) for container push operations."""
+        """Sets the remote image name (without registry endpoint or tag) for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['remoteImageName'] = remote_image_name
         result = self._client.invoke_capability(
@@ -10345,7 +10570,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         return self
 
     def with_remote_image_tag(self, remote_image_tag: str) -> typing.Self:
-        """Sets the remote image tag for container push operations."""
+        """Sets the remote image tag for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['remoteImageTag'] = remote_image_tag
         result = self._client.invoke_capability(
@@ -11464,7 +11692,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
         return self
 
     def with_https_certificate_config(self, callback: typing.Callable[[HttpsCertificateConfigurationCallbackAnnotationContext], None]) -> typing.Self:
-        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication."""
+        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsCertificateConfigurationCallbackAnnotationContext",))
         result = self._client.invoke_capability(
@@ -11511,7 +11742,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
         return self
 
     def with_image_push_options(self, callback: typing.Callable[[ContainerImagePushOptionsCallbackContext], None]) -> typing.Self:
-        """Adds an asynchronous callback to configure container image push options for the resource."""
+        """Adds an asynchronous callback to configure container image push options for the resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImagePushOptionsCallbackContext",))
         result = self._client.invoke_capability(
@@ -11522,7 +11756,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
         return self
 
     def with_remote_image_name(self, remote_image_name: str) -> typing.Self:
-        """Sets the remote image name (without registry endpoint or tag) for container push operations."""
+        """Sets the remote image name (without registry endpoint or tag) for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['remoteImageName'] = remote_image_name
         result = self._client.invoke_capability(
@@ -11533,7 +11770,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
         return self
 
     def with_remote_image_tag(self, remote_image_tag: str) -> typing.Self:
-        """Sets the remote image tag for container push operations."""
+        """Sets the remote image tag for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['remoteImageTag'] = remote_image_tag
         result = self._client.invoke_capability(
@@ -12507,7 +12747,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
         return self
 
     def with_https_certificate_config(self, callback: typing.Callable[[HttpsCertificateConfigurationCallbackAnnotationContext], None]) -> typing.Self:
-        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication."""
+        """Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsCertificateConfigurationCallbackAnnotationContext",))
         result = self._client.invoke_capability(
@@ -12570,7 +12813,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
         return self
 
     def with_image_push_options(self, callback: typing.Callable[[ContainerImagePushOptionsCallbackContext], None]) -> typing.Self:
-        """Adds an asynchronous callback to configure container image push options for the resource."""
+        """Adds an asynchronous callback to configure container image push options for the resource.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImagePushOptionsCallbackContext",))
         result = self._client.invoke_capability(
@@ -12581,7 +12827,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
         return self
 
     def with_remote_image_name(self, remote_image_name: str) -> typing.Self:
-        """Sets the remote image name (without registry endpoint or tag) for container push operations."""
+        """Sets the remote image name (without registry endpoint or tag) for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['remoteImageName'] = remote_image_name
         result = self._client.invoke_capability(
@@ -12592,7 +12841,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
         return self
 
     def with_remote_image_tag(self, remote_image_tag: str) -> typing.Self:
-        """Sets the remote image tag for container push operations."""
+        """Sets the remote image tag for container push operations.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['remoteImageTag'] = remote_image_tag
         result = self._client.invoke_capability(
@@ -13083,7 +13335,10 @@ class DotnetToolResource(ExecutableResource):
         return "DotnetToolResource(handle={self._handle.handle_id})"
 
     def with_tool_package(self, package_id: str) -> typing.Self:
-        """Sets the package identifier for the tool configuration associated with the resource builder."""
+        """Sets the package identifier for the tool configuration associated with the resource builder.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['packageId'] = package_id
         result = self._client.invoke_capability(
@@ -13094,7 +13349,10 @@ class DotnetToolResource(ExecutableResource):
         return self
 
     def with_tool_version(self, version: str) -> typing.Self:
-        """Sets the package version for a tool to use."""
+        """Sets the package version for a tool to use.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['version'] = version
         result = self._client.invoke_capability(
@@ -13105,7 +13363,10 @@ class DotnetToolResource(ExecutableResource):
         return self
 
     def with_tool_prerelease(self) -> typing.Self:
-        """Allows prerelease versions of the tool to be used"""
+        """Allows prerelease versions of the tool to be used
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
             'Aspire.Hosting/withToolPrerelease',
@@ -13115,7 +13376,10 @@ class DotnetToolResource(ExecutableResource):
         return self
 
     def with_tool_source(self, source: str) -> typing.Self:
-        """Adds a NuGet package source for tool acquisition."""
+        """Adds a NuGet package source for tool acquisition.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['source'] = source
         result = self._client.invoke_capability(
@@ -13126,7 +13390,10 @@ class DotnetToolResource(ExecutableResource):
         return self
 
     def with_tool_ignore_existing_feeds(self) -> typing.Self:
-        """Configures the tool to use only the specified package sources, ignoring existing NuGet configuration."""
+        """Configures the tool to use only the specified package sources, ignoring existing NuGet configuration.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
             'Aspire.Hosting/withToolIgnoreExistingFeeds',
@@ -13136,7 +13403,10 @@ class DotnetToolResource(ExecutableResource):
         return self
 
     def with_tool_ignore_failed_sources(self) -> typing.Self:
-        """Configures the resource to treat package source failures as warnings."""
+        """Configures the resource to treat package source failures as warnings.
+
+        Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+        """
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
             'Aspire.Hosting/withToolIgnoreFailedSources',

@@ -2302,7 +2302,11 @@ public class CSharpAppResource extends ProjectResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -2311,6 +2315,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -2322,6 +2331,7 @@ public class CSharpAppResource extends ProjectResource {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public CSharpAppResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -2347,6 +2357,7 @@ public class CSharpAppResource extends ProjectResource {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public CSharpAppResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -2365,6 +2376,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public CSharpAppResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -2397,6 +2409,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Publishes a project as a Docker file with optional container configuration */
     public CSharpAppResource publishAsDockerFile() {
         return publishAsDockerFile(null);
     }
@@ -2419,6 +2432,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public CSharpAppResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -2435,6 +2449,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public CSharpAppResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -2483,6 +2498,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public CSharpAppResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -2496,38 +2512,47 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public CSharpAppResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -2633,34 +2658,42 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -2673,6 +2706,7 @@ public class CSharpAppResource extends ProjectResource {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public CSharpAppResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -2695,6 +2729,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public CSharpAppResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -2728,6 +2763,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public CSharpAppResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -2763,6 +2799,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public CSharpAppResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -2804,6 +2841,7 @@ public class CSharpAppResource extends ProjectResource {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public CSharpAppResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -2859,6 +2897,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public CSharpAppResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -2896,6 +2935,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public CSharpAppResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -2966,14 +3006,17 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public CSharpAppResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public CSharpAppResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public CSharpAppResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -3019,6 +3062,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Configures the resource to copy container files from the specified source resource during publishing. */
     public CSharpAppResource publishWithContainerFiles(ResourceBuilderBase source, String destinationPath) {
         return publishWithContainerFiles(new IResourceWithContainerFiles(source.getHandle(), source.getClient()), destinationPath);
     }
@@ -3031,10 +3075,12 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public CSharpAppResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public CSharpAppResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -3051,14 +3097,17 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public CSharpAppResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public CSharpAppResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public CSharpAppResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -3075,6 +3124,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Waits for another resource to start */
     public CSharpAppResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -3087,10 +3137,12 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public CSharpAppResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public CSharpAppResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -3107,6 +3159,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public CSharpAppResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -3128,6 +3181,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public CSharpAppResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -3149,6 +3203,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds a resource command */
     public CSharpAppResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -3184,11 +3239,20 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3208,6 +3272,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public CSharpAppResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -3243,6 +3308,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public CSharpAppResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -3259,6 +3325,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public CSharpAppResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -3282,7 +3349,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3300,7 +3371,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3328,6 +3403,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public CSharpAppResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -3341,6 +3417,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Sets the parent relationship */
     public CSharpAppResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -3354,6 +3431,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Sets a child relationship */
     public CSharpAppResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -3367,6 +3445,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public CSharpAppResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -3392,6 +3471,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public CSharpAppResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -3408,6 +3488,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public CSharpAppResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -3465,6 +3546,7 @@ public class CSharpAppResource extends ProjectResource {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public CSharpAppResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -3483,7 +3565,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3501,7 +3587,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3510,7 +3600,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3519,7 +3613,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3529,7 +3627,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3538,7 +3640,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3547,6 +3653,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public CSharpAppResource withTerminal() {
         return withTerminal(null);
     }
@@ -3569,11 +3676,20 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3591,7 +3707,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3609,6 +3729,7 @@ public class CSharpAppResource extends ProjectResource {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public CSharpAppResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -3662,6 +3783,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds a volume to a project resource. */
     public CSharpAppResource withVolume(String target, String name, String env) {
         return withVolume(target, name, env, null);
     }
@@ -3795,7 +3917,11 @@ public class CSharpAppResource extends ProjectResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3820,6 +3946,7 @@ public class CSharpAppResource extends ProjectResource {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public CSharpAppResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -3892,6 +4019,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Configures with optional callback */
     public CSharpAppResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -3956,6 +4084,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public CSharpAppResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -3969,18 +4098,22 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public CSharpAppResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public CSharpAppResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public CSharpAppResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public CSharpAppResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -4077,6 +4210,7 @@ public class CSharpAppResource extends ProjectResource {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public CSharpAppResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -4103,6 +4237,7 @@ public class CSharpAppResource extends ProjectResource {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public CSharpAppResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -4497,34 +4632,42 @@ public class CommandLineArgsEditor extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting.ApplicationModel/clear", reqArgs);
     }
 
+    /** Adds a command-line argument. */
     public void add(String value) {
         add(AspireUnion.of(value));
     }
 
+    /** Adds a command-line argument. */
     public void add(ReferenceExpression value) {
         add(AspireUnion.of(value));
     }
 
+    /** Adds a command-line argument. */
     public void add(EndpointReference value) {
         add(AspireUnion.of(value));
     }
 
+    /** Adds a command-line argument. */
     public void add(ParameterResource value) {
         add(AspireUnion.of(value));
     }
 
+    /** Adds a command-line argument. */
     public void add(IResourceWithConnectionString value) {
         add(AspireUnion.of(value));
     }
 
+    /** Adds a command-line argument. */
     public void add(ResourceBuilderBase value) {
         add(new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Adds a command-line argument. */
     public void add(IExpressionValue value) {
         add(AspireUnion.of(value));
     }
 
+    /** Adds a command-line argument. */
     public void add(HandleWrapperBase value) {
         add(new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -4905,7 +5048,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the resource being built. */
+    /**
+     * Gets the resource being built.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4913,7 +5060,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (IResource) result;
     }
 
-    /** Gets the service provider. */
+    /**
+     * Gets the service provider.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IServiceProvider services() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4921,7 +5072,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (IServiceProvider) result;
     }
 
-    /** Gets the logger instance. */
+    /**
+     * Gets the logger instance.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ILogger logger() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4929,7 +5084,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ILogger) result;
     }
 
-    /** Gets the cancellation token. */
+    /**
+     * Gets the cancellation token.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4937,7 +5096,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (CancellationToken) result;
     }
 
-    /** Gets the distributed application execution context. */
+    /**
+     * Gets the distributed application execution context.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DistributedApplicationExecutionContext executionContext() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4945,7 +5108,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (DistributedApplicationExecutionContext) result;
     }
 
-    /** Gets or sets the destination for the container image. */
+    /**
+     * Gets or sets the destination for the container image.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImageDestination destination() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4953,7 +5120,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : ContainerImageDestination.fromValue((String) result);
     }
 
-    /** Sets the Destination property */
+    /**
+     * Sets the Destination property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setDestination(ContainerImageDestination value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4962,7 +5133,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the output path for the container archive. */
+    /**
+     * Gets or sets the output path for the container archive.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String outputPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4970,7 +5145,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the OutputPath property */
+    /**
+     * Sets the OutputPath property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setOutputPath(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4979,7 +5158,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the container image format. */
+    /**
+     * Gets or sets the container image format.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImageFormat imageFormat() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4987,7 +5170,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : ContainerImageFormat.fromValue((String) result);
     }
 
-    /** Sets the ImageFormat property */
+    /**
+     * Sets the ImageFormat property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setImageFormat(ContainerImageFormat value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4996,7 +5183,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the target platform for the container. */
+    /**
+     * Gets or sets the target platform for the container.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerTargetPlatform targetPlatform() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5004,7 +5195,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : ContainerTargetPlatform.fromValue((String) result);
     }
 
-    /** Sets the TargetPlatform property */
+    /**
+     * Sets the TargetPlatform property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setTargetPlatform(ContainerTargetPlatform value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5013,7 +5208,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the local image name for the built container. */
+    /**
+     * Gets or sets the local image name for the built container.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String localImageName() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5021,7 +5220,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the LocalImageName property */
+    /**
+     * Sets the LocalImageName property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setLocalImageName(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5030,7 +5233,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the local image tag for the built container. */
+    /**
+     * Gets or sets the local image tag for the built container.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String localImageTag() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5038,7 +5245,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the LocalImageTag property */
+    /**
+     * Sets the LocalImageTag property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setLocalImageTag(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5091,6 +5302,7 @@ public class ContainerFileSystemCallbackContext extends HandleWrapperBase {
         return createFileImpl(name, contents, sourcePath, owner, group, mode, continueOnError);
     }
 
+    /** Creates a container file entry with inline contents or a host source path. */
     public ContainerFileSystemItem createFile(String name) {
         return createFile(name, null);
     }
@@ -5133,6 +5345,7 @@ public class ContainerFileSystemCallbackContext extends HandleWrapperBase {
         return createCertificateFileImpl(name, contents, sourcePath, owner, group, mode, continueOnError);
     }
 
+    /** Creates a PEM container certificate file entry with the OpenSSL subject-hash symlink. */
     public ContainerFileSystemItem createCertificateFile(String name) {
         return createCertificateFile(name, null);
     }
@@ -5172,6 +5385,7 @@ public class ContainerFileSystemCallbackContext extends HandleWrapperBase {
         return createDirectoryImpl(name, entries, owner, group, mode);
     }
 
+    /** Creates a container directory entry containing the specified child entries. */
     public ContainerFileSystemItem createDirectory(String name, ContainerFileSystemItem[] entries) {
         return createDirectory(name, entries, null);
     }
@@ -5323,7 +5537,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets or sets the remote image name (repository path without registry endpoint or tag). */
+    /**
+     * Gets or sets the remote image name (repository path without registry endpoint or tag).
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String remoteImageName() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5331,7 +5549,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the RemoteImageName property */
+    /**
+     * Sets the RemoteImageName property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImagePushOptions setRemoteImageName(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5340,7 +5562,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         return (ContainerImagePushOptions) result;
     }
 
-    /** Gets or sets the remote image tag. */
+    /**
+     * Gets or sets the remote image tag.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String remoteImageTag() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5348,7 +5574,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the RemoteImageTag property */
+    /**
+     * Sets the RemoteImageTag property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImagePushOptions setRemoteImageTag(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5374,7 +5604,11 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         super(handle, client);
     }
 
-    /** Gets the resource being configured for container image push operations. */
+    /**
+     * Gets the resource being configured for container image push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5382,7 +5616,11 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         return (IResource) result;
     }
 
-    /** Gets the cancellation token to observe while configuring image push options. */
+    /**
+     * Gets the cancellation token to observe while configuring image push options.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5390,7 +5628,11 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         return (CancellationToken) result;
     }
 
-    /** Gets the container image push options that can be modified by the callback. */
+    /**
+     * Gets the container image push options that can be modified by the callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImagePushOptions options() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5584,7 +5826,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -5593,6 +5839,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -5604,6 +5855,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public ContainerRegistryResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -5622,6 +5874,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public ContainerRegistryResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -5638,6 +5891,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public ContainerRegistryResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -5686,6 +5940,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public ContainerRegistryResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -5745,14 +6000,17 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public ContainerRegistryResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ContainerRegistryResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ContainerRegistryResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -5813,6 +6071,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource command */
     public ContainerRegistryResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -5848,11 +6107,20 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -5872,7 +6140,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -5900,6 +6172,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public ContainerRegistryResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -5913,6 +6186,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the parent relationship */
     public ContainerRegistryResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -5926,6 +6200,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets a child relationship */
     public ContainerRegistryResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -5939,6 +6214,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public ContainerRegistryResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -5978,6 +6254,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public ContainerRegistryResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -5996,7 +6273,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6006,7 +6287,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6015,7 +6300,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6024,6 +6313,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public ContainerRegistryResource withTerminal() {
         return withTerminal(null);
     }
@@ -6046,11 +6336,20 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6068,7 +6367,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6086,6 +6389,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public ContainerRegistryResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -6227,7 +6531,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6252,6 +6560,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public ContainerRegistryResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -6306,6 +6615,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public ContainerRegistryResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -6370,6 +6680,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public ContainerRegistryResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -6383,18 +6694,22 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public ContainerRegistryResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ContainerRegistryResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ContainerRegistryResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ContainerRegistryResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -6482,6 +6797,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public ContainerRegistryResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -6508,6 +6824,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public ContainerRegistryResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -6571,7 +6888,11 @@ public class ContainerResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6580,10 +6901,16 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
 
+    /** Adds a bind mount to a container resource. */
     public ContainerResource withBindMount(String source, String target) {
         return withBindMount(source, target, null);
     }
@@ -6628,6 +6955,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Allows overriding the image on a container. */
     public ContainerResource withImage(String image) {
         return withImage(image, null);
     }
@@ -6695,6 +7023,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withDockerfileImpl(contextPath, dockerfilePath, stage);
     }
 
+    /** Causes Aspire to build the specified container image from a Dockerfile. */
     public ContainerResource withDockerfile(String contextPath) {
         return withDockerfile(contextPath, null);
     }
@@ -6714,6 +7043,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Builds the specified container image from a Dockerfile generated by an asynchronous factory function. */
     public ContainerResource withDockerfileFactory(String contextPath, AspireFunc1<DockerfileFactoryContext, String> dockerfileFactory) {
         return withDockerfileFactory(contextPath, dockerfileFactory, null);
     }
@@ -6746,10 +7076,12 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public ContainerResource withBuildArg(String name, String value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public ContainerResource withBuildArg(String name, ParameterResource value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
@@ -6782,6 +7114,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withContainerCertificatePathsImpl(customCertificatesDestination, defaultCertificateBundlePaths, defaultCertificateDirectoryPaths);
     }
 
+    /** Adds container certificate path overrides used for certificate trust at run time. */
     public ContainerResource withContainerCertificatePaths() {
         return withContainerCertificatePaths(null);
     }
@@ -6803,6 +7136,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Creates or updates files and folders in a container by copying them from a source path on the host. */
     public ContainerResource withContainerFiles(String destinationPath, String sourcePath) {
         return withContainerFiles(destinationPath, sourcePath, null);
     }
@@ -6820,6 +7154,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Creates or updates files and/or folders at the destination path in the container using entries produced by a callback. */
     public ContainerResource withContainerFilesCallback(String destinationPath, AspireFunc2<ContainerFileSystemCallbackContext, CancellationToken, ContainerFileSystemItem[]> callback) {
         return withContainerFilesCallback(destinationPath, callback, null);
     }
@@ -6844,6 +7179,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures the resource to use a programmatically generated Dockerfile */
     public ContainerResource withDockerfileBuilder(String contextPath, AspireAction1<DockerfileBuilderCallbackContext> callback) {
         return withDockerfileBuilder(contextPath, callback, null);
     }
@@ -6877,6 +7213,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public ContainerResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -6911,6 +7248,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public ContainerResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -6929,6 +7267,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public ContainerResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -6952,6 +7291,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public ContainerResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -6968,6 +7308,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public ContainerResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -7016,6 +7357,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public ContainerResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -7029,38 +7371,47 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ContainerResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -7166,34 +7517,42 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -7206,6 +7565,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public ContainerResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -7228,6 +7588,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public ContainerResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -7261,6 +7622,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public ContainerResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -7296,6 +7658,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public ContainerResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -7337,6 +7700,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public ContainerResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -7392,6 +7756,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public ContainerResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -7429,6 +7794,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public ContainerResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -7499,14 +7865,17 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public ContainerResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ContainerResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ContainerResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -7550,10 +7919,12 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public ContainerResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public ContainerResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -7570,14 +7941,17 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public ContainerResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public ContainerResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public ContainerResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -7594,6 +7968,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to start */
     public ContainerResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -7606,10 +7981,12 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ContainerResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ContainerResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -7626,6 +8003,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ContainerResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -7647,6 +8025,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public ContainerResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -7668,6 +8047,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource command */
     public ContainerResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -7703,11 +8083,20 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -7727,6 +8116,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public ContainerResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -7762,6 +8152,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public ContainerResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -7778,6 +8169,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public ContainerResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -7801,7 +8193,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -7819,7 +8215,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -7847,6 +8247,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public ContainerResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -7860,6 +8261,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the parent relationship */
     public ContainerResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -7873,6 +8275,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets a child relationship */
     public ContainerResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -7886,6 +8289,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public ContainerResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -7911,6 +8315,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public ContainerResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -7927,6 +8332,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public ContainerResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -7984,6 +8390,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public ContainerResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -8002,7 +8409,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8020,7 +8431,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8029,7 +8444,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8038,7 +8457,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8048,7 +8471,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8057,7 +8484,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8066,6 +8497,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public ContainerResource withTerminal() {
         return withTerminal(null);
     }
@@ -8088,11 +8520,20 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8110,7 +8551,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8128,6 +8573,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public ContainerResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -8188,6 +8634,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withVolumeImpl(target, name, isReadOnly);
     }
 
+    /** Adds a volume to a container resource. */
     public ContainerResource withVolume(String target) {
         return withVolume(target, null);
     }
@@ -8313,7 +8760,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8338,6 +8789,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public ContainerResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -8410,6 +8862,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public ContainerResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -8474,6 +8927,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public ContainerResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -8487,18 +8941,22 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public ContainerResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ContainerResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ContainerResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ContainerResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -8595,6 +9053,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public ContainerResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -8621,6 +9080,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public ContainerResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -9048,6 +9508,7 @@ public class DistributedApplication extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Runs the distributed application */
     public void run() {
         run(null);
     }
@@ -9137,7 +9598,11 @@ public class DistributedApplicationExecutionContext extends HandleWrapperBase {
         return DistributedApplicationOperation.fromValue((String) result);
     }
 
-    /** Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value. */
+    /**
+     * Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public RunConfiguration runConfiguration() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -9283,6 +9748,7 @@ public class DockerfileBuilder extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Adds a global ARG statement to the Dockerfile */
     public DockerfileBuilder arg(String name) {
         return arg(name, null);
     }
@@ -9299,6 +9765,7 @@ public class DockerfileBuilder extends HandleWrapperBase {
         return (DockerfileBuilder) result;
     }
 
+    /** Adds a FROM statement to start a Dockerfile stage */
     public DockerfileStage from(String image) {
         return from(image, null);
     }
@@ -9315,10 +9782,12 @@ public class DockerfileBuilder extends HandleWrapperBase {
         return (DockerfileStage) result;
     }
 
+    /** Adds Dockerfile stages for published container files */
     public DockerfileBuilder addContainerFilesStages(IResource resource) {
         return addContainerFilesStages(resource, null);
     }
 
+    /** Adds Dockerfile stages for published container files */
     public DockerfileBuilder addContainerFilesStages(ResourceBuilderBase resource) {
         return addContainerFilesStages(new IResource(resource.getHandle(), resource.getClient()));
     }
@@ -9335,14 +9804,17 @@ public class DockerfileBuilder extends HandleWrapperBase {
         return (DockerfileBuilder) result;
     }
 
+    /** Adds Dockerfile stages for published container files */
     public DockerfileBuilder addContainerFilesStages(ResourceBuilderBase resource, ILogger logger) {
         return addContainerFilesStages(new IResource(resource.getHandle(), resource.getClient()), logger);
     }
 
+    /** Adds Dockerfile stages for published container files */
     public DockerfileBuilder addContainerFilesStages(IResource resource, HandleWrapperBase logger) {
         return addContainerFilesStages(resource, new ILogger(logger.getHandle(), logger.getClient()));
     }
 
+    /** Adds Dockerfile stages for published container files */
     public DockerfileBuilder addContainerFilesStages(ResourceBuilderBase resource, HandleWrapperBase logger) {
         return addContainerFilesStages(new IResource(resource.getHandle(), resource.getClient()), new ILogger(logger.getHandle(), logger.getClient()));
     }
@@ -9438,6 +9910,7 @@ public class DockerfileStage extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Adds an ARG statement to a Dockerfile stage */
     public DockerfileStage arg(String name) {
         return arg(name, null);
     }
@@ -9472,6 +9945,7 @@ public class DockerfileStage extends HandleWrapperBase {
         return (DockerfileStage) result;
     }
 
+    /** Adds a COPY statement to a Dockerfile stage */
     public DockerfileStage copy(String source, String destination) {
         return copy(source, destination, null);
     }
@@ -9489,6 +9963,7 @@ public class DockerfileStage extends HandleWrapperBase {
         return (DockerfileStage) result;
     }
 
+    /** Adds a COPY --from statement to a Dockerfile stage */
     public DockerfileStage copyFrom(String from, String source, String destination) {
         return copyFrom(from, source, destination, null);
     }
@@ -9580,10 +10055,12 @@ public class DockerfileStage extends HandleWrapperBase {
         return (DockerfileStage) result;
     }
 
+    /** Adds COPY --from statements for published container files */
     public DockerfileStage addContainerFiles(IResource resource, String rootDestinationPath) {
         return addContainerFiles(resource, rootDestinationPath, null);
     }
 
+    /** Adds COPY --from statements for published container files */
     public DockerfileStage addContainerFiles(ResourceBuilderBase resource, String rootDestinationPath) {
         return addContainerFiles(new IResource(resource.getHandle(), resource.getClient()), rootDestinationPath);
     }
@@ -9601,14 +10078,17 @@ public class DockerfileStage extends HandleWrapperBase {
         return (DockerfileStage) result;
     }
 
+    /** Adds COPY --from statements for published container files */
     public DockerfileStage addContainerFiles(ResourceBuilderBase resource, String rootDestinationPath, ILogger logger) {
         return addContainerFiles(new IResource(resource.getHandle(), resource.getClient()), rootDestinationPath, logger);
     }
 
+    /** Adds COPY --from statements for published container files */
     public DockerfileStage addContainerFiles(IResource resource, String rootDestinationPath, HandleWrapperBase logger) {
         return addContainerFiles(resource, rootDestinationPath, new ILogger(logger.getHandle(), logger.getClient()));
     }
 
+    /** Adds COPY --from statements for published container files */
     public DockerfileStage addContainerFiles(ResourceBuilderBase resource, String rootDestinationPath, HandleWrapperBase logger) {
         return addContainerFiles(new IResource(resource.getHandle(), resource.getClient()), rootDestinationPath, new ILogger(logger.getHandle(), logger.getClient()));
     }
@@ -9631,7 +10111,11 @@ public class DotnetToolResource extends ExecutableResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9640,6 +10124,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -9651,6 +10140,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public DotnetToolResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -9669,7 +10159,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the package identifier for the tool configuration associated with the resource builder. */
+    /**
+     * Sets the package identifier for the tool configuration associated with the resource builder.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolPackage(String packageId) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9678,7 +10172,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the package version for a tool to use. */
+    /**
+     * Sets the package version for a tool to use.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolVersion(String version) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9687,7 +10185,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Allows prerelease versions of the tool to be used */
+    /**
+     * Allows prerelease versions of the tool to be used
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolPrerelease() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9695,7 +10197,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a NuGet package source for tool acquisition. */
+    /**
+     * Adds a NuGet package source for tool acquisition.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolSource(String source) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9704,7 +10210,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Configures the tool to use only the specified package sources, ignoring existing NuGet configuration. */
+    /**
+     * Configures the tool to use only the specified package sources, ignoring existing NuGet configuration.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolIgnoreExistingFeeds() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9712,7 +10222,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Configures the resource to treat package source failures as warnings. */
+    /**
+     * Configures the resource to treat package source failures as warnings.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolIgnoreFailedSources() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9763,6 +10277,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public DotnetToolResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -9781,6 +10296,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public DotnetToolResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -9796,6 +10312,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public DotnetToolResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -9812,6 +10329,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public DotnetToolResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -9860,6 +10378,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public DotnetToolResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -9873,38 +10392,47 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public DotnetToolResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -10010,34 +10538,42 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -10050,6 +10586,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public DotnetToolResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -10072,6 +10609,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public DotnetToolResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -10105,6 +10643,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public DotnetToolResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -10140,6 +10679,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public DotnetToolResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -10181,6 +10721,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public DotnetToolResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -10236,6 +10777,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public DotnetToolResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -10273,6 +10815,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public DotnetToolResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -10343,14 +10886,17 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public DotnetToolResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public DotnetToolResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public DotnetToolResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -10394,10 +10940,12 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public DotnetToolResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public DotnetToolResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -10414,14 +10962,17 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public DotnetToolResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public DotnetToolResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public DotnetToolResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -10438,6 +10989,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Waits for another resource to start */
     public DotnetToolResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -10450,10 +11002,12 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public DotnetToolResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public DotnetToolResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -10470,6 +11024,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public DotnetToolResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -10491,6 +11046,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public DotnetToolResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -10512,6 +11068,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds a resource command */
     public DotnetToolResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -10547,11 +11104,20 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10571,6 +11137,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public DotnetToolResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -10606,6 +11173,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public DotnetToolResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -10622,6 +11190,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public DotnetToolResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -10645,7 +11214,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10663,7 +11236,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10691,6 +11268,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public DotnetToolResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -10704,6 +11282,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Sets the parent relationship */
     public DotnetToolResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -10717,6 +11296,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Sets a child relationship */
     public DotnetToolResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -10730,6 +11310,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public DotnetToolResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -10755,6 +11336,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public DotnetToolResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -10766,6 +11348,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withExecutableDebugSupportImpl(launchConfigurationType, scriptPath, runtimeExecutable, launchMethod);
     }
 
+    /** Adds VS Code-compatible debug metadata for an executable resource. */
     public DotnetToolResource withExecutableDebugSupport(String launchConfigurationType, String scriptPath) {
         return withExecutableDebugSupport(launchConfigurationType, scriptPath, null);
     }
@@ -10798,6 +11381,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public DotnetToolResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -10855,6 +11439,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public DotnetToolResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -10873,7 +11458,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10891,7 +11480,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10900,7 +11493,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10909,7 +11506,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10919,7 +11520,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10928,7 +11533,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10937,6 +11546,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public DotnetToolResource withTerminal() {
         return withTerminal(null);
     }
@@ -10959,11 +11569,20 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10981,7 +11600,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10999,6 +11622,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public DotnetToolResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -11052,6 +11676,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds a volume to an executable resource. */
     public DotnetToolResource withVolume(String target, String name, String env) {
         return withVolume(target, name, env, null);
     }
@@ -11176,7 +11801,11 @@ public class DotnetToolResource extends ExecutableResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -11201,6 +11830,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public DotnetToolResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -11273,6 +11903,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Configures with optional callback */
     public DotnetToolResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -11337,6 +11968,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public DotnetToolResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -11350,18 +11982,22 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public DotnetToolResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public DotnetToolResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public DotnetToolResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public DotnetToolResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -11458,6 +12094,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public DotnetToolResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -11484,6 +12121,7 @@ public class DotnetToolResource extends ExecutableResource {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public DotnetToolResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -11754,6 +12392,7 @@ public class EndpointReference extends HandleWrapperBase {
         return (String) result;
     }
 
+    /** Gets the URL of the endpoint asynchronously. Waits for the endpoint to be allocated if necessary. */
     public String getValueAsync() {
         return getValueAsync(null);
     }
@@ -12090,34 +12729,42 @@ public class EnvironmentEditor extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Sets an environment variable. */
     public void set(String name, String value) {
         set(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, ReferenceExpression value) {
         set(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, EndpointReference value) {
         set(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, ParameterResource value) {
         set(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, IResourceWithConnectionString value) {
         set(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, ResourceBuilderBase value) {
         set(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, IExpressionValue value) {
         set(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable. */
     public void set(String name, HandleWrapperBase value) {
         set(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -12254,7 +12901,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -12263,6 +12914,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -12274,6 +12930,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public ExecutableResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -12335,6 +12992,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public ExecutableResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -12353,6 +13011,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public ExecutableResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -12368,6 +13027,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public ExecutableResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -12384,6 +13044,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public ExecutableResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -12432,6 +13093,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public ExecutableResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -12445,38 +13107,47 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ExecutableResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -12582,34 +13253,42 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -12622,6 +13301,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public ExecutableResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -12644,6 +13324,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public ExecutableResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -12677,6 +13358,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public ExecutableResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -12712,6 +13394,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public ExecutableResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -12753,6 +13436,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public ExecutableResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -12808,6 +13492,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public ExecutableResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -12845,6 +13530,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public ExecutableResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -12915,14 +13601,17 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public ExecutableResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ExecutableResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ExecutableResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -12966,10 +13655,12 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public ExecutableResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public ExecutableResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -12986,14 +13677,17 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public ExecutableResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public ExecutableResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public ExecutableResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -13010,6 +13704,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to start */
     public ExecutableResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -13022,10 +13717,12 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ExecutableResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ExecutableResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -13042,6 +13739,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ExecutableResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -13063,6 +13761,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public ExecutableResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -13084,6 +13783,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource command */
     public ExecutableResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -13119,11 +13819,20 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13143,6 +13852,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public ExecutableResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -13178,6 +13888,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public ExecutableResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -13194,6 +13905,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public ExecutableResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -13217,7 +13929,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13235,7 +13951,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13263,6 +13983,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public ExecutableResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -13276,6 +13997,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the parent relationship */
     public ExecutableResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -13289,6 +14011,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets a child relationship */
     public ExecutableResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -13302,6 +14025,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public ExecutableResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -13327,6 +14051,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public ExecutableResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -13338,6 +14063,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withExecutableDebugSupportImpl(launchConfigurationType, scriptPath, runtimeExecutable, launchMethod);
     }
 
+    /** Adds VS Code-compatible debug metadata for an executable resource. */
     public ExecutableResource withExecutableDebugSupport(String launchConfigurationType, String scriptPath) {
         return withExecutableDebugSupport(launchConfigurationType, scriptPath, null);
     }
@@ -13370,6 +14096,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public ExecutableResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -13427,6 +14154,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public ExecutableResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -13445,7 +14173,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13463,7 +14195,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13472,7 +14208,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13481,7 +14221,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13491,7 +14235,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13500,7 +14248,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13509,6 +14261,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public ExecutableResource withTerminal() {
         return withTerminal(null);
     }
@@ -13531,11 +14284,20 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13553,7 +14315,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13571,6 +14337,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public ExecutableResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -13624,6 +14391,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a volume to an executable resource. */
     public ExecutableResource withVolume(String target, String name, String env) {
         return withVolume(target, name, env, null);
     }
@@ -13748,7 +14516,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13773,6 +14545,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public ExecutableResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -13845,6 +14618,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public ExecutableResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -13909,6 +14683,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public ExecutableResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -13922,18 +14697,22 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public ExecutableResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ExecutableResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ExecutableResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ExecutableResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -14030,6 +14809,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public ExecutableResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -14056,6 +14836,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public ExecutableResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -14257,7 +15038,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14266,6 +15051,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -14277,6 +15067,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public ExternalServiceResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -14303,6 +15094,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds an HTTP health check to the external service for polyglot app hosts. */
     public ExternalServiceResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -14324,6 +15116,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public ExternalServiceResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -14340,6 +15133,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public ExternalServiceResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -14388,6 +15182,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public ExternalServiceResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -14447,14 +15242,17 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public ExternalServiceResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ExternalServiceResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ExternalServiceResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -14515,6 +15313,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource command */
     public ExternalServiceResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -14550,11 +15349,20 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14574,7 +15382,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14602,6 +15414,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public ExternalServiceResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -14615,6 +15428,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the parent relationship */
     public ExternalServiceResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -14628,6 +15442,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets a child relationship */
     public ExternalServiceResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -14641,6 +15456,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public ExternalServiceResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -14680,6 +15496,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public ExternalServiceResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -14698,7 +15515,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14708,7 +15529,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14717,7 +15542,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14726,6 +15555,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public ExternalServiceResource withTerminal() {
         return withTerminal(null);
     }
@@ -14748,11 +15578,20 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14770,7 +15609,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14788,6 +15631,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public ExternalServiceResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -14929,7 +15773,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14954,6 +15802,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public ExternalServiceResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -15008,6 +15857,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public ExternalServiceResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -15072,6 +15922,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public ExternalServiceResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -15085,18 +15936,22 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public ExternalServiceResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ExternalServiceResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ExternalServiceResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ExternalServiceResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -15184,6 +16039,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public ExternalServiceResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -15210,6 +16066,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public ExternalServiceResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -15706,7 +16563,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         super(handle, client);
     }
 
-    /** Gets the `DistributedApplicationExecutionContext` for this session. */
+    /**
+     * Gets the `DistributedApplicationExecutionContext` for this session.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DistributedApplicationExecutionContext executionContext() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15714,7 +16575,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (DistributedApplicationExecutionContext) result;
     }
 
-    /** Gets the resource to which the annotation is applied. */
+    /**
+     * Gets the resource to which the annotation is applied.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15722,7 +16587,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (IResource) result;
     }
 
-    /** A value provider that will resolve to a path to the certificate file. */
+    /**
+     * A value provider that will resolve to a path to the certificate file.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression certificatePath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15730,7 +16599,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** A value provider that will resolve to a path to the private key for the certificate. */
+    /**
+     * A value provider that will resolve to a path to the private key for the certificate.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression keyPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15738,7 +16611,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** A value provider that will resolve to a path to the certificate and key concatenated together in PEM format. */
+    /**
+     * A value provider that will resolve to a path to the certificate and key concatenated together in PEM format.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression certificateWithKeyPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15746,7 +16623,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** A value provider that will resolve to a path to a PFX file for the key pair. */
+    /**
+     * A value provider that will resolve to a path to a PFX file for the key pair.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression pfxPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15754,7 +16635,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** Gets the `CancellationToken` that can be used to cancel the operation. */
+    /**
+     * Gets the `CancellationToken` that can be used to cancel the operation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15762,7 +16647,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (CancellationToken) result;
     }
 
-    /** Gets the editor used to manipulate the command-line arguments in polyglot callbacks. */
+    /**
+     * Gets the editor used to manipulate the command-line arguments in polyglot callbacks.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CommandLineArgsEditor arguments() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15770,7 +16659,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (CommandLineArgsEditor) result;
     }
 
-    /** Gets the editor used to set environment variables in polyglot callbacks. */
+    /**
+     * Gets the editor used to set environment variables in polyglot callbacks.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public EnvironmentEditor environment() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15960,7 +16853,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the `IServiceProvider` instance from the application. */
+    /**
+     * Gets the `IServiceProvider` instance from the application.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IServiceProvider services() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15968,7 +16865,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         return (IServiceProvider) result;
     }
 
-    /** Gets the `IResource` that is being configured for HTTPS. */
+    /**
+     * Gets the `IResource` that is being configured for HTTPS.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15976,7 +16877,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         return (IResource) result;
     }
 
-    /** Gets the `DistributedApplicationModel` instance. */
+    /**
+     * Gets the `DistributedApplicationModel` instance.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DistributedApplicationModel model() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15984,7 +16889,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         return (DistributedApplicationModel) result;
     }
 
-    /** Gets the `CancellationToken` for the operation. */
+    /**
+     * Gets the `CancellationToken` for the operation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -16197,27 +17106,56 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, String endpoint, String repository) {
         return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
     }
 
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, String endpoint, ParameterResource repository) {
         return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
     }
 
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, ParameterResource endpoint, String repository) {
         return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
     }
 
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, ParameterResource endpoint, ParameterResource repository) {
         return addContainerRegistry(name, AspireUnion.of(endpoint), AspireUnion.of(repository));
     }
 
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint) {
         return addContainerRegistry(name, endpoint, (AspireUnion) null);
     }
 
-    /** Adds a container registry resource */
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint, AspireUnion repository) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -16230,10 +17168,12 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ContainerRegistryResource) result;
     }
 
+    /** Adds a container resource to the application. */
     public ContainerResource addContainer(String name, String image) {
         return addContainer(name, AspireUnion.of(image));
     }
 
+    /** Adds a container resource to the application. */
     public ContainerResource addContainer(String name, AddContainerOptions image) {
         return addContainer(name, AspireUnion.of(image));
     }
@@ -16255,6 +17195,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return addDockerfileImpl(name, contextPath, dockerfilePath, stage);
     }
 
+    /** Adds a Dockerfile to the application model that can be treated like a container resource. */
     public ContainerResource addDockerfile(String name, String contextPath) {
         return addDockerfile(name, contextPath, null);
     }
@@ -16275,6 +17216,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ContainerResource) result;
     }
 
+    /** Adds a Dockerfile to the application model that can be treated like a container resource, with the Dockerfile content generated by an asynchronous factory function. */
     public ContainerResource addDockerfileFactory(String name, String contextPath, AspireFunc1<DockerfileFactoryContext, String> dockerfileFactory) {
         return addDockerfileFactory(name, contextPath, dockerfileFactory, null);
     }
@@ -16299,6 +17241,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ContainerResource) result;
     }
 
+    /** Adds a container resource built from a programmatically generated Dockerfile */
     public ContainerResource addDockerfileBuilder(String name, String contextPath, AspireAction1<DockerfileBuilderCallbackContext> callback) {
         return addDockerfileBuilder(name, contextPath, callback, null);
     }
@@ -16326,7 +17269,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ContainerResource) result;
     }
 
-    /** Adds a .NET tool resource to the application model. */
+    /**
+     * Adds a .NET tool resource to the application model.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource addDotnetTool(String name, String packageId) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -16348,10 +17295,12 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ExecutableResource) result;
     }
 
+    /** Adds an external service resource */
     public ExternalServiceResource addExternalService(String name, String url) {
         return addExternalService(name, AspireUnion.of(url));
     }
 
+    /** Adds an external service resource */
     public ExternalServiceResource addExternalService(String name, ParameterResource url) {
         return addExternalService(name, AspireUnion.of(url));
     }
@@ -16432,6 +17381,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return addParameterImpl(name, value, publishValueAsDefault, secret, source, sourcePath);
     }
 
+    /** Adds a parameter resource */
     public ParameterResource addParameter(String name) {
         return addParameter(name, null);
     }
@@ -16460,6 +17410,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ParameterResource) result;
     }
 
+    /** Adds a parameter resource to the application, with a value coming from configuration. */
     public ParameterResource addParameterFromConfiguration(String name, String configurationKey) {
         return addParameterFromConfiguration(name, configurationKey, null);
     }
@@ -16484,6 +17435,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return addParameterWithGeneratedValueImpl(name, value, secret, persist);
     }
 
+    /** Adds a parameter with a generated default value */
     public ParameterResource addParameterWithGeneratedValue(String name, GenerateParameterDefault value) {
         return addParameterWithGeneratedValue(name, value, null);
     }
@@ -16504,14 +17456,17 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ParameterResource) result;
     }
 
+    /** Adds a connection string resource */
     public IResourceWithConnectionString addConnectionString(String name, String environmentVariableNameOrExpression) {
         return addConnectionString(name, AspireUnion.of(environmentVariableNameOrExpression));
     }
 
+    /** Adds a connection string resource */
     public IResourceWithConnectionString addConnectionString(String name, ReferenceExpression environmentVariableNameOrExpression) {
         return addConnectionString(name, AspireUnion.of(environmentVariableNameOrExpression));
     }
 
+    /** Adds a connection string resource */
     public IResourceWithConnectionString addConnectionString(String name) {
         return addConnectionString(name, (AspireUnion) null);
     }
@@ -16528,7 +17483,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (IResourceWithConnectionString) result;
     }
 
-    /** Adds an opt-in target that checks for stale generated pipeline output. */
+    /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IDistributedApplicationBuilder withOutputDiffing(WithOutputDiffingOptions optionsBag) {
         var targetStep = optionsBag == null ? null : optionsBag.getTargetStep();
         var diffStepName = optionsBag == null ? null : optionsBag.getDiffStepName();
@@ -16536,11 +17495,20 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return withOutputDiffingImpl(targetStep, diffStepName, description);
     }
 
+    /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IDistributedApplicationBuilder withOutputDiffing() {
         return withOutputDiffing(null);
     }
 
-    /** Adds an opt-in target that checks for stale generated pipeline output. */
+    /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     private IDistributedApplicationBuilder withOutputDiffingImpl(String targetStep, String diffStepName, String description) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -16557,14 +17525,17 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (IDistributedApplicationBuilder) result;
     }
 
+    /** Adds a .NET project resource */
     public ProjectResource addProject(String name, String projectPath, String launchProfileOrOptions) {
         return addProject(name, projectPath, AspireUnion.of(launchProfileOrOptions));
     }
 
+    /** Adds a .NET project resource */
     public ProjectResource addProject(String name, String projectPath, ProjectResourceOptions launchProfileOrOptions) {
         return addProject(name, projectPath, AspireUnion.of(launchProfileOrOptions));
     }
 
+    /** Adds a .NET project resource */
     public ProjectResource addProject(String name, String projectPath) {
         return addProject(name, projectPath, (AspireUnion) null);
     }
@@ -16582,6 +17553,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ProjectResource) result;
     }
 
+    /** Adds a C# application resource */
     public CSharpAppResource addCSharpApp(String name, String path) {
         return addCSharpApp(name, path, null);
     }
@@ -16727,6 +17699,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting/addHealthCheck", reqArgs);
     }
 
+    /** Adds a test Redis resource from ATS documentation. */
     public TestRedisResource addTestRedis(String name) {
         return addTestRedis(name, null);
     }
@@ -16823,6 +17796,7 @@ public class IDistributedApplicationPipeline extends HandleWrapperBase {
         addStepImpl(stepName, callback, dependsOn, requiredBy);
     }
 
+    /** Adds an application-level pipeline step in a TypeScript-friendly shape. */
     public void addStep(String stepName, AspireAction1<PipelineStepContext> callback) {
         addStep(stepName, callback, null);
     }
@@ -16920,6 +17894,7 @@ public class IExecutionConfigurationBuilder extends HandleWrapperBase {
         return buildImpl(executionContext, resourceLogger, cancellationToken);
     }
 
+    /** Builds the execution configuration for the specified builder. */
     public IExecutionConfigurationResult build(DistributedApplicationExecutionContext executionContext) {
         return build(executionContext, null);
     }
@@ -16970,7 +17945,11 @@ public class IExecutionConfigurationBuilder extends HandleWrapperBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Adds a certificate trust configuration gatherer to the builder. */
+    /**
+     * Adds a certificate trust configuration gatherer to the builder.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IExecutionConfigurationBuilder withCertificateTrustConfig(AspireFunc1<CertificateTrustScope, CertificateTrustExecutionConfigurationContext> configContextFactory) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -17165,6 +18144,7 @@ public class IInteractionService extends HandleWrapperBase {
         return promptConfirmationImpl(title, message, options, cancellationToken);
     }
 
+    /** Prompts the user for confirmation with an OK/Cancel dialog. */
     public BoolInteractionResult promptConfirmation(String title, String message) {
         return promptConfirmation(title, message, null);
     }
@@ -17192,6 +18172,7 @@ public class IInteractionService extends HandleWrapperBase {
         return promptMessageBoxImpl(title, message, options, cancellationToken);
     }
 
+    /** Prompts the user with a message box dialog. */
     public BoolInteractionResult promptMessageBox(String title, String message) {
         return promptMessageBox(title, message, null);
     }
@@ -17219,6 +18200,7 @@ public class IInteractionService extends HandleWrapperBase {
         return promptNotificationImpl(title, message, options, cancellationToken);
     }
 
+    /** Prompts the user with a notification. */
     public BoolInteractionResult promptNotification(String title, String message) {
         return promptNotification(title, message, null);
     }
@@ -17246,6 +18228,7 @@ public class IInteractionService extends HandleWrapperBase {
         return promptProgressImpl(message, options, cancellationToken);
     }
 
+    /** Displays a progress dialog with an indeterminate progress indicator. */
     public BoolInteractionResult promptProgress(String message) {
         return promptProgress(message, null);
     }
@@ -17272,14 +18255,17 @@ public class IInteractionService extends HandleWrapperBase {
         return promptInputImpl(title, message, input, options, cancellationToken);
     }
 
+    /** Prompts the user for a single input. */
     public InputInteractionResult promptInput(String title, String message, HandleWrapperBase input, PromptInputOptions options) {
         return promptInput(title, message, new InteractionInputBuilder(input.getHandle(), input.getClient()), options);
     }
 
+    /** Prompts the user for a single input. */
     public InputInteractionResult promptInput(String title, String message, InteractionInputBuilder input) {
         return promptInput(title, message, input, null);
     }
 
+    /** Prompts the user for a single input. */
     public InputInteractionResult promptInput(String title, String message, HandleWrapperBase input) {
         return promptInput(title, message, new InteractionInputBuilder(input.getHandle(), input.getClient()));
     }
@@ -17308,6 +18294,7 @@ public class IInteractionService extends HandleWrapperBase {
         return promptInputsImpl(title, message, inputs, options, cancellationToken);
     }
 
+    /** Prompts the user for multiple inputs. */
     public InputsInteractionResult promptInputs(String title, String message, InteractionInputBuilder[] inputs) {
         return promptInputs(title, message, inputs, null);
     }
@@ -17329,6 +18316,7 @@ public class IInteractionService extends HandleWrapperBase {
         return (InputsInteractionResult) result;
     }
 
+    /** Creates a single-line text input. */
     public InteractionInputBuilder createTextInput(String name) {
         return createTextInput(name, null);
     }
@@ -17345,6 +18333,7 @@ public class IInteractionService extends HandleWrapperBase {
         return (InteractionInputBuilder) result;
     }
 
+    /** Creates a secret (masked) text input. */
     public InteractionInputBuilder createSecretInput(String name) {
         return createSecretInput(name, null);
     }
@@ -17361,6 +18350,7 @@ public class IInteractionService extends HandleWrapperBase {
         return (InteractionInputBuilder) result;
     }
 
+    /** Creates a boolean (checkbox) input. */
     public InteractionInputBuilder createBooleanInput(String name) {
         return createBooleanInput(name, null);
     }
@@ -17377,6 +18367,7 @@ public class IInteractionService extends HandleWrapperBase {
         return (InteractionInputBuilder) result;
     }
 
+    /** Creates a numeric input. */
     public InteractionInputBuilder createNumberInput(String name) {
         return createNumberInput(name, null);
     }
@@ -17393,6 +18384,7 @@ public class IInteractionService extends HandleWrapperBase {
         return (InteractionInputBuilder) result;
     }
 
+    /** Creates a file input. */
     public InteractionInputBuilder createFileInput(String name) {
         return createFileInput(name, null);
     }
@@ -17416,6 +18408,7 @@ public class IInteractionService extends HandleWrapperBase {
         return createChoiceInputImpl(name, choices, options);
     }
 
+    /** Creates a choice input that selects from a list of options. */
     public InteractionInputBuilder createChoiceInput(String name) {
         return createChoiceInput(name, null);
     }
@@ -17536,6 +18529,7 @@ public class IReportingStep extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Creates a reporting task with plain-text status text. */
     public IReportingTask createTask(String statusText) {
         return createTask(statusText, null);
     }
@@ -17552,6 +18546,7 @@ public class IReportingStep extends HandleWrapperBase {
         return (IReportingTask) result;
     }
 
+    /** Creates a reporting task with Markdown-formatted status text. */
     public IReportingTask createMarkdownTask(String markdownString) {
         return createMarkdownTask(markdownString, null);
     }
@@ -17593,6 +18588,7 @@ public class IReportingStep extends HandleWrapperBase {
         completeStepImpl(completionText, completionState, cancellationToken);
     }
 
+    /** Completes the reporting step with plain-text completion text. */
     public void completeStep(String completionText) {
         completeStep(completionText, null);
     }
@@ -17618,6 +18614,7 @@ public class IReportingStep extends HandleWrapperBase {
         completeStepMarkdownImpl(markdownString, completionState, cancellationToken);
     }
 
+    /** Completes the reporting step with Markdown-formatted completion text. */
     public void completeStepMarkdown(String markdownString) {
         completeStepMarkdown(markdownString, null);
     }
@@ -17653,6 +18650,7 @@ public class IReportingTask extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Updates the reporting task with plain-text status text. */
     public void updateTask(String statusText) {
         updateTask(statusText, null);
     }
@@ -17668,6 +18666,7 @@ public class IReportingTask extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting/updateTask", reqArgs);
     }
 
+    /** Updates the reporting task with Markdown-formatted status text. */
     public void updateTaskMarkdown(String markdownString) {
         updateTaskMarkdown(markdownString, null);
     }
@@ -17691,6 +18690,7 @@ public class IReportingTask extends HandleWrapperBase {
         completeTaskImpl(completionMessage, completionState, cancellationToken);
     }
 
+    /** Completes the reporting task with plain-text completion text. */
     public void completeTask() {
         completeTask(null);
     }
@@ -17718,6 +18718,7 @@ public class IReportingTask extends HandleWrapperBase {
         completeTaskMarkdownImpl(markdownString, completionState, cancellationToken);
     }
 
+    /** Completes the reporting task with Markdown-formatted completion text. */
     public void completeTaskMarkdown(String markdownString) {
         completeTaskMarkdown(markdownString, null);
     }
@@ -18099,6 +19100,7 @@ public class IUserSecretsManager extends HandleWrapperBase {
         return (Boolean) result;
     }
 
+    /** Saves state to user secrets from a JSON string. */
     public void saveStateJson(String json) {
         saveStateJson(json, null);
     }
@@ -18124,6 +19126,7 @@ public class IUserSecretsManager extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting/getOrSetSecret", reqArgs);
     }
 
+    /** Gets a secret value if it exists in configuration, or sets it to the provided value if it does not. */
     public void getOrSetSecret(ResourceBuilderBase resourceBuilder, String name, String value) {
         getOrSetSecret(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), name, value);
     }
@@ -18586,6 +19589,7 @@ public class InteractionInputBuilder extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting.Ats/releaseFiles", reqArgs);
     }
 
+    /** Attaches a callback that dynamically loads or updates the input after the prompt starts. */
     public InteractionInputBuilder withDynamicLoading(AspireAction1<InteractionInputLoadContext> callback) {
         return withDynamicLoading(callback, null);
     }
@@ -19257,7 +20261,11 @@ public class ParameterResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19266,6 +20274,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -19277,6 +20290,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public ParameterResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -19295,6 +20309,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the description of the parameter resource. */
     public ParameterResource withDescription(String description) {
         return withDescription(description, null);
     }
@@ -19336,6 +20351,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public ParameterResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -19352,6 +20368,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public ParameterResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -19400,6 +20417,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public ParameterResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -19459,14 +20477,17 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public ParameterResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ParameterResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ParameterResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -19527,6 +20548,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource command */
     public ParameterResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -19562,11 +20584,20 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19586,7 +20617,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19614,6 +20649,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public ParameterResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -19627,6 +20663,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the parent relationship */
     public ParameterResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -19640,6 +20677,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets a child relationship */
     public ParameterResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -19653,6 +20691,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public ParameterResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -19692,6 +20731,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public ParameterResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -19710,7 +20750,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19720,7 +20764,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19729,7 +20777,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19738,6 +20790,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public ParameterResource withTerminal() {
         return withTerminal(null);
     }
@@ -19760,11 +20813,20 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19782,7 +20844,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19800,6 +20866,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public ParameterResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -19956,6 +21023,7 @@ public class ParameterResource extends ResourceBuilderBase {
         setValueAsyncImpl(value, cancellationToken);
     }
 
+    /** Sets or replaces the value for this parameter. */
     public void setValueAsync() {
         setValueAsync(null);
     }
@@ -19973,7 +21041,11 @@ public class ParameterResource extends ResourceBuilderBase {
         getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ParameterResource.setValueAsync", reqArgs);
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19998,6 +21070,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public ParameterResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -20052,6 +21125,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public ParameterResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -20116,6 +21190,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public ParameterResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -20129,18 +21204,22 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public ParameterResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ParameterResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ParameterResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ParameterResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -20228,6 +21307,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public ParameterResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -20254,6 +21334,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public ParameterResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -20484,8 +21565,8 @@ public class PipelineStep extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Gets or initializes the list of step names that this step depends on. */
     private AspireList<String> dependsOnStepsField;
+    /** Gets or initializes the list of step names that this step depends on. */
     public AspireList<String> dependsOnSteps() {
         if (dependsOnStepsField == null) {
             dependsOnStepsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.Pipelines/PipelineStep.dependsOnSteps");
@@ -20493,8 +21574,8 @@ public class PipelineStep extends HandleWrapperBase {
         return dependsOnStepsField;
     }
 
-    /** Gets or initializes the list of step names that require this step to complete before they can finish. This is used internally during pipeline construction and is converted to DependsOn relationships. */
     private AspireList<String> requiredByStepsField;
+    /** Gets or initializes the list of step names that require this step to complete before they can finish. This is used internally during pipeline construction and is converted to DependsOn relationships. */
     public AspireList<String> requiredBySteps() {
         if (requiredByStepsField == null) {
             requiredByStepsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.Pipelines/PipelineStep.requiredBySteps");
@@ -20502,8 +21583,8 @@ public class PipelineStep extends HandleWrapperBase {
         return requiredByStepsField;
     }
 
-    /** Gets or initializes the list of tags that categorize this step. */
     private AspireList<String> tagsField;
+    /** Gets or initializes the list of tags that categorize this step. */
     public AspireList<String> tags() {
         if (tagsField == null) {
             tagsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.Pipelines/PipelineStep.tags");
@@ -20944,7 +22025,11 @@ public class ProgressContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled. */
+    /**
+     * Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -20970,7 +22055,11 @@ public class ProjectResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -20979,6 +22068,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
@@ -20990,6 +22084,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public ProjectResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -21015,6 +22110,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public ProjectResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -21033,6 +22129,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public ProjectResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -21065,6 +22162,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Publishes a project as a Docker file with optional container configuration */
     public ProjectResource publishAsDockerFile() {
         return publishAsDockerFile(null);
     }
@@ -21087,6 +22185,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public ProjectResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -21103,6 +22202,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public ProjectResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -21151,6 +22251,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public ProjectResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -21164,38 +22265,47 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public ProjectResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -21301,34 +22411,42 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -21341,6 +22459,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public ProjectResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -21363,6 +22482,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public ProjectResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -21396,6 +22516,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public ProjectResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -21431,6 +22552,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public ProjectResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -21472,6 +22594,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public ProjectResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -21527,6 +22650,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public ProjectResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -21564,6 +22688,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public ProjectResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -21634,14 +22759,17 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public ProjectResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ProjectResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public ProjectResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -21687,6 +22815,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures the resource to copy container files from the specified source resource during publishing. */
     public ProjectResource publishWithContainerFiles(ResourceBuilderBase source, String destinationPath) {
         return publishWithContainerFiles(new IResourceWithContainerFiles(source.getHandle(), source.getClient()), destinationPath);
     }
@@ -21699,10 +22828,12 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public ProjectResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public ProjectResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -21719,14 +22850,17 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public ProjectResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public ProjectResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public ProjectResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -21743,6 +22877,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource to start */
     public ProjectResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -21755,10 +22890,12 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ProjectResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ProjectResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -21775,6 +22912,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public ProjectResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -21796,6 +22934,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public ProjectResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -21817,6 +22956,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a resource command */
     public ProjectResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -21852,11 +22992,20 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -21876,6 +23025,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public ProjectResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -21911,6 +23061,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public ProjectResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -21927,6 +23078,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public ProjectResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -21950,7 +23102,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -21968,7 +23124,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -21996,6 +23156,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public ProjectResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -22009,6 +23170,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets the parent relationship */
     public ProjectResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -22022,6 +23184,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Sets a child relationship */
     public ProjectResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -22035,6 +23198,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public ProjectResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -22060,6 +23224,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public ProjectResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -22076,6 +23241,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public ProjectResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -22133,6 +23299,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public ProjectResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -22151,7 +23318,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22169,7 +23340,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22178,7 +23353,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22187,7 +23366,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22197,7 +23380,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22206,7 +23393,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22215,6 +23406,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public ProjectResource withTerminal() {
         return withTerminal(null);
     }
@@ -22237,11 +23429,20 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22259,7 +23460,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22277,6 +23482,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public ProjectResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -22330,6 +23536,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a volume to a project resource. */
     public ProjectResource withVolume(String target, String name, String env) {
         return withVolume(target, name, env, null);
     }
@@ -22463,7 +23670,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22488,6 +23699,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public ProjectResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -22560,6 +23772,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Configures with optional callback */
     public ProjectResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -22624,6 +23837,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public ProjectResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -22637,18 +23851,22 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public ProjectResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ProjectResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ProjectResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public ProjectResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -22745,6 +23963,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public ProjectResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -22771,6 +23990,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public ProjectResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -23323,6 +24543,7 @@ public class ReferenceExpressionBuilder extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting.ApplicationModel/appendLiteral", reqArgs);
     }
 
+    /** Appends a formatted value to the expression. */
     public void appendFormatted(String value) {
         appendFormatted(value, null);
     }
@@ -23338,6 +24559,7 @@ public class ReferenceExpressionBuilder extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting.ApplicationModel/appendFormatted", reqArgs);
     }
 
+    /** Appends a value provider to the reference expression */
     public void appendValueProvider(Object valueProvider) {
         appendValueProvider(valueProvider, null);
     }
@@ -23484,26 +24706,32 @@ public class ResourceCommandService extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(String resource, String commandName, ExecuteCommandAsyncOptions options) {
         return executeCommandAsync(AspireUnion.of(resource), commandName, options);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(String resource, String commandName) {
         return executeCommandAsync(AspireUnion.of(resource), commandName);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(IResource resource, String commandName, ExecuteCommandAsyncOptions options) {
         return executeCommandAsync(AspireUnion.of(resource), commandName, options);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(ResourceBuilderBase resource, String commandName, ExecuteCommandAsyncOptions options) {
         return executeCommandAsync(new IResource(resource.getHandle(), resource.getClient()), commandName, options);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(IResource resource, String commandName) {
         return executeCommandAsync(AspireUnion.of(resource), commandName);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(ResourceBuilderBase resource, String commandName) {
         return executeCommandAsync(new IResource(resource.getHandle(), resource.getClient()), commandName);
     }
@@ -23515,6 +24743,7 @@ public class ResourceCommandService extends HandleWrapperBase {
         return executeCommandAsyncImpl(resource, commandName, arguments, cancellationToken);
     }
 
+    /** Executes a command for the specified resource. */
     public ExecuteCommandResult executeCommandAsync(AspireUnion resource, String commandName) {
         return executeCommandAsync(resource, commandName, null);
     }
@@ -23710,6 +24939,7 @@ public class ResourceLoggerService extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting/completeLog", reqArgs);
     }
 
+    /** Completes the log stream for a resource. */
     public void completeLog(ResourceBuilderBase resource) {
         completeLog(new IResource(resource.getHandle(), resource.getClient()));
     }
@@ -23739,6 +24969,7 @@ public class ResourceNotificationService extends HandleWrapperBase {
         super(handle, client);
     }
 
+    /** Waits for a resource to reach a specified state. */
     public void waitForResourceState(String resourceName) {
         waitForResourceState(resourceName, null);
     }
@@ -23781,6 +25012,7 @@ public class ResourceNotificationService extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting/waitForDependencies", reqArgs);
     }
 
+    /** Waits for all dependencies of a resource to be ready. */
     public void waitForDependencies(ResourceBuilderBase resource) {
         waitForDependencies(new IResource(resource.getHandle(), resource.getClient()));
     }
@@ -23801,14 +25033,17 @@ public class ResourceNotificationService extends HandleWrapperBase {
         publishResourceUpdateImpl(resource, state, stateStyle);
     }
 
+    /** Publishes an update for a resource's state. */
     public void publishResourceUpdate(ResourceBuilderBase resource, PublishResourceUpdateOptions options) {
         publishResourceUpdate(new IResource(resource.getHandle(), resource.getClient()), options);
     }
 
+    /** Publishes an update for a resource's state. */
     public void publishResourceUpdate(IResource resource) {
         publishResourceUpdate(resource, null);
     }
 
+    /** Publishes an update for a resource's state. */
     public void publishResourceUpdate(ResourceBuilderBase resource) {
         publishResourceUpdate(new IResource(resource.getHandle(), resource.getClient()));
     }
@@ -23910,7 +25145,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the context for the containing testing invocation. */
+    /**
+     * Gets the context for the containing testing invocation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestingContext testingContext() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -23918,7 +25157,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (TestingContext) result;
     }
 
-    /** Gets the logical resource name associated with every result published through this context. */
+    /**
+     * Gets the logical resource name associated with every result published through this context.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String resourceName() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -23926,7 +25169,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (String) result;
     }
 
-    /** Gets the absolute host path to this resource's private output directory. */
+    /**
+     * Gets the absolute host path to this resource's private output directory.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String outputPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -23934,7 +25181,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (String) result;
     }
 
-    /** Gets the token used to cancel collection. */
+    /**
+     * Gets the token used to cancel collection.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -23942,11 +25193,20 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (CancellationToken) result;
     }
 
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public boolean waitForCompletionAsync() {
         return waitForCompletionAsync(null);
     }
 
-    /** Waits until every replica of this resource has reached an authoritative terminal outcome. */
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public boolean waitForCompletionAsync(CancellationToken cancellationToken) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -23957,7 +25217,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (Boolean) result;
     }
 
-    /** Publishes an observed test result for this resource. */
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public void publishResult(TestResult result) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24103,14 +25367,17 @@ public class ResourceUrlsEditor extends HandleWrapperBase {
         return (DistributedApplicationExecutionContext) result;
     }
 
+    /** Adds a displayed URL. */
     public void add(String url, String displayText) {
         add(AspireUnion.of(url), displayText);
     }
 
+    /** Adds a displayed URL. */
     public void add(ReferenceExpression url, String displayText) {
         add(AspireUnion.of(url), displayText);
     }
 
+    /** Adds a displayed URL. */
     public void add(AspireUnion url) {
         add(url, null);
     }
@@ -24126,14 +25393,17 @@ public class ResourceUrlsEditor extends HandleWrapperBase {
         getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ResourceUrlsEditor.add", reqArgs);
     }
 
+    /** Adds a displayed URL for a specific endpoint. */
     public void addForEndpoint(EndpointReference endpoint, String url, String displayText) {
         addForEndpoint(endpoint, AspireUnion.of(url), displayText);
     }
 
+    /** Adds a displayed URL for a specific endpoint. */
     public void addForEndpoint(EndpointReference endpoint, ReferenceExpression url, String displayText) {
         addForEndpoint(endpoint, AspireUnion.of(url), displayText);
     }
 
+    /** Adds a displayed URL for a specific endpoint. */
     public void addForEndpoint(EndpointReference endpoint, AspireUnion url) {
         addForEndpoint(endpoint, url, null);
     }
@@ -24329,8 +25599,8 @@ public class TestCollectionContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** List property - should generate AspireList getter like Dictionary properties. */
     private AspireList<String> itemsField;
+    /** List property - should generate AspireList getter like Dictionary properties. */
     public AspireList<String> items() {
         if (itemsField == null) {
             itemsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCollectionContext.items");
@@ -24338,8 +25608,8 @@ public class TestCollectionContext extends HandleWrapperBase {
         return itemsField;
     }
 
-    /** Dictionary property - already works with AspireDict getter. */
     private AspireDict<String, String> metadataField;
+    /** Dictionary property - already works with AspireDict getter. */
     public AspireDict<String, String> metadata() {
         if (metadataField == null) {
             metadataField = new AspireDict<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCollectionContext.metadata");
@@ -24438,7 +25708,11 @@ public class TestDatabaseResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -24447,10 +25721,16 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
 
+    /** Adds a bind mount to a container resource. */
     public TestDatabaseResource withBindMount(String source, String target) {
         return withBindMount(source, target, null);
     }
@@ -24495,6 +25775,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Allows overriding the image on a container. */
     public TestDatabaseResource withImage(String image) {
         return withImage(image, null);
     }
@@ -24562,6 +25843,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withDockerfileImpl(contextPath, dockerfilePath, stage);
     }
 
+    /** Causes Aspire to build the specified container image from a Dockerfile. */
     public TestDatabaseResource withDockerfile(String contextPath) {
         return withDockerfile(contextPath, null);
     }
@@ -24581,6 +25863,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Builds the specified container image from a Dockerfile generated by an asynchronous factory function. */
     public TestDatabaseResource withDockerfileFactory(String contextPath, AspireFunc1<DockerfileFactoryContext, String> dockerfileFactory) {
         return withDockerfileFactory(contextPath, dockerfileFactory, null);
     }
@@ -24613,10 +25896,12 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public TestDatabaseResource withBuildArg(String name, String value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public TestDatabaseResource withBuildArg(String name, ParameterResource value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
@@ -24649,6 +25934,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withContainerCertificatePathsImpl(customCertificatesDestination, defaultCertificateBundlePaths, defaultCertificateDirectoryPaths);
     }
 
+    /** Adds container certificate path overrides used for certificate trust at run time. */
     public TestDatabaseResource withContainerCertificatePaths() {
         return withContainerCertificatePaths(null);
     }
@@ -24670,6 +25956,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Creates or updates files and folders in a container by copying them from a source path on the host. */
     public TestDatabaseResource withContainerFiles(String destinationPath, String sourcePath) {
         return withContainerFiles(destinationPath, sourcePath, null);
     }
@@ -24687,6 +25974,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Creates or updates files and/or folders at the destination path in the container using entries produced by a callback. */
     public TestDatabaseResource withContainerFilesCallback(String destinationPath, AspireFunc2<ContainerFileSystemCallbackContext, CancellationToken, ContainerFileSystemItem[]> callback) {
         return withContainerFilesCallback(destinationPath, callback, null);
     }
@@ -24711,6 +25999,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Configures the resource to use a programmatically generated Dockerfile */
     public TestDatabaseResource withDockerfileBuilder(String contextPath, AspireAction1<DockerfileBuilderCallbackContext> callback) {
         return withDockerfileBuilder(contextPath, callback, null);
     }
@@ -24744,6 +26033,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public TestDatabaseResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -24778,6 +26068,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public TestDatabaseResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -24796,6 +26087,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public TestDatabaseResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -24819,6 +26111,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public TestDatabaseResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -24835,6 +26128,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public TestDatabaseResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -24883,6 +26177,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public TestDatabaseResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -24896,38 +26191,47 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestDatabaseResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -25033,34 +26337,42 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -25073,6 +26385,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public TestDatabaseResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -25095,6 +26408,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public TestDatabaseResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -25128,6 +26442,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public TestDatabaseResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -25163,6 +26478,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public TestDatabaseResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -25204,6 +26520,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public TestDatabaseResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -25259,6 +26576,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public TestDatabaseResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -25296,6 +26614,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public TestDatabaseResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -25366,14 +26685,17 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public TestDatabaseResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public TestDatabaseResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public TestDatabaseResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -25417,10 +26739,12 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public TestDatabaseResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public TestDatabaseResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -25437,14 +26761,17 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public TestDatabaseResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public TestDatabaseResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public TestDatabaseResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -25461,6 +26788,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to start */
     public TestDatabaseResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -25473,10 +26801,12 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestDatabaseResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestDatabaseResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -25493,6 +26823,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestDatabaseResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -25514,6 +26845,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public TestDatabaseResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -25535,6 +26867,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a resource command */
     public TestDatabaseResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -25570,11 +26903,20 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25594,6 +26936,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public TestDatabaseResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -25629,6 +26972,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public TestDatabaseResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -25645,6 +26989,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public TestDatabaseResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -25668,7 +27013,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25686,7 +27035,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25714,6 +27067,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public TestDatabaseResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -25727,6 +27081,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Sets the parent relationship */
     public TestDatabaseResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -25740,6 +27095,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Sets a child relationship */
     public TestDatabaseResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -25753,6 +27109,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public TestDatabaseResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -25778,6 +27135,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public TestDatabaseResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -25794,6 +27152,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public TestDatabaseResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -25851,6 +27210,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public TestDatabaseResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -25869,7 +27229,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25887,7 +27251,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25896,7 +27264,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25905,7 +27277,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25915,7 +27291,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25924,7 +27304,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25933,6 +27317,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public TestDatabaseResource withTerminal() {
         return withTerminal(null);
     }
@@ -25955,11 +27340,20 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25977,7 +27371,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25995,6 +27393,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public TestDatabaseResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -26055,6 +27454,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withVolumeImpl(target, name, isReadOnly);
     }
 
+    /** Adds a volume to a container resource. */
     public TestDatabaseResource withVolume(String target) {
         return withVolume(target, null);
     }
@@ -26180,7 +27580,11 @@ public class TestDatabaseResource extends ContainerResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26205,6 +27609,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public TestDatabaseResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -26277,6 +27682,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Configures with optional callback */
     public TestDatabaseResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -26341,6 +27747,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public TestDatabaseResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -26354,18 +27761,22 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public TestDatabaseResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestDatabaseResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestDatabaseResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestDatabaseResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -26462,6 +27873,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public TestDatabaseResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -26488,6 +27900,7 @@ public class TestDatabaseResource extends ContainerResource {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public TestDatabaseResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -26656,8 +28069,8 @@ public class TestMutableCollectionContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the Tags property */
     private AspireList<String> tagsField;
+    /** Gets the Tags property */
     public AspireList<String> tags() {
         if (tagsField == null) {
             tagsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.tags");
@@ -26674,8 +28087,8 @@ public class TestMutableCollectionContext extends HandleWrapperBase {
         return (TestMutableCollectionContext) result;
     }
 
-    /** Gets the Counts property */
     private AspireDict<String, Number> countsField;
+    /** Gets the Counts property */
     public AspireDict<String, Number> counts() {
         if (countsField == null) {
             countsField = new AspireDict<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.counts");
@@ -26820,7 +28233,11 @@ public class TestRedisResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26829,10 +28246,16 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
 
+    /** Adds a bind mount to a container resource. */
     public TestRedisResource withBindMount(String source, String target) {
         return withBindMount(source, target, null);
     }
@@ -26877,6 +28300,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Allows overriding the image on a container. */
     public TestRedisResource withImage(String image) {
         return withImage(image, null);
     }
@@ -26944,6 +28368,7 @@ public class TestRedisResource extends ContainerResource {
         return withDockerfileImpl(contextPath, dockerfilePath, stage);
     }
 
+    /** Causes Aspire to build the specified container image from a Dockerfile. */
     public TestRedisResource withDockerfile(String contextPath) {
         return withDockerfile(contextPath, null);
     }
@@ -26963,6 +28388,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Builds the specified container image from a Dockerfile generated by an asynchronous factory function. */
     public TestRedisResource withDockerfileFactory(String contextPath, AspireFunc1<DockerfileFactoryContext, String> dockerfileFactory) {
         return withDockerfileFactory(contextPath, dockerfileFactory, null);
     }
@@ -26995,10 +28421,12 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public TestRedisResource withBuildArg(String name, String value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public TestRedisResource withBuildArg(String name, ParameterResource value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
@@ -27031,6 +28459,7 @@ public class TestRedisResource extends ContainerResource {
         return withContainerCertificatePathsImpl(customCertificatesDestination, defaultCertificateBundlePaths, defaultCertificateDirectoryPaths);
     }
 
+    /** Adds container certificate path overrides used for certificate trust at run time. */
     public TestRedisResource withContainerCertificatePaths() {
         return withContainerCertificatePaths(null);
     }
@@ -27052,6 +28481,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Creates or updates files and folders in a container by copying them from a source path on the host. */
     public TestRedisResource withContainerFiles(String destinationPath, String sourcePath) {
         return withContainerFiles(destinationPath, sourcePath, null);
     }
@@ -27069,6 +28499,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Creates or updates files and/or folders at the destination path in the container using entries produced by a callback. */
     public TestRedisResource withContainerFilesCallback(String destinationPath, AspireFunc2<ContainerFileSystemCallbackContext, CancellationToken, ContainerFileSystemItem[]> callback) {
         return withContainerFilesCallback(destinationPath, callback, null);
     }
@@ -27093,6 +28524,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures the resource to use a programmatically generated Dockerfile */
     public TestRedisResource withDockerfileBuilder(String contextPath, AspireAction1<DockerfileBuilderCallbackContext> callback) {
         return withDockerfileBuilder(contextPath, callback, null);
     }
@@ -27126,6 +28558,7 @@ public class TestRedisResource extends ContainerResource {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public TestRedisResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -27160,6 +28593,7 @@ public class TestRedisResource extends ContainerResource {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public TestRedisResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -27178,6 +28612,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public TestRedisResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -27201,6 +28636,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public TestRedisResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -27217,6 +28653,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public TestRedisResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -27265,6 +28702,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public TestRedisResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -27278,38 +28716,47 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestRedisResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -27342,10 +28789,12 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a connection property annotation to the resource being built. */
     public TestRedisResource withConnectionProperty(String name, String value) {
         return withConnectionProperty(name, AspireUnion.of(value));
     }
 
+    /** Adds a connection property annotation to the resource being built. */
     public TestRedisResource withConnectionProperty(String name, ReferenceExpression value) {
         return withConnectionProperty(name, AspireUnion.of(value));
     }
@@ -27433,34 +28882,42 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -27473,6 +28930,7 @@ public class TestRedisResource extends ContainerResource {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public TestRedisResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -27504,6 +28962,7 @@ public class TestRedisResource extends ContainerResource {
         return (ReferenceExpression) result;
     }
 
+    /** Updates a named endpoint via callback */
     public TestRedisResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -27537,6 +28996,7 @@ public class TestRedisResource extends ContainerResource {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public TestRedisResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -27572,6 +29032,7 @@ public class TestRedisResource extends ContainerResource {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public TestRedisResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -27613,6 +29074,7 @@ public class TestRedisResource extends ContainerResource {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public TestRedisResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -27668,6 +29130,7 @@ public class TestRedisResource extends ContainerResource {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public TestRedisResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -27705,6 +29168,7 @@ public class TestRedisResource extends ContainerResource {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public TestRedisResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -27775,14 +29239,17 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public TestRedisResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public TestRedisResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public TestRedisResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -27826,10 +29293,12 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public TestRedisResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public TestRedisResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -27846,14 +29315,17 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public TestRedisResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public TestRedisResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public TestRedisResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -27870,6 +29342,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to start */
     public TestRedisResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -27882,10 +29355,12 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestRedisResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestRedisResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -27902,6 +29377,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestRedisResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -27923,6 +29399,7 @@ public class TestRedisResource extends ContainerResource {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public TestRedisResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -27944,6 +29421,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a resource command */
     public TestRedisResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -27979,11 +29457,20 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28003,6 +29490,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public TestRedisResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -28038,6 +29526,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public TestRedisResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -28054,6 +29543,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public TestRedisResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -28077,7 +29567,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28095,7 +29589,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28123,6 +29621,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public TestRedisResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -28136,6 +29635,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Sets the parent relationship */
     public TestRedisResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -28149,6 +29649,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Sets a child relationship */
     public TestRedisResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -28162,6 +29663,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public TestRedisResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -28187,6 +29689,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public TestRedisResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -28203,6 +29706,7 @@ public class TestRedisResource extends ContainerResource {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public TestRedisResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -28260,6 +29764,7 @@ public class TestRedisResource extends ContainerResource {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public TestRedisResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -28278,7 +29783,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28296,7 +29805,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28305,7 +29818,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28314,7 +29831,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28324,7 +29845,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28333,7 +29858,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28342,6 +29871,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public TestRedisResource withTerminal() {
         return withTerminal(null);
     }
@@ -28364,11 +29894,20 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28386,7 +29925,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28404,6 +29947,7 @@ public class TestRedisResource extends ContainerResource {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public TestRedisResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -28464,6 +30008,7 @@ public class TestRedisResource extends ContainerResource {
         return withVolumeImpl(target, name, isReadOnly);
     }
 
+    /** Adds a volume to a container resource. */
     public TestRedisResource withVolume(String target) {
         return withVolume(target, null);
     }
@@ -28607,7 +30152,11 @@ public class TestRedisResource extends ContainerResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28635,14 +30184,17 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures a Redis resource with parameter-only resources whose generated names collide. */
     public TestRedisResource withPromiseCollisionResources(ResourceBuilderBase resource, ITestPromiseCollisionResourcePromise resourcePromise) {
         return withPromiseCollisionResources(new ITestPromiseCollisionResource(resource.getHandle(), resource.getClient()), resourcePromise);
     }
 
+    /** Configures a Redis resource with parameter-only resources whose generated names collide. */
     public TestRedisResource withPromiseCollisionResources(ITestPromiseCollisionResource resource, ResourceBuilderBase resourcePromise) {
         return withPromiseCollisionResources(resource, new ITestPromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
 
+    /** Configures a Redis resource with parameter-only resources whose generated names collide. */
     public TestRedisResource withPromiseCollisionResources(ResourceBuilderBase resource, ResourceBuilderBase resourcePromise) {
         return withPromiseCollisionResources(new ITestPromiseCollisionResource(resource.getHandle(), resource.getClient()), new ITestPromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
@@ -28657,18 +30209,22 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide. */
     public TestRedisResource withMutablePromiseCollisionResources(ResourceBuilderBase resource, ITestMutablePromiseCollisionResourcePromise resourcePromise) {
         return withMutablePromiseCollisionResources(new ITestMutablePromiseCollisionResource(resource.getHandle(), resource.getClient()), resourcePromise);
     }
 
+    /** Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide. */
     public TestRedisResource withMutablePromiseCollisionResources(ITestMutablePromiseCollisionResource resource, ResourceBuilderBase resourcePromise) {
         return withMutablePromiseCollisionResources(resource, new ITestMutablePromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
 
+    /** Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide. */
     public TestRedisResource withMutablePromiseCollisionResources(ResourceBuilderBase resource, ResourceBuilderBase resourcePromise) {
         return withMutablePromiseCollisionResources(new ITestMutablePromiseCollisionResource(resource.getHandle(), resource.getClient()), new ITestMutablePromiseCollisionResourcePromise(resourcePromise.getHandle(), resourcePromise.getClient()));
     }
 
+    /** Adds a child database to a test Redis resource */
     public TestDatabaseResource addTestChildDatabase(String name) {
         return addTestChildDatabase(name, null);
     }
@@ -28685,6 +30241,7 @@ public class TestRedisResource extends ContainerResource {
         return (TestDatabaseResource) result;
     }
 
+    /** Configures the Redis resource with persistence */
     public TestRedisResource withPersistence() {
         return withPersistence(null);
     }
@@ -28707,6 +30264,7 @@ public class TestRedisResource extends ContainerResource {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public TestRedisResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -28734,8 +30292,8 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Gets the tags for the resource */
     private AspireList<String> getTagsField;
+    /** Gets the tags for the resource */
     public AspireList<String> getTags() {
         if (getTagsField == null) {
             getTagsField = new AspireList<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.Java.Tests/getTags");
@@ -28743,8 +30301,8 @@ public class TestRedisResource extends ContainerResource {
         return getTagsField;
     }
 
-    /** Gets the metadata for the resource */
     private AspireDict<String, String> getMetadataField;
+    /** Gets the metadata for the resource */
     public AspireDict<String, String> getMetadata() {
         if (getMetadataField == null) {
             getMetadataField = new AspireDict<>(getHandle(), getClient(), "Aspire.Hosting.CodeGeneration.Java.Tests/getMetadata");
@@ -28806,6 +30364,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Configures with optional callback */
     public TestRedisResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -28870,6 +30429,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public TestRedisResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -28909,18 +30469,22 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public TestRedisResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestRedisResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestRedisResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestRedisResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -28952,6 +30516,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Gets the status of the resource asynchronously */
     public String getStatusAsync() {
         return getStatusAsync(null);
     }
@@ -28985,6 +30550,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the resource to be ready */
     public boolean waitForReadyAsync(double timeout) {
         return waitForReadyAsync(timeout, null);
     }
@@ -29028,6 +30594,7 @@ public class TestRedisResource extends ContainerResource {
         return withDataVolumeImpl(name, isReadOnly);
     }
 
+    /** Adds a data volume with persistence */
     public TestRedisResource withDataVolume() {
         return withDataVolume(null);
     }
@@ -29102,6 +30669,7 @@ public class TestRedisResource extends ContainerResource {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public TestRedisResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -29128,6 +30696,7 @@ public class TestRedisResource extends ContainerResource {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public TestRedisResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -29457,7 +31026,11 @@ public class TestVaultResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -29466,10 +31039,16 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withContainerRegistry(ResourceBuilderBase registry) {
         return withContainerRegistry(new IResource(registry.getHandle(), registry.getClient()));
     }
 
+    /** Adds a bind mount to a container resource. */
     public TestVaultResource withBindMount(String source, String target) {
         return withBindMount(source, target, null);
     }
@@ -29514,6 +31093,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Allows overriding the image on a container. */
     public TestVaultResource withImage(String image) {
         return withImage(image, null);
     }
@@ -29581,6 +31161,7 @@ public class TestVaultResource extends ContainerResource {
         return withDockerfileImpl(contextPath, dockerfilePath, stage);
     }
 
+    /** Causes Aspire to build the specified container image from a Dockerfile. */
     public TestVaultResource withDockerfile(String contextPath) {
         return withDockerfile(contextPath, null);
     }
@@ -29600,6 +31181,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Builds the specified container image from a Dockerfile generated by an asynchronous factory function. */
     public TestVaultResource withDockerfileFactory(String contextPath, AspireFunc1<DockerfileFactoryContext, String> dockerfileFactory) {
         return withDockerfileFactory(contextPath, dockerfileFactory, null);
     }
@@ -29632,10 +31214,12 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public TestVaultResource withBuildArg(String name, String value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
 
+    /** Adds a build argument when the container is built from a Dockerfile. */
     public TestVaultResource withBuildArg(String name, ParameterResource value) {
         return withBuildArg(name, AspireUnion.of(value));
     }
@@ -29668,6 +31252,7 @@ public class TestVaultResource extends ContainerResource {
         return withContainerCertificatePathsImpl(customCertificatesDestination, defaultCertificateBundlePaths, defaultCertificateDirectoryPaths);
     }
 
+    /** Adds container certificate path overrides used for certificate trust at run time. */
     public TestVaultResource withContainerCertificatePaths() {
         return withContainerCertificatePaths(null);
     }
@@ -29689,6 +31274,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Creates or updates files and folders in a container by copying them from a source path on the host. */
     public TestVaultResource withContainerFiles(String destinationPath, String sourcePath) {
         return withContainerFiles(destinationPath, sourcePath, null);
     }
@@ -29706,6 +31292,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Creates or updates files and/or folders at the destination path in the container using entries produced by a callback. */
     public TestVaultResource withContainerFilesCallback(String destinationPath, AspireFunc2<ContainerFileSystemCallbackContext, CancellationToken, ContainerFileSystemItem[]> callback) {
         return withContainerFilesCallback(destinationPath, callback, null);
     }
@@ -29730,6 +31317,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Configures the resource to use a programmatically generated Dockerfile */
     public TestVaultResource withDockerfileBuilder(String contextPath, AspireAction1<DockerfileBuilderCallbackContext> callback) {
         return withDockerfileBuilder(contextPath, callback, null);
     }
@@ -29763,6 +31351,7 @@ public class TestVaultResource extends ContainerResource {
         return withDockerfileBaseImageImpl(buildImage, runtimeImage);
     }
 
+    /** Configures custom base images for generated Dockerfiles. */
     public TestVaultResource withDockerfileBaseImage() {
         return withDockerfileBaseImage(null);
     }
@@ -29797,6 +31386,7 @@ public class TestVaultResource extends ContainerResource {
         return withMcpServerImpl(path, endpointName);
     }
 
+    /** Marks the resource as hosting a Model Context Protocol (MCP) server on the specified endpoint. */
     public TestVaultResource withMcpServer() {
         return withMcpServer(null);
     }
@@ -29815,6 +31405,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Configures OTLP telemetry export */
     public TestVaultResource withOtlpExporter() {
         return withOtlpExporter(null);
     }
@@ -29838,6 +31429,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start. */
     public TestVaultResource withRequiredCommand(String command) {
         return withRequiredCommand(command, null);
     }
@@ -29854,6 +31446,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Declares that a resource requires a specific command/executable to be available on the local machine PATH before it can start, with custom validation logic. */
     public TestVaultResource withRequiredCommandValidation(String command, AspireFunc1<RequiredCommandValidationContext, RequiredCommandValidationResult> validationCallback) {
         return withRequiredCommandValidation(command, validationCallback, null);
     }
@@ -29902,6 +31495,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Configures a resource to match the lifetime of another resource. */
     public TestVaultResource withLifetimeOf(ResourceBuilderBase sourceBuilder) {
         return withLifetimeOf(new IResource(sourceBuilder.getHandle(), sourceBuilder.getClient()));
     }
@@ -29915,38 +31509,47 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, String value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, ReferenceExpression value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, EndpointReference value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, ParameterResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, ExternalServiceResource value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, IResourceWithConnectionString value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, ResourceBuilderBase value) {
         return withEnvironment(name, new IResourceWithConnectionString(value.getHandle(), value.getClient()));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, IExpressionValue value) {
         return withEnvironment(name, AspireUnion.of(value));
     }
 
+    /** Sets an environment variable */
     public TestVaultResource withEnvironment(String name, HandleWrapperBase value) {
         return withEnvironment(name, new IExpressionValue(value.getHandle(), value.getClient()));
     }
@@ -30052,34 +31655,42 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(IResource source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(ResourceBuilderBase source, WithReferenceOptions options) {
         return withReference(new IResource(source.getHandle(), source.getClient()), options);
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(IResource source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(ResourceBuilderBase source) {
         return withReference(new IResource(source.getHandle(), source.getClient()));
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(EndpointReference source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(EndpointReference source) {
         return withReference(AspireUnion.of(source));
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(String source, WithReferenceOptions options) {
         return withReference(AspireUnion.of(source), options);
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(String source) {
         return withReference(AspireUnion.of(source));
     }
@@ -30092,6 +31703,7 @@ public class TestVaultResource extends ContainerResource {
         return withReferenceImpl(source, connectionName, optional, name);
     }
 
+    /** Adds a reference to another resource */
     public TestVaultResource withReference(AspireUnion source) {
         return withReference(source, null);
     }
@@ -30114,6 +31726,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Updates a named endpoint via callback */
     public TestVaultResource withEndpointCallback(String endpointName, AspireAction1<EndpointUpdateContext> callback) {
         return withEndpointCallback(endpointName, callback, null);
     }
@@ -30147,6 +31760,7 @@ public class TestVaultResource extends ContainerResource {
         return withHttpEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTP endpoint via callback */
     public TestVaultResource withHttpEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpEndpointCallback(callback, null);
     }
@@ -30182,6 +31796,7 @@ public class TestVaultResource extends ContainerResource {
         return withHttpsEndpointCallbackImpl(callback, name, createIfNotExists);
     }
 
+    /** Updates an HTTPS endpoint via callback */
     public TestVaultResource withHttpsEndpointCallback(AspireAction1<EndpointUpdateContext> callback) {
         return withHttpsEndpointCallback(callback, null);
     }
@@ -30223,6 +31838,7 @@ public class TestVaultResource extends ContainerResource {
         return withEndpointImpl(port, targetPort, scheme, name, env, isProxied, isExternal, protocol);
     }
 
+    /** Adds a network endpoint */
     public TestVaultResource withEndpoint() {
         return withEndpoint(null);
     }
@@ -30278,6 +31894,7 @@ public class TestVaultResource extends ContainerResource {
         return withHttpEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTP endpoint */
     public TestVaultResource withHttpEndpoint() {
         return withHttpEndpoint(null);
     }
@@ -30315,6 +31932,7 @@ public class TestVaultResource extends ContainerResource {
         return withHttpsEndpointImpl(port, targetPort, name, env, isProxied);
     }
 
+    /** Adds an HTTPS endpoint */
     public TestVaultResource withHttpsEndpoint() {
         return withHttpsEndpoint(null);
     }
@@ -30385,14 +32003,17 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds or modifies displayed URLs */
     public TestVaultResource withUrl(String url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public TestVaultResource withUrl(ReferenceExpression url, String displayText) {
         return withUrl(AspireUnion.of(url), displayText);
     }
 
+    /** Adds or modifies displayed URLs */
     public TestVaultResource withUrl(AspireUnion url) {
         return withUrl(url, null);
     }
@@ -30436,10 +32057,12 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public TestVaultResource waitFor(IResource dependency) {
         return waitFor(dependency, null);
     }
 
+    /** Waits for another resource to be ready */
     public TestVaultResource waitFor(ResourceBuilderBase dependency) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -30456,14 +32079,17 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to be ready */
     public TestVaultResource waitFor(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitFor(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
 
+    /** Waits for another resource to start */
     public TestVaultResource waitForStart(IResource dependency) {
         return waitForStart(dependency, null);
     }
 
+    /** Waits for another resource to start */
     public TestVaultResource waitForStart(ResourceBuilderBase dependency) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -30480,6 +32106,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource to start */
     public TestVaultResource waitForStart(ResourceBuilderBase dependency, WaitBehavior waitBehavior) {
         return waitForStart(new IResource(dependency.getHandle(), dependency.getClient()), waitBehavior);
     }
@@ -30492,10 +32119,12 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestVaultResource waitForCompletion(IResource dependency) {
         return waitForCompletion(dependency, null);
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestVaultResource waitForCompletion(ResourceBuilderBase dependency) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -30512,6 +32141,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for the dependency resource to enter the Exited or Finished state before starting the resource. */
     public TestVaultResource waitForCompletion(ResourceBuilderBase dependency, Number exitCode) {
         return waitForCompletion(new IResource(dependency.getHandle(), dependency.getClient()), exitCode);
     }
@@ -30533,6 +32163,7 @@ public class TestVaultResource extends ContainerResource {
         return withHttpHealthCheckImpl(path, statusCode, endpointName);
     }
 
+    /** Adds a health check to the resource which is mapped to a specific endpoint. */
     public TestVaultResource withHttpHealthCheck() {
         return withHttpHealthCheck(null);
     }
@@ -30554,6 +32185,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a resource command */
     public TestVaultResource withCommand(String name, String displayName, AspireFunc1<ExecuteCommandContext, ExecuteCommandResult> executeCommand) {
         return withCommand(name, displayName, executeCommand, null);
     }
@@ -30589,11 +32221,20 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec) {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30613,6 +32254,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds an HTTP resource command */
     public TestVaultResource withHttpCommand(String path, String displayName) {
         return withHttpCommand(path, displayName, null);
     }
@@ -30648,6 +32290,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Configures environment variables that point to Aspire-managed certificate trust paths. */
     public TestVaultResource withCertificateTrustEnvironment(String certificateBundleEnvironmentVariable) {
         return withCertificateTrustEnvironment(certificateBundleEnvironmentVariable, null);
     }
@@ -30664,6 +32307,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Indicates that a resource should use the developer certificate key pair for HTTPS endpoints at run time. Currently this indicates use of the ASP.NET Core developer certificate. The developer certificate will only be used when running in local development scenarios; in publish mode resources will use their default certificate configuration. */
     public TestVaultResource withHttpsDeveloperCertificate() {
         return withHttpsDeveloperCertificate(null);
     }
@@ -30687,7 +32331,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30705,7 +32353,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30733,6 +32385,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a relationship to another resource using its builder. */
     public TestVaultResource withRelationship(ResourceBuilderBase resourceBuilder, String type) {
         return withRelationship(new IResource(resourceBuilder.getHandle(), resourceBuilder.getClient()), type);
     }
@@ -30746,6 +32399,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Sets the parent relationship */
     public TestVaultResource withParentRelationship(ResourceBuilderBase parent) {
         return withParentRelationship(new IResource(parent.getHandle(), parent.getClient()));
     }
@@ -30759,6 +32413,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Sets a child relationship */
     public TestVaultResource withChildRelationship(ResourceBuilderBase child) {
         return withChildRelationship(new IResource(child.getHandle(), child.getClient()));
     }
@@ -30772,6 +32427,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Specifies the icon to use when displaying the resource in the dashboard. */
     public TestVaultResource withIconName(String iconName) {
         return withIconName(iconName, null);
     }
@@ -30797,6 +32453,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Configures the compute environment for the compute resource. */
     public TestVaultResource withComputeEnvironment(ResourceBuilderBase computeEnvironmentResource) {
         return withComputeEnvironment(new IComputeEnvironmentResource(computeEnvironmentResource.getHandle(), computeEnvironmentResource.getClient()));
     }
@@ -30813,6 +32470,7 @@ public class TestVaultResource extends ContainerResource {
         return withHttpProbeImpl(probeType, path, initialDelaySeconds, periodSeconds, timeoutSeconds, failureThreshold, successThreshold, endpointName);
     }
 
+    /** Adds an HTTP health probe to the resource */
     public TestVaultResource withHttpProbe(ProbeType probeType) {
         return withHttpProbe(probeType, null);
     }
@@ -30870,6 +32528,7 @@ public class TestVaultResource extends ContainerResource {
         return withHiddenOnCompletionImpl(exitCode, exitCodes);
     }
 
+    /** Hides the resource from default resource lists after successful completion */
     public TestVaultResource withHiddenOnCompletion() {
         return withHiddenOnCompletion(null);
     }
@@ -30888,7 +32547,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30906,7 +32569,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30915,7 +32582,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30924,7 +32595,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30934,7 +32609,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30943,7 +32622,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30952,6 +32635,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions. */
     public TestVaultResource withTerminal() {
         return withTerminal(null);
     }
@@ -30974,11 +32658,20 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTesting() {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30996,7 +32689,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31014,6 +32711,7 @@ public class TestVaultResource extends ContainerResource {
         return withPipelineStepFactoryImpl(stepName, callback, dependsOn, requiredBy, tags, description);
     }
 
+    /** Adds a pipeline step to the resource that will be executed during deployment. */
     public TestVaultResource withPipelineStepFactory(String stepName, AspireAction1<PipelineStepContext> callback) {
         return withPipelineStepFactory(stepName, callback, null);
     }
@@ -31074,6 +32772,7 @@ public class TestVaultResource extends ContainerResource {
         return withVolumeImpl(target, name, isReadOnly);
     }
 
+    /** Adds a volume to a container resource. */
     public TestVaultResource withVolume(String target) {
         return withVolume(target, null);
     }
@@ -31199,7 +32898,11 @@ public class TestVaultResource extends ContainerResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31224,6 +32927,7 @@ public class TestVaultResource extends ContainerResource {
         return withOptionalStringImpl(value, enabled);
     }
 
+    /** Adds an optional string parameter */
     public TestVaultResource withOptionalString() {
         return withOptionalString(null);
     }
@@ -31296,6 +33000,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Configures with optional callback */
     public TestVaultResource withOptionalCallback() {
         return withOptionalCallback(null);
     }
@@ -31360,6 +33065,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Waits for another resource (test version) */
     public TestVaultResource testWaitFor(ResourceBuilderBase dependency) {
         return testWaitFor(new IResource(dependency.getHandle(), dependency.getClient()));
     }
@@ -31373,18 +33079,22 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
+    /** Adds a dependency on another resource */
     public TestVaultResource withDependency(ResourceBuilderBase dependency) {
         return withDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestVaultResource withUnionDependency(String dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestVaultResource withUnionDependency(IResourceWithConnectionString dependency) {
         return withUnionDependency(AspireUnion.of(dependency));
     }
 
+    /** Adds a dependency from a string or another resource */
     public TestVaultResource withUnionDependency(ResourceBuilderBase dependency) {
         return withUnionDependency(new IResourceWithConnectionString(dependency.getHandle(), dependency.getClient()));
     }
@@ -31490,6 +33200,7 @@ public class TestVaultResource extends ContainerResource {
         return withMergeLoggingImpl(logLevel, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging */
     public TestVaultResource withMergeLogging(String logLevel) {
         return withMergeLogging(logLevel, null);
     }
@@ -31516,6 +33227,7 @@ public class TestVaultResource extends ContainerResource {
         return withMergeLoggingPathImpl(logLevel, logPath, enableConsole, maxFiles);
     }
 
+    /** Configures resource logging with file path */
     public TestVaultResource withMergeLoggingPath(String logLevel, String logPath) {
         return withMergeLoggingPath(logLevel, logPath, null);
     }
@@ -31578,7 +33290,11 @@ public class TestingContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the absolute host path to the unique output directory for this invocation. */
+    /**
+     * Gets the absolute host path to the unique output directory for this invocation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String outputPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));

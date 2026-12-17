@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Shared.CodeGeneration;
 using Aspire.Shared.Json;
 using Aspire.TypeSystem;
 
@@ -1162,6 +1163,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
     }
 
     private void GenerateResourceBuilderOverloads(
+        AtsCapabilityInfo capability,
         string returnType,
         string methodName,
         IReadOnlyList<JavaMethodParameter> parameters,
@@ -1221,6 +1223,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                 continue;
             }
 
+            WriteCapabilityJavadoc(capability);
             WriteLine($"    public {returnType} {methodName}({signature}) {{");
             if (hasReturn)
             {
@@ -1380,19 +1383,19 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         if (useOptionsClass)
         {
             var implementationMethodName = $"{methodName}Impl";
-            GenerateUnionOverloadsWithOptions(returnInfo, methodName, requiredParameters, optionsClassName!);
+            GenerateUnionOverloadsWithOptions(capability, returnInfo, methodName, requiredParameters, optionsClassName!);
             GenerateOptionsOverloads(capability, returnInfo, methodName, implementationMethodName, requiredParameters, optionalParameters, optionsClassName!);
             GenerateCapabilityMethodImplementation(capability, returnInfo, implementationMethodName, targetParamName, parameters, isPublic: false);
         }
         else
         {
-            GenerateUnionOverloads(returnInfo, methodName, parameters);
-            GenerateOptionalOverloads(returnInfo, methodName, parameters);
+            GenerateUnionOverloads(capability, returnInfo, methodName, parameters);
+            GenerateOptionalOverloads(capability, returnInfo, methodName, parameters);
             GenerateCapabilityMethodImplementation(capability, returnInfo, methodName, targetParamName, parameters, isPublic: true);
         }
     }
 
-    private void GenerateUnionOverloads(JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters)
+    private void GenerateUnionOverloads(AtsCapabilityInfo capability, JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters)
     {
         var unionParameters = parameters.Where(p => IsUnionType(p.Type)).ToList();
         if (unionParameters.Count == 0)
@@ -1402,17 +1405,17 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
 
         if (unionParameters.Count == 1)
         {
-            GenerateSingleUnionOverloads(returnInfo, methodName, parameters, unionParameters[0]);
+            GenerateSingleUnionOverloads(capability, returnInfo, methodName, parameters, unionParameters[0]);
             return;
         }
 
         // Multiple union parameters: generate overloads for each combination of concrete types.
         // E.g. runAsExisting(AspireUnion name, AspireUnion resourceGroup) where both are string|ParameterResource
         // generates 4 overloads: (String,String), (String,ParameterResource), (ParameterResource,String), (ParameterResource,ParameterResource)
-        GenerateMultiUnionOverloads(returnInfo, methodName, parameters, unionParameters);
+        GenerateMultiUnionOverloads(capability, returnInfo, methodName, parameters, unionParameters);
     }
 
-    private void GenerateSingleUnionOverloads(JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters, AtsParameterInfo unionParameter)
+    private void GenerateSingleUnionOverloads(AtsCapabilityInfo capability, JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters, AtsParameterInfo unionParameter)
     {
         var unionTypes = unionParameter.Type?.UnionTypes;
         if (unionTypes is null || unionTypes.Count == 0)
@@ -1443,6 +1446,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                 overloadParameters.Append(CultureInfo.InvariantCulture, $"{parameterType} {ToCamelCase(parameter.Name)}");
             }
 
+            WriteCapabilityJavadoc(capability);
             WriteLine($"    public {returnInfo.ReturnType} {methodName}({overloadParameters}) {{");
             var callArguments = string.Join(", ", parameters.Select(parameter =>
                 ReferenceEquals(parameter, unionParameter)
@@ -1460,6 +1464,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             WriteLine();
 
             GenerateResourceBuilderOverloads(
+                capability,
                 returnInfo.ReturnType,
                 methodName,
                 CreateUnionMethodParameters(parameters, unionParameter, unionType),
@@ -1468,7 +1473,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         }
     }
 
-    private void GenerateMultiUnionOverloads(JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters, List<AtsParameterInfo> unionParameters)
+    private void GenerateMultiUnionOverloads(AtsCapabilityInfo capability, JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters, List<AtsParameterInfo> unionParameters)
     {
         // Build the list of distinct Java types for each union parameter.
         var unionTypesByParam = unionParameters
@@ -1506,6 +1511,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                     ? $"AspireUnion.of({ToCamelCase(parameter.Name)})"
                     : ToCamelCase(parameter.Name)));
 
+            WriteCapabilityJavadoc(capability);
             WriteLine($"    public {returnInfo.ReturnType} {methodName}({overloadParameters}) {{");
             if (returnInfo.HasReturn)
             {
@@ -1539,7 +1545,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         return result;
     }
 
-    private void GenerateOptionalOverloads(JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters)
+    private void GenerateOptionalOverloads(AtsCapabilityInfo capability, JavaCapabilityReturnInfo returnInfo, string methodName, List<AtsParameterInfo> parameters)
     {
         var trailingOptionalCount = parameters.AsEnumerable().Reverse().TakeWhile(IsOmittableParameter).Count();
         if (trailingOptionalCount == 0)
@@ -1551,6 +1557,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         {
             var visibleParameters = parameters.Take(parameters.Count - omitCount).ToList();
             var parameterList = string.Join(", ", visibleParameters.Select(parameter => $"{MapParameterToJava(parameter)} {ToCamelCase(parameter.Name)}"));
+            WriteCapabilityJavadoc(capability);
             WriteLine($"    public {returnInfo.ReturnType} {methodName}({parameterList}) {{");
 
             var callArguments = new List<string>(parameters.Count);
@@ -1578,6 +1585,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             WriteLine();
 
             GenerateResourceBuilderOverloads(
+                capability,
                 returnInfo.ReturnType,
                 methodName,
                 CreateMethodParameters(visibleParameters),
@@ -1591,6 +1599,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
     }
 
     private void GenerateUnionOverloadsWithOptions(
+        AtsCapabilityInfo capability,
         JavaCapabilityReturnInfo returnInfo,
         string methodName,
         List<AtsParameterInfo> requiredParameters,
@@ -1639,6 +1648,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             }
             overloadParameters.Append(CultureInfo.InvariantCulture, $"{optionsClassName} options");
 
+            WriteCapabilityJavadoc(capability);
             WriteLine($"    public {returnInfo.ReturnType} {methodName}({overloadParameters}) {{");
             var callArguments = string.Join(", ", requiredParameters.Select(parameter =>
                 ReferenceEquals(parameter, unionParameter)
@@ -1658,12 +1668,14 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             var bridgeParameters = CreateUnionMethodParameters(requiredParameters, unionParameter, unionType);
             bridgeParameters.Add(new JavaMethodParameter(optionsClassName, "options"));
             GenerateResourceBuilderOverloads(
+                capability,
                 returnInfo.ReturnType,
                 methodName,
                 bridgeParameters,
                 returnInfo.HasReturn,
                 bridgeSignatures);
 
+            WriteCapabilityJavadoc(capability);
             WriteLine($"    public {returnInfo.ReturnType} {methodName}({string.Join(", ", requiredParameters.Select(parameter => ReferenceEquals(parameter, unionParameter) ? $"{MapInputTypeToJava(unionType, unionParameter.IsOptional || unionParameter.IsNullable)} {ToCamelCase(parameter.Name)}" : $"{MapParameterToJava(parameter)} {ToCamelCase(parameter.Name)}"))}) {{");
             if (returnInfo.HasReturn)
             {
@@ -1681,6 +1693,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             // single-argument overloads would be the handle wrapper, the endpoint reference, the string
             // and the union, and a generated resource such as NodeAppResource is none of those.
             GenerateResourceBuilderOverloads(
+                capability,
                 returnInfo.ReturnType,
                 methodName,
                 CreateUnionMethodParameters(requiredParameters, unionParameter, unionType),
@@ -1742,10 +1755,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             ? $"{optionsClassName} optionsBag"
             : $"{requiredParameterList}, {optionsClassName} optionsBag";
 
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            WriteLine($"    /** {capability.Description} */");
-        }
+        WriteCapabilityJavadoc(capability);
 
         WriteLine($"    public {returnInfo.ReturnType} {methodName}({publicParameterList}) {{");
         foreach (var parameter in optionalParameters)
@@ -1773,11 +1783,13 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         var optionsParameters = CreateMethodParameters(requiredParameters);
         optionsParameters.Add(new JavaMethodParameter(optionsClassName, "options"));
         GenerateResourceBuilderOverloads(
+            capability,
             returnInfo.ReturnType,
             methodName,
             optionsParameters,
             returnInfo.HasReturn);
 
+        WriteCapabilityJavadoc(capability);
         WriteLine($"    public {returnInfo.ReturnType} {methodName}({requiredParameterList}) {{");
         if (returnInfo.HasReturn)
         {
@@ -1791,6 +1803,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         WriteLine();
 
         GenerateResourceBuilderOverloads(
+            capability,
             returnInfo.ReturnType,
             methodName,
             CreateMethodParameters(requiredParameters),
@@ -1809,10 +1822,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             paramList.Append(CultureInfo.InvariantCulture, $"{MapParameterToJava(parameter)} {ToCamelCase(parameter.Name)}");
         }
 
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            WriteLine($"    /** {capability.Description} */");
-        }
+        WriteCapabilityJavadoc(capability);
 
         var accessibility = isPublic ? "public" : "private";
         WriteLine($"    {accessibility} {returnInfo.ReturnType} {methodName}({paramList}) {{");
@@ -1872,6 +1882,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         if (isPublic)
         {
             GenerateResourceBuilderOverloads(
+                capability,
                 returnInfo.ReturnType,
                 methodName,
                 CreateMethodParameters(parameters),
@@ -2279,14 +2290,9 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         var fullType = $"{wrapperType}{typeArgs}";
         var fieldName = methodName + "Field";
 
-        // Generate Javadoc
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            WriteLine($"    /** {capability.Description} */");
-        }
-
         // Generate private field and getter
         WriteLine($"    private {fullType} {fieldName};");
+        WriteCapabilityJavadoc(capability);
         WriteLine($"    public {fullType} {methodName}() {{");
         WriteLine($"        if ({fieldName} == null) {{");
         WriteLine($"            {fieldName} = new {wrapperType}<>(getHandle(), getClient(), \"{capability.CapabilityId}\");");
@@ -2875,4 +2881,29 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         string? ResourceWrapperType = null,
         string? ResourceWrapperParameterType = null);
     private sealed record JavaCapabilityReturnInfo(string ReturnType, bool HasReturn, bool ReturnsCurrentBuilder);
+
+    // Mirrors the experimental notice in the TypeScript (@experimental) and Go (# Experimental)
+    // SDKs, so every language flags APIs marked [Experimental] in .NET.
+    private void WriteCapabilityJavadoc(AtsCapabilityInfo capability)
+    {
+        if (!AtsTypeSystemCompatibility.IsExperimental(capability))
+        {
+            if (!string.IsNullOrEmpty(capability.Description))
+            {
+                WriteLine($"    /** {capability.Description} */");
+            }
+            return;
+        }
+
+        WriteLine("    /**");
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            WriteLine($"     * {capability.Description}");
+            WriteLine("     *");
+        }
+        WriteLine($"     * <p>{ExperimentalNotice}");
+        WriteLine("     */");
+    }
+
+    private const string ExperimentalNotice = "Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.";
 }
