@@ -65,7 +65,12 @@ public interface ITelemetryRepository : IDisposable
     /// calls come from traces, so they cover both resources that send telemetry and the uninstrumented peers they call.
     /// </summary>
     Task<GetResourceFlowResponse> GetResourceFlowAsync(GetResourceFlowRequest request, CancellationToken cancellationToken);
-    Task<DateTime?> GetLatestResourceFlowCallTimeAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the start time of the last call between the selected resources, or <see langword="null"/> if there were none.
+    /// </summary>
+    Task<DateTime?> GetLatestResourceFlowCallTimeAsync(IReadOnlyList<ResourceKey> resourceKeys, CancellationToken cancellationToken);
+
     Task<Dictionary<string, int>> GetTraceFieldValuesAsync(string attributeName, CancellationToken cancellationToken);
     Task<Dictionary<string, int>> GetLogsFieldValuesAsync(string attributeName, CancellationToken cancellationToken);
     bool HasUpdatedTrace(OtlpTrace trace);

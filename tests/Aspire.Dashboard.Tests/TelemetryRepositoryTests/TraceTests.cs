@@ -3283,6 +3283,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 100
@@ -3343,6 +3344,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 100
@@ -3367,6 +3369,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 100
@@ -3435,6 +3438,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 100
@@ -3462,6 +3466,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var request = new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 100,
@@ -3490,6 +3495,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var unfiltered = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = request.ResourceKeys,
             StartTime = request.StartTime,
             EndTime = request.EndTime,
             MaxCallCount = request.MaxCallCount
@@ -3499,12 +3505,55 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var unknownTrace = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = request.ResourceKeys,
             StartTime = request.StartTime,
             EndTime = request.EndTime,
             MaxCallCount = request.MaxCallCount,
             TraceId = GetHexId("missing")
         }, CancellationToken.None);
         Assert.Empty(unknownTrace.Edges);
+    }
+
+    [Fact]
+    public async Task GetResourceFlow_OnlyCallsBetweenSelectedResourcesCountTowardsTheLimit()
+    {
+        using var resolver = new TestOutgoingPeerResolver();
+        using var repositoryContext = await CreateRepositoryAsync(outgoingPeerResolvers: [resolver]);
+        var writer = repositoryContext.Repository.AsWriter();
+        var duration = TimeSpan.FromMilliseconds(10);
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("1", s_testTime.AddMinutes(1), duration));
+        await writer.AddTracesAsync(new AddContext(), CreatePeerCall("2", s_testTime.AddMinutes(2), duration));
+
+        // TestPeer-TestId is a different resource from the uninstrumented TestPeer with no instance ID.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("3", s_testTime.AddMinutes(3), duration, caller: "TestPeer"));
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("4", s_testTime.AddMinutes(4), duration, callee: "other"));
+        var otherPeerCall = CreatePeerCall("5", s_testTime.AddMinutes(5), duration);
+        otherPeerCall[0].Resource = CreateResource(name: "other");
+        await writer.AddTracesAsync(new AddContext(), otherPeerCall);
+
+        var frontend = new ResourceKey("frontend", "TestId");
+        var api = new ResourceKey("api", "TestId");
+        var peer = new ResourceKey("TestPeer", null);
+        var exact = await GetFlowAsync([frontend, api]);
+        AssertId("1", Assert.Single(exact.Edges).LatestTraceId);
+        Assert.False(exact.IsTruncated);
+
+        var capped = await GetFlowAsync([frontend, api, peer]);
+        AssertId("2", Assert.Single(capped.Edges).LatestTraceId);
+        Assert.True(capped.IsTruncated);
+
+        var empty = await GetFlowAsync([]);
+        Assert.Empty(empty.Edges);
+        Assert.False(empty.IsTruncated);
+
+        Task<GetResourceFlowResponse> GetFlowAsync(IReadOnlyList<ResourceKey> resourceKeys) =>
+            repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+            {
+                ResourceKeys = resourceKeys,
+                StartTime = s_testTime,
+                EndTime = s_testTime.AddMinutes(10),
+                MaxCallCount = 1
+            }, CancellationToken.None);
     }
 
     [Fact]
@@ -3518,6 +3567,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var capped = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 2
@@ -3531,6 +3581,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
 
         var exact = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = GetFlowResourceKeys(repositoryContext.Repository),
             StartTime = s_testTime,
             EndTime = s_testTime.AddMinutes(10),
             MaxCallCount = 3
@@ -3539,6 +3590,9 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
         Assert.False(exact.IsTruncated);
         Assert.Equal(3, Assert.Single(exact.Edges).CallCount);
     }
+
+    private static List<ResourceKey> GetFlowResourceKeys(ITelemetryRepository repository) =>
+        repository.GetResources(includeUninstrumentedPeers: true).Select(resource => resource.ResourceKey).ToList();
 
     // A client span in the caller and the server span it started in the callee. The client span lasts until the response arrives,
     // and both spans have the status when the call fails.

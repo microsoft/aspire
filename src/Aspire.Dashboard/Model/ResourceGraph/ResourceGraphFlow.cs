@@ -93,7 +93,7 @@ internal static class ResourceGraphFlowMapper
     // Some failures in a window are noteworthy. When this share of the calls failed the edge is drawn as failing.
     internal const double FailingErrorRate = 0.1;
 
-    // Bounds the work of a refresh. The window summarizes the newest calls when it holds more.
+    // Bounds the work of a refresh to the newest calls between resources on the graph.
     internal const int MaxCallCount = 50_000;
 
     public static TimeSpan GetWindowDuration(GraphFlowWindow window) => window switch
@@ -170,9 +170,10 @@ internal static class ResourceGraphFlowMapper
         IReadOnlyDictionary<ResourceKey, ResourceGraphFlowNode> nodes,
         CancellationToken cancellationToken)
     {
+        var resourceKeys = nodes.Keys.ToArray();
         DateTime? activeTime = repository.IsReadOnly ? null : timeProvider.GetUtcNow().UtcDateTime;
         // A recording's last call can be an outgoing span with no corresponding server or consumer span.
-        var end = activeTime ?? await repository.GetLatestResourceFlowCallTimeAsync(cancellationToken).ConfigureAwait(false);
+        var end = activeTime ?? await repository.GetLatestResourceFlowCallTimeAsync(resourceKeys, cancellationToken).ConfigureAwait(false);
         if (end is null)
         {
             return ResourceGraphFlow.Empty;
@@ -182,6 +183,7 @@ internal static class ResourceGraphFlowMapper
         var endTime = end.Value.AddTicks(1);
         var response = await repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = resourceKeys,
             StartTime = endTime - GetWindowDuration(window),
             EndTime = endTime,
             MaxCallCount = MaxCallCount
@@ -206,6 +208,7 @@ internal static class ResourceGraphFlowMapper
         var end = trace.Spans.Max(span => span.StartTime).AddTicks(1);
         var response = await repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
+            ResourceKeys = [.. nodes.Keys],
             StartTime = start,
             EndTime = end,
             MaxCallCount = MaxCallCount,

@@ -292,24 +292,33 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task LoadAsync_ReadOnlyRepository_WindowEndsAtTheLastCrossResourceCallAndNothingIsActive()
+    public async Task LoadAsync_ReadOnlyRepository_WindowEndsAtTheLastCallBetweenGraphResourcesAndNothingIsActive()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var databasePath = Path.Combine(workspace.Path, "dashboard.db");
         // The recording ended hours before it is opened.
         var recordedAt = s_now.AddHours(-6);
-        using (var writableContext = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(databasePath))
+        Dictionary<ResourceKey, ResourceGraphFlowNode> nodes;
+        using var resolver = new TestOutgoingPeerResolver();
+        using (var writableContext = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(databasePath, outgoingPeerResolvers: [resolver]))
         {
             await writableContext.Repository.AddTracesAsync(new AddContext(), CreateCall("1", recordedAt.AddSeconds(-30)));
             await writableContext.Repository.AddTracesAsync(new AddContext(), CreateCall("2", recordedAt));
-            // An unrelated incoming request after the last call doesn't belong to the flow.
+            nodes = GetNodes(writableContext.Repository);
+
+            // Neither local spans nor calls to or from resources outside the graph should move the window.
             var later = recordedAt.AddHours(1);
-            await writableContext.Repository.AddTracesAsync(new AddContext(), [CreateResourceSpans("api",
-                CreateSpan("3", "3-1", later, later.AddMilliseconds(10), kind: Span.Types.SpanKind.Server))]);
+            await writableContext.Repository.AddTracesAsync(new AddContext(),
+            [
+                CreateResourceSpans("api", CreateSpan("3", "3-1", later, later.AddMilliseconds(10), kind: Span.Types.SpanKind.Server)),
+                CreateResourceSpans("other", CreateSpan("4", "4-1", later, later.AddMilliseconds(10), kind: Span.Types.SpanKind.Client)),
+                CreateResourceSpans("api", CreateSpan("4", "4-2", later, later.AddMilliseconds(10), parentSpanId: "4-1", kind: Span.Types.SpanKind.Server)),
+                CreateResourceSpans("api", CreateSpan("5", "5-1", later, later.AddMilliseconds(10), kind: Span.Types.SpanKind.Client,
+                    attributes: [KeyValuePair.Create(OtlpSpan.PeerServiceAttributeKey, "database")]))
+            ]);
         }
 
         using var historicalContext = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(databasePath, readOnly: true);
-        var nodes = GetNodes(historicalContext.Repository);
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(s_now));
 
         var flow = await ResourceGraphFlowMapper.LoadAsync(historicalContext.Repository, timeProvider, GraphFlowWindow.OneMinute, nodes, CancellationToken.None);

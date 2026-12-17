@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Otlp.Model;
 using Dapper;
 
@@ -8,25 +9,43 @@ namespace Aspire.Dashboard.Otlp.Storage;
 
 public sealed partial class SqliteTelemetryRepository
 {
-    private DateTime? GetLatestResourceFlowCallTimeFromDatabase(CancellationToken cancellationToken)
+    private string GetFlowResourcesSql(IReadOnlyList<ResourceKey> resourceKeys)
+    {
+        // Unlike the trace picker, a graph node without an instance ID doesn't stand for every replica.
+        // Resolve exact keys and put only numeric database IDs into the SQL, as in GetResourceIdSqlList.
+        return ReadCache(() =>
+        {
+            var ids = resourceKeys
+                .Select(key => _cachedResourcesByKey.GetValueOrDefault(key))
+                .OfType<CachedResource>()
+                .Select(resource => resource.ResourceId.ToString(CultureInfo.InvariantCulture));
+            return $"SELECT resource_id FROM telemetry_resources WHERE resource_id IN ({string.Join(',', ids)})";
+        });
+    }
+
+    private DateTime? GetLatestResourceFlowCallTimeFromDatabase(IReadOnlyList<ResourceKey> resourceKeys, CancellationToken cancellationToken)
     {
         using var connection = _database.OpenConnection();
         using var interrupt = connection.RegisterInterrupt(cancellationToken);
 
         // Walk each resource's span-time index newest first and stop at its first cross-resource call.
-        // Later local spans must not move the recording's flow window past the last call.
-        var ticks = connection.QuerySingle<long?>("""
+        // Later local spans or calls outside the graph must not move the recording's flow window.
+        var ticks = connection.QuerySingle<long?>($"""
+            WITH flow_resources AS ({GetFlowResourcesSql(resourceKeys)})
             SELECT MAX((
                 SELECT s.start_time_ticks
                 FROM telemetry_spans s
                 WHERE s.resource_id = r.resource_id AND (
-                    s.uninstrumented_peer_resource_id <> s.resource_id OR EXISTS (
+                    (s.uninstrumented_peer_resource_id <> s.resource_id
+                        AND s.uninstrumented_peer_resource_id IN (SELECT resource_id FROM flow_resources))
+                    OR EXISTS (
                         SELECT 1 FROM telemetry_spans p
-                        WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id AND p.resource_id <> s.resource_id))
+                        WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id AND p.resource_id <> s.resource_id
+                            AND p.resource_id IN (SELECT resource_id FROM flow_resources)))
                 ORDER BY s.start_time_ticks DESC
                 LIMIT 1
             ))
-            FROM telemetry_resources r;
+            FROM flow_resources r;
             """);
         return ticks is { } value ? new DateTime(value, DateTimeKind.Utc) : null;
     }
@@ -39,7 +58,7 @@ public sealed partial class SqliteTelemetryRepository
         var parameters = new DynamicParameters();
         parameters.Add("FlowStartTicks", request.StartTime.Ticks);
         parameters.Add("FlowEndTicks", request.EndTime.Ticks);
-        // One more than requested tells whether the window had more calls.
+        // Only calls with both endpoints in the graph count toward the limit and the extra row used to detect truncation.
         parameters.Add("FlowMaxCount", (long)Math.Max(request.MaxCallCount, 0) + 1);
         parameters.Add("ClientKind", (int)OtlpSpanKind.Client);
         parameters.Add("ProducerKind", (int)OtlpSpanKind.Producer);
@@ -64,6 +83,7 @@ public sealed partial class SqliteTelemetryRepository
         // The duration is the caller's view of the call: the client span lasts until the response arrived. A message's
         // producer span ends when the message is sent, which says nothing about the receiver, so the receiver's span is used.
         var records = connection.Query<ResourceFlowCallRecord>($"""
+            WITH flow_resources AS ({GetFlowResourcesSql(request.ResourceKeys)})
             SELECT
                 p.resource_id AS SourceResourceId,
                 c.resource_id AS TargetResourceId,
@@ -77,7 +97,7 @@ public sealed partial class SqliteTelemetryRepository
                     THEN 1 ELSE 0
                 END AS IsError,
                 CASE WHEN c.kind = @ConsumerKind OR p.kind = @ProducerKind THEN 1 ELSE 0 END AS IsAsync
-            FROM telemetry_resources r
+            FROM flow_resources r
             CROSS JOIN telemetry_spans c
                 ON c.resource_id = r.resource_id
                 AND c.start_time_ticks >= @FlowStartTicks
@@ -87,6 +107,7 @@ public sealed partial class SqliteTelemetryRepository
                 ON p.trace_id = c.trace_id
                 AND p.span_id = c.parent_span_id
             WHERE p.resource_id <> c.resource_id
+                AND p.resource_id IN (SELECT resource_id FROM flow_resources)
             UNION ALL
             SELECT
                 s.resource_id,
@@ -96,7 +117,7 @@ public sealed partial class SqliteTelemetryRepository
                 s.end_time_ticks - s.start_time_ticks,
                 CASE WHEN s.status = @ErrorStatus THEN 1 ELSE 0 END,
                 CASE WHEN s.kind = @ProducerKind THEN 1 ELSE 0 END
-            FROM telemetry_resources r
+            FROM flow_resources r
             CROSS JOIN telemetry_spans s
                 ON s.resource_id = r.resource_id
                 AND s.start_time_ticks >= @FlowStartTicks
@@ -104,6 +125,7 @@ public sealed partial class SqliteTelemetryRepository
                 {peerTraceFilter}
             WHERE s.uninstrumented_peer_resource_id IS NOT NULL
                 AND s.uninstrumented_peer_resource_id <> s.resource_id
+                AND s.uninstrumented_peer_resource_id IN (SELECT resource_id FROM flow_resources)
             ORDER BY StartTimeTicks DESC
             LIMIT @FlowMaxCount;
             """, parameters).AsList();

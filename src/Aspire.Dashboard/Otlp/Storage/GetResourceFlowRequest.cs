@@ -9,6 +9,11 @@ namespace Aspire.Dashboard.Otlp.Storage;
 public sealed class GetResourceFlowRequest
 {
     /// <summary>
+    /// Gets the exact resource identities allowed at both ends of a call. An empty list matches no calls.
+    /// </summary>
+    public required IReadOnlyList<ResourceKey> ResourceKeys { get; init; }
+
+    /// <summary>
     /// Gets the inclusive UTC start of the window.
     /// </summary>
     public required DateTime StartTime { get; init; }
@@ -19,7 +24,7 @@ public sealed class GetResourceFlowRequest
     public required DateTime EndTime { get; init; }
 
     /// <summary>
-    /// Gets the most calls summarized. The newest calls are kept when the window has more.
+    /// Gets the maximum number of matching calls to summarize. The newest calls are kept first.
     /// </summary>
     public required int MaxCallCount { get; init; }
 
