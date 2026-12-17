@@ -190,11 +190,11 @@ $imageName = if ($env:ASPIRE_PR_IMAGE) { $env:ASPIRE_PR_IMAGE } else { 'aspire-p
 $workspace = if ($env:ASPIRE_PR_WORKSPACE) { $env:ASPIRE_PR_WORKSPACE } else { (Get-Location).Path }
 $stateVolume = Get-StateVolumeName $workspace
 $dockerSocketPath = if ($env:ASPIRE_DOCKER_SOCKET) { $env:ASPIRE_DOCKER_SOCKET } else { '/var/run/docker.sock' }
-$isWindows = $env:OS -eq 'Windows_NT'
+$isWindowsHost = $env:OS -eq 'Windows_NT'
 
 $containerUser = $env:ASPIRE_CONTAINER_USER
 if ([string]::IsNullOrWhiteSpace($containerUser)) {
-    if ($isWindows) {
+    if ($isWindowsHost) {
         $containerUser = '0:0'
     }
     else {
