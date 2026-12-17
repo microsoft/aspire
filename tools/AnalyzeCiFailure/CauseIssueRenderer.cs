@@ -32,6 +32,9 @@ internal static partial class CauseIssueRenderer
 
     internal static void ValidateManagedSections(string body)
     {
+        // Legacy occurrence parsing normalizes CRLF. Measure both sections in
+        // that same coordinate space without changing the body used for updates.
+        body = body.Replace("\r\n", "\n", StringComparison.Ordinal);
         var parts = OccurrenceParts(body);
         _ = OccurrenceRows(parts.Section, parts.Legacy);
         var start = Markers(body, TestsStart);

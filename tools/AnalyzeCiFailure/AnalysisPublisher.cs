@@ -403,20 +403,23 @@ internal sealed partial class AnalysisPublisher
         var markers = lines.Where(line => line.StartsWith("<!-- ci-failure-", StringComparison.Ordinal)).ToArray();
         if (identity)
         {
+            var typeMarker = $"<!-- ci-failure-cause-type:{EnumText(cause.Type)} -->";
+            var hasCanonicalTypeMarker = lines[1] == typeMarker;
+            // Legacy issues may have a **Type** line but no marker. Do not insert
+            // a second marker when one already exists outside the canonical header.
             if (markers.Count(line => line.StartsWith("<!-- ci-failure-cause:", StringComparison.Ordinal)) != 1 ||
-                markers.Count(line => line.StartsWith("<!-- ci-failure-cause-type:", StringComparison.Ordinal)) > 1 ||
-                markers.Any(line => line.StartsWith("<!-- ci-failure-cause-type:", StringComparison.Ordinal) &&
-                    line != $"<!-- ci-failure-cause-type:{EnumText(cause.Type)} -->") ||
+                markers.Count(line => line.StartsWith("<!-- ci-failure-cause-type:", StringComparison.Ordinal)) != (hasCanonicalTypeMarker ? 1 : 0) ||
                 markers.Any(line => line.StartsWith("<!-- ci-failure-overflow", StringComparison.Ordinal)) ||
                 lines.Any(line => line.StartsWith("**Type**: ", StringComparison.Ordinal) && line != $"**Type**: {EnumText(cause.Type)}"))
             {
                 throw new ValidationException("Adoption target has conflicting analyzer identity or type markers.");
             }
             CauseIssueRenderer.ValidateManagedSections(body);
-            if (lines[1] != $"<!-- ci-failure-cause-type:{EnumText(cause.Type)} -->")
+            if (!hasCanonicalTypeMarker)
             {
-                var firstLineEnd = body.IndexOf('\n') + 1;
-                issue["body"] = body[..firstLineEnd] + $"<!-- ci-failure-cause-type:{EnumText(cause.Type)} -->\n" + body[firstLineEnd..];
+                var headerEnd = lines[0].Length;
+                var newline = body.AsSpan(headerEnd).StartsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+                issue["body"] = body[..headerEnd] + newline + typeMarker + body[headerEnd..];
             }
         }
         else if (markers.Length > 0 || lines.Any(line => line.StartsWith("**Type**: ", StringComparison.Ordinal)))

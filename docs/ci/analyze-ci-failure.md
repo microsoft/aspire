@@ -829,14 +829,15 @@ dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- publish \
 `--adopt-issue` accepts one canonical positive issue number, not a URL.
 It requires exactly one validated recurring cause; pull-request analyses,
 code-only analyses, and multi-cause or aggregate reports are rejected. Evidence
-and proposal validation are unchanged. Without this option, publication behavior
-is unchanged.
+and proposal validation are unchanged. Explicit adoption writes issue tracking
+only; it does not rerun failed jobs or publish a check run. Without this
+option, publication behavior is unchanged.
 
 Before any history push or GitHub mutation, the publisher reads fresh history,
 the target issue and the managed issue inventory. The target must be an open,
-unlocked ordinary issue in `--repo`. Conflicting cause/type markers, existing
-managed sections without matching identity, a different issue already owning
-the cause, and history linking either side elsewhere all block adoption.
+unlocked ordinary issue in `--repo`. Conflicting or misplaced cause/type
+markers, managed sections without matching identity, a different issue
+already owning the cause, and history linking either side elsewhere all block adoption.
 Unsupported managed sections or an oversized body also fail before writes.
 Closed targets are never reopened by adoption.
 

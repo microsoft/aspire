@@ -140,6 +140,7 @@ public abstract partial class AnalyzeCiFailureScenario
         }
         if (adoptIssue is not null)
         {
+            AnalyzeCiFailureFixtures.Write(_workspace.Path);
             return await RunTypedPublicationCommandAsync("2026-10-21T01:00:00Z", pullRequestMode, adoptIssue);
         }
 

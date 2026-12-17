@@ -84,6 +84,7 @@ public sealed class AnalyzeCiFailureAdoptionTests(ITestOutputHelper output) : An
     [InlineData("managed-section")]
     [InlineData("broken-matching-section")]
     [InlineData("duplicate-type-marker")]
+    [InlineData("misplaced-type-marker")]
     [InlineData("overlapping-sections")]
     [InlineData("malformed-body")]
     [InlineData("oversized")]
@@ -108,6 +109,12 @@ public sealed class AnalyzeCiFailureAdoptionTests(ITestOutputHelper output) : An
             case "managed-section": target["body"] = "<!-- ci-failure-occurrences:start -->\nKeep this."; break;
             case "broken-matching-section": target["body"] = ExistingGroupedIssue.Replace("<!-- ci-failure-occurrences:end -->", "", StringComparison.Ordinal); break;
             case "duplicate-type-marker": target["body"] = ExistingGroupedIssue + "\n<!-- ci-failure-cause-type:flaky-test -->"; break;
+            case "misplaced-type-marker":
+                target["body"] = ExistingGroupedIssue.Replace(
+                    "<!-- ci-failure-cause-type:flaky-test -->\nOperator notes: keep this.",
+                    "**Type**: flaky-test\nOperator notes: keep this.\n<!-- ci-failure-cause-type:flaky-test -->",
+                    StringComparison.Ordinal);
+                break;
             case "overlapping-sections": target["body"] = ExistingGroupedIssue.Replace("Operator notes: keep this.", "<!-- ci-failure-tests:start -->", StringComparison.Ordinal) + "\n<!-- ci-failure-tests:end -->"; break;
             case "malformed-body": target["body"] = new JsonObject(); break;
             case "oversized": target["body"] = new string('x', 65536); break;
@@ -131,7 +138,7 @@ public sealed class AnalyzeCiFailureAdoptionTests(ITestOutputHelper output) : An
         Assert.Equal(1, result.ExitCode);
         Assert.Contains(scenario switch
         {
-            "cause-marker" or "type-marker" or "managed-section" or "duplicate-type-marker" => "conflicting analyzer identity",
+            "cause-marker" or "type-marker" or "managed-section" or "duplicate-type-marker" or "misplaced-type-marker" => "conflicting analyzer identity",
             "broken-matching-section" => "ambiguous managed occurrence section",
             "overlapping-sections" => "overlapping managed test and occurrence sections",
             "oversized" => "exceeds the publication budget",
@@ -144,6 +151,64 @@ public sealed class AnalyzeCiFailureAdoptionTests(ITestOutputHelper output) : An
             ["--no-pager", "--git-dir", "remote.git", "show-ref", "--verify", "refs/heads/memory/ci-failure-analysis"]);
         Assert.Equal(_publicationHistoryBefore, remote);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "memory-repo/runs/123.json")));
+    }
+
+    [Theory]
+    [InlineData("\n", "\n")]
+    [InlineData("\r\n", "\r\n")]
+    [InlineData("\n", "\r")]
+    [RequiresTools(["git"])]
+    public async Task AdoptionAcceptsDisjointManagedTestsBeforeLegacyOccurrences(string lineEnding, string headerLineEnding)
+    {
+        await WriteGroupedFixtureAsync();
+        var notes = string.Join('\n', Enumerable.Range(1, 35).Select(n => $"Investigation note {n}"));
+        var body = $"""
+            <!-- ci-failure-cause:debugger-timeout -->
+            **Type**: flaky-test
+            {notes}
+            <!-- ci-failure-tests:start -->
+            ## Observed tests
+
+            - Previous test
+            <!-- ci-failure-tests:end -->
+
+            ## Occurrences
+
+            | Date | Build | Job | Context |
+            |------|-------|-----|----|
+            """;
+        var normalizedInput = body.ReplaceLineEndings("\n");
+        var headerEnd = normalizedInput.IndexOf('\n');
+        var target = AdoptionTarget(normalizedInput[..headerEnd] + headerLineEnding +
+            normalizedInput[(headerEnd + 1)..].ReplaceLineEndings(lineEnding));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-details.json"), target.ToJsonString());
+
+        var result = await RunSuccessfulGroupedPublicationAsync(adoptIssue: "77");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var publishedBody = Assert.Single(PublicationMutations, request =>
+            request["method"]!.GetValue<string>() == "PATCH")["body"]!["body"]!.GetValue<string>();
+        var normalizedBody = publishedBody.ReplaceLineEndings("\n");
+        Assert.StartsWith("<!-- ci-failure-cause:debugger-timeout -->\n<!-- ci-failure-cause-type:flaky-test -->\n", normalizedBody, StringComparison.Ordinal);
+        Assert.Contains(notes, normalizedBody, StringComparison.Ordinal);
+        Assert.Contains("https://github.com/microsoft/aspire/actions/runs/123", publishedBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task AdoptionRecordsTheCauseWithoutRerunningJobsOrPublishingACheck()
+    {
+        await WriteMainInfrastructureFixtureAsync(attempt: 1);
+        PublicationChecksToken = "checks-token";
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-details.json"),
+            AdoptionTarget("Infrastructure diagnosis.").ToJsonString());
+
+        var result = await RunSuccessfulGroupedPublicationAsync(adoptIssue: "77");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(
+            ["/repos/microsoft/aspire/issues/77", "/repos/microsoft/aspire/issues/77/labels"],
+            PublicationMutations.Select(request => request["path"]!.GetValue<string>()));
     }
 
     [Fact]
