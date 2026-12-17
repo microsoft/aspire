@@ -15,7 +15,7 @@ internal sealed partial class AspireOuterloopWorkflowConventions : IGitHubWorkfl
     public string WorkflowPath => Path;
 
     public bool IsAggregationJob(JsonObject job)
-        => Text(job["name"]) is "Final Results" or "outerloop_tests / Final Results";
+        => AspireCiWorkflowConventions.OnlyPropagatesDependencyFailure(job);
 
     public IReadOnlyList<TestArtifactExpectation> DescribeTestArtifacts(JsonObject job, int runAttempt)
     {
@@ -40,7 +40,7 @@ internal sealed partial class AspireOuterloopWorkflowConventions : IGitHubWorkfl
         }
 
         return [new(name, $"logs-{match.Groups["short"].Value}-{match.Groups["runner"].Value}",
-            TestArtifactFormat.Trx, TestEvidencePolicy.Required)];
+            TestArtifactFormat.Trx, AspireCiWorkflowConventions.ReusableTestEvidencePolicy(job))];
     }
 
     [GeneratedRegex(@"^outerloop_tests / (?<project>[^/]+) / (?<short>[^/()]+) \((?<runner>[^/()]+)\)\z")]

@@ -12,9 +12,34 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
+    [InlineData("scheduled-smoke", "tests-daily-smoke.yml", "complete", 2)]
+    [InlineData("scheduled-deployment", "deployment-tests.yml", "complete", 1)]
+    [InlineData("scheduled-deployment-setup", "deployment-tests.yml", "not-applicable", 0)]
+    [InlineData("scheduled-quarantine", "tests-quarantine.yml", "not-applicable", 0)]
+    [InlineData("scheduled-actionlint", "update-actionlint.yml", "not-applicable", 0)]
+    [InlineData("scheduled-smoke-missing-artifact", "tests-daily-smoke.yml", "unavailable", 0)]
+    [RequiresTools(["git"])]
+    public async Task ScheduledWorkflowsCollectTheirOwnEvidenceWithoutInventingTestResults(
+        string scenario, string workflow, string state, int failures)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var bundle = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal(".github/workflows/" + workflow, bundle.Run.WorkflowPath);
+        Assert.Equal(AnalyzeCiFailure.RunScope.Main, bundle.Run.Scope);
+        Assert.Equal(state, AnalyzeCiFailure.CiFailureJson.EnumText(bundle.TestEvidence.State));
+        Assert.Equal(failures, bundle.TestEvidence.Failures.Length);
+        Assert.Equal(failures, bundle.TestEvidence.Failures.Select(test => test.Ref).Distinct().Count());
+        Assert.Single(bundle.Jobs);
+    }
+
+    [Theory]
     [InlineData("outerloop", "complete", true)]
     [InlineData("outerloop-missing-artifact", "unavailable", false)]
     [InlineData("outerloop-nonblocking", "unavailable", false)]
+    [InlineData("outerloop-manual-missing-artifact", "unavailable", false)]
     [RequiresTools(["git"])]
     public async Task ScheduledOuterloopCollectsExactAttemptAndHonorsEvidenceSafeguards(string scenario, string state, bool ready)
     {
@@ -43,8 +68,11 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
             Assert.Equal(AnalyzeCiFailure.AnalysisVerdict.TransientInfrastructure,
                 AnalyzeCiFailure.AnalysisValidator.Validate(bundle, proposal, "microsoft/aspire").Report.Verdict);
         }
-        Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
-        Assert.Contains(CollectionRequests, request => request.Contains("/actions/runs/123/attempts/2", StringComparison.Ordinal));
+        var outputs = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output"));
+        Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", outputs);
+        Assert.Contains("source_event=schedule", outputs);
+        Assert.Contains(CollectionRequests, request => request.Contains(
+            scenario == "outerloop-manual-missing-artifact" ? "/actions/runs/123" : "/actions/runs/123/attempts/2", StringComparison.Ordinal));
         Assert.Contains(CollectionRequests, request => request.Contains("/actions/workflows/7/runs", StringComparison.Ordinal) && request.Contains("event=schedule", StringComparison.Ordinal));
     }
 

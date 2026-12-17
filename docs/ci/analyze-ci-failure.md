@@ -525,8 +525,9 @@ An issue failure can therefore leave durable occurrences for a retry; there is
 no publication journal or rollback. First-writer-per-cause/run behavior remains,
 and current run summaries are still overwritten on publication.
 
-For individual cause issues, a repeat updates the matching open issue.
-A recurrence after closure creates a fresh canonical issue containing a
+For individual cause issues, a repeat updates the matching open issue. Regular
+main CI reopens a closed issue for the same cause. For scheduled failures, a
+recurrence after closure creates a fresh canonical issue containing a
 `Previous issue:` link; it does not reopen or copy operator notes from the
 closed issue. Issue discovery checks the managed occurrence receipt as well as
 the current history link, recovering a successful create whose link push failed.

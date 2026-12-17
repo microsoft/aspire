@@ -28,26 +28,43 @@ public abstract partial class AnalyzeCiFailureScenario
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
         var outerloop = scenario.StartsWith("outerloop", StringComparison.Ordinal);
+        var manual = scenario is "manual" or "outerloop-manual-missing-artifact";
+        var scheduledWorkflow = scenario switch
+        {
+            "scheduled-smoke" or "scheduled-smoke-missing-artifact" => "tests-daily-smoke.yml",
+            "scheduled-deployment" or "scheduled-deployment-setup" => "deployment-tests.yml",
+            "scheduled-quarantine" => "tests-quarantine.yml",
+            "scheduled-actionlint" => "update-actionlint.yml",
+            _ => null,
+        };
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
         var mocha = scenario.Contains("mocha", StringComparison.Ordinal) || runnerFailure;
-        var jobName = outerloop ? "outerloop_tests / Infrastructure / Infrastructure (ubuntu-latest)" :
+        var jobName = scheduledWorkflow switch
+        {
+            "tests-daily-smoke.yml" => "CLI Smoke Test (dev)",
+            "deployment-tests.yml" => "Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)",
+            "tests-quarantine.yml" => "quarantine_tests / Infrastructure / Infrastructure (ubuntu-latest)",
+            "update-actionlint.yml" => "Check for a newer actionlint",
+            _ => outerloop ? "outerloop_tests / Infrastructure / Infrastructure (ubuntu-latest)" :
             scenario == "cancelled-build" ? "Build" :
             scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
-            mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)";
+            mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)",
+        };
         var run = new JsonObject
         {
             ["id"] = scenario == "wrong-run" ? 999 : 123,
             ["run_attempt"] = scenario == "wrong-attempt" ? 3 : 2,
-            ["path"] = outerloop ? ".github/workflows/tests-outerloop.yml" : ".github/workflows/ci.yml",
+            ["path"] = ".github/workflows/" + (scheduledWorkflow ?? (outerloop ? "tests-outerloop.yml" : "ci.yml")),
             ["event"] = scenario switch
             {
                 "main" or "outerloop-push" => "push",
                 "outerloop-pr" => "pull_request",
                 "outerloop-dispatch" => "workflow_dispatch",
-                _ when outerloop || scenario == "ci-schedule" => "schedule",
+                _ when outerloop || scheduledWorkflow is not null || scenario == "ci-schedule" => "schedule",
                 _ => "pull_request",
             },
-            ["head_branch"] = scenario == "outerloop-branch" ? "feature" : outerloop || scenario is "main" or "ci-schedule" ? "main" : "feature",
+            ["head_branch"] = scenario == "outerloop-branch" ? "feature" :
+                outerloop || scheduledWorkflow is not null || scenario is "main" or "ci-schedule" ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,
             ["created_at"] = "2026-09-04T12:00:00Z",
@@ -65,6 +82,17 @@ public abstract partial class AnalyzeCiFailureScenario
             [{"jobs":[{"id":77,"name":{{JsonSerializer.Serialize(jobName)}},"conclusion":"failure","check_run_url":"https://api.github.com/repos/microsoft/aspire/check-runs/88","steps":[{"name":"Run tests","conclusion":"failure"}]}]},
              {"jobs":[{"id":78,"name":{{JsonSerializer.Serialize(outerloop ? "outerloop_tests / Final Results" : "Final Results")}},"conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
             """)!.AsArray();
+        if (scheduledWorkflow is not null)
+        {
+            jobs[0]!["jobs"]![0]!["steps"]![0]!["name"] = scenario switch
+            {
+                "scheduled-quarantine" => "Verify test results exist",
+                "scheduled-actionlint" => "Lint handwritten workflow files",
+                "scheduled-deployment-setup" => "Azure Login (OIDC)",
+                "scheduled-deployment" => "Run deployment test (Deployment.EndToEnd-AzureSandboxesDeploymentTests)",
+                _ => "Run smoke tests against daily build",
+            };
+        }
         if (scenario == "independent-wrappers")
         {
             jobs[1]!["jobs"] = new JsonArray(
@@ -150,6 +178,11 @@ public abstract partial class AnalyzeCiFailureScenario
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
                     """);
+                if (scenario == "scheduled-smoke")
+                {
+                    await WriteZipEntryAsync(archive, "testresults/other.trx",
+                        FrameworkResult("Smoke.DistinctFailure", "execution-1", "Distinct assertion"));
+                }
             }
             if (scenario == "outerloop-nonblocking")
             {
@@ -183,7 +216,12 @@ public abstract partial class AnalyzeCiFailureScenario
         var artifact = new JsonObject
         {
             ["id"] = 10,
-            ["name"] = mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" : "logs-Infrastructure-ubuntu-latest",
+            ["name"] = scheduledWorkflow switch
+            {
+                "tests-daily-smoke.yml" => "smoke-test-results-dev",
+                "deployment-tests.yml" => "deployment-test-results-Deployment.EndToEnd-AzureSandboxesDeploymentTests",
+                _ => mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" : "logs-Infrastructure-ubuntu-latest",
+            },
             ["expired"] = false,
             ["created_at"] = "2026-09-04T12:01:00Z",
             ["size_in_bytes"] = new FileInfo(zip).Length,
@@ -286,7 +324,7 @@ public abstract partial class AnalyzeCiFailureScenario
             ["REPO"] = "invalid-ambient-repository",
             ["GITHUB_REPOSITORY"] = useWorkflowAdapter ? "microsoft/aspire" : "invalid-ambient-repository",
             ["GITHUB_ACTIONS"] = useWorkflowAdapter ? "true" : "",
-            ["EVENT_NAME"] = scenario == "manual" ? "workflow_dispatch" : "workflow_run",
+            ["EVENT_NAME"] = manual ? "workflow_dispatch" : "workflow_run",
             ["MANUAL_RUN_ID"] = "123",
             ["WORKFLOW_RUN_ID"] = "123",
             ["WORKFLOW_RUN_ATTEMPT"] = "2",
@@ -306,9 +344,9 @@ public abstract partial class AnalyzeCiFailureScenario
         if (useWorkflowAdapter)
         {
             command.AddRange(["collect", "--repo", variables["GITHUB_REPOSITORY"],
-                "--run-id", scenario == "manual" ? variables["MANUAL_RUN_ID"] : variables["WORKFLOW_RUN_ID"],
+                "--run-id", manual ? variables["MANUAL_RUN_ID"] : variables["WORKFLOW_RUN_ID"],
                 "--github-output", variables["GITHUB_OUTPUT"]]);
-            if (scenario != "manual")
+            if (!manual)
             {
                 command.AddRange(["--run-attempt", variables["WORKFLOW_RUN_ATTEMPT"]]);
             }
@@ -316,7 +354,7 @@ public abstract partial class AnalyzeCiFailureScenario
         }
         command.AddRange(["collect", "--repo", "microsoft/aspire", "--run-id", runId,
             "--github-output", variables["INVOCATION_PATHS"]]);
-        if (scenario != "manual" && runAttempt is not null)
+        if (!manual && runAttempt is not null)
         {
             command.AddRange(["--run-attempt", runAttempt]);
         }

@@ -101,7 +101,7 @@ jobs:
         if: "!cancelled() && env.HAS_WORK == 'true'"
         env:
           FALLBACK_OUTCOME: ${{ steps.pr-fallback.outcome }}
-          SOURCE_EVENT: ${{ github.event.workflow_run.event }}
+          SOURCE_EVENT: ${{ needs.collect-data.outputs.source_event }}
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             workflow check-completion
@@ -137,6 +137,7 @@ jobs:
       run_attempt: ${{ steps.collect.outputs.run_attempt }}
       run_url: ${{ steps.collect.outputs.run_url }}
       run_scope: ${{ steps.collect.outputs.run_scope }}
+      source_event: ${{ steps.collect.outputs.source_event }}
       pr_numbers: ${{ steps.collect.outputs.pr_numbers }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -257,12 +258,13 @@ safe-outputs:
     publish-data:
       name: "Publish analysis data and retry or report the run"
       description: |
-        For main-branch runs, first retries the failed jobs (up to twice) when every failure is transient
+        For main-branch CI push runs, first retries the failed jobs (up to twice) when every failure is transient
         infrastructure. When the run is not retried, publishes the CI failure analysis to the memory
         branch and updates cause issues.
+        For scheduled runs, records causes without retrying the source run.
         For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
-        Records the outcome as a successful "Analyze CI failure" check run on the analyzed commit.
+        Records the CI push or pull-request outcome as a successful "Analyze CI failure" check run on the analyzed commit.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest

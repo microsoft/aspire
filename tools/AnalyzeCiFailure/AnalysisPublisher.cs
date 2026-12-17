@@ -213,7 +213,7 @@ internal sealed partial class AnalysisPublisher
             await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(item => item.Path).Append(runPath));
             return ([overflowIssueUrl], 0);
         }
-        var destinations = await ResolveDestinationsAsync(prepared, GetValueText(runId));
+        var destinations = await ResolveDestinationsAsync(prepared, scheduled ? GetValueText(runId) : null);
         var evidence = analysis.CapturedPublication;
 
         // Persist occurrences before issue effects so retries can recover from partial publication.
@@ -397,7 +397,7 @@ internal sealed partial class AnalysisPublisher
         return prepared;
     }
 
-    private async Task<Dictionary<string, JsonObject?>> ResolveDestinationsAsync(List<PreparedCause> prepared, string runId)
+    private async Task<Dictionary<string, JsonObject?>> ResolveDestinationsAsync(List<PreparedCause> prepared, string? scheduledRunId)
     {
         JsonArray? issueInventory = null;
         var destinations = new Dictionary<string, JsonObject?>(StringComparer.Ordinal);
@@ -415,12 +415,19 @@ internal sealed partial class AnalysisPublisher
                 }
             }
             ValidateDestination(issue, cause);
+            if (scheduledRunId is null && issue is not null)
+            {
+                destinations.Add(cause.Id, issue);
+                continue;
+            }
             // A create can succeed before its link is pushed. Discover the current
             // episode (or this run's receipt) even when history still links the closed one.
             issueInventory ??= await LoadIssueInventoryAsync();
             var matches = issueInventory.OfType<JsonObject>().Where(i => MatchesIssue(i, cause))
                 .DistinctBy(i => GitHubJson.ReadRequiredId(i["number"])).ToArray();
-            var candidate = matches.Where(HasRecordedRun)
+            var candidate = scheduledRunId is null
+                ? matches.OrderBy(i => Text(i["state"]) == "closed").FirstOrDefault()
+                : matches.Where(HasRecordedRun)
                 .OrderByDescending(i => GitHubJson.ReadRequiredId(i["number"])).FirstOrDefault()
                 ?? (Text(issue?["state"]) == "open" ? issue : null)
                 ?? matches.Where(i => Text(i["state"]) == "open")
@@ -446,7 +453,7 @@ internal sealed partial class AnalysisPublisher
         {
             try
             {
-                return CauseIssueRenderer.HasOccurrence(Text(issue["body"]) ?? "", runId);
+                return CauseIssueRenderer.HasOccurrence(Text(issue["body"]) ?? "", scheduledRunId!);
             }
             catch (ValidationException error) when (Text(issue["state"]) == "open")
             {
@@ -510,23 +517,30 @@ internal sealed partial class AnalysisPublisher
         bool allowSkippedBodies)
     {
         var issueUrls = new List<string>();
+        var scheduled = analysis.Bundle.Run.Event == "schedule";
         foreach (var (cause, history, path, replayed) in prepared)
         {
             var issue = destinations[cause.Id];
-            if (issue is not null && Text(issue["state"]) == "closed" &&
+            if (scheduled && issue is not null && Text(issue["state"]) == "closed" &&
                 CauseIssueRenderer.HasOccurrence(Text(issue["body"]) ?? "", GetValueText(runId)))
             {
                 // Retrying publication of an already-recorded run is not a recurrence.
                 // Respect the operator's closure, including after a partial history push.
                 // An older run's receipt must not rewind the current episode link.
-                history["issue_url"] ??= $"https://github.com/{_repository}/issues/{GetValueText(issue["number"])}";
+                var recoveredNumber = GitHubJson.ReadRequiredId(issue["number"]);
+                var linked = Text(history["issue_url"]);
+                if (linked is null || !long.TryParse(linked.AsSpan(linked.LastIndexOf('/') + 1), out var linkedNumber) ||
+                    recoveredNumber > linkedNumber)
+                {
+                    history["issue_url"] = $"https://github.com/{_repository}/issues/{GetValueText(issue["number"])}";
+                }
                 Write(path, history);
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "closed-run-already-recorded" });
                 continue;
             }
             var (body, title, labels) = BuildIssueUpdate(analysis, evidence, cause, history, issue, runId, replayed);
             labels = ScheduledIssueLabels(analysis, labels, cause);
-            if (issue is not null && Text(issue["state"]) == "closed")
+            if (scheduled && issue is not null && Text(issue["state"]) == "closed")
             {
                 issue = null;
             }
@@ -576,7 +590,7 @@ internal sealed partial class AnalysisPublisher
                         request,
                         HttpStatusCode.OK);
                 }
-                if (main || analysis.Bundle.Run.Event == "schedule")
+                if (main || scheduled)
                 {
                     // PATCH labels replaces the complete set. The additive endpoint
                     // preserves operator-owned labels when updating a recurring cause.
@@ -589,6 +603,13 @@ internal sealed partial class AnalysisPublisher
                         $"repos/{_repository}/issues/{number}/labels",
                         new JsonObject { ["labels"] = new JsonArray(labels.Split(',').Select(label => JsonValue.Create(label)).ToArray()) },
                         HttpStatusCode.OK);
+                }
+                if (!scheduled && Text(issue["state"]) == "closed")
+                {
+                    await ExecuteEffectAsync(
+                        "issue-reopen", cause.Id, $"https://github.com/{_repository}/issues/{number}",
+                        HttpMethod.Patch, $"repos/{_repository}/issues/{number}",
+                        new JsonObject { ["state"] = "open" }, HttpStatusCode.OK);
                 }
                 history["issue_url"] = $"https://github.com/{_repository}/issues/{number}";
             }
@@ -655,9 +676,10 @@ internal sealed partial class AnalysisPublisher
             displayJobs,
             row);
         var body = canonical.Body!;
-        if (issue is not null && Text(issue["state"]) == "closed")
+        var scheduledRecurrence = analysis.Bundle.Run.Event == "schedule" && Text(issue?["state"]) == "closed";
+        if (scheduledRecurrence)
         {
-            body += $"\nPrevious issue: https://github.com/{analysis.Bundle.Run.Repository}/issues/{GetValueText(issue["number"])}\n";
+            body += $"\nPrevious issue: https://github.com/{analysis.Bundle.Run.Repository}/issues/{GetValueText(issue!["number"])}\n";
         }
         else if (issue is not null)
         {
@@ -689,7 +711,7 @@ internal sealed partial class AnalysisPublisher
                 }
             }
         }
-        if (issue is null || Text(issue["state"]) == "closed")
+        if (issue is null || scheduledRecurrence)
         {
             body += ScheduledIssueNotification(analysis);
         }

@@ -46,11 +46,24 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
     }
 
     [Theory]
-    [InlineData("outerloop_tests / Final Results", true)]
-    [InlineData("outerloop_tests / Cli / Cli (macos-latest)", false)]
-    [InlineData("Report failures", false)]
-    public void OuterloopAdapterRecognizesOnlyAggregationJobs(string name, bool expected)
-        => Assert.Equal(expected, new AspireOuterloopWorkflowConventions().IsAggregationJob(new JsonObject { ["name"] = name }));
+    [InlineData("outerloop_tests", false)]
+    [InlineData("outerloop_tests", true)]
+    [InlineData("quarantine_tests", false)]
+    [InlineData("quarantine_tests", true)]
+    public void SpecializedAdapterKeepsIndependentAggregationFailures(string prefix, bool summaryFailed)
+    {
+        IGitHubWorkflowConventions adapter = prefix == "outerloop_tests" ? new AspireOuterloopWorkflowConventions()
+            : new AspireScheduledWorkflowConventions(".github/workflows/tests-quarantine.yml");
+        var job = new JsonObject
+        {
+            ["name"] = $"{prefix} / Final Results",
+            ["steps"] = new JsonArray(
+                new JsonObject { ["name"] = "Generate test results summary", ["conclusion"] = summaryFailed ? "failure" : "success" },
+                new JsonObject { ["name"] = "Fail if any dependency failed", ["conclusion"] = "failure" }),
+        };
+
+        Assert.Equal(!summaryFailed, adapter.IsAggregationJob(job));
+    }
 
     [Theory]
     [InlineData("Tests / No-package tests / Infrastructure (ubuntu-latest)", false, "logs-Infrastructure-ubuntu-latest", "Trx", "Required")]
@@ -125,9 +138,13 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         };
 
         var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
-
         Assert.Equal("logs-Hosting-windows-latest", plan.ArtifactName);
         Assert.Equal(expected, plan.EvidencePolicy.ToString());
+
+        job["name"] = "outerloop_tests / Hosting / Hosting (windows-latest)";
+        var outerloop = Assert.Single(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        Assert.Equal("logs-Hosting-windows-latest", outerloop.ArtifactName);
+        Assert.Equal(expected, outerloop.EvidencePolicy.ToString());
     }
 
     [Theory]

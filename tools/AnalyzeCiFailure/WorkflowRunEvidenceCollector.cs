@@ -165,6 +165,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         progress.HeadSha = Text(run["head_sha"]);
         progress.RunUrl = Text(run["html_url"]);
         progress.RunScope = runScope;
+        progress.SourceEvent = Text(run["event"]);
         var subjectPrNumber = runScope == RunScope.PullRequest ? await FindAssociatedPullRequestNumberAsync(gitHub, run) : null;
         progress.SubjectPrNumber = subjectPrNumber;
 

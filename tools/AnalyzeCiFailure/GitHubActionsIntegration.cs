@@ -20,6 +20,7 @@ internal static class GitHubActionsIntegration
             ("head_sha", outcome.HeadSha),
             ("run_url", outcome.RunUrl),
             ("run_scope", outcome.RunScope is { } scope ? EnumText(scope) : null),
+            ("source_event", outcome.SourceEvent),
             ("pr_numbers", outcome.RunScope is null ? null : outcome.SubjectPrNumber?.ToString(CultureInfo.InvariantCulture) ?? ""),
             ("has_work", outcome.HasRelevantFailures is { } hasWork ? hasWork ? "true" : "false" : null),
             ("analysis_ready", outcome.Status == "ready" ? "true" : "false"),

@@ -61,14 +61,11 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
             // requiring their logs would exceed the download budget and skip the analysis entirely. Require results
             // unless the test-execution steps from run-tests.yml are present and were all skipped; a missing step
             // list or an interrupted step leaves the job ambiguous.
-            var testSteps = steps.Where(step => TestExecutionStepNameRegex().IsMatch(Text(Field(step, "name")) ?? "")).ToArray();
-            var testsNeverRan = testSteps.Length > 0 && testSteps.All(step => Text(Field(step, "conclusion")) == "skipped");
-
             return [new(
                 name,
                 $"logs-{match.Groups["short"].Value}-{match.Groups["runner"].Value}",
                 TestArtifactFormat.Trx,
-                testsNeverRan ? TestEvidencePolicy.OptionalDiagnostics : TestEvidencePolicy.Required)];
+                ReusableTestEvidencePolicy(job))];
         }
 
         var interrupted = !steps.Any(step => Text(Field(step, "conclusion")) == "failure") ||
@@ -84,6 +81,22 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
             TestArtifactFormat.Mocha,
             interrupted
                 ? TestEvidencePolicy.RequiredForInterruptedExecution : TestEvidencePolicy.OptionalDiagnostics)];
+    }
+
+    internal static TestEvidencePolicy ReusableTestEvidencePolicy(JsonObject job)
+    {
+        var testSteps = (job["steps"] as JsonArray ?? [])
+            .Where(step => TestExecutionStepNameRegex().IsMatch(Text(Field(step, "name")) ?? "")).ToArray();
+        return testSteps.Length > 0 && testSteps.All(step => Text(Field(step, "conclusion")) == "skipped")
+            ? TestEvidencePolicy.OptionalDiagnostics : TestEvidencePolicy.Required;
+    }
+
+    internal static bool OnlyPropagatesDependencyFailure(JsonObject job)
+    {
+        var failedSteps = (job["steps"] as JsonArray ?? [])
+            .Where(step => Text(Field(step, "conclusion")) is "failure" or "cancelled" or "timed_out").ToArray();
+        return failedSteps.Length > 0 &&
+            failedSteps.All(step => Text(Field(step, "name")) is "Fail if any dependency failed" or "Check dependent jobs failed");
     }
 
     [GeneratedRegex(@"^Tests / (No-package tests|Package tests - (Linux|Windows|macOS)|CLI archive tests)( \(| / )")]

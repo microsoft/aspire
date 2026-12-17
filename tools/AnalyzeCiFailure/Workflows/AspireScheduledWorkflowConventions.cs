@@ -26,9 +26,7 @@ internal sealed class AspireScheduledWorkflowConventions(string workflowPath) : 
     };
 
     public bool IsAggregationJob(JsonObject job)
-        => new AspireCiWorkflowConventions().IsAggregationJob(job) ||
-            WorkflowPath == ".github/workflows/tests-quarantine.yml" &&
-                Text(job["name"]) == "quarantine_tests / Final Results" ||
+        => AspireCiWorkflowConventions.OnlyPropagatesDependencyFailure(job) ||
             WorkflowPath == ".github/workflows/deployment-tests.yml" &&
                 Text(job["name"]) == "Provision subscription";
 
