@@ -92,7 +92,7 @@ internal static class Program
         using var client = new GitHubApiClient(http, GitHubApiClient.GetDefaultTokenAsync, new Uri("https://api.github.com/"));
         var source = new GitHubSource(client, quota);
         progress.Stage = "discover-github-lanes";
-        var lanes = await source.DiscoverLanesAsync(config, now, token).ConfigureAwait(false);
+        var lanes = await source.DiscoverLanesAsync(config, now, prior, token).ConfigureAwait(false);
         var plan = new RefreshPlan(config, lanes, prior, now);
         var delivery = new List<JsonObject>();
         var evidence = new JsonObject();

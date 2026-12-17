@@ -4,12 +4,85 @@
 using System.Globalization;
 using System.Net;
 using Aspire.TestTools;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace CiHealth.Tests;
 
 public class GitHubQuotaTests
 {
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, false)]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    public async Task SecondaryLimitWaitsForRetryAfterOrStopsOnCancellation(HttpStatusCode status, bool cancel)
+    {
+        var clock = new FakeTimeProvider();
+        var endpoint = new SecondaryResponse(status, TimeSpan.FromMinutes(1));
+        using var quota = new GitHubQuotaHandler(endpoint, clock, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(3));
+        using var http = new HttpClient(quota, disposeHandler: false);
+        using var client = new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/"));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var source = new GitHubSource(client, quota);
+
+        var listing = source.ListArtifactsAsync(1, cancellation.Token);
+        Assert.False(listing.IsCompleted);
+        Assert.Equal(1, quota.ApiRequests);
+        if (cancel)
+        {
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => listing);
+            Assert.Equal(1, quota.ApiRequests);
+        }
+        else
+        {
+            clock.Advance(TimeSpan.FromSeconds(59));
+            Assert.False(listing.IsCompleted);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Empty(await listing);
+            Assert.Equal(2, quota.ApiRequests);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Forbidden)]
+    [InlineData(121, HttpStatusCode.TooManyRequests)]
+    public async Task PermissionFailureAndExcessiveRetryAfterDoNotWait(int? seconds, HttpStatusCode expected)
+    {
+        var clock = new FakeTimeProvider();
+        using var quota = new GitHubQuotaHandler(new SecondaryResponse(HttpStatusCode.Forbidden,
+            seconds is { } delay ? TimeSpan.FromSeconds(delay) : null), clock, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(3));
+        using var http = new HttpClient(quota, disposeHandler: false);
+        using var client = new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/"));
+        var source = new GitHubSource(client, quota);
+
+        var error = await Assert.ThrowsAsync<GitHubApiException>(() => source.ListArtifactsAsync(1, TestContext.Current.CancellationToken));
+        Assert.Equal(expected, error.StatusCode);
+        Assert.Equal(1, quota.ApiRequests);
+    }
+
+    [Fact]
+    public async Task CancelledWaitChargesOnlyElapsedTime()
+    {
+        var clock = new FakeTimeProvider();
+        using var quota = new GitHubQuotaHandler(new SecondaryResponse(HttpStatusCode.TooManyRequests, TimeSpan.FromSeconds(100)),
+            clock, TimeSpan.FromSeconds(120), TimeSpan.FromMinutes(3));
+        using var http = new HttpClient(quota, disposeHandler: false);
+        using var client = new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/"));
+        using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var source = new GitHubSource(client, quota);
+        var first = source.ListArtifactsAsync(1, interrupted.Token);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await interrupted.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+        var next = source.ListArtifactsAsync(2, TestContext.Current.CancellationToken);
+        Assert.False(next.IsCompleted);
+        clock.Advance(TimeSpan.FromSeconds(90));
+        Assert.Empty(await next);
+        Assert.Equal(2, quota.ApiRequests);
+    }
+
     [Fact]
     public async Task AQuotaResetBeyondRemainingDeadlineDoesNotWaitOrSend()
     {
@@ -40,6 +113,26 @@ public class GitHubQuotaTests
             var response = new HttpResponseMessage(HttpStatusCode.OK);
             response.Headers.Add("X-RateLimit-Remaining", "0");
             response.Headers.Add("X-RateLimit-Reset", clock.GetUtcNow().AddSeconds(10).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+            return Task.FromResult(response);
+        }
+
+    }
+
+    private sealed class SecondaryResponse(HttpStatusCode status, TimeSpan? retryAfter) : HttpMessageHandler
+    {
+        private bool _sent;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = _sent
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"total_count":0,"artifacts":[]}""") }
+                : new HttpResponseMessage(status);
+            if (!_sent && retryAfter is { } delay)
+            {
+                response.Headers.RetryAfter = new(delay);
+            }
+            response.Headers.Add("X-RateLimit-Remaining", "100");
+            _sent = true;
             return Task.FromResult(response);
         }
     }

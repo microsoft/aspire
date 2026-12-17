@@ -115,11 +115,24 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
                 "commit-tree", tree, "-m", "Refresh GitHub CI health seed").ConfigureAwait(false);
             string[] credentials = githubCredentials
                 ? ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"] : [];
-            var push = await RunGitAsync(scratch.FullName,
-                [.. credentials, "push", $"--force-with-lease={Ref}:{expectedHead}", "--", destination, $"{commit}:{Ref}"], cancellationToken).ConfigureAwait(false);
+            ProcessResult push;
+            try
+            {
+                push = await RunGitAsync(scratch.FullName,
+                    [.. credentials, "push", $"--force-with-lease={Ref}:{expectedHead}", "--", destination, $"{commit}:{Ref}"], cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new SeedGitException(UnknownPushOutcome(commit, "Git push was interrupted"));
+            }
             if (push.ExitCode != 0)
             {
-                throw GitFailure("push the CI seed with the captured ref lease", push);
+                if (push.Error.Contains("stale info", StringComparison.Ordinal))
+                {
+                    throw new SeedGitException("The remote CI seed ref no longer matches the captured lease.");
+                }
+                // Git can lose the acknowledgement after the server updates the ref.
+                throw new SeedGitException(UnknownPushOutcome(commit, $"Git exited {push.ExitCode}"));
             }
             return commit;
         }
@@ -155,12 +168,12 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
         ProcessRunner.RunAsync("git", ["--no-pager", .. args], directory,
             new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }, cancellationToken: cancellationToken);
 
-    private static SeedGitException GitFailure(string operation, ProcessResult result)
-    {
-        // Git stderr can contain credential-bearing URLs or helper output.
-        var reason = result.Error.Contains("stale info", StringComparison.Ordinal) ? "; remote ref no longer matches the lease" : "";
-        return new SeedGitException($"Could not {operation}: Git exited {result.ExitCode}{reason}.");
-    }
+    private static string UnknownPushOutcome(string commit, string reason) =>
+        $"Push outcome unknown for CI seed commit {commit} on {Ref}: {reason}. Check the remote ref before retrying.";
+
+    // Git stderr can contain credential-bearing URLs or helper output.
+    private static SeedGitException GitFailure(string operation, ProcessResult result) =>
+        new($"Could not {operation}: Git exited {result.ExitCode}.");
 }
 
 internal sealed class SeedGitException(string message) : IOException(message);

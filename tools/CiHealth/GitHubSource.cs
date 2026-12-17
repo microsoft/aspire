@@ -12,8 +12,18 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
 {
     private const string Actions = "repos/" + SeedConfig.Repository + "/actions";
 
-    public async Task<IReadOnlyList<Population>> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Population>> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff,
+        JsonObject? prior, CancellationToken cancellationToken)
     {
+        var end = DateOnly.FromDateTime(cutoff.UtcDateTime);
+        var retainedStart = end.AddDays(1 - config.EffectiveRetention);
+        var state = prior?["state"];
+        var priorLanes = (state?["identity"]?["lanes"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? [];
+        var covered = (state?["complete_dates"] as JsonArray)?.Select(node => node!.GetValue<string>())
+            .ToHashSet(StringComparer.Ordinal) ?? [];
+        var retainedLanes = (state?["records"] as JsonArray)?.OfType<JsonObject>()
+            .Where(row => RefreshPlan.RunDay(row) >= retainedStart)
+            .Select(row => row["lane_id"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
         var lanes = new List<Population>();
         foreach (var source in config.Sources)
         {
@@ -24,10 +34,33 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
             var branches = source.Branches.Where(SeedConfig.IsRelease).ToHashSet(StringComparer.Ordinal);
             if (source.Branches.Contains(SeedConfig.ReleaseSelector))
             {
-                var end = DateOnly.FromDateTime(cutoff.UtcDateTime);
+                var knownReleases = priorLanes.Where(previous =>
+                    previous["branch"]?.GetValue<string>() is { } branch && SeedConfig.IsRelease(branch) &&
+                    JsonNode.DeepEquals(previous, source.ForBranch(branch).ToIdentity())).ToArray();
+                // Search older dates that the previous snapshot did not cover.
+                // A source without prior release lanes may have just added the wildcard.
+                var start = retainedStart;
+                var recent = end.AddDays(1 - SeedConfig.GraphHistoryDays);
+                if (knownReleases.Length != 0)
+                {
+                    while (start < recent && covered.Contains(SeedConfig.FormatDate(start)))
+                    {
+                        start = start.AddDays(1);
+                    }
+                }
                 var runs = await ReadRangeAsync(source.Workflow, source.Event, null,
-                    end.AddDays(1 - SeedConfig.GraphHistoryDays), end, cutoff, cancellationToken).ConfigureAwait(false);
+                    start, end, cutoff, cancellationToken).ConfigureAwait(false);
                 branches.UnionWith(runs.Select(run => run["head_branch"]?.GetValue<string>()).OfType<string>().Where(SeedConfig.IsRelease));
+                if (retainedLanes is not null)
+                {
+                    foreach (var previous in knownReleases)
+                    {
+                        if (retainedLanes.Contains(previous["id"]!.GetValue<string>()))
+                        {
+                            branches.Add(previous["branch"]!.GetValue<string>());
+                        }
+                    }
+                }
             }
             lanes.AddRange(branches.Order(StringComparer.Ordinal).Select(source.ForBranch));
         }

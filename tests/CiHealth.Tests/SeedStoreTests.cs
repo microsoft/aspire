@@ -118,6 +118,11 @@ public class SeedStoreTests
             }
             await Assert.ThrowsAsync<SeedGitException>(() => store.PublishAsync(seed, first, "microsoft/aspire", now, cancellation));
             Assert.Equal(second, await store.LookupAsync(cancellation));
+
+            var disconnected = new SeedStore(Path.Combine(scratch.FullName, "unavailable.git"), githubCredentials: false);
+            var error = await Assert.ThrowsAsync<SeedGitException>(() =>
+                disconnected.PublishAsync(seed, "", "microsoft/aspire", now, cancellation));
+            Assert.Matches("Push outcome unknown for CI seed commit [a-f0-9]{40} on refs/heads/memory/ci-health", error.Message);
         }
         finally
         {
