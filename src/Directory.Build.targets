@@ -41,6 +41,8 @@
                     OutputItemType="Analyzer" />
   </ItemGroup>
 
+  <Import Project="AspireHardcodedTextReport.targets" />
+
   <!-- Polyglot-compatible integration marker (opt-out).
        Every in-repo Aspire.Hosting integration that runs the export analyzer is treated as
        polyglot-compatible by default: it gets the well-known 'polyglot' NuGet tag so `aspire add`
