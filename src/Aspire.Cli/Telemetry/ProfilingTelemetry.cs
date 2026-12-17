@@ -423,7 +423,7 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
         return activity;
     }
 
-    internal ActivityScope StartDotNetProcess(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+    internal ActivityScope StartDotNetProcess(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, DotNetCliOptions options)
     {
         var activity = StartActivity(Activities.Process, ActivityKind.Client);
         activity.SetDotNetInvocation(dotnetCommand, projectFile, workingDirectory, options);
@@ -1045,7 +1045,7 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetTag(Tags.DotNetBinlogSkipReason, Values.UnsupportedDotNetCommand);
         }
 
-        public void SetDotNetInvocation(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+        public void SetDotNetInvocation(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, DotNetCliOptions options)
         {
             SetTag(Tags.DotNetCommand, dotnetCommand);
             SetTag(Tags.DotNetProjectFile, projectFile?.FullName);
@@ -1139,17 +1139,23 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetDotNetMsBuildServer(msBuildServer);
         }
 
-        public void SetDotNetCompleted(int exitCode, int stdoutLineCount, int stderrLineCount)
+        public void SetDotNetCompleted(int exitCode, int? stdoutLineCount, int? stderrLineCount)
         {
             SetProcessExitCode(exitCode);
             SetDotNetOutputLineCounts(stdoutLineCount, stderrLineCount);
             AddDotNetProcessExitedEvent();
         }
 
-        public void SetDotNetOutputLineCounts(int stdoutLineCount, int stderrLineCount)
+        public void SetDotNetOutputLineCounts(int? stdoutLineCount, int? stderrLineCount)
         {
-            SetTag(Tags.DotNetStdoutLines, stdoutLineCount);
-            SetTag(Tags.DotNetStderrLines, stderrLineCount);
+            if (stdoutLineCount is { } stdoutLines)
+            {
+                SetTag(Tags.DotNetStdoutLines, stdoutLines);
+            }
+            if (stderrLineCount is { } stderrLines)
+            {
+                SetTag(Tags.DotNetStderrLines, stderrLines);
+            }
         }
 
         public void SetError(string description) => activity?.SetStatus(ActivityStatusCode.Error, description);

@@ -659,6 +659,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
+    [InlineData("builder_options_callable_list")]
     [InlineData("builder_options_remote_list")]
     [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
@@ -677,6 +678,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
+    [InlineData("builder_options_callable_list")]
     [InlineData("builder_options_remote_list")]
     [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
@@ -791,7 +793,7 @@ public class AtsPythonCodeGeneratorTests
                 assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls
             elif scenario == "dto_nested_collections":
                 resource.with_process_command("test", "Test", {
-                    "successExitCodes": range(2),
+                    "successExitCodes": CallableSequence(range(2)),
                     "arguments": tuple(items),
                     "createProcessSpec": CallableSequence(),
                 })
@@ -832,6 +834,13 @@ public class AtsPythonCodeGeneratorTests
                     [{"items": items}, handle.to_json()],
                     literal_dict,
                 ], calls
+            elif scenario == "builder_options_callable_list":
+                aspire_app._get_client = lambda **kwargs: client
+                builder = aspire_app.create_builder(args=CallableSequence(items), project_directory=".", app_host_file_path="apphost.py")
+                builder.__enter__()
+                assert calls == [("Aspire.Hosting/createBuilder", {
+                    "argsOrOptions": {"args": items, "projectDirectory": ".", "appHostFilePath": "apphost.py"},
+                })], calls
             elif scenario == "builder_options_remote_list":
                 args_handle = aspire_app.Handle(json.loads(registered_list))
                 builder = aspire_app.DistributedApplicationBuilder(client, {
