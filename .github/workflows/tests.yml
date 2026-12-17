@@ -266,6 +266,8 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Keep the report-mode build off the package producer and required test result.
       - name: Compile C# for the hardcoded text report
