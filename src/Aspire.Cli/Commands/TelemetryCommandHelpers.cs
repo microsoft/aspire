@@ -179,7 +179,11 @@ internal static class TelemetryCommandHelpers
             await resolver.CheckSupportAsync(session, runId, cancellationToken).ConfigureAwait(false);
             return session;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
         {
             interactionService.DisplayError(ex is HistoricalTelemetryException ? ex.Message : TelemetryCommandStrings.HistoricalQueryFailed);
             logger.LogDebug(ex, "Could not resolve historical Dashboard telemetry.");
