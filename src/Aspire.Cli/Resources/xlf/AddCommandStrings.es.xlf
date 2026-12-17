@@ -94,7 +94,7 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchIncomplete">
         <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
-        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <target state="translated">La búsqueda de integración estaba incompleta y no devolvió ningún paquete. Resuelva las advertencias de búsqueda e inténtelo de nuevo.</target>
         <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
@@ -109,7 +109,7 @@
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
         <source>No integration packages were found. Check your integration sources and package patterns.</source>
-        <target state="needs-review-translation">No se encontraron paquetes de integración. Compruebe la conexión a Internet o la configuración de origen de NuGet.</target>
+        <target state="translated">No se encontraron paquetes de integración. Compruebe los orígenes de integración y los patrones de paquete.</target>
         <note>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">

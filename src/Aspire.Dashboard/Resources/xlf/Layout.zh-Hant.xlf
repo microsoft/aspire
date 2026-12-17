@@ -509,7 +509,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoConsoleLogs">
         <source>Parameters do not produce console logs.</source>
-        <target state="needs-review-translation">參數不會產生主控台記錄。選取此參數以查看概觀。</target>
+        <target state="translated">參數不會產生主控台記錄。</target>
         <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">

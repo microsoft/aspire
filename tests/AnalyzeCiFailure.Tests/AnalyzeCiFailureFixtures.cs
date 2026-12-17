@@ -249,6 +249,7 @@ internal static class AnalyzeCiFailureFixtures
                 Reason = CiFailureJson.Text(job?["reason"]) ?? "",
             }).ToImmutableArray(),
             Tests = decisions, Causes = causes,
+            Summary = CiFailureJson.Text(report["summary"]),
         });
     }
 

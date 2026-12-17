@@ -141,14 +141,14 @@ internal sealed partial class WorkflowRunEvidenceCollector
                 "run-admission",
                 runScope is null ? "unsupported-scope" : "successful-run",
                 new { workflow = _workflow.WorkflowPath });
-            Console.WriteLine("::notice::Run succeeded or has an unsupported scope. Skipping analysis.");
+            AnalysisCommandContext.Output.WriteLine("::notice::Run succeeded or has an unsupported scope. Skipping analysis.");
             progress.HasRelevantFailures = false;
             return new(Run: null, HasRelevantFailures: false);
         }
         if (runScope == RunScope.PullRequest && await PullRequestEffects.GetCommitPassedReasonAsync(gitHub, _repository, run) is { } passed)
         {
             progress.Diagnostics.Record("run-admission", "commit-already-passed", new { reason = passed });
-            Console.WriteLine($"::notice::Skipping analysis because {Display(passed)}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping analysis because {Display(passed)}.");
             progress.HasRelevantFailures = false;
             return new(Run: null, HasRelevantFailures: false);
         }
@@ -214,7 +214,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
             catch (JsonException error)
             {
                 progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "retry-patterns", error.Message);
-                Console.WriteLine($"::warning::Unable to parse retry patterns: {Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500))}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Unable to parse retry patterns: {Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500))}");
                 _attachments["diagnostics/retry-patterns.json"] = attachment;
             }
         }
@@ -347,7 +347,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         if (association.Outcome == "ambiguous")
         {
             _progress.Diagnostics.Record("subject-pr", "ambiguous", new { method = association.Method });
-            Console.WriteLine("::warning::Multiple associated PRs found. Analysis will proceed without subject PR context.");
+            AnalysisCommandContext.Output.WriteLine("::warning::Multiple associated PRs found. Analysis will proceed without subject PR context.");
             return null;
         }
 
@@ -374,7 +374,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "triggering-merge", ex.Message);
-            Console.WriteLine($"::warning::Unable to associate the triggering merge: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to associate the triggering merge: {Display(ex.Message)}");
         }
         CaptureDiagnostic("triggering-merge-pr.json", triggeringMergePr);
         JsonObject lastSuccessfulRun = [];
@@ -388,7 +388,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException or FormatException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "main-history", ex.Message);
-            Console.WriteLine($"::warning::Unable to find the last successful main run. Continuing without a candidate merge range: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to find the last successful main run. Continuing without a candidate merge range: {Display(ex.Message)}");
         }
         CaptureDiagnostic("last-successful-main-run.json", lastSuccessfulRun);
         var (candidateMerges, historyState) = await mainHistory.FindCandidateMergesAsync(Text(lastSuccessfulRun["head_sha"]) ?? "", headSha);
@@ -417,7 +417,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
                 var problem = $"Unable to fetch complete logs for job {jobId}: " +
                     DiagnosticTextSanitizer.Sanitize(logResult.Error, limit: 300, multiline: false);
                 _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "logs", problem);
-                Console.WriteLine($"::warning::{Display(problem)}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::{Display(problem)}");
             }
             var safeLog = DiagnosticTextSanitizer.Sanitize(logText, limit: 10485760, multiline: true);
             var focused = FocusLogs(safeLog, out var sourceLines, out var retainedLines);
@@ -458,7 +458,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
                 catch (Exception ex) when (ex is ValidationException or JsonException)
                 {
                     _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "annotations", ex.Message);
-                    Console.WriteLine($"::warning::Unable to load job annotations: {Display(ex.Message)}");
+                    AnalysisCommandContext.Output.WriteLine($"::warning::Unable to load job annotations: {Display(ex.Message)}");
                 }
             }
             CaptureDiagnostic($"annotations-{jobId}.json", annotations);
@@ -563,7 +563,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "pr-files", ex.Message);
-            Console.WriteLine($"::warning::Unable to load PR files: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to load PR files: {Display(ex.Message)}");
             CaptureDiagnostic("pr-files.json", new JsonArray());
         }
         try
@@ -595,7 +595,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "pr-metadata", ex.Message);
-            Console.WriteLine($"::warning::Unable to load PR metadata: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to load PR metadata: {Display(ex.Message)}");
             CaptureDiagnostic("pr-metadata.json", new JsonObject());
         }
     }
@@ -780,7 +780,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
             $"stage={stage}: {message}";
         var safeMessage = Display(DiagnosticTextSanitizer.Sanitize(context, limit: 1000));
         _progress.RecordProblem(category, stage, safeMessage);
-        Console.WriteLine($"::warning::{safeMessage}");
+        AnalysisCommandContext.Output.WriteLine($"::warning::{safeMessage}");
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z")]

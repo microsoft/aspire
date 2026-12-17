@@ -72,6 +72,13 @@ await infrastructure.publishAsExisting(existingName, { resourceGroup: existingRe
 await infrastructure.asExisting(existingName, { resourceGroup: existingResourceGroup });
 
 const identity = await builder.addAzureUserAssignedIdentity("identity");
+const identityIssuer = await builder.addParameter("identity-issuer");
+const identitySubject = await builder.addParameter("identity-subject");
+await identity.withFederatedCredential(
+    "github",
+    identityIssuer,
+    refExpr`repo:${identitySubject}`,
+    { audience: "api://AzureADTokenExchange" });
 const identityBicepIdentifier = await identity.getBicepIdentifier();
 await identity.configureInfrastructure(async infrastructureContext => {
     await infrastructureContext.bicepName();

@@ -8,55 +8,77 @@ using static AnalyzeCiFailure.CiFailureJson;
 
 namespace AnalyzeCiFailure;
 
+/// <summary>The result of a main-branch retry decision.</summary>
+/// <param name="Retried">Whether the failed jobs were rerun.</param>
+/// <param name="Superseded">Whether a newer attempt of the run started, so that attempt's analysis owns the outcome.</param>
+/// <param name="RecordCauses">Whether this attempt's causes should be recorded in history and cause issues now.</param>
+/// <param name="Description">A description of the decision for the step summary.</param>
+internal sealed record MainRetryOutcome(bool Retried, bool Superseded, bool RecordCauses, string Description);
+
+/// <summary>Why retrying a main run attempt would be stale.</summary>
+/// <param name="Reason">The stale reason.</param>
+/// <param name="RecordCauses">
+/// Whether the attempt still owns its outcome. Only a moved main branch leaves the failure with no later attempt to
+/// record it; a newer attempt of the same run, or a run that isn't a CI push to main, doesn't record here.
+/// </param>
+internal sealed record MainStaleReason(StaleReason Reason, bool RecordCauses);
+
 /// <summary>Retries a failed main-branch run after rechecking live GitHub state.</summary>
 internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDiagnostics diagnostics)
 {
     internal const string Branch = "main";
 
-    /// <summary>
-    /// Reruns the failed jobs when <see cref="CiRetryPolicy"/> allows it and the run is not stale. Returns a description
-    /// of the decision for the step summary.
-    /// </summary>
-    internal async Task<string> RetryAsync(CollectedWorkflowRun run, AnalysisVerdict verdict, CancellationToken cancellationToken)
+    /// <summary>Reruns the failed jobs when <see cref="CiRetryPolicy"/> allows it and the run is not stale.</summary>
+    internal async Task<MainRetryOutcome> RetryAsync(CollectedWorkflowRun run, AnalysisVerdict verdict, CancellationToken cancellationToken)
     {
         var decision = CiRetryPolicy.Decide(RunScope.Main, verdict, run.Attempt);
         diagnostics.Record("publication", "main-retry", new { verdict, attempt = run.Attempt, retry = decision.Retry, reason = decision.Reason });
+        if (await GetStaleReasonAsync(run, checkRetryEligibility: decision.Retry) is { } stale)
+        {
+            var reason = stale.Reason;
+            diagnostics.Receipt("main-retry", "skipped", new
+            {
+                reason = "stale",
+                detail = reason.Description,
+                superseded = reason.Superseded,
+                recordCauses = stale.RecordCauses,
+            });
+            var action = decision.Retry ? "retry" : "publication";
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping {action} for {run.Url} attempt={run.Attempt}: {Display(reason.Description)}.");
+            return new(false, reason.Superseded, stale.RecordCauses, $"{action} skipped: {reason.Description}");
+        }
         if (!decision.Retry)
         {
-            Console.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
-            return $"not retried: {decision.Reason}";
-        }
-        if (await GetStaleReasonAsync(run) is { } stale)
-        {
-            diagnostics.Receipt("main-retry", "skipped", new { reason = "stale", detail = stale });
-            Console.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale)}.");
-            return $"retry skipped: {stale}";
+            AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
+            return new(false, false, true, $"not retried: {decision.Reason}");
         }
         cancellationToken.ThrowIfCancellationRequested();
         await WorkflowRunEffects.RerunFailedJobsAsync(github, diagnostics, run.Repository, run.Id, run.Attempt, run.Url);
-        return $"retried failed jobs (retry {decision.RetryNumber.ToString(CultureInfo.InvariantCulture)} of " +
-            $"{CiRetryPolicy.MaxMainRetries.ToString(CultureInfo.InvariantCulture)})";
+        return new(true, false, false, CiRetryPolicy.DescribeRetry(RunScope.Main, decision.RetryNumber, requested: true));
     }
 
     /// <summary>
-    /// Returns why retrying <paramref name="run"/> would be stale, or <see langword="null"/> when the run attempt is
-    /// the latest completed failed CI attempt of a push to main and main still points at the run's commit.
+    /// Detects superseded attempts before retry or publication, and checks retry eligibility only when a rerun is planned.
     /// </summary>
     /// <remarks>
     /// Main analyses are serialized, so a retry can start well after the run failed. Once main moves, the newer push
     /// starts its own CI run, which makes retrying the older commit redundant. Comparing the branch ref with the run's
     /// commit detects that without listing and paging recent workflow runs.
     /// </remarks>
-    internal async Task<string?> GetStaleReasonAsync(CollectedWorkflowRun run)
+    internal async Task<MainStaleReason?> GetStaleReasonAsync(CollectedWorkflowRun run, bool checkRetryEligibility)
     {
         var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.Id, run.Attempt, run.Url);
-        if (current.StaleReason is { } stale)
+        if (current.Stale is { } stale && (stale.Superseded || checkRetryEligibility))
         {
-            return stale;
+            return new(stale, RecordCauses: false);
+        }
+        if (!checkRetryEligibility)
+        {
+            return null;
         }
         if (Text(current.Json["event"]) != "push" || Text(current.Json["head_branch"]) != Branch)
         {
-            return $"the run is not a push to {Branch}";
+            return new(new($"the run is not a push to {Branch}", Superseded: false), RecordCauses: false);
         }
         string? mainHead;
         try
@@ -73,6 +95,6 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         }
         return string.Equals(mainHead, current.HeadSha, StringComparison.OrdinalIgnoreCase)
             ? null
-            : $"{Branch} moved from {current.HeadSha} to {mainHead}";
+            : new(new($"{Branch} moved from {current.HeadSha} to {mainHead}", Superseded: false), RecordCauses: true);
     }
 }

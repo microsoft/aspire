@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="HeadMustBePositive">
         <source>The --head value must be a positive number.</source>
-        <target state="new">The --head value must be a positive number.</target>
+        <target state="translated">O valor --head deve ser um número positivo.</target>
         <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
       </trans-unit>
       <trans-unit id="HeadOptionDescription">

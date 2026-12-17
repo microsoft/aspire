@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
@@ -15,6 +14,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -168,7 +168,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             DisplayName = "TypeScript (Node.js)",
             SupportsLaunchProfiles = false
         };
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
         };
@@ -178,7 +178,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             options.ProjectLocatorFactory = _ => projectLocator;
             options.AppHostProjectFactory = _ => projectFactory;
         });
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         var socketPath = CreateMatchingSocketFile(appHostFile, executionContext.HomeDirectory);
@@ -263,7 +263,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
                 Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
         };
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
         };
@@ -272,7 +272,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         {
             options.ProjectLocatorFactory = _ => projectLocator;
         });
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -382,7 +382,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             };
         });
 
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(new TestDetachedProcessFactory(() => { })));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(new TestDetachedProcessFactory(() => { })));
 
         // Replace TimeProvider with one that immediately exceeds the backchannel wait
         // timeout if the fake process ever stops exiting immediately.
@@ -594,7 +594,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             },
             configureServices: services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
+                services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new InstantTimeoutTimeProvider()));
             });
         var command = provider.GetRequiredService<RootCommand>();
@@ -630,7 +630,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             configureOptions: testOptions => testOptions.ProjectLocatorFactory = _ => projectLocator,
             configureServices: services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
+                services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new InstantTimeoutTimeProvider()));
             });
         var command = provider.GetRequiredService<RootCommand>();
@@ -751,20 +751,9 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         return childArguments[runIndex..];
     }
 
-    private sealed class TestDetachedProcessFactory(Action onStart) : IProcessExecutionFactory
+    private sealed class TestDetachedProcessFactory(Action onStart) : IChildProcessFactory
     {
-        public IProcessExecution CreateExecution(string fileName, string[] args, IDictionary<string, string>? env, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
-        {
-            _ = fileName;
-            _ = args;
-            _ = env;
-            _ = workingDirectory;
-
-            Assert.True(options.Detached);
-            return new TestDetachedProcessExecution(onStart);
-        }
-
-        public IProcessExecution CreateExecution(ProcessStartInfo startInfo, ProcessInvocationOptions options)
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
         {
             _ = startInfo;
 
@@ -772,7 +761,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             return new TestDetachedProcessExecution(onStart);
         }
 
-        private sealed class TestDetachedProcessExecution(Action onStart) : IProcessExecution
+        private sealed class TestDetachedProcessExecution(Action onStart) : IChildProcess
         {
             public string FileName => "test";
 
