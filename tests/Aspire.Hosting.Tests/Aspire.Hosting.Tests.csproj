@@ -51,6 +51,10 @@
     <ProjectReference Include="..\testproject\TestProject.AppHost\TestProject.AppHost.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <AspireHostingCompatibilityBaselineVersion>17.0.1</AspireHostingCompatibilityBaselineVersion>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.DotNet.RemoteExecutor" />
@@ -61,7 +65,9 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="Verify.XunitV3" />
-    <PackageDownload Include="Aspire.Hosting" Version="[13.5.3]" />
+    <!-- Integrations compiled against the latest shipped release of the current major version must keep loading
+         against this build, so ResourceProjectionBinaryCompatibilityTests compiles against that release. -->
+    <PackageDownload Include="Aspire.Hosting" Version="[$(AspireHostingCompatibilityBaselineVersion)]" />
   </ItemGroup>
 
   <ItemGroup>
@@ -86,8 +92,8 @@
     <Content Include="$(RepoRoot)src\Schema\aspire-8.0.json" Link="Schema\aspire-8.0.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(NuGetPackageRoot)aspire.hosting/13.5.3/lib/net8.0/Aspire.Hosting.dll"
-             Link="TestAssets/Aspire.Hosting.13.5.3.dll">
+    <Content Include="$(NuGetPackageRoot)aspire.hosting/$(AspireHostingCompatibilityBaselineVersion)/lib/$(DefaultTargetFramework)/Aspire.Hosting.dll"
+             Link="TestAssets/Aspire.Hosting.CompatibilityBaseline.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

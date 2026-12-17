@@ -12,15 +12,16 @@ namespace Aspire.Hosting.Tests;
 public class ResourceProjectionBinaryCompatibilityTests
 {
     [Fact]
-    public void IntegrationCompiledAgainstAspireHosting135LoadsMutatesAnnotationsAndQueriesEffectiveResources()
+    public void IntegrationCompiledAgainstPreviousReleaseLoadsMutatesAnnotationsAndQueriesEffectiveResources()
     {
         var baselineAssemblyPath = Path.Combine(
             AppContext.BaseDirectory,
             "TestAssets",
-            "Aspire.Hosting.13.5.3.dll");
+            "Aspire.Hosting.CompatibilityBaseline.dll");
         var baselineAssemblyName = AssemblyName.GetAssemblyName(baselineAssemblyPath);
 
-        // Compile a community-integration-shaped resource against the released 13.5 binary. Loading
+        // Compile a community-integration-shaped resource against the latest shipped Aspire.Hosting release of the
+        // current major version (see AspireHostingCompatibilityBaselineVersion in the project file). Loading
         // the emitted assembly below binds that reference to the current Aspire.Hosting assembly.
         const string source = """
             using System;
