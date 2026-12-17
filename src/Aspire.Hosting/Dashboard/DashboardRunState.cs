@@ -103,14 +103,27 @@ internal sealed class DashboardRunState : IDisposable
 
     internal void ConfigureEnvironment(IDictionary<string, object> environment)
     {
+        var isRunPersistence = string.Equals(PersistenceMode, "Run", StringComparison.OrdinalIgnoreCase);
+        var status = Volatile.Read(ref _status);
+        var runId = RequestedRunId;
+        var persistenceMode = PersistenceMode;
+
         // Do not inject a default root over a Dashboard configuration file. The published status
         // reports the root actually used by the Dashboard; explicit AppHost roots are made absolute.
-        if (_hasConfiguredDataDirectory)
+        if (isRunPersistence && status is { RunId: { } confirmedRunId, DataDirectory: { } confirmedDirectory })
+        {
+            environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = confirmedDirectory;
+            runId = confirmedRunId;
+            persistenceMode = "Resume";
+        }
+        else if (_hasConfiguredDataDirectory)
         {
             environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = _dataDirectory;
         }
-        environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = PersistenceMode;
-        SetOptional(environment, DashboardConfigNames.DashboardRunIdName, RequestedRunId);
+        // DCP clears the cached environment callbacks on restart. Resume with an explicit ID
+        // reopens that retained run instead of the application-named database used by plain Resume.
+        environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = persistenceMode;
+        SetOptional(environment, DashboardConfigNames.DashboardRunIdName, runId);
         foreach (var (key, value) in Metadata)
         {
             environment[DashboardConfigNames.GetRunMetadataEnvironmentVariable(key)] = value;

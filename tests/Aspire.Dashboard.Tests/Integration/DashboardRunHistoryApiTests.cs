@@ -27,6 +27,68 @@ namespace Aspire.Dashboard.Tests.Integration;
 public sealed class DashboardRunHistoryApiTests(ITestOutputHelper output)
 {
     [Theory]
+    [InlineData(null)]
+    [InlineData("incident-42")]
+    public async Task ResumeRetainedRunAppendsTelemetry(string? requestedId)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        DashboardRunInfo original;
+        await using (var app = CreateApp(requestedId, resume: false, revision: "initial"))
+        {
+            await app.StartAsync().DefaultTimeout();
+            var store = app.Services.GetRequiredService<IDashboardRunStore>();
+            await WriteConsoleLogAsync(app, 1, "before");
+            store.SetRunPinned(store.GetCurrentRun(), true);
+            original = Assert.Single(DashboardRunHistory.ReadRuns(workspace.Path, null));
+            if (requestedId is not null)
+            {
+                Assert.Equal(requestedId, original.RunId);
+            }
+        }
+        var runId = original.RunId;
+        var stopped = Assert.Single(DashboardRunHistory.ReadRuns(workspace.Path, null));
+        Assert.NotNull(stopped.EndedAtUtc);
+        await using (var interrupted = CreateApp(runId, resume: true, revision: "updated"))
+        {
+            Assert.Equal(runId, interrupted.Services.GetRequiredService<IDashboardRunStore>().GetCurrentRun().RunId);
+        }
+        Assert.Equal(stopped.EndedAtUtc, Assert.Single(DashboardRunHistory.ReadRuns(workspace.Path, null)).EndedAtUtc);
+
+        await using var restarted = CreateApp(runId.ToUpperInvariant(), resume: true, revision: "updated");
+        await restarted.StartAsync().DefaultTimeout();
+        await WriteConsoleLogAsync(restarted, 2, "after");
+
+        using var client = Client(restarted);
+        var snapshot = await client.GetFromJsonAsync($"/api/telemetry/console-logs?runId={runId}",
+            ConsoleLogsSnapshotJsonContext.Default.ConsoleLogsSnapshot).DefaultTimeout();
+        Assert.Equal(["before", "after"], snapshot!.Logs.Select(log => log.Content));
+        var resumed = Assert.Single((await client.GetFromJsonAsync("/api/telemetry/runs", DashboardRunHistory.CatalogJson.DashboardRunInfoArray).DefaultTimeout())!);
+        Assert.Equal(runId, resumed.RunId);
+        Assert.Equal(original.StartedAtUtc, resumed.StartedAtUtc);
+        Assert.Equal("initial", resumed.Metadata["revision"]);
+        Assert.True(resumed.IsPinned);
+        Assert.Null(resumed.EndedAtUtc);
+        Assert.False(resumed.CleanShutdown);
+
+        DashboardWebApplication CreateApp(string? id, bool resume, string revision) =>
+            IntegrationTestHelpers.CreateDashboardWebApplication(output, config =>
+            {
+                config[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = workspace.Path;
+                config[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = resume ? "Resume" : "Run";
+                config[DashboardConfigNames.DashboardRunIdName.ConfigKey] = id;
+                config["Dashboard:Run:Metadata:revision"] = revision;
+            });
+
+        static async Task WriteConsoleLogAsync(DashboardWebApplication app, int lineNumber, string text)
+        {
+            var repository = app.Services.GetRequiredService<DashboardDataSourcePool>().Current.ResourceRepository;
+            var writer = (IResourceRepositoryWriter)repository;
+            await writer.ReplaceResourcesAsync([CreateResource("api", false)]);
+            await writer.AddConsoleLogsAsync("api", [new ConsoleLogLine { LineNumber = lineNumber, Text = text }]);
+        }
+    }
+
+    [Theory]
     [InlineData("console-logs", HttpStatusCode.OK)]
     [InlineData("resources", HttpStatusCode.OK)]
     [InlineData("logs", HttpStatusCode.OK)]

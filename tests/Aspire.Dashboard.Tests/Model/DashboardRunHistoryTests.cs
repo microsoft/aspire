@@ -164,6 +164,36 @@ public sealed class DashboardRunHistoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ResumeRejectsActiveAndMissingRuns()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var options = Options.Create(new DashboardOptions { Data = new() { Directory = workspace.Path, PersistenceMode = DashboardPersistenceMode.Run } });
+        options.Value.Run.RunId = "retained";
+        using (var store = CreateStore())
+        {
+            store.PublishRun();
+            options.Value.Data.PersistenceMode = DashboardPersistenceMode.Resume;
+            options.Value.Run.RunId = "RETAINED";
+            var inUse = Assert.Throws<InvalidOperationException>(CreateStore);
+            Assert.Contains("already in use", inUse.Message);
+        }
+
+        var missingDatabase = Assert.Throws<InvalidOperationException>(CreateStore);
+        Assert.Contains("missing or incompatible database", missingDatabase.Message);
+        var retained = Assert.Single(DashboardRunHistory.ReadRuns(workspace.Path, null));
+        Assert.Equal("retained", retained.RunId);
+        Assert.True(retained.CleanShutdown);
+
+        options.Value.Run.RunId = "unknown";
+        var missingRun = Assert.Throws<InvalidOperationException>(CreateStore);
+        Assert.Contains("is missing", missingRun.Message);
+        Assert.Single(DashboardRunHistory.ReadRuns(workspace.Path, null));
+
+        DashboardRunStore CreateStore() =>
+            new(options, NullLogger<DashboardRunStore>.Instance, TimeProvider.System, new Aspire.Shared.TemporaryStorage());
+    }
+
+    [Fact]
     public async Task ProvenanceSurvivesPinningAndShutdown()
     {
         using var workspace = TemporaryWorkspace.Create(output);

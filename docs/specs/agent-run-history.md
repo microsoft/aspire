@@ -120,6 +120,10 @@ It can then query the selected IDs to resume the investigation. Recovery depends
 
 A run ID identifies a telemetry run, not an AppHost process, resource process, trace, or CLI invocation. The Dashboard stores and serves that run. In `Run` persistence mode, it identifies one retained database. Resource restarts and AppHost watch updates that keep the same Dashboard database do not create a new ID.
 
+Restarting or rebuilding only the Dashboard from the same running AppHost reopens its retained run by passing the confirmed ID and data root with `Resume` persistence. Starting a new AppHost with `--run-id` is not a resume.
+
+For the Dashboard, `Resume` with an explicit run ID reopens that retained database under `runs/<id>/`; `Resume` without a run ID still uses the application-named database under `resumes/`. Resuming by ID preserves the run's original ID spelling, start time, provenance, pin state, and telemetry. It requires the same exclusive per-run lock as a writer and fails if the run is in use, missing, or incompatible. It never replaces the database or creates a new run.
+
 The Dashboard is authoritative for the effective ID and successful publication of the run. The AppHost reports that identity over the existing backchannels; the CLI must not reconstruct it from a timestamp, PID, directory name, or a requested value.
 
 Run IDs are unique within a Dashboard data root, across applications. This matches the existing shared `<data-root>/runs/<run-id>` layout and allows a run ID returned by unfiltered discovery to identify one run without an additional AppHost argument. Different data roots can contain the same ID.
@@ -138,7 +142,7 @@ A requested ID:
 - Rejects path separators, dots, whitespace, Unicode, and traversal. Filesystem naming restrictions, including Windows reserved device names, are left to filesystem operations.
 - Is reserved case-insensitively across all platforms: `RunA` and `runa` cannot identify separate runs in one root. Preserve the spelling chosen at creation and return it in output.
 - Must not already exist or be reserved by another starting Dashboard, even for another application. A duplicate fails without overwriting or reusing data.
-- Requires `Run` persistence. An explicit ID with `None`, `Resume`, or a disabled Dashboard fails clearly.
+- Requires `Run` persistence for a new AppHost launch. An explicit AppHost ID with `None`, `Resume`, or a disabled Dashboard fails clearly.
 
 Validate explicit CLI IDs at the CLI boundary and configured IDs in Hosting and Dashboard. An explicitly empty or whitespace-only CLI value is invalid; an empty optional configuration value is absent. Reserve the ID using the existing cross-process locking model, not a check-then-create sequence. Retention orders by start metadata, not by user-specified ID.
 
@@ -256,7 +260,7 @@ Local discovery uses `--data-directory <path>` when supplied, then `ASPIRE_DASHB
 
 With `--run-id`, `--apphost` is an optional identity filter, not a request to launch or evaluate that AppHost. The local CLI matches the absolute path and its best-effort filesystem-resolved form, so an alias can match the canonical path and a deleted AppHost can still match its stored path. Without an explicit filter, historical selection searches the resolved data root and does not implicitly narrow to the current working directory or selected AppHost.
 
-Only retained `Run` databases belong to the catalog. `None` and `Resume` keep their current behavior and do not appear as retained executions. An active non-retained Dashboard can still report its current ID, but that ID is not a promise of later availability.
+Only retained databases under `runs/` belong to the catalog, including when a Dashboard resumes one by ID. `None` and `Resume` without a run ID do not appear as retained executions. An active non-retained Dashboard can still report its current ID, but that ID is not a promise of later availability.
 
 ## CLI
 
