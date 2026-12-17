@@ -147,7 +147,7 @@ does not check availability before building or stopping an existing instance.
 Successful publication is announced on stdout with the effective run ID and
 data root, including when the HTTP API is disabled. Startup failures are
 classified by the Dashboard process exit code; duplicate IDs use Dashboard
-exit code `103`, which Hosting maps to CLI exit code `23` and
+exit code `103`, which Hosting maps to CLI exit code `24` and
 `run_id_already_exists`. No startup-status file is written.
 
 `DashboardOptions.Run` binds `RunId` and a string name/value `Metadata` dictionary.
