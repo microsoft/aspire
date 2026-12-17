@@ -291,10 +291,6 @@
     <value>List retained Dashboard runs across AppHosts</value>
     <comment>Help description for the 'aspire runs' command.</comment>
   </data>
-  <data name="DataDirectoryOptionDescription" xml:space="preserve">
-    <value>The Dashboard data directory containing retained runs</value>
-    <comment>Help text for the --data-directory option of 'aspire runs'.</comment>
-  </data>
   <data name="NoRunsFound" xml:space="preserve">
     <value>No retained Dashboard runs found.</value>
     <comment>Informational message when 'aspire runs' finds no matching runs.</comment>

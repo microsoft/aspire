@@ -223,15 +223,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to --dashboard-url cannot be combined with --apphost or --data-directory..
-        /// </summary>
-        internal static string DashboardUrlAndLocalHistoryExclusive {
-            get {
-                return ResourceManager.GetString("DashboardUrlAndLocalHistoryExclusive", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The value &apos;{0}&apos; is not a valid URL..
         /// </summary>
         internal static string DashboardUrlInvalid {
@@ -276,15 +267,6 @@ namespace Aspire.Cli.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME..
-        /// </summary>
-        internal static string DataDirectoryOptionDescription {
-            get {
-                return ResourceManager.GetString("DataDirectoryOptionDescription", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to View OpenTelemetry data (logs, spans, traces) from a running AppHost.
         /// </summary>

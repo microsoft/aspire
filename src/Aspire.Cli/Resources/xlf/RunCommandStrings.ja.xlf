@@ -87,11 +87,6 @@
         <target state="translated">Aspire ダッシュボードは起動に失敗したか、無効になっています。</target>
         <note />
       </trans-unit>
-      <trans-unit id="DataDirectoryOptionDescription">
-        <source>The Dashboard data directory containing retained runs</source>
-        <target state="new">The Dashboard data directory containing retained runs</target>
-        <note>Help text for the --data-directory option of 'aspire runs'.</note>
-      </trans-unit>
       <trans-unit id="Description">
         <source>Run an Aspire AppHost interactively for development</source>
         <target state="translated">開発のために Aspire AppHost を対話形式で実行する</target>

@@ -92,11 +92,6 @@
         <target state="translated">--dashboard-url 和 --apphost 選項不能同時使用。請指定其中一項。</target>
         <note />
       </trans-unit>
-      <trans-unit id="DashboardUrlAndLocalHistoryExclusive">
-        <source>--dashboard-url cannot be combined with --apphost or --data-directory.</source>
-        <target state="new">--dashboard-url cannot be combined with --apphost or --data-directory.</target>
-        <note>Error when remote and local Dashboard history options are combined. Keep the option names unchanged.</note>
-      </trans-unit>
       <trans-unit id="DashboardUrlInvalid">
         <source>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</source>
         <target state="translated">無法從儀表板擷取遙測資料。值 '{0}' 不是有效的 URL。</target>
@@ -121,11 +116,6 @@
         <source>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</source>
         <target state="translated">獨立 Aspire 儀表板的基本 URL (例如 http://localhost:18888)。登入 URL 也會被接受並自動標準化。</target>
         <note />
-      </trans-unit>
-      <trans-unit id="DataDirectoryOptionDescription">
-        <source>Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</source>
-        <target state="new">Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</target>
-        <note>Help text for the --data-directory option of telemetry and console-log queries. Keep environment variable names unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>View OpenTelemetry data (logs, spans, traces) from a running AppHost</source>

@@ -115,7 +115,7 @@ also prints the effective run ID in its startup summary.
 
 ### `aspire runs`
 
-`aspire runs [--apphost <path>] [--data-directory <path>] [--format <table|json>]`
+`aspire runs [--apphost <path>] [--format <table|json>]`
 lists retained runs without starting an AppHost or Dashboard. By default it lists
 all applications in the configured data root. The optional AppHost path filters
 by persisted identity and does not require the AppHost file to still exist.

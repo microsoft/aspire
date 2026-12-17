@@ -122,18 +122,11 @@ internal static class TelemetryCommandHelpers
         Description = TelemetryCommandStrings.RunIdOptionDescription
     };
 
-    internal static Option<string?> CreateDataDirectoryOption() => new("--data-directory")
+    internal static string? ValidateHistoryOptions(string? runId, bool follow, FileInfo? appHost, string? dashboardUrl)
     {
-        Description = TelemetryCommandStrings.DataDirectoryOptionDescription
-    };
-
-    internal static string? ValidateHistoryOptions(string? runId, bool follow, FileInfo? appHost, string? dashboardUrl, string? dataDirectory)
-    {
-        if (dashboardUrl is not null && (appHost is not null || dataDirectory is not null))
+        if (dashboardUrl is not null && appHost is not null)
         {
-            return dataDirectory is not null
-                ? TelemetryCommandStrings.DashboardUrlAndLocalHistoryExclusive
-                : TelemetryCommandStrings.DashboardUrlAndAppHostExclusive;
+            return TelemetryCommandStrings.DashboardUrlAndAppHostExclusive;
         }
         if (runId is not null)
         {
@@ -157,14 +150,14 @@ internal static class TelemetryCommandHelpers
     internal static async Task<DashboardHistorySession?> ResolveHistoryAsync(
         DashboardHistoryResolver resolver, AppHostConnectionResolver connectionResolver,
         IInteractionService interactionService, IHttpClientFactory httpClientFactory, ILogger logger,
-        string runId, string? dataDirectory, FileInfo? appHost, string? dashboardUrl, string? apiKey,
+        string runId, FileInfo? appHost, string? dashboardUrl, string? apiKey,
         string workingDirectory, CancellationToken cancellationToken)
     {
         try
         {
             if (dashboardUrl is null)
             {
-                return await resolver.ResolveAsync(runId, dataDirectory,
+                return await resolver.ResolveAsync(runId,
                     appHost is null ? null : Path.GetFullPath(appHost.ToString(), workingDirectory),
                     workingDirectory, cancellationToken).ConfigureAwait(false);
             }

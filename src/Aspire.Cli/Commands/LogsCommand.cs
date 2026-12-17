@@ -84,7 +84,6 @@ internal sealed class LogsCommand : BaseCommand
     private readonly IHttpClientFactory _httpClientFactory;
 
     private static readonly Option<string?> s_runIdOption = TelemetryCommandHelpers.CreateRunIdOption();
-    private static readonly Option<string?> s_dataDirectoryOption = TelemetryCommandHelpers.CreateDataDirectoryOption();
 
     private static readonly Argument<string?> s_resourceArgument = new("resource")
     {
@@ -152,7 +151,6 @@ internal sealed class LogsCommand : BaseCommand
         Options.Add(s_includeHiddenOption);
         Options.Add(s_searchOption);
         Options.Add(s_runIdOption);
-        Options.Add(s_dataDirectoryOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -169,8 +167,7 @@ internal sealed class LogsCommand : BaseCommand
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var search = parseResult.GetValue(s_searchOption);
         var runId = parseResult.GetValue(s_runIdOption);
-        var dataDirectory = parseResult.GetValue(s_dataDirectoryOption);
-        if (TelemetryCommandHelpers.ValidateHistoryOptions(runId, follow, passedAppHostProjectFile, dashboardUrl: null, dataDirectory) is { } validationError)
+        if (TelemetryCommandHelpers.ValidateHistoryOptions(runId, follow, passedAppHostProjectFile, dashboardUrl: null) is { } validationError)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, validationError);
         }
@@ -202,7 +199,7 @@ internal sealed class LogsCommand : BaseCommand
         {
             await using var history = await TelemetryCommandHelpers.ResolveHistoryAsync(
                 _historyResolver, _connectionResolver, InteractionService, _httpClientFactory, _logger,
-                runId, dataDirectory, passedAppHostProjectFile, dashboardUrl: null, apiKey: null, ExecutionContext.WorkingDirectory.FullName, cancellationToken);
+                runId, passedAppHostProjectFile, dashboardUrl: null, apiKey: null, ExecutionContext.WorkingDirectory.FullName, cancellationToken);
             if (history is null)
             {
                 return CommandResult.Failure(CliExitCodes.DashboardFailure);

@@ -59,8 +59,7 @@ Using the frontend URL returned by `describe`, the agent executes the workload a
 
 ```powershell
 aspire stop --apphost $appHost --non-interactive
-aspire otel spans --run-id $baselineRunId --data-directory $dataDirectory `
-    --limit 200 --format json
+aspire otel spans --run-id $baselineRunId --limit 200 --format json
 ```
 
 The baseline shows repeated database lookups within each catalog request. The agent explains the evidence and proposes consolidating those lookups without changing the returned products.
@@ -91,12 +90,9 @@ With neither application run active, the agent retrieves each run's telemetry in
 ```powershell
 foreach ($runId in @($baselineRunId, $candidateRunId))
 {
-    aspire otel traces --run-id $runId --data-directory $dataDirectory `
-        --limit 200 --format json > "$runId-traces.json"
-    aspire otel spans --run-id $runId --data-directory $dataDirectory `
-        --limit 200 --format json > "$runId-spans.json"
-    aspire otel logs --run-id $runId --data-directory $dataDirectory `
-        --limit 200 --format json > "$runId-logs.json"
+    aspire otel traces --run-id $runId --limit 200 --format json > "$runId-traces.json"
+    aspire otel spans --run-id $runId --limit 200 --format json > "$runId-spans.json"
+    aspire otel logs --run-id $runId --limit 200 --format json > "$runId-logs.json"
 }
 ```
 
@@ -109,7 +105,7 @@ The agent reports both run IDs, the code change, response checks, and representa
 If the agent session ends, a later session can recover the run IDs and startup provenance without running the application again:
 
 ```powershell
-aspire runs --apphost $appHost --data-directory $dataDirectory --format json
+aspire runs --apphost $appHost --format json
 ```
 
 It can then query the selected IDs to resume the investigation. Recovery depends on the runs still being retained; run history is not a permanent archive.
@@ -284,7 +280,7 @@ Provenance describes startup only, using the run's existing `StartedAtUtc` (`sta
 
 For an AppHost-managed Dashboard, a relative `Dashboard:Data:Directory` (or `ASPIRE_DASHBOARD_DATA_DIRECTORY` override) resolves from the AppHost directory, regardless of the process working directory.
 
-Local discovery uses `--data-directory <path>` when supplied, then `ASPIRE_DASHBOARD_DATA_DIRECTORY`, then the `dashboard` directory under `ASPIRE_HOME` (by default, `~/.aspire`). The same precedence applies to `aspire runs` and historical diagnostic commands. Relative paths resolve from the CLI working directory.
+Local discovery uses `ASPIRE_DASHBOARD_DATA_DIRECTORY` when set, otherwise the `dashboard` directory under `ASPIRE_HOME` (by default, `~/.aspire`). The same rule applies to `aspire runs` and historical diagnostic commands. A relative path resolves from the CLI working directory. There is no command-line option for the data root.
 
 With `--run-id`, `--apphost` is an optional identity filter, not a request to launch or evaluate that AppHost. The local CLI matches the absolute path and its best-effort filesystem-resolved form, so an alias can match the canonical path and a deleted AppHost can still match its stored path. Without an explicit filter, historical selection searches the resolved data root and does not implicitly narrow to the current working directory or selected AppHost.
 
@@ -344,7 +340,7 @@ Apply the same additive field to default follow-mode records and the AppHost obj
 ### `aspire runs`
 
 ```text
-aspire runs [--apphost <path>] [--data-directory <path>] [--format <table|json>]
+aspire runs [--apphost <path>] [--format <table|json>]
 ```
 
 - Default to a table. JSON returns one array containing the same runs.
@@ -410,7 +406,7 @@ Preserve existing filters and output shapes. Without `--run-id`, preserve live c
 
 Historical queries are finite snapshots. Reject `--follow` with `--run-id`, even when the supplied ID happens to be the active run. Active-run snapshots may reflect ongoing ingestion; a stopped historical database is read-only.
 
-The `aspire otel` commands support their existing `--dashboard-url` and authentication flow for direct Dashboard queries. An explicit URL selects that server's catalog and must not fall back to a local root. It is mutually exclusive with `--apphost` and an explicitly supplied `--data-directory`. Do not add `--dashboard-url` or `--api-key` to `aspire logs`; it resolves local history and obtains credentials automatically.
+The `aspire otel` commands support their existing `--dashboard-url` and authentication flow for direct Dashboard queries. An explicit URL selects that server's catalog and must not fall back to a local root. It is mutually exclusive with `--apphost`. Do not add `--dashboard-url` or `--api-key` to `aspire logs`; it resolves local history and obtains credentials automatically.
 
 With a run ID, an unknown resource or trace is distinct from an unknown run. A successful empty telemetry result is valid, but is not proof that a workload ran successfully.
 
@@ -500,7 +496,7 @@ Direct HTTP clients need a running server. They can use an explicitly started st
 
 ## Agent access
 
-Agents use `aspire runs` and the diagnostic CLI commands to discover and query retained runs. MCP tools remain live-only: do not add `list_runs`, `runId`, per-invocation historical `appHostPath` filters, or an MCP `--data-directory` option. Preserve their existing schemas, formatting, resource exclusions, and AppHost selection behavior. Dashboard-only MCP mode continues to expose only its existing structured-log and trace tools.
+Agents use `aspire runs` and the diagnostic CLI commands to discover and query retained runs. MCP tools remain live-only: do not add `list_runs`, `runId`, per-invocation historical `appHostPath` filters, or a data-root parameter. Preserve their existing schemas, formatting, resource exclusions, and AppHost selection behavior. Dashboard-only MCP mode continues to expose only its existing structured-log and trace tools.
 
 Example agent workflow:
 

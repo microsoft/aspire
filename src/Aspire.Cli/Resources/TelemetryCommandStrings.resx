@@ -295,14 +295,6 @@
     <value>Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</value>
     <comment>Help text for the --run-id option of telemetry and console-log queries. Keep --follow unchanged.</comment>
   </data>
-  <data name="DataDirectoryOptionDescription" xml:space="preserve">
-    <value>Dashboard data directory for retained run history. Defaults to ASPIRE_DASHBOARD_DATA_DIRECTORY or the Dashboard directory under ASPIRE_HOME.</value>
-    <comment>Help text for the --data-directory option of telemetry and console-log queries. Keep environment variable names unchanged.</comment>
-  </data>
-  <data name="DashboardUrlAndLocalHistoryExclusive" xml:space="preserve">
-    <value>--dashboard-url cannot be combined with --apphost or --data-directory.</value>
-    <comment>Error when remote and local Dashboard history options are combined. Keep the option names unchanged.</comment>
-  </data>
   <data name="HistoricalError" xml:space="preserve">
     <value>Historical telemetry request failed [{0}].</value>
     <comment>{0} is the machine-readable error code returned by the Dashboard API.</comment>
