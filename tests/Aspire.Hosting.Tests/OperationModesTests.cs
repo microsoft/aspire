@@ -3,9 +3,14 @@
 
 #pragma warning disable ASPIREWATCH001
 
+using Aspire.Hosting.Ats;
+using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Tests;
 
@@ -141,81 +146,156 @@ public class OperationModesTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void WatchIsDisabledByDefaultInRunMode()
+    public void ResourceWatchIsOffByDefaultInRunMode()
     {
-        // Without any watch configuration the AppHost runs without watch.
-
         using var builder = TestDistributedApplicationBuilder
             .Create()
             .WithTestAndResourceLogging(outputHelper);
 
         Assert.True(builder.ExecutionContext.IsRunMode);
-        Assert.False(builder.ExecutionContext.RunConfiguration.WatchEnabled);
+        Assert.False(builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
-    [Fact]
-    public void WatchIsEnabledWhenConfigured()
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("TRUE", true)]
+    [InlineData("false", false)]
+    [InlineData("1", true)]
+    [InlineData("2", true)]
+    [InlineData("0", false)]
+    public void ConfiguredResourceWatchDefaultAcceptsBooleansAndIntegers(string value, bool expected)
     {
-        // The "AppHost:Run:WatchEnabled" configuration key enables watch.
+        // The code option is the opposite of the expected value, so the result shows that configuration won.
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.DefaultResourceWatchEnabled = !expected,
+            outputHelper,
+            $"AppHost:Run:DefaultResourceWatchEnabled={value}");
 
-        using var builder = TestDistributedApplicationBuilder
-            .Create(["AppHost:Run:WatchEnabled=true"])
-            .WithTestAndResourceLogging(outputHelper);
-
-        Assert.True(builder.ExecutionContext.IsRunMode);
-        Assert.True(builder.ExecutionContext.RunConfiguration.WatchEnabled);
+        Assert.Equal(expected, builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
-    [Fact]
-    public void WatchConfigurationIsCaseInsensitive()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CodeOptionAppliesWhenResourceWatchDefaultIsNotConfigured(bool codeDefault)
     {
-        // The value is parsed case-insensitively so callers do not have to match a particular casing.
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.DefaultResourceWatchEnabled = codeDefault,
+            outputHelper);
 
-        using var builder = TestDistributedApplicationBuilder
-            .Create(["AppHost:Run:WatchEnabled=TRUE"])
-            .WithTestAndResourceLogging(outputHelper);
-
-        Assert.True(builder.ExecutionContext.RunConfiguration.WatchEnabled);
+        Assert.Equal(codeDefault, builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
-    [Fact]
-    public void WatchIsDisabledForUnparseableValue()
+    [Theory]
+    [InlineData("true")]
+    [InlineData("1")]
+    public void PerRunSwitchTurnsResourceWatchDefaultOffAheadOfConfigurationAndCode(string switchValue)
     {
-        // An unrecognized value must never fail the run; watch stays disabled.
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.DefaultResourceWatchEnabled = true,
+            outputHelper,
+            "AppHost:Run:DefaultResourceWatchEnabled=true",
+            $"ASPIRE_RESOURCE_WATCH_DISABLE_DEFAULT={switchValue}");
 
-        using var builder = TestDistributedApplicationBuilder
-            .Create(["AppHost:Run:WatchEnabled=bogus"])
-            .WithTestAndResourceLogging(outputHelper);
-
-        Assert.True(builder.ExecutionContext.IsRunMode);
-        Assert.False(builder.ExecutionContext.RunConfiguration.WatchEnabled);
+        Assert.False(builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
     [Fact]
-    public void WatchIsDisabledForNumericValue()
+    public void PerRunSwitchCannotBeTurnedBackOnByALaterConfigurationSource()
     {
-        // Some configuration sources emit "1" for booleans. bool.TryParse rejects it, so watch stays
-        // disabled rather than being silently enabled by a value the AppHost does not accept.
+        // Arguments passed to the AppHost are added to configuration after environment variables. A false value from
+        // a later source must not cancel the switch that an earlier source turned on.
+        using var builder = DistributedApplicationTestingBuilder.Create(
+            ["ASPIRE_RESOURCE_WATCH_DISABLE_DEFAULT=false"],
+            (options, settings) =>
+            {
+                options.DefaultResourceWatchEnabled = true;
+                settings.Configuration!.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ASPIRE_RESOURCE_WATCH_DISABLE_DEFAULT"] = "true"
+                });
+            });
 
-        using var builder = TestDistributedApplicationBuilder
-            .Create(["AppHost:Run:WatchEnabled=1"])
-            .WithTestAndResourceLogging(outputHelper);
-
-        Assert.True(builder.ExecutionContext.IsRunMode);
-        Assert.False(builder.ExecutionContext.RunConfiguration.WatchEnabled);
+        Assert.False(builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
     [Fact]
-    public void WatchIsDisabledInPublishModeEvenWhenConfigured()
+    public void PerRunSwitchSetToFalseLeavesResourceWatchDefaultUnchanged()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.DefaultResourceWatchEnabled = true,
+            outputHelper,
+            "ASPIRE_RESOURCE_WATCH_DISABLE_DEFAULT=false");
+
+        Assert.True(builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task InvalidResourceWatchDefaultIsIgnoredWithOneWarning(bool? codeDefault)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.DefaultResourceWatchEnabled = codeDefault,
+            outputHelper,
+            "AppHost:Run:DefaultResourceWatchEnabled=yes");
+        builder.Services.AddLogging(logging => logging.AddFakeLogging());
+        using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(codeDefault ?? false, builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
+        var warning = Assert.Single(app.Services.GetFakeLogCollector().GetSnapshot(),
+            record => record.Category == ResourceWatch.NoticeCategory);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal((int)ResourceWatchNotice.InvalidDefaultEnabled, warning.Id.Id);
+        Assert.Equal(
+            "Ignoring 'AppHost:Run:DefaultResourceWatchEnabled' value 'yes': it must be 'true', 'false', or an integer. " +
+            "The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.",
+            warning.Message);
+    }
+
+    [Fact]
+    public async Task ValidResourceWatchDefaultLogsNoWarning()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(
+            outputHelper,
+            "AppHost:Run:DefaultResourceWatchEnabled=1");
+        builder.Services.AddLogging(logging => logging.AddFakeLogging());
+        using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.DoesNotContain(app.Services.GetFakeLogCollector().GetSnapshot(), record => record.Category == ResourceWatch.NoticeCategory);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PolyglotBuilderOptionsPassTheResourceWatchDefault(bool codeDefault)
+    {
+        var builder = DistributedApplication.CreateBuilder(new CreateBuilderOptions
+        {
+            DisableDashboard = true,
+            DefaultResourceWatchEnabled = codeDefault
+        });
+        using var app = builder.Build();
+
+        Assert.Equal(codeDefault, builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
+    }
+
+    [Fact]
+    public void ResourceWatchDefaultIsOffInPublishModeEvenWhenConfigured()
     {
         // The run configuration is only meaningful in run mode; publish mode always reports defaults.
 
         using var builder = TestDistributedApplicationBuilder
-            .Create(["--operation", "publish", "--publisher", "manifest", "--output-path", "test-output-path", "AppHost:Run:WatchEnabled=true"])
+            .Create(["--operation", "publish", "--publisher", "manifest", "--output-path", "test-output-path", "AppHost:Run:DefaultResourceWatchEnabled=true"])
             .WithTestAndResourceLogging(outputHelper);
 
         Assert.True(builder.ExecutionContext.IsPublishMode);
-        Assert.False(builder.ExecutionContext.RunConfiguration.WatchEnabled);
+        Assert.False(builder.ExecutionContext.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
     [Fact]
@@ -226,13 +306,13 @@ public class OperationModesTests(ITestOutputHelper outputHelper)
 
         var options = new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Publish)
         {
-            RunConfiguration = new RunConfiguration { WatchEnabled = true }
+            RunConfiguration = new RunConfiguration { DefaultResourceWatchEnabled = true }
         };
 
         var context = new DistributedApplicationExecutionContext(options);
 
         Assert.True(context.IsPublishMode);
-        Assert.False(context.RunConfiguration.WatchEnabled);
+        Assert.False(context.RunConfiguration.DefaultResourceWatchEnabled);
     }
 
     [Fact]

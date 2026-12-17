@@ -32,6 +32,11 @@
         <target state="translated">Instrukcje instalacji</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidDefaultResourceWatchEnabled">
+        <source>Ignoring '{1}' value '{0}': it must be 'true', 'false', or an integer. The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.</source>
+        <target state="new">Ignoring '{1}' value '{0}': it must be 'true', 'false', or an integer. The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.</target>
+        <note>{0} is the configured value. {1} is the configuration key. 'true', 'false', and DefaultResourceWatchEnabled must not be translated.</note>
+      </trans-unit>
       <trans-unit id="MissingCommandNotificationTitle">
         <source>Missing command</source>
         <target state="translated">Brakujące polecenie</target>

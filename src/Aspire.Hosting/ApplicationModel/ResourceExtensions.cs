@@ -1741,28 +1741,28 @@ public static class ResourceExtensions
                     }
                 }
             }
+            else if (options.CacheAnnotationCallbackResults)
+            {
+                // The results cached here are reused when the resource launches, so evaluate the callbacks the same way
+                // the environment gatherer does.
+                var envVars = new Dictionary<string, object>();
+                var context = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken: cancellationToken);
+                foreach (var ann in envAnnotations)
+                {
+                    await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(context).ConfigureAwait(false);
+                    rawValues.AddRange(envVars.Values);
+                }
+            }
             else
             {
                 var envVars = new Dictionary<string, object>();
                 var context = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken: cancellationToken);
 
-                if (options.CacheAnnotationCallbackResults)
+                foreach (var ann in envAnnotations)
                 {
-                    foreach (var ann in envAnnotations)
-                    {
-                        var resultingVars = await ann.AsCallbackAnnotation().EvaluateOnceAsync(context).ConfigureAwait(false);
-                        rawValues.AddRange(resultingVars.Values);
-                    }
-
+                    await ann.Callback(context).ConfigureAwait(false);
                 }
-                else
-                {
-                    foreach (var ann in envAnnotations)
-                    {
-                        await ann.Callback(context).ConfigureAwait(false);
-                    }
-                    rawValues.AddRange(envVars.Values);
-                }
+                rawValues.AddRange(envVars.Values);
             }
         }
 
@@ -1780,6 +1780,20 @@ public static class ResourceExtensions
                     }
                 }
             }
+            else if (options.CacheAnnotationCallbackResults)
+            {
+                // As for environment variables above.
+                var args = new List<object>();
+                var context = new CommandLineArgsCallbackContext(args, resource, cancellationToken)
+                {
+                    ExecutionContext = executionContext
+                };
+                foreach (var ann in argAnnotations)
+                {
+                    await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(context).ConfigureAwait(false);
+                    rawValues.AddRange(args);
+                }
+            }
             else
             {
                 var args = new List<object>();
@@ -1788,22 +1802,11 @@ public static class ResourceExtensions
                     ExecutionContext = executionContext
                 };
 
-                if (options.CacheAnnotationCallbackResults)
+                foreach (var ann in argAnnotations)
                 {
-                    foreach (var ann in argAnnotations)
-                    {
-                        var resultingArgs = await ann.AsCallbackAnnotation().EvaluateOnceAsync(context).ConfigureAwait(false);
-                        rawValues.AddRange(resultingArgs);
-                    }
+                    await ann.Callback(context).ConfigureAwait(false);
                 }
-                else
-                {
-                    foreach (var ann in argAnnotations)
-                    {
-                        await ann.Callback(context).ConfigureAwait(false);
-                    }
-                    rawValues.AddRange(args);
-                }
+                rawValues.AddRange(args);
             }
         }
 

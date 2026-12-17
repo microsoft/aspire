@@ -115,6 +115,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Ignoring &apos;{1}&apos; value &apos;{0}&apos;: it must be &apos;true&apos;, &apos;false&apos;, or an integer. The AppHost&apos;s DefaultResourceWatchEnabled option or the built-in default applies instead..
+        /// </summary>
+        internal static string InvalidDefaultResourceWatchEnabled {
+            get {
+                return ResourceManager.GetString("InvalidDefaultResourceWatchEnabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Missing command.
         /// </summary>
         internal static string MissingCommandNotificationTitle {
