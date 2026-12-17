@@ -42,6 +42,20 @@ public class AzureWebPubSubEmulatorTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public void RunAsEmulatorRegistersEmulatorProjection()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        AzureWebPubSubEmulatorResource? projection = null;
+        var webPubSub = builder.AddAzureWebPubSub("webpubsub")
+            .RunAsEmulator(emulator => projection = emulator.Resource);
+
+        Assert.True(webPubSub.Resource.IsEmulator);
+        Assert.True(webPubSub.Resource.IsEmulator());
+        ProjectionTestHelpers.AssertProjection(webPubSub, Assert.IsType<AzureWebPubSubEmulatorResource>(projection));
+        Assert.Same(projection, webPubSub.Resource.GetEffectiveCapability<IResourceWithConnectionString>());
+    }
+
+    [Fact]
     public async Task RunAsEmulatorConfiguresEventHandlersRegardlessOfCallOrder()
     {
         var emulatorFirst = await CreateEventHandlerConfigurationAsync(emulatorFirst: true);
