@@ -53,10 +53,10 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
             {
                 running.Add((stateFilePath, state));
             }
-            else
+            else if (!TelemetryRecordHelpers.IsOwnedByRunningLauncher(state))
             {
-                // The recorder has finished, or it was killed before it could write its output. An attached `aspire
-                // otel record` deletes its own state file, so this is left over from a detached or interrupted one.
+                // The recorder has finished, or it was killed before it could write its output, and no attached
+                // `aspire otel record` is waiting to read its final status: the file is left over.
                 TelemetryRecordHelpers.DeleteStateFile(stateFilePath);
             }
         }
@@ -89,13 +89,23 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
             RecordingState? finalState;
             try
             {
+                var stopRequest = await TelemetryRecordHelpers.RequestStopAsync(httpClient, state, cancellationToken).ConfigureAwait(false);
+                if (stopRequest.Outcome == StopRequestOutcome.Rejected)
+                {
+                    // A refused request won't make the recorder stop, so waiting the full finalize time would only delay
+                    // the error. An unreachable recorder is different: it's usually already stopping, so wait for it.
+                    InteractionService.DisplayError(string.Format(
+                        CultureInfo.CurrentCulture,
+                        TelemetryCommandStrings.RecordStopRejected,
+                        state.OutputPath,
+                        stopRequest.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "-"));
+                    failed = true;
+                    continue;
+                }
+
                 finalState = await InteractionService.ShowStatusAsync(
                     string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordStopStopping, state.OutputPath),
-                    async () =>
-                    {
-                        await TelemetryRecordHelpers.RequestStopAsync(httpClient, state, cancellationToken).ConfigureAwait(false);
-                        return await TelemetryRecordHelpers.WaitForCompletionAsync(stateFilePath, state.ProcessId, TelemetryRecordHelpers.FinalizeTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
-                    }).ConfigureAwait(false);
+                    () => TelemetryRecordHelpers.WaitForCompletionAsync(stateFilePath, state.ProcessId, TelemetryRecordHelpers.FinalizeTimeout, _timeProvider, cancellationToken)).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
@@ -104,7 +114,13 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
                 continue;
             }
 
-            TelemetryRecordHelpers.DeleteStateFile(stateFilePath);
+            // A recording started attached in another terminal keeps its state file: that CLI reads the final status
+            // after the recorder exits, then deletes it.
+            if (!TelemetryRecordHelpers.IsOwnedByRunningLauncher(state))
+            {
+                TelemetryRecordHelpers.DeleteStateFile(stateFilePath);
+            }
+
             if (!TelemetryRecordHelpers.DisplayResult(InteractionService, finalState, state.OutputPath, recordedCommand: null, out var errorMessage))
             {
                 InteractionService.DisplayError(errorMessage);

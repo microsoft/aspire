@@ -371,7 +371,7 @@ internal sealed class DashboardRunCommand : BaseCommand
 
     internal sealed record DashboardInfo(string DashboardUrl, string OtlpGrpcUrl, string OtlpHttpUrl);
 
-    internal static string GetExitCodeMessage(int exitCode)
+    private static string GetExitCodeMessage(int exitCode)
     {
         return exitCode switch
         {

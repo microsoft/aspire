@@ -460,4 +460,32 @@
     <value>No telemetry was received. Send OTLP to the endpoints shown when the recording started.</value>
     <comment>Warning shown after 'aspire otel record' saved a recording that is empty. OTLP is a protocol name; the endpoints are URLs the command printed earlier.</comment>
   </data>
+  <data name="RecorderExitedUnexpectedError" xml:space="preserve">
+    <value>The recorder exited unexpectedly due to an error. See logs for details.</value>
+    <comment>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) crashes while starting.</comment>
+  </data>
+  <data name="RecorderExitedValidationFailure" xml:space="preserve">
+    <value>The recorder configuration is invalid. Check the provided options and try again.</value>
+    <comment>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) rejects its configuration.</comment>
+  </data>
+  <data name="RecorderExitedAddressInUse" xml:space="preserve">
+    <value>The recorder could not start because a configured port is already in use. Use different OTLP ports or stop the conflicting process.</value>
+    <comment>Error shown by 'aspire otel record' when the recorder's OTLP port is taken by another process. OTLP is a protocol name.</comment>
+  </data>
+  <data name="RecorderExitedWithError" xml:space="preserve">
+    <value>The recorder exited with exit code {0}.</value>
+    <comment>Error shown by 'aspire otel record' when the recorder process exits early. {0} is the process exit code, for example 3.</comment>
+  </data>
+  <data name="RecorderFailedToStart" xml:space="preserve">
+    <value>Failed to start the recorder: {0}</value>
+    <comment>Error shown by 'aspire otel record' when the recorder process can't be launched. {0} is the error message, for example 'Permission denied'.</comment>
+  </data>
+  <data name="RecordBundleLayoutNotFound" xml:space="preserve">
+    <value>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the recorder and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</value>
+    <comment>Error shown by 'aspire otel record' when the CLI bundle is missing. {0} is the command 'aspire otel record'; {1} is the command 'aspire setup --force'.</comment>
+  </data>
+  <data name="RecordStopRejected" xml:space="preserve">
+    <value>The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</value>
+    <comment>Error shown by 'aspire otel record stop' when a recorder refuses to stop. {0} is the full path of the recording directory, for example '/home/user/recording'; {1} is an HTTP status code, for example 401, or '-' when there is none.</comment>
+  </data>
 </root>

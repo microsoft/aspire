@@ -50,6 +50,14 @@ internal sealed class RecordingState
     public DateTimeOffset? EndedAt { get; set; }
     public string? ControlUrl { get; set; }
     public string? ControlApiKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets the process ID of the attached <c>aspire otel record</c> that launched the recorder, or
+    /// <see langword="null"/> for a detached recorder. While that process runs, it owns the state file: it reads the
+    /// final status after the recorder exits and then deletes the file, so other CLI processes must not delete it.
+    /// </summary>
+    public int? LauncherProcessId { get; set; }
+
     public string? OtlpGrpcUrl { get; set; }
     public string? OtlpHttpUrl { get; set; }
     /// <summary>
@@ -78,7 +86,9 @@ internal sealed class RecordingStatistics
 {
     public long UsedBytes { get; set; }
 
-    // Items sent to the recorder, whether they were stored or dropped. All zero means nothing sent telemetry.
+    // Items sent to the recorder, whether they were stored or dropped. All zero means nothing sent telemetry. These
+    // count arrivals: an item sent more than once (the same span ID again, for example on a retry) is counted each
+    // time but stored once, so they can exceed what the recording holds even when nothing was dropped or evicted.
     public long ReceivedSpans { get; set; }
     public long ReceivedLogs { get; set; }
     public long ReceivedMetricPoints { get; set; }

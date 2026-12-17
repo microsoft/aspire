@@ -164,6 +164,7 @@ internal sealed class RecordingSession
         EndedAt = status == RecordingConstants.StatusRecording ? null : _timeProvider.GetUtcNow(),
         ControlUrl = _controlUrl,
         ControlApiKey = Options.ControlApiKey,
+        LauncherProcessId = Options.LauncherProcessId,
         OtlpGrpcUrl = _otlpGrpcUrl,
         OtlpHttpUrl = _otlpHttpUrl,
         Statistics = status == RecordingConstants.StatusRecording ? null : CreateStatistics(Budget)

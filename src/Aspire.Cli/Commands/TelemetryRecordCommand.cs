@@ -188,7 +188,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         var dashboardPath = layoutLease?.Layout.GetDashboardPath();
         if (dashboardPath is null || !File.Exists(dashboardPath))
         {
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, DashboardCommandStrings.BundleLayoutNotFound);
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordBundleLayoutNotFound, "aspire otel record", "aspire setup --force"));
         }
 
         var recordingsDirectory = TelemetryRecordHelpers.GetRecordingsDirectory(ExecutionContext.AspireHomeDirectory.FullName);
@@ -228,6 +228,10 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         RecordedCommand? recordedCommand,
         CancellationToken cancellationToken)
     {
+        // Mark this CLI as the owner of the state file, so `aspire otel record stop` in another terminal doesn't delete it
+        // before this CLI reads the recorder's final status.
+        environmentVariables[DashboardConfigNames.RecordingLauncherProcessIdName.EnvVarName] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Dashboard);
         var options = new ProcessInvocationOptions
         {
@@ -235,7 +239,8 @@ internal sealed class TelemetryRecordCommand : BaseCommand
             StandardErrorCallback = outputCollector.AppendError,
             // On Windows, keep the recorder out of this console so Ctrl+C reaches only the CLI. The CLI then stops the
             // recorder through its control endpoint and waits for it to write the output.
-            IsolateConsole = true
+            IsolateConsole = true,
+            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment
         };
 
         IProcessExecution process;
@@ -248,7 +253,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to start the recorder: {DashboardPath}", dashboardPath);
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.DashboardFailedToStart, ex.Message));
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecorderFailedToStart, ex.Message));
         }
 
         await using var _ = process;
@@ -333,10 +338,9 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         {
             Detached = true,
             IsolateConsole = true,
-            // A detached recorder must outlive this CLI. Drop any parent identity it would otherwise inherit, which
-            // would make the dashboard's parent-liveness watchdog stop it when this CLI exits.
-            EnvironmentVariableFilter = static name =>
-                name is KnownConfigNames.CliProcessId or KnownConfigNames.CliProcessStarted or KnownConfigNames.CliProcessStartedStable
+            // A detached recorder must outlive this CLI, so this also drops any inherited parent identity that would make
+            // the dashboard's parent-liveness watchdog stop it when that process exits.
+            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment
         };
 
         IProcessExecution process;
@@ -347,12 +351,30 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to start the recorder: {DashboardPath}", dashboardPath);
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.DashboardFailedToStart, ex.Message));
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecorderFailedToStart, ex.Message));
         }
 
         // The process handle is intentionally not disposed on success: disposing it stops a process that is still
         // running, and the detached recorder must keep running after this command returns.
-        var state = await WaitForStartAsync(process, stateFilePath, cancellationToken).ConfigureAwait(false);
+        RecordingState? state;
+        try
+        {
+            state = await WaitForStartAsync(process, stateFilePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ctrl+C before the recorder was ready. The user never saw it start, so nothing would stop it later: stop it
+            // now instead of leaving a recorder running in the background with the OTLP ports bound.
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            await process.DisposeAsync().ConfigureAwait(false);
+            TelemetryRecordHelpers.DeleteStateFile(stateFilePath);
+            throw;
+        }
+
         if (state is null)
         {
             var result = StartupFailed(process);
@@ -444,7 +466,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
     private static CommandResult StartupFailed(IProcessExecution process)
     {
         var message = process.HasExited
-            ? DashboardRunCommand.GetExitCodeMessage(process.ExitCode)
+            ? TelemetryRecordHelpers.GetRecorderExitCodeMessage(process.ExitCode)
             : TelemetryCommandStrings.RecordingStartTimedOut;
         if (!process.HasExited)
         {

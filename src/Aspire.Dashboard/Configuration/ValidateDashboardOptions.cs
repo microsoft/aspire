@@ -40,9 +40,20 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
             ValidateRecordingOptions(options, errorMessages);
         }
 
-        if (!string.IsNullOrEmpty(options.Import.FilePath) && !File.Exists(options.Import.FilePath) && !Directory.Exists(options.Import.FilePath))
+        if (!string.IsNullOrEmpty(options.Import.FilePath))
         {
-            errorMessages.Add($"The telemetry file to import was not found: '{options.Import.FilePath}'. Check the {DashboardConfigNames.ImportFilePathName.ConfigKey} value.");
+            if (!File.Exists(options.Import.FilePath) && !Directory.Exists(options.Import.FilePath))
+            {
+                errorMessages.Add($"The telemetry file to import was not found: '{options.Import.FilePath}'. Check the {DashboardConfigNames.ImportFilePathName.ConfigKey} value.");
+            }
+
+            // Imported telemetry is copied into the current run. A persisted run would keep that copy in the run history,
+            // which is surprising for a file that is only being viewed. Checked here, on the bound options, so every way of
+            // setting the persistence mode (environment variable, config key, config file) is covered.
+            if (options.Data.PersistenceMode != DashboardPersistenceMode.None)
+            {
+                errorMessages.Add($"Importing a telemetry file requires the dashboard persistence mode '{nameof(DashboardPersistenceMode.None)}'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.");
+            }
         }
 
         if (!options.Frontend.TryParseOptions(out var frontendParseErrorMessage))

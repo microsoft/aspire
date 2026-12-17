@@ -192,6 +192,11 @@
         <target state="translated">Zeigen Sie strukturierte Protokolle aus der Dashboard-Telemetrie-API an.</target>
         <note />
       </trans-unit>
+      <trans-unit id="RecordBundleLayoutNotFound">
+        <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the recorder and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
+        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the recorder and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <note>Error shown by 'aspire otel record' when the CLI bundle is missing. {0} is the command 'aspire otel record'; {1} is the command 'aspire setup --force'.</note>
+      </trans-unit>
       <trans-unit id="RecordCommandArgumentDescription">
         <source>A command to run while recording, after '--'. Its OpenTelemetry exporters are pointed at the recorder, and the recording stops and is saved when the command exits.</source>
         <target state="new">A command to run while recording, after '--'. Its OpenTelemetry exporters are pointed at the recorder, and the recording stops and is saved when the command exits.</target>
@@ -294,6 +299,11 @@
         <target state="new">The recording file of the recording to stop, when several are running.</target>
         <note>Help text for the --output option of 'aspire otel record stop'.</note>
       </trans-unit>
+      <trans-unit id="RecordStopRejected">
+        <source>The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</source>
+        <target state="new">The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</target>
+        <note>Error shown by 'aspire otel record stop' when a recorder refuses to stop. {0} is the full path of the recording directory, for example '/home/user/recording'; {1} is an HTTP status code, for example 401, or '-' when there is none.</note>
+      </trans-unit>
       <trans-unit id="RecordStopStopping">
         <source>Stopping the recording to {0}...</source>
         <target state="new">Stopping the recording to {0}...</target>
@@ -308,6 +318,31 @@
         <source>What to do when the recording reaches its maximum size: rolling removes the oldest data to keep the most recent, stop keeps the beginning and drops new data. Defaults to rolling.</source>
         <target state="new">What to do when the recording reaches its maximum size: rolling removes the oldest data to keep the most recent, stop keeps the beginning and drops new data. Defaults to rolling.</target>
         <note>Help text for the --when-full option of 'aspire otel record'. Keep 'rolling' and 'stop' unchanged; they are literal option values.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedAddressInUse">
+        <source>The recorder could not start because a configured port is already in use. Use different OTLP ports or stop the conflicting process.</source>
+        <target state="new">The recorder could not start because a configured port is already in use. Use different OTLP ports or stop the conflicting process.</target>
+        <note>Error shown by 'aspire otel record' when the recorder's OTLP port is taken by another process. OTLP is a protocol name.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedUnexpectedError">
+        <source>The recorder exited unexpectedly due to an error. See logs for details.</source>
+        <target state="new">The recorder exited unexpectedly due to an error. See logs for details.</target>
+        <note>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) crashes while starting.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedValidationFailure">
+        <source>The recorder configuration is invalid. Check the provided options and try again.</source>
+        <target state="new">The recorder configuration is invalid. Check the provided options and try again.</target>
+        <note>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) rejects its configuration.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedWithError">
+        <source>The recorder exited with exit code {0}.</source>
+        <target state="new">The recorder exited with exit code {0}.</target>
+        <note>Error shown by 'aspire otel record' when the recorder process exits early. {0} is the process exit code, for example 3.</note>
+      </trans-unit>
+      <trans-unit id="RecorderFailedToStart">
+        <source>Failed to start the recorder: {0}</source>
+        <target state="new">Failed to start the recorder: {0}</target>
+        <note>Error shown by 'aspire otel record' when the recorder process can't be launched. {0} is the error message, for example 'Permission denied'.</note>
       </trans-unit>
       <trans-unit id="RecordingCommand">
         <source>Recording telemetry from '{0}'. The recording is saved when it exits.</source>

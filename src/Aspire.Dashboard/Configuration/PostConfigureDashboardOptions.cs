@@ -143,6 +143,10 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
             LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxLogCount), () => options.TelemetryLimits.MaxLogCount = int.MaxValue);
             LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxTraceCount), () => options.TelemetryLimits.MaxTraceCount = int.MaxValue);
             LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxMetricsCount), () => options.TelemetryLimits.MaxMetricsCount = int.MaxValue);
+
+            // The UI caps attributes per item at 128 to keep views readable, but a recording is read by other tools, and
+            // silently dropping attributes would lose data the app sent. The byte budget bounds the store instead.
+            LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxAttributeCount), () => options.TelemetryLimits.MaxAttributeCount = int.MaxValue);
         }
 
         if (_configuration.GetBool(DashboardConfigNames.Legacy.DashboardOtlpSuppressUnsecuredTelemetryMessageName.ConfigKey) is { } suppressUnsecuredTelemetryMessage)

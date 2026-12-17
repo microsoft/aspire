@@ -81,6 +81,13 @@ public sealed class RecordingOptions
     /// endpoints and final status. The CLI reads it to report endpoints and to stop detached recordings.
     /// </summary>
     public string? StateFilePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the process ID of the attached <c>aspire otel record</c> that launched the recorder, or
+    /// <see langword="null"/> for a detached recorder. It's written to the state file so other CLI processes leave the
+    /// state file to that launcher, which reads it after the recorder exits.
+    /// </summary>
+    public int? LauncherProcessId { get; set; }
 }
 
 public enum RecordingWhenFull

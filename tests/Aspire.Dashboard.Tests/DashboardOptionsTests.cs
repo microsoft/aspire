@@ -95,6 +95,31 @@ public sealed class DashboardOptionsTests
         Assert.Equal(500, options.TelemetryLimits.MaxLogCount);
         Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxTraceCount);
         Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxMetricsCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxAttributeCount);
+    }
+
+    [Fact]
+    public void Import_WithPersistedRun_IsInvalid()
+    {
+        var directory = Directory.CreateTempSubdirectory("aspire-tests-import-");
+        try
+        {
+            var importFile = Path.Combine(directory.FullName, "telemetry.jsonl");
+            File.WriteAllText(importFile, string.Empty);
+            var options = GetValidOptions();
+            options.Import.FilePath = importFile;
+            options.Data.PersistenceMode = DashboardPersistenceMode.Run;
+
+            var result = new ValidateDashboardOptions().Validate(null, options);
+
+            Assert.Equal(
+                $"Importing a telemetry file requires the dashboard persistence mode 'None'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.",
+                Assert.Single(result.Failures!));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

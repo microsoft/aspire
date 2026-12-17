@@ -6,6 +6,7 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Hosting;
 using Aspire.Shared.Recording;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -177,7 +178,7 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
         var (exitCode, interactionService) = await InvokeAsync(workspace, "otel record --output recording");
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
-        Assert.Equal(DashboardCommandStrings.BundleLayoutNotFound, Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordBundleLayoutNotFound, "aspire otel record", "aspire setup --force"), Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
@@ -186,7 +187,7 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
         var (exitCode, interactionService) = await InvokeAsync("otel record");
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
-        Assert.Equal(DashboardCommandStrings.BundleLayoutNotFound, Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordBundleLayoutNotFound, "aspire otel record", "aspire setup --force"), Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
@@ -222,6 +223,72 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.False(File.Exists(staleStatePath));
         Assert.False(File.Exists(completedStatePath));
+    }
+
+    [Fact]
+    public async Task StopCommand_StateFileOfRunningAttachedLauncher_IsKept()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => new TestInteractionService();
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var recordingsDirectory = TelemetryRecordHelpers.GetRecordingsDirectory(provider.GetRequiredService<CliExecutionContext>().AspireHomeDirectory.FullName);
+        Directory.CreateDirectory(recordingsDirectory);
+        // A recording started attached by a CLI that's still running (this test process): its recorder has written the
+        // final status, which that CLI reads after the recorder exits. Deleting it would make that CLI report a failure.
+        var ownedStatePath = Path.Combine(recordingsDirectory, "owned.json");
+        var ownedState = CreateState(RecordingConstants.StatusCompleted, processId: int.MaxValue);
+        ownedState.LauncherProcessId = Environment.ProcessId;
+        RecordingStateFile.Write(ownedStatePath, ownedState);
+        // The same, but its launcher is gone: nothing will read it.
+        var orphanedStatePath = Path.Combine(recordingsDirectory, "orphaned.json");
+        var orphanedState = CreateState(RecordingConstants.StatusCompleted, processId: int.MaxValue);
+        orphanedState.LauncherProcessId = int.MaxValue;
+        RecordingStateFile.Write(orphanedStatePath, orphanedState);
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("otel record stop").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(File.Exists(ownedStatePath));
+        Assert.False(File.Exists(orphanedStatePath));
+    }
+
+    [Theory]
+    [InlineData("ASPIRE_DASHBOARD_PERSISTENCE_MODE", true)]
+    [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", true)]
+    [InlineData("DASHBOARD__OTLP__AUTHMODE", true)]
+    [InlineData("dashboard__otlp__primaryapikey", true)]
+    [InlineData("DOTNET_DASHBOARD_CONFIG_FILE_PATH", true)]
+    [InlineData("Kestrel__Endpoints__Extra__Url", true)]
+    [InlineData("ASPIRE_CLI_PID", true)]
+    [InlineData("ASPIRE_DASHBOARD_TELEMETRY_OPTOUT", false)]
+    [InlineData("DASHBOARD__DEBUGSESSION__TELEMETRYOPTOUT", false)]
+    [InlineData("PATH", false)]
+    [InlineData("OTEL_SERVICE_NAME", false)]
+    public void IsRemovedFromRecorderEnvironment_DropsDashboardSettingsButKeepsTelemetryOptOuts(string name, bool expected)
+    {
+        Assert.Equal(expected, TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment(name));
+    }
+
+    [Theory]
+    [InlineData(DashboardExitCodes.AddressInUse)]
+    [InlineData(DashboardExitCodes.ValidationFailure)]
+    [InlineData(DashboardExitCodes.UnexpectedError)]
+    [InlineData(42)]
+    public void GetRecorderExitCodeMessage_NamesTheRecorder(int exitCode)
+    {
+        var expected = exitCode switch
+        {
+            DashboardExitCodes.AddressInUse => TelemetryCommandStrings.RecorderExitedAddressInUse,
+            DashboardExitCodes.ValidationFailure => TelemetryCommandStrings.RecorderExitedValidationFailure,
+            DashboardExitCodes.UnexpectedError => TelemetryCommandStrings.RecorderExitedUnexpectedError,
+            _ => string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecorderExitedWithError, exitCode)
+        };
+
+        Assert.Equal(expected, TelemetryRecordHelpers.GetRecorderExitCodeMessage(exitCode));
     }
 
     [Theory]

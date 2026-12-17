@@ -125,6 +125,43 @@ internal static class TelemetryRecordHelpers
         }
     }
 
+    /// <summary>
+    /// Determines whether an inherited environment variable is removed from the recorder's environment.
+    /// </summary>
+    /// <remarks>
+    /// The recorder is the dashboard, so it would otherwise read the user's own dashboard settings from the
+    /// environment. Some break recording: <c>ASPIRE_DASHBOARD_PERSISTENCE_MODE=Run</c> fails validation,
+    /// <c>DASHBOARD__OTLP__AUTHMODE=ApiKey</c> rejects the recorded app's exports, and a config file or Kestrel
+    /// settings can add endpoints or change the store. The CLI supplies every setting the recorder needs, so inherited
+    /// dashboard and Kestrel settings are dropped. Telemetry opt-outs are kept: dropping them would turn usage
+    /// telemetry back on. Inherited CLI parent identity is dropped too, so the recorder's parent-liveness watchdog
+    /// never watches another CLI process, which would stop a detached recorder when that process exits.
+    /// </remarks>
+    internal static bool IsRemovedFromRecorderEnvironment(string name)
+    {
+        if (string.Equals(name, KnownConfigNames.DashboardTelemetryOptOut, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, DashboardConfigNames.Legacy.DebugSessionTelemetryOptOutName.EnvVarName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return name.StartsWith("ASPIRE_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("DOTNET_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("DASHBOARD__", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
+            name is KnownConfigNames.CliProcessId or KnownConfigNames.CliProcessStarted or KnownConfigNames.CliProcessStartedStable;
+    }
+
+    /// <summary>
+    /// Determines whether an attached <c>aspire otel record</c> still owns the recording's state file.
+    /// </summary>
+    /// <remarks>
+    /// An attached CLI reads the recorder's final status from the state file after the recorder exits, then deletes
+    /// it. Deleting it from another CLI process first would make the attached CLI report a saved recording as lost.
+    /// </remarks>
+    internal static bool IsOwnedByRunningLauncher(RecordingState state) =>
+        state.LauncherProcessId is { } launcherProcessId && IsProcessRunning(launcherProcessId);
+
     internal static bool IsProcessRunning(int processId)
     {
         try
@@ -142,12 +179,11 @@ internal static class TelemetryRecordHelpers
     /// <summary>
     /// Asks a recorder to stop. It writes its output and exits.
     /// </summary>
-    /// <returns><see langword="true"/> when the recorder accepted the request.</returns>
-    internal static async Task<bool> RequestStopAsync(HttpClient httpClient, RecordingState state, CancellationToken cancellationToken)
+    internal static async Task<StopRequestResult> RequestStopAsync(HttpClient httpClient, RecordingState state, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(state.ControlUrl) || string.IsNullOrEmpty(state.ControlApiKey))
         {
-            return false;
+            return StopRequestResult.Rejected(statusCode: null);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(state.ControlUrl), RecordingConstants.StopPath));
@@ -156,15 +192,27 @@ internal static class TelemetryRecordHelpers
         try
         {
             using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode;
+            return response.IsSuccessStatusCode ? StopRequestResult.Accepted : StopRequestResult.Rejected((int)response.StatusCode);
         }
         catch (HttpRequestException)
         {
             // The recorder may already be stopping (for example after it received the terminal's own Ctrl+C), in
-            // which case its server no longer accepts connections. Callers wait for it to exit either way.
-            return false;
+            // which case its server no longer accepts connections. Waiting for it to exit is still right.
+            return StopRequestResult.Unreachable;
         }
     }
+
+    /// <summary>
+    /// Gets the message for a recorder that exited before it was ready. The recorder is the dashboard binary and
+    /// uses the dashboard's exit codes, but users ran <c>aspire otel record</c>, so the messages name the recorder.
+    /// </summary>
+    internal static string GetRecorderExitCodeMessage(int exitCode) => exitCode switch
+    {
+        DashboardExitCodes.UnexpectedError => TelemetryCommandStrings.RecorderExitedUnexpectedError,
+        DashboardExitCodes.ValidationFailure => TelemetryCommandStrings.RecorderExitedValidationFailure,
+        DashboardExitCodes.AddressInUse => TelemetryCommandStrings.RecorderExitedAddressInUse,
+        _ => string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecorderExitedWithError, exitCode)
+    };
 
     /// <summary>
     /// Waits for a recorder to report a final status in its state file, or to exit without one.
@@ -336,4 +384,29 @@ internal static class TelemetryRecordHelpers
 
     internal static string CreateStateFileName(TimeProvider timeProvider) =>
         string.Create(CultureInfo.InvariantCulture, $"{timeProvider.GetUtcNow():yyyyMMddTHHmmssfff}-{TokenGenerator.GenerateToken()[..8]}.json");
+}
+
+/// <summary>
+/// The outcome of asking a recorder to stop.
+/// </summary>
+/// <param name="Outcome">Whether the recorder accepted the request, refused it, or couldn't be reached.</param>
+/// <param name="StatusCode">The HTTP status code of a refused request, or <see langword="null"/> when none was received.</param>
+internal sealed record StopRequestResult(StopRequestOutcome Outcome, int? StatusCode)
+{
+    public static StopRequestResult Accepted { get; } = new(StopRequestOutcome.Accepted, StatusCode: null);
+
+    public static StopRequestResult Unreachable { get; } = new(StopRequestOutcome.Unreachable, StatusCode: null);
+
+    public static StopRequestResult Rejected(int? statusCode) => new(StopRequestOutcome.Rejected, statusCode);
+}
+
+internal enum StopRequestOutcome
+{
+    Accepted,
+
+    // The recorder answered but refused, for example with a wrong control key: it won't stop on its own.
+    Rejected,
+
+    // The recorder didn't answer, which usually means it's already stopping.
+    Unreachable
 }

@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Data;
 using Aspire.Dashboard.Configuration;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -62,7 +61,9 @@ internal sealed class TelemetryStorageBudget
     /// </summary>
     /// <remarks>
     /// The received counts tell an empty recording apart from one whose data was all dropped. The store's size
-    /// can't: the schema and resource metadata take space even when no telemetry arrived.
+    /// can't: the schema and resource metadata take space even when no telemetry arrived. They count arrivals, so
+    /// an item an exporter sends more than once (the same span ID again, for example on a retry) is counted each
+    /// time but stored once. They can therefore exceed what the recording holds, even with nothing dropped.
     /// </remarks>
     public long ReceivedSpans => Interlocked.Read(ref _receivedSpans);
 
@@ -162,11 +163,11 @@ internal sealed class TelemetryStorageBudget
     /// The page count includes pages that are only in the write-ahead log, as seen by this connection.
     /// See https://sqlite.org/pragma.html#pragma_page_count and https://sqlite.org/pragma.html#pragma_freelist_count.
     /// </remarks>
-    public static long MeasureUsedBytes(SqliteConnection connection, IDbTransaction? transaction = null)
+    public static long MeasureUsedBytes(SqliteConnection connection)
     {
-        var pageCount = connection.QuerySingle<long>("PRAGMA page_count;", transaction: transaction);
-        var freePageCount = connection.QuerySingle<long>("PRAGMA freelist_count;", transaction: transaction);
-        var pageSize = connection.QuerySingle<long>("PRAGMA page_size;", transaction: transaction);
+        var pageCount = connection.QuerySingle<long>("PRAGMA page_count;");
+        var freePageCount = connection.QuerySingle<long>("PRAGMA freelist_count;");
+        var pageSize = connection.QuerySingle<long>("PRAGMA page_size;");
 
         return (pageCount - freePageCount) * pageSize;
     }

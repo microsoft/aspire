@@ -59,6 +59,7 @@ internal static class DashboardConfigNames
     public static readonly ConfigName RecordingWhenFullName = new("Dashboard:Recording:WhenFull", "DASHBOARD__RECORDING__WHENFULL");
     public static readonly ConfigName RecordingControlApiKeyName = new("Dashboard:Recording:ControlApiKey", "DASHBOARD__RECORDING__CONTROLAPIKEY");
     public static readonly ConfigName RecordingStateFilePathName = new("Dashboard:Recording:StateFilePath", "DASHBOARD__RECORDING__STATEFILEPATH");
+    public static readonly ConfigName RecordingLauncherProcessIdName = new("Dashboard:Recording:LauncherProcessId", "DASHBOARD__RECORDING__LAUNCHERPROCESSID");
 
     // Telemetry file or recording directory imported at startup, used by `aspire dashboard run --file`.
     public static readonly ConfigName ImportFilePathName = new("Dashboard:Import:FilePath", "DASHBOARD__IMPORT__FILEPATH");

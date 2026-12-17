@@ -932,5 +932,68 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("RecordingNoTelemetry", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder exited unexpectedly due to an error. See logs for details..
+        /// </summary>
+        internal static string RecorderExitedUnexpectedError {
+            get {
+                return ResourceManager.GetString("RecorderExitedUnexpectedError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder configuration is invalid. Check the provided options and try again..
+        /// </summary>
+        internal static string RecorderExitedValidationFailure {
+            get {
+                return ResourceManager.GetString("RecorderExitedValidationFailure", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder could not start because a configured port is already in use. Use different OTLP ports o....
+        /// </summary>
+        internal static string RecorderExitedAddressInUse {
+            get {
+                return ResourceManager.GetString("RecorderExitedAddressInUse", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder exited with exit code {0}..
+        /// </summary>
+        internal static string RecorderExitedWithError {
+            get {
+                return ResourceManager.GetString("RecorderExitedWithError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed to start the recorder: {0}.
+        /// </summary>
+        internal static string RecorderFailedToStart {
+            get {
+                return ResourceManager.GetString("RecorderFailedToStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the r....
+        /// </summary>
+        internal static string RecordBundleLayoutNotFound {
+            get {
+                return ResourceManager.GetString("RecordBundleLayoutNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recording to {0} refused the stop request (status {1}). It may belong to a different recorder..
+        /// </summary>
+        internal static string RecordStopRejected {
+            get {
+                return ResourceManager.GetString("RecordStopRejected", resourceCulture);
+            }
+        }
     }
 }
