@@ -91,7 +91,7 @@ make a resource wait.
 Before startup, the AppHost logs the plan. For example:
 
 ```text
-Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual.
+Slice 'frontend': starts automatically: frontend; not in slice: backend; explicit start: manual.
 ```
 
 The selection remains in effect for the AppHost session, including resource
