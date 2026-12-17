@@ -10,21 +10,38 @@ namespace Infrastructure.Tests;
 public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(null, false, false, false)]
-    [InlineData(null, true, false, false)]
-    [InlineData("-build", true, true, false)]
-    [InlineData("-build -res", true, true, false)]
-    [InlineData("-build -rest", true, true, false)]
-    [InlineData("-build -resto", true, true, false)]
-    [InlineData("-build -restor", true, true, false)]
-    [InlineData("-build -restore", true, true, false)]
-    [InlineData("-b", true, true, false)]
-    [InlineData("-b -r", true, true, false)]
-    [InlineData("-r", true, false, false)]
-    [InlineData("-bu", true, true, true)]
-    [InlineData("-bundle", true, true, true)]
+    [InlineData(null, false, true, false, false)]
+    [InlineData(null, true, true, false, false)]
+    [InlineData("-build", true, true, true, false)]
+    [InlineData("-build -res", true, true, true, false)]
+    [InlineData("-build -rest", true, true, true, false)]
+    [InlineData("-build -resto", true, true, true, false)]
+    [InlineData("-build -restor", true, true, true, false)]
+    [InlineData("-build -restore", true, true, true, false)]
+    [InlineData("-b", false, false, true, false)]
+    [InlineData("-b", true, true, true, false)]
+    [InlineData("-b -r", true, true, true, false)]
+    [InlineData("-r", true, true, false, false)]
+    [InlineData("-bu", true, true, true, true)]
+    [InlineData("-bundle", true, true, true, true)]
     [RequiresTools(["pwsh"])]
-    public async Task RestoreRunsMauiHookOnlyWhenRequested(string? buildArguments, bool restoreMaui, bool build, bool bundle)
+    public Task RestoreRunsMauiHookOnlyWhenRequested(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle) =>
+        VerifyWrapperAsync(buildArguments, restoreMaui, restore, build, bundle, splat: false, workloadExitCode: 0);
+
+    [Theory]
+    [InlineData("-b -r")]
+    [InlineData("-bui -res")]
+    [InlineData("-build -restore")]
+    [RequiresTools(["pwsh"])]
+    public Task RestoreDoesNotDuplicateForwardedActions(string buildArguments) =>
+        VerifyWrapperAsync(buildArguments, restoreMaui: true, restore: true, build: true, bundle: false, splat: true, workloadExitCode: 0);
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public Task RestoreContinuesAfterMauiWorkloadInstallFails() =>
+        VerifyWrapperAsync(null, restoreMaui: true, restore: true, build: false, bundle: false, splat: false, workloadExitCode: 1);
+
+    private async Task VerifyWrapperAsync(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle, bool splat, int workloadExitCode)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
@@ -50,6 +67,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
                 #!/bin/sh
                 printf '%s\n' "$*" >> "$(dirname "$0")/workload-invocations"
                 printf '%s\n' "Workload diagnostic" >&2
+                exit "$ASPIRE_TEST_WORKLOAD_EXIT_CODE"
                 """);
             File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
@@ -69,10 +87,11 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 
             public static class StubSdk
             {
-                public static void Main(string[] args)
+                public static int Main(string[] args)
                 {
                     File.AppendAllLines("workload-invocations", new[] { string.Join(" ", args) });
                     Console.Error.WriteLine("Workload diagnostic");
+                    return int.Parse(Environment.GetEnvironmentVariable("ASPIRE_TEST_WORKLOAD_EXIT_CODE"));
                 }
             }
             '@
@@ -82,10 +101,12 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             function InitializeNativeTools {}
             function InitializeToolset { 'Toolset.proj' }
             function MSBuild {
-              if ($args -contains '-restoreMaui' -or $args -notcontains '/p:Restore=True') {
+              if ($args -contains '-restoreMaui' -or $args -contains '-mauirestore') {
                 throw "Unexpected MSBuild arguments: $args"
               }
-              New-Item -ItemType File -Path (Join-Path $RepoRoot 'restore-executed') | Out-Null
+              if ($args -contains '/p:Restore=True') {
+                New-Item -ItemType File -Path (Join-Path $RepoRoot 'restore-executed') | Out-Null
+              }
               if ($args -contains '/p:Build=True') {
                 New-Item -ItemType File -Path (Join-Path $RepoRoot 'build-executed') | Out-Null
               }
@@ -101,13 +122,30 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         var environment = new Dictionary<string, string>
         {
             ["PATH"] = $"{Path.Combine(RepoRoot.Path, ".dotnet")}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
+            ["ASPIRE_TEST_WORKLOAD_EXIT_CODE"] = workloadExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
-        var result = OperatingSystem.IsWindows()
-            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root, environment)
-            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root, environment);
+        ProcessResult result;
+        if (splat)
+        {
+            environment["ASPIRE_TEST_FORWARDED_ACTIONS"] = action;
+            var script = """
+                $actions = $env:ASPIRE_TEST_FORWARDED_ACTIONS.Split(' ')
+                & ./eng/build.ps1 -mauirestore -warnAsError false @actions
+                exit $LASTEXITCODE
+                """;
+            result = OperatingSystem.IsWindows()
+                ? await TestProcessRunner.RunAsync(output, "powershell", ["-ExecutionPolicy", "Bypass", "-NoProfile", "-Command", script], root, environment)
+                : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", script], root, environment);
+        }
+        else
+        {
+            result = OperatingSystem.IsWindows()
+                ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root, environment)
+                : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root, environment);
+        }
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
+        Assert.Equal(restore, File.Exists(Path.Combine(root, "restore-executed")));
         Assert.Equal(build, File.Exists(Path.Combine(root, "build-executed")));
         Assert.Equal(bundle, File.Exists(Path.Combine(root, "bundle-executed")));
         var invocations = Path.Combine(root, "workload-invocations");
@@ -115,7 +153,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         {
             Assert.Equal(["workload install maui"], await File.ReadAllLinesAsync(invocations));
             Assert.Contains("Workload diagnostic", result.Output);
-            Assert.Contains("MAUI workload installed successfully.", result.Output);
+            Assert.Contains(workloadExitCode == 0 ? "MAUI workload installed successfully." : "Failed to install MAUI workload.", result.Output);
         }
         else
         {

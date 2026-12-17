@@ -6,8 +6,10 @@ on:
       - build.cmd
       - dotnet.cmd
       - restore.cmd
+      - global.json
       - eng/build.ps1
       - eng/common/build.ps1
+      - eng/common/tools.ps1
       - eng/restore-toolset.ps1
       - tests/Aspire.TestUtilities/**
       - tests/Infrastructure.Tests/Infrastructure.Tests.csproj
@@ -40,6 +42,6 @@ jobs:
           ./.dotnet/dotnet.exe test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj --no-restore --no-launch-profile -- --filter-class '*.MauiRestoreWrapperTests' --filter-not-trait 'quarantined=true' --filter-not-trait 'outerloop=true' --results-directory artifacts/maui-restore --report-trx --report-trx-filename restore.trx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $trx = [xml](Get-Content artifacts/maui-restore/restore.trx -Raw)
-          if ($trx.TestRun.ResultSummary.Counters.passed -ne 13) {
-            throw 'Expected all 13 MAUI restore wrapper cases to pass on Windows.'
+          if ($trx.TestRun.ResultSummary.Counters.passed -ne 18) {
+            throw 'Expected all 18 MAUI restore wrapper cases to pass on Windows.'
           }

@@ -95,6 +95,7 @@ if ($vs) {
 
 # PowerShell can deliver "-property:Name=Value" as two arguments ("-property", "Name=Value")
 # for a remaining-arguments parameter. Recombine it before evaluating the policy.
+# Array splatting can also leave build and restore switches in the remaining arguments.
 $normalizedArguments = @()
 for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
   if ($remainingArguments[$i] -eq '-property') {
@@ -102,6 +103,10 @@ for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
       throw "No property value supplied for $($remainingArguments[$i])."
     }
     $normalizedArguments += "/p:$($remainingArguments[++$i])"
+  } elseif ($remainingArguments[$i] -in '-b', '-bui', '-buil', '-build') {
+    $build = $true
+  } elseif ($remainingArguments[$i] -in '-r', '-res', '-rest', '-resto', '-restor', '-restore') {
+    $restore = $true
   } else {
     $normalizedArguments += $remainingArguments[$i]
   }
@@ -114,7 +119,7 @@ $restoreMaui = $mauirestore.IsPresent
 
 # Check if an action is passed in
 $actions = "build","restore","rebuild","sign","testnobuild","publish","clean","t","test"
-$actionPassedIn = @(Compare-Object -ReferenceObject @($PSBoundParameters.Keys) -DifferenceObject $actions -ExcludeDifferent -IncludeEqual).Length -ne 0
+$actionPassedIn = $build -or $restore -or @(Compare-Object -ReferenceObject @($PSBoundParameters.Keys) -DifferenceObject $actions -ExcludeDifferent -IncludeEqual).Length -ne 0
 if ($null -ne $remainingArguments -and $actionPassedIn -ne $true) {
   $actionPassedIn = @(Compare-Object -ReferenceObject $remainingArguments -DifferenceObject $actions.ForEach({ "-" + $_ }) -ExcludeDifferent -IncludeEqual).Length -ne 0
 }
