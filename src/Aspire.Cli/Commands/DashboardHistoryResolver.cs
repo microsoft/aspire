@@ -45,7 +45,7 @@ internal sealed class DashboardHistoryResolver(
 
         // Enumerate all connections, not the workspace-scoped or currently selected AppHost.
         await monitor.ScanAsync(cancellationToken, pruneOrphanedSockets: false).ConfigureAwait(false);
-        var otherDashboards = new List<(string ApiBaseUrl, string ApiToken)>();
+        var otherDashboards = new List<(string ApiBaseUrl, string? ApiToken)>();
         foreach (var connection in monitor.Connections)
         {
             GetDashboardInfoResponse? info;
@@ -58,7 +58,8 @@ internal sealed class DashboardHistoryResolver(
                 logger.LogDebug("Could not obtain Dashboard history connection: {Type}", ex.GetType().Name);
                 continue;
             }
-            if (info?.DataDirectory is null || info.ApiBaseUrl is null || info.ApiToken is null ||
+            // A null API token means the AppHost runs the Dashboard API unsecured, so requests need no key.
+            if (info?.DataDirectory is null || info.ApiBaseUrl is null ||
                 !string.Equals(Path.GetFullPath(info.DataDirectory), root,
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
@@ -99,7 +100,7 @@ internal sealed class DashboardHistoryResolver(
             throw;
         }
 
-        async Task<DashboardHistorySession?> TryUseDashboardAsync(string apiBaseUrl, string apiToken)
+        async Task<DashboardHistorySession?> TryUseDashboardAsync(string apiBaseUrl, string? apiToken)
         {
             var session = new DashboardHistorySession(
                 DashboardUrls.NormalizeDashboardRequestUrl(apiBaseUrl, stripLoginPath: false)!, apiToken);
