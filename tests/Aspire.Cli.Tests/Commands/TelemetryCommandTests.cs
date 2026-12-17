@@ -725,4 +725,51 @@ public class TelemetryCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal("http://localhost:18888/api/telemetry/validateToken", capturedUrl);
     }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_InvalidRequest_ReportsDashboardDetail()
+    {
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.");
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out var message));
+        Assert.Equal("The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.", message);
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(CliExitCodes.InvalidCommand, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_InvalidRequest_ReplacesControlCharactersAndLimitsLength()
+    {
+        // --dashboard-url can point at any server, so the message must not carry terminal escape sequences or be unbounded.
+        var detail = "Bad\u001b[31m value\r\n" + new string('x', 2000);
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out var message));
+        Assert.Equal("Bad [31m value  " + new string('x', 1000 - "Bad [31m value  ".Length) + "…", message);
+    }
+
+    [Theory]
+    [InlineData("application/json", "{\"detail\":\"Not problem details\"}")]
+    [InlineData("application/problem+json", "{\"title\":\"Invalid search\",\"status\":400}")]
+    [InlineData("application/problem+json", "not json")]
+    public async Task EnsureTelemetryApiResponseAsync_BadRequestWithoutProblemDetail_ReportsStatusCode(string mediaType, string body)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType)
+        };
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(CliExitCodes.DashboardFailure, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
 }

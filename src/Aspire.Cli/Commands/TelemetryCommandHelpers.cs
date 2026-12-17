@@ -2,8 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -34,6 +37,11 @@ internal static class TelemetryCommandHelpers
     /// so there shouldn't be a limit on data returned.
     /// </summary>
     internal const int MaxTelemetryLimit = int.MaxValue;
+
+    // Limits for the error message read from a dashboard's 400 response. --dashboard-url can point at any server, so
+    // the response isn't trusted to be small or to contain only printable text.
+    private const int MaxProblemDetailsBytes = 16 * 1024;
+    private const int MaxInvalidRequestMessageLength = 1000;
 
     #region Shared Command Options
 
@@ -135,17 +143,123 @@ internal static class TelemetryCommandHelpers
     /// then ensuring a success status code and JSON content type.
     /// </summary>
     /// <param name="response">The HTTP response to validate.</param>
+    /// <param name="cancellationToken">The cancellation token, used while reading the error of a rejected request.</param>
     /// <remarks>
     /// When the dashboard telemetry API is not enabled, requests may return a 404 status code
     /// or a 200 with text/html content (Blazor fallback route). In either case, this method throws
     /// an <see cref="HttpRequestException"/> with a <see cref="HttpStatusCode.NotFound"/> status code
     /// so that existing error handling can detect the condition and display an appropriate message.
+    /// When the dashboard rejects a request as invalid, the exception carries its explanation, which
+    /// <see cref="TryGetInvalidRequestMessage"/> returns.
     /// </remarks>
     /// <exception cref="HttpRequestException">
     /// Thrown when the response indicates the API is not enabled (404 or HTML content type),
     /// when the response has a non-success status code, or when the content type is not JSON.
     /// </exception>
-    public static void EnsureTelemetryApiResponse(HttpResponseMessage response)
+    public static async Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        // The dashboard explains a rejected request, such as a search filter that can't match anything, in a 400
+        // response. Report that explanation instead of the status code, so the user can fix the request.
+        if (response.StatusCode == HttpStatusCode.BadRequest &&
+            await TryReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false) is { } detail)
+        {
+            throw new TelemetryApiResponseException(detail, response.StatusCode, isInvalidRequest: true);
+        }
+
+        EnsureTelemetryApiResponse(response);
+    }
+
+    /// <summary>
+    /// Gets the dashboard's explanation when it rejected a request as invalid, for example:
+    /// <c>The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: ...</c>
+    /// </summary>
+    /// <returns><see langword="true"/> if the request was rejected as invalid; otherwise <see langword="false"/>.</returns>
+    public static bool TryGetInvalidRequestMessage(HttpRequestException exception, [NotNullWhen(true)] out string? message)
+    {
+        if (exception is TelemetryApiResponseException { IsInvalidRequest: true } invalidRequest)
+        {
+            message = invalidRequest.BoundedReason;
+            return true;
+        }
+
+        message = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the exit code for a failed telemetry API request: <see cref="CliExitCodes.InvalidCommand"/> when the dashboard
+    /// rejected the request as invalid, such as an invalid <c>--search</c>, otherwise <see cref="CliExitCodes.DashboardFailure"/>.
+    /// </summary>
+    public static int GetTelemetryErrorExitCode(HttpRequestException exception) =>
+        TryGetInvalidRequestMessage(exception, out _) ? CliExitCodes.InvalidCommand : CliExitCodes.DashboardFailure;
+
+    // Reads the "detail" of an RFC 9457 problem details response, as the dashboard telemetry API returns for a 400:
+    //   { "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1", "title": "Invalid search", "status": 400,
+    //     "detail": "The search filter 'duration:>abc' is not valid: 'abc' isn't a number of milliseconds, ..." }
+    // See https://www.rfc-editor.org/rfc/rfc9457. Returns null for any other content, a missing or empty detail, or a body
+    // that isn't valid JSON within the size limit, so the caller falls back to reporting the status code.
+    private static async Task<string?> TryReadProblemDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentType?.MediaType is not "application/problem+json")
+        {
+            return null;
+        }
+
+        var buffer = new byte[MaxProblemDetailsBytes];
+        var length = 0;
+        using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+        {
+            int read;
+            while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                length += read;
+            }
+        }
+
+        string? detail;
+        try
+        {
+            // JsonDocument needs no generated serializer, which keeps this usable in the native AOT CLI.
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
+            detail = document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("detail", out var detailElement) &&
+                detailElement.ValueKind == JsonValueKind.String
+                    ? detailElement.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return SanitizeProblemDetail(detail);
+    }
+
+    // The message is printed to the terminal and returned to MCP clients. Markup is escaped when it is displayed, but
+    // control characters such as ANSI escape sequences are not, so they are replaced here.
+    private static string? SanitizeProblemDetail(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail))
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder(Math.Min(detail.Length, MaxInvalidRequestMessageLength + 1));
+        foreach (var c in detail)
+        {
+            if (builder.Length == MaxInvalidRequestMessageLength)
+            {
+                builder.Append('…');
+                break;
+            }
+
+            builder.Append(char.IsControl(c) ? ' ' : c);
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    private static void EnsureTelemetryApiResponse(HttpResponseMessage response)
     {
         // A 200 with text/html content type indicates the Blazor fallback route handled the request,
         // meaning the telemetry API endpoint doesn't exist. Treat this the same as a 404.
@@ -164,7 +278,8 @@ internal static class TelemetryCommandHelpers
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "(none)";
             throw new TelemetryApiResponseException(
                 string.Format(CultureInfo.InvariantCulture, TelemetryCommandStrings.UnexpectedContentType, mediaType),
-                response.StatusCode);
+                response.StatusCode,
+                isInvalidRequest: false);
         }
     }
 
@@ -376,6 +491,11 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            return new TelemetryErrorInfo(invalidRequestMessage);
+        }
+
         if (dashboardOnly)
         {
             return await GetDashboardApiErrorAsync(ex, baseUrl, httpClientFactory, logger, cancellationToken);
@@ -425,6 +545,11 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            return new TelemetryErrorInfo(invalidRequestMessage);
+        }
+
         var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(dashboardBaseUrl) ??
             TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
 
@@ -621,7 +746,7 @@ internal static class TelemetryCommandHelpers
     {
         var url = DashboardUrls.TelemetryResourcesApiUrl(baseUrl);
         var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        EnsureTelemetryApiResponse(response);
+        await EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
         var resources = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.ResourceInfoJsonArray, cancellationToken).ConfigureAwait(false) ?? [];
 
@@ -845,7 +970,8 @@ internal static class TelemetryCommandHelpers
 
     private sealed class TelemetryApiResponseException(
         string boundedReason,
-        HttpStatusCode statusCode)
+        HttpStatusCode statusCode,
+        bool isInvalidRequest)
         : HttpRequestException(
             HttpRequestError.InvalidResponse,
             boundedReason,
@@ -853,6 +979,11 @@ internal static class TelemetryCommandHelpers
             statusCode)
     {
         public string BoundedReason { get; } = boundedReason;
+
+        /// <summary>
+        /// Whether the dashboard rejected the request as invalid. <see cref="BoundedReason"/> is then its explanation.
+        /// </summary>
+        public bool IsInvalidRequest { get; } = isInvalidRequest;
     }
 }
 

@@ -25,8 +25,14 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
+    /// <exception cref="InvalidTelemetrySearchException"><paramref name="search"/> has a filter that can't match anything.</exception>
     public async Task<TelemetryApiResponse?> GetSpansAsync(string[]? resourceNames, string? traceId, bool? hasError, int? limit, CancellationToken cancellationToken, string? search = null)
     {
+        // Convert structured search qualifiers into TelemetryFilter objects for repository-level filtering.
+        // This is done first so an invalid search is reported even when the resource doesn't exist.
+        var spanFilters = new List<TelemetryFilter>();
+        var searchTextFragments = TelemetrySearchFilters.AddSpanFilters(search, spanFilters);
+
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
         var resourceKeys = ResolveResourceKeys(resources, resourceNames);
@@ -38,10 +44,6 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
         var effectiveLimit = limit ?? DefaultLimit;
         // A zero or negative limit returns no items, which matches taking a tail of that size.
         var latestCount = Math.Max(effectiveLimit, 0);
-
-        // Convert structured search qualifiers into TelemetryFilter objects for repository-level filtering
-        var spanFilters = new List<TelemetryFilter>();
-        var searchTextFragments = ParseAndApplySearchFilters(search, spanFilters, AddSpanFiltersFromQualifiers, key => ResolveSpanFieldKey(key) is not null);
 
         // Get the most recent spans for all resource keys (empty list means no filter / all resources).
         // The repository selects the tail so only the returned spans and their traces are materialized.
@@ -73,20 +75,11 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
+    /// <exception cref="InvalidTelemetrySearchException"><paramref name="search"/> has a filter that can't match anything.</exception>
     public async Task<TelemetryApiResponse?> GetTracesAsync(string[]? resourceNames, bool? hasError, int? limit, CancellationToken cancellationToken, string? search = null)
     {
-        // Resolve resource keys for all specified resources
-        var resources = telemetryRepository.GetResources();
-        var resourceKeys = ResolveResourceKeys(resources, resourceNames);
-        if (resourceKeys is null)
-        {
-            return null;
-        }
-
-        var effectiveLimit = limit ?? DefaultTraceLimit;
-        var latestCount = Math.Max(effectiveLimit, 0);
-
-        // Convert structured search qualifiers into TelemetryFilter objects for repository-level filtering
+        // Convert structured search qualifiers into TelemetryFilter objects for repository-level filtering.
+        // This is done first so an invalid search is reported even when the resource doesn't exist.
         var traceFilters = new List<TelemetryFilter>();
         if (hasError is not null)
         {
@@ -97,7 +90,18 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
                 Condition = hasError.Value ? FilterCondition.Equals : FilterCondition.NotEqual
             });
         }
-        var searchTextFragments = ParseAndApplySearchFilters(search, traceFilters, AddSpanFiltersFromQualifiers, key => ResolveSpanFieldKey(key) is not null);
+        var searchTextFragments = TelemetrySearchFilters.AddSpanFilters(search, traceFilters);
+
+        // Resolve resource keys for all specified resources
+        var resources = telemetryRepository.GetResources();
+        var resourceKeys = ResolveResourceKeys(resources, resourceNames);
+        if (resourceKeys is null)
+        {
+            return null;
+        }
+
+        var effectiveLimit = limit ?? DefaultTraceLimit;
+        var latestCount = Math.Max(effectiveLimit, 0);
 
         // Get the most recent traces for all resource keys (empty list means no filter / all resources).
         // The repository selects the tail so only the returned traces are materialized.
@@ -155,8 +159,12 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
+    /// <exception cref="InvalidTelemetrySearchException"><paramref name="search"/> has a filter that can't match anything.</exception>
     public async Task<TelemetryApiResponse?> GetLogsAsync(string[]? resourceNames, string? traceId, LogLevel? minimumSeverity, int? limit, CancellationToken cancellationToken, string? search = null)
     {
+        // Build the filters first so an invalid search is reported even when the resource doesn't exist.
+        var filters = CreateLogFilters(traceId, minimumSeverity, search, out var searchTextFragments);
+
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
         var resourceKeys = ResolveResourceKeys(resources, resourceNames);
@@ -167,22 +175,6 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
 
         var effectiveLimit = limit ?? DefaultLimit;
         var latestCount = Math.Max(effectiveLimit, 0);
-
-        var filters = new List<TelemetryFilter>();
-
-        if (!string.IsNullOrEmpty(traceId))
-        {
-            filters.Add(new FieldTelemetryFilter
-            {
-                Field = KnownStructuredLogFields.TraceIdField,
-                Value = traceId,
-                Condition = FilterCondition.Contains
-            });
-        }
-
-        AddMinimumSeverityFilter(filters, minimumSeverity);
-
-        var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, TelemetryLogSearch.IsKnownKey);
 
         // Get the most recent logs for all resource keys (empty list means no filter / all resources).
         // The repository selects the tail so only the returned logs are materialized.
@@ -212,20 +204,35 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Streams span updates as they arrive in OTLP JSON format.
     /// Supports multiple resource names.
     /// </summary>
-    public async IAsyncEnumerable<string> FollowSpansAsync(
+    /// <exception cref="InvalidTelemetrySearchException">
+    /// <paramref name="search"/> has a filter that can't match anything. It is thrown by this call, not when enumeration starts.
+    /// </exception>
+    public IAsyncEnumerable<string> FollowSpansAsync(
         string[]? resourceNames,
         string? traceId,
         bool? hasError,
         string? search,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default)
+    {
+        // Parse the search here rather than in the iterator, whose body only runs once enumeration starts. By then the
+        // endpoint has started the NDJSON response and can no longer return a 400 for an invalid search.
+        List<TelemetryFilter> spanFilters = [];
+        var searchTextFragments = TelemetrySearchFilters.AddSpanFilters(search, spanFilters);
+
+        return FollowSpansCoreAsync(resourceNames, traceId, hasError, spanFilters, searchTextFragments, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<string> FollowSpansCoreAsync(
+        string[]? resourceNames,
+        string? traceId,
+        bool? hasError,
+        List<TelemetryFilter> spanFilters,
+        string[]? searchTextFragments,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Resolve resource keys, waiting for the resource to appear if it doesn't exist yet.
         // Throws OperationCanceledException if the client disconnects before the resource appears.
         var resourceKeys = await WaitForResourceKeysAsync(resourceNames, cancellationToken).ConfigureAwait(false);
-
-        // Convert structured search qualifiers into TelemetryFilter objects for per-span filtering
-        List<TelemetryFilter> spanFilters = [];
-        var searchTextFragments = ParseAndApplySearchFilters(search, spanFilters, AddSpanFiltersFromQualifiers, key => ResolveSpanFieldKey(key) is not null);
 
         // Build the watch request with all filters pushed into the repository
         var watchRequest = new WatchSpansRequest
@@ -249,33 +256,32 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Streams log updates as they arrive in OTLP JSON format.
     /// Supports multiple resource names.
     /// </summary>
-    public async IAsyncEnumerable<string> FollowLogsAsync(
+    /// <exception cref="InvalidTelemetrySearchException">
+    /// <paramref name="search"/> has a filter that can't match anything. It is thrown by this call, not when enumeration starts.
+    /// </exception>
+    public IAsyncEnumerable<string> FollowLogsAsync(
         string[]? resourceNames,
         string? traceId,
         LogLevel? minimumSeverity,
         string? search,
+        CancellationToken cancellationToken)
+    {
+        // Parse the search here rather than in the iterator, whose body only runs once enumeration starts. By then the
+        // endpoint has started the NDJSON response and can no longer return a 400 for an invalid search.
+        var filters = CreateLogFilters(traceId, minimumSeverity, search, out var searchTextFragments);
+
+        return FollowLogsCoreAsync(resourceNames, filters, searchTextFragments, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<string> FollowLogsCoreAsync(
+        string[]? resourceNames,
+        List<TelemetryFilter> filters,
+        string[]? searchTextFragments,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Resolve resource keys, waiting for the resource to appear if it doesn't exist yet.
         // Throws OperationCanceledException if the client disconnects before the resource appears.
         var resourceKeys = await WaitForResourceKeysAsync(resourceNames, cancellationToken).ConfigureAwait(false);
-
-        // Build filters
-        var filters = new List<TelemetryFilter>();
-
-        if (!string.IsNullOrEmpty(traceId))
-        {
-            filters.Add(new FieldTelemetryFilter
-            {
-                Field = KnownStructuredLogFields.TraceIdField,
-                Value = traceId,
-                Condition = FilterCondition.Contains
-            });
-        }
-
-        AddMinimumSeverityFilter(filters, minimumSeverity);
-
-        var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, TelemetryLogSearch.IsKnownKey);
 
         // Build the watch request with all filters pushed into the repository
         var watchRequest = new WatchLogsRequest
@@ -314,26 +320,27 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     }
 
     /// <summary>
-    /// Parses the search string and appends the resulting qualifier-based filters to <paramref name="filters"/>.
-    /// Returns the extracted free-text fragments, or null if no search text was provided.
+    /// Creates the filters for a log query or stream, and returns the search's text fragments.
     /// </summary>
-    private static string[]? ParseAndApplySearchFilters(
-        string? search,
-        List<TelemetryFilter> filters,
-        Action<SearchFilter, List<TelemetryFilter>> addFilters,
-        Func<string, bool> isKnownKey)
+    /// <exception cref="InvalidTelemetrySearchException"><paramref name="search"/> has a filter that can't match anything.</exception>
+    private static List<TelemetryFilter> CreateLogFilters(string? traceId, LogLevel? minimumSeverity, string? search, out string[]? searchTextFragments)
     {
-        if (!string.IsNullOrEmpty(search))
+        var filters = new List<TelemetryFilter>();
+
+        if (!string.IsNullOrEmpty(traceId))
         {
-            var parsedSearch = SearchTextParser.ParseSearch(search, isKnownKey);
-            if (!parsedSearch.IsEmpty)
+            filters.Add(new FieldTelemetryFilter
             {
-                addFilters(parsedSearch, filters);
-                return parsedSearch.TextFragments;
-            }
+                Field = KnownStructuredLogFields.TraceIdField,
+                Value = traceId,
+                Condition = FilterCondition.Contains
+            });
         }
 
-        return null;
+        AddMinimumSeverityFilter(filters, minimumSeverity);
+
+        searchTextFragments = TelemetrySearchFilters.AddLogFilters(search, filters);
+        return filters;
     }
 
     /// <summary>
@@ -353,162 +360,6 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             });
         }
     }
-
-    /// <summary>
-    /// Converts search qualifiers into <see cref="FieldTelemetryFilter"/> objects for log filtering.
-    /// Maps user-facing qualifier keys (e.g., "severity", "message") to internal field constants.
-    /// Attribute qualifiers (@-prefixed) pass the key directly for attribute fallback lookup.
-    /// </summary>
-    private static void AddLogFiltersFromQualifiers(SearchFilter parsedSearch, List<TelemetryFilter> filters)
-    {
-        foreach (var qualifier in parsedSearch.Qualifiers)
-        {
-            var field = ResolveLogField(qualifier);
-            if (field is null)
-            {
-                // Unknown bare qualifier key — skip (treated as text at a higher level if needed)
-                continue;
-            }
-
-            filters.Add(new FieldTelemetryFilter
-            {
-                Field = field,
-                Value = qualifier.Value,
-                Condition = ToFilterCondition(qualifier.Operator, negated: false)
-            });
-        }
-
-        foreach (var qualifier in parsedSearch.NegatedQualifiers)
-        {
-            var field = ResolveLogField(qualifier);
-            if (field is null)
-            {
-                continue;
-            }
-
-            filters.Add(new FieldTelemetryFilter
-            {
-                Field = field,
-                Value = qualifier.Value,
-                Condition = ToFilterCondition(qualifier.Operator, negated: true)
-            });
-        }
-    }
-
-    /// <summary>
-    /// Converts search qualifiers into <see cref="FieldTelemetryFilter"/> objects for span/trace filtering.
-    /// Maps user-facing qualifier keys (e.g., "status", "duration") to internal field constants.
-    /// Attribute qualifiers (@-prefixed) pass the key directly for attribute fallback lookup.
-    /// </summary>
-    private static void AddSpanFiltersFromQualifiers(SearchFilter parsedSearch, List<TelemetryFilter> filters)
-    {
-        foreach (var qualifier in parsedSearch.Qualifiers)
-        {
-            var field = qualifier.IsAttribute ? qualifier.Key : ResolveSpanFieldKey(qualifier.Key);
-            if (field is null)
-            {
-                continue;
-            }
-
-            filters.Add(new FieldTelemetryFilter
-            {
-                Field = field,
-                Value = qualifier.Value,
-                Condition = ToFilterCondition(qualifier.Operator, negated: false)
-            });
-        }
-
-        foreach (var qualifier in parsedSearch.NegatedQualifiers)
-        {
-            var field = qualifier.IsAttribute ? qualifier.Key : ResolveSpanFieldKey(qualifier.Key);
-            if (field is null)
-            {
-                continue;
-            }
-
-            filters.Add(new FieldTelemetryFilter
-            {
-                Field = field,
-                Value = qualifier.Value,
-                Condition = ToFilterCondition(qualifier.Operator, negated: true)
-            });
-        }
-    }
-
-    private static string? ResolveLogField(SearchQualifier qualifier)
-    {
-        if (qualifier.IsAttribute)
-        {
-            return qualifier.Key;
-        }
-
-        // LevelField is compared as text, which never matches with comparison operators. Use the numeric severity
-        // for those, for example "severity:>=Warning". The endpoint rejects unknown levels. If one gets here, keep the
-        // text field so the filter matches nothing: the repository ignores a Severity filter it can't parse.
-        if (TelemetryLogSearch.IsSeverityQualifier(qualifier) &&
-            qualifier.Operator != ComparisonOperator.Contains &&
-            TelemetryLogSeverity.TryParse(qualifier.Value, out _))
-        {
-            return nameof(OtlpLogEntry.Severity);
-        }
-
-        return ResolveLogFieldKey(qualifier.Key);
-    }
-
-    /// <summary>
-    /// Maps user-facing log qualifier key names to internal field constants used by
-    /// <see cref="OtlpLogEntry.GetFieldValue"/>. Returns null for unrecognized keys.
-    /// Keep the keys in sync with <see cref="TelemetryLogSearch.IsKnownKey"/>.
-    /// </summary>
-    private static string? ResolveLogFieldKey(string key) => key switch
-    {
-        "severity" or "level" => KnownStructuredLogFields.LevelField,
-        "resource" => KnownResourceFields.ServiceNameField,
-        "scope" or "category" => KnownStructuredLogFields.CategoryField,
-        "message" or "msg" => KnownStructuredLogFields.MessageField,
-        "trace-id" or "traceid" => KnownStructuredLogFields.TraceIdField,
-        "span-id" or "spanid" => KnownStructuredLogFields.SpanIdField,
-        "event" => KnownStructuredLogFields.EventNameField,
-        "timestamp" => KnownStructuredLogFields.TimestampField,
-        _ => null
-    };
-
-    /// <summary>
-    /// Maps user-facing span qualifier key names to internal field constants used by
-    /// <see cref="OtlpSpan.GetFieldValue"/>. Returns null for unrecognized keys.
-    /// </summary>
-    private static string? ResolveSpanFieldKey(string key) => key switch
-    {
-        "name" => KnownTraceFields.NameField,
-        "resource" => KnownResourceFields.ServiceNameField,
-        "scope" or "source" => KnownSourceFields.NameField,
-        "status" => KnownTraceFields.StatusField,
-        "kind" => KnownTraceFields.KindField,
-        "trace-id" or "traceid" => KnownTraceFields.TraceIdField,
-        "span-id" or "spanid" => KnownTraceFields.SpanIdField,
-        "duration" => KnownTraceFields.DurationField,
-        "timestamp" => KnownTraceFields.TimestampField,
-        _ => null
-    };
-
-    /// <summary>
-    /// Maps a <see cref="ComparisonOperator"/> to the corresponding <see cref="FilterCondition"/>,
-    /// inverting the logic when the qualifier is negated.
-    /// </summary>
-    private static FilterCondition ToFilterCondition(ComparisonOperator op, bool negated) => (op, negated) switch
-    {
-        (ComparisonOperator.Contains, false) => FilterCondition.Contains,
-        (ComparisonOperator.Contains, true) => FilterCondition.NotContains,
-        (ComparisonOperator.GreaterThan, false) => FilterCondition.GreaterThan,
-        (ComparisonOperator.GreaterThan, true) => FilterCondition.LessThanOrEqual,
-        (ComparisonOperator.GreaterThanOrEqual, false) => FilterCondition.GreaterThanOrEqual,
-        (ComparisonOperator.GreaterThanOrEqual, true) => FilterCondition.LessThan,
-        (ComparisonOperator.LessThan, false) => FilterCondition.LessThan,
-        (ComparisonOperator.LessThan, true) => FilterCondition.GreaterThanOrEqual,
-        (ComparisonOperator.LessThanOrEqual, false) => FilterCondition.LessThanOrEqual,
-        (ComparisonOperator.LessThanOrEqual, true) => FilterCondition.GreaterThan,
-        _ => FilterCondition.Contains
-    };
 
     /// <summary>
     /// Resolves resource names to ResourceKeys, waiting for the resources to appear if they

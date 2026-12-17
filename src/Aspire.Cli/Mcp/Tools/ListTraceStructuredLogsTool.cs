@@ -48,7 +48,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
     {
         var arguments = context.Arguments;
 
-        // Validate arguments before dashboard discovery so invalid input is reported even without an AppHost.
+        // Validate the required trace ID before dashboard discovery so it is reported even without an AppHost.
+        // The search is validated by the dashboard, which reports an invalid one as a 400.
         // Extract traceId from arguments (required)
         string? traceId = null;
         if (arguments?.TryGetValue("traceId", out var traceIdElement) == true &&
@@ -73,8 +74,6 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             search = searchElement.GetString();
         }
 
-        McpToolHelpers.ValidateLogSearch(search);
-
         var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -92,7 +91,7 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
                 McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
             var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             var resourceLogs = apiResponse?.Data?.ResourceLogs;
@@ -133,6 +132,12 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             {
                 Content = [new TextContentBlock { Text = text }]
             };
+        }
+        catch (HttpRequestException ex) when (TelemetryCommandHelpers.TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            // The dashboard rejected an argument, such as a search filter that can't match anything. Its message says
+            // which one and why, so the caller can correct the call.
+            throw new McpProtocolException(invalidRequestMessage, McpErrorCode.InvalidParams);
         }
         catch (HttpRequestException ex)
         {

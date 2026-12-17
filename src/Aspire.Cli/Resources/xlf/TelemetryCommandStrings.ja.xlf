@@ -172,11 +172,6 @@
         <target state="translated">絶対 HTTP(S) URL ではありません</target>
         <note />
       </trans-unit>
-      <trans-unit id="InvalidSearchSeverity">
-        <source>The severity value '{0}' in {2} is not valid. Valid values are: {1}.</source>
-        <target state="new">The severity value '{0}' in {2} is not valid. Valid values are: {1}.</target>
-        <note>CLI error when a telemetry log search contains an invalid severity qualifier. {0} is the invalid value (for example, Warnng). {1} is a comma-separated list of accepted severity names (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the option name (for example, --search); keep it unchanged.</note>
-      </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
         <target state="translated">--severity 値 '{0}' が無効です。有効な値は {1} です。</target>

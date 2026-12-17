@@ -68,7 +68,6 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
         var search = McpToolHelpers.GetOptionalString(arguments, "search");
         var severity = McpToolHelpers.GetOptionalChoice(arguments, "severity", TelemetryLogSeverity.Names, defaultValue: null);
         var limit = McpToolHelpers.GetOptionalInt32(arguments, "limit", minimum: 1, maximum: SharedAIHelpers.StructuredLogsLimit, defaultValue: DefaultLimit);
-        McpToolHelpers.ValidateLogSearch(search);
 
         var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
@@ -142,6 +141,12 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
             {
                 Content = [new TextContentBlock { Text = text }]
             };
+        }
+        catch (HttpRequestException ex) when (TelemetryCommandHelpers.TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            // The dashboard rejected an argument, such as a search filter that can't match anything. Its message says
+            // which one and why, so the caller can correct the call.
+            throw new McpProtocolException(invalidRequestMessage, McpErrorCode.InvalidParams);
         }
         catch (HttpRequestException ex)
         {

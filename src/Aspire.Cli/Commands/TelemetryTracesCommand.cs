@@ -134,7 +134,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             _logger.LogError("Failed to fetch traces from Dashboard API");
             var errorInfo = await TelemetryCommandHelpers.FormatTelemetryErrorAsync(ex, dashboardApi.BaseUrl!, dashboardUrl is not null, _httpClientFactory, _logger, cancellationToken);
             TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, errorInfo);
-            return CommandResult.Failure(CliExitCodes.DashboardFailure);
+            return CommandResult.Failure(TelemetryCommandHelpers.GetTelemetryErrorExitCode(ex));
         }
         catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
         {
@@ -177,7 +177,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             return CliExitCodes.InvalidCommand;
         }
 
-        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -264,7 +264,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
         var response = await client.GetAsync(url, cancellationToken);
-        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 

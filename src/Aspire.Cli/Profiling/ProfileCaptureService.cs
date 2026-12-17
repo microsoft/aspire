@@ -453,7 +453,7 @@ internal sealed class ProfileCaptureService(
             // The dashboard serves a Blazor fallback page when the telemetry API is disabled or
             // missing. This helper turns that HTML response into the same failure shape as a 404
             // and enforces successful JSON before we deserialize the telemetry payload.
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
             return await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
         }

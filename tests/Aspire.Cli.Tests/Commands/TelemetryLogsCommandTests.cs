@@ -85,39 +85,51 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("severity:Warnng", false)]
-    [InlineData("severity:Warnng", true)]
-    [InlineData("-severity:Warnng", false)]
-    [InlineData("severity:>=Warnng", false)]
-    public async Task TelemetryLogsCommand_WithInvalidSeverityInSearch_ReturnsInvalidCommandListingValidLevels(string search, bool follow)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TelemetryLogsCommand_WithSearchRejectedByDashboard_ShowsDashboardErrorAndReturnsInvalidCommand(bool follow)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string detail = "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.";
+        string? capturedUrl = null;
+
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.Contains("/api/telemetry/resources"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            if (url.Contains("/api/telemetry/logs"))
+            {
+                capturedUrl = url;
+                return TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail);
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
 
         var testInteractionService = new TestInteractionService();
-
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.InteractionServiceFactory = _ => testInteractionService;
         });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        string[] args = ["otel", "logs", $"--search={search}", .. follow ? ["--follow"] : Array.Empty<string>()];
+        string[] args = ["otel", "logs", "--dashboard-url", "http://localhost:18888", "--search=severity:Warnng", .. follow ? ["--follow"] : Array.Empty<string>()];
         var result = command.Parse(args);
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        // No AppHost or dashboard is available, so this also proves the value is rejected before connecting.
+        // The CLI sends the search unchanged: the dashboard is the only place that checks it.
+        Assert.NotNull(capturedUrl);
+        Assert.Contains("search=severity%3AWarnng", capturedUrl);
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
-        Assert.Equal(
-            string.Format(
-                CultureInfo.CurrentCulture,
-                TelemetryCommandStrings.InvalidSearchSeverity,
-                "Warnng",
-                "Trace, Debug, Information, Warning, Error, Critical",
-                "--search"),
-            errorMessage);
+        Assert.Equal(detail, Assert.Single(testInteractionService.DisplayedErrors));
     }
 
     [Theory]

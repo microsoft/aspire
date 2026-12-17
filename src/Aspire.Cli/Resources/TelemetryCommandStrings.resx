@@ -167,10 +167,6 @@
     <value>The --severity value '{0}' is not valid. Valid values are: {1}.</value>
     <comment>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</comment>
   </data>
-  <data name="InvalidSearchSeverity" xml:space="preserve">
-    <value>The severity value '{0}' in {2} is not valid. Valid values are: {1}.</value>
-    <comment>CLI error when a telemetry log search contains an invalid severity qualifier. {0} is the invalid value (for example, Warnng). {1} is a comma-separated list of accepted severity names (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the option name (for example, --search); keep it unchanged.</comment>
-  </data>
   <data name="DashboardNotAvailable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The dashboard is not available.</value>
   </data>

@@ -185,6 +185,12 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
                 Content = [new TextContentBlock { Text = text }]
             };
         }
+        catch (HttpRequestException ex) when (TelemetryCommandHelpers.TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            // The dashboard rejected an argument, such as a search filter that can't match anything. Its message says
+            // which one and why, so the caller can correct the call.
+            throw new McpProtocolException(invalidRequestMessage, McpErrorCode.InvalidParams);
+        }
         catch (HttpRequestException ex)
         {
             logger.LogError("Failed to fetch traces from Dashboard API");
@@ -241,7 +247,7 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
         IList<OtlpResourceSpansJson>? resourceSpans = null;
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             resourceSpans = FilterExcludedResources(apiResponse?.Data?.ResourceSpans, excludedNames);
         }

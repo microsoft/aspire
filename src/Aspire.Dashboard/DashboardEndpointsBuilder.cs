@@ -178,13 +178,24 @@ public static class DashboardEndpointsBuilder
                 return invalidLimitResult;
             }
 
-            if (follow == true)
+            TelemetryApiResponse? response;
+            try
             {
-                await StreamNdjsonAsync(httpContext, service.FollowSpansAsync(resource, traceId, hasError, search, cancellationToken), cancellationToken).ConfigureAwait(false);
-                return Results.Empty;
+                if (follow == true)
+                {
+                    // Creating the stream checks the search, so an invalid one is returned as a 400 before streaming starts.
+                    var spans = service.FollowSpansAsync(resource, traceId, hasError, search, cancellationToken);
+                    await StreamNdjsonAsync(httpContext, spans, cancellationToken).ConfigureAwait(false);
+                    return Results.Empty;
+                }
+
+                response = await service.GetSpansAsync(resource, traceId, hasError, limit, cancellationToken, search).ConfigureAwait(false);
+            }
+            catch (InvalidTelemetrySearchException ex)
+            {
+                return InvalidSearch(ex);
             }
 
-            var response = await service.GetSpansAsync(resource, traceId, hasError, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -222,18 +233,24 @@ public static class DashboardEndpointsBuilder
                 return invalidSeverityResult;
             }
 
-            if (ValidateLogSearch(search) is { } invalidSearchResult)
+            TelemetryApiResponse? response;
+            try
             {
-                return invalidSearchResult;
+                if (follow == true)
+                {
+                    // Creating the stream checks the search, so an invalid one is returned as a 400 before streaming starts.
+                    var logs = service.FollowLogsAsync(resource, traceId, minimumSeverity, search, cancellationToken);
+                    await StreamNdjsonAsync(httpContext, logs, cancellationToken).ConfigureAwait(false);
+                    return Results.Empty;
+                }
+
+                response = await service.GetLogsAsync(resource, traceId, minimumSeverity, limit, cancellationToken, search).ConfigureAwait(false);
+            }
+            catch (InvalidTelemetrySearchException ex)
+            {
+                return InvalidSearch(ex);
             }
 
-            if (follow == true)
-            {
-                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, minimumSeverity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
-                return Results.Empty;
-            }
-
-            var response = await service.GetLogsAsync(resource, traceId, minimumSeverity, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -261,7 +278,16 @@ public static class DashboardEndpointsBuilder
                 return invalidLimitResult;
             }
 
-            var response = await service.GetTracesAsync(resource, hasError, limit, cancellationToken, search).ConfigureAwait(false);
+            TelemetryApiResponse? response;
+            try
+            {
+                response = await service.GetTracesAsync(resource, hasError, limit, cancellationToken, search).ConfigureAwait(false);
+            }
+            catch (InvalidTelemetrySearchException ex)
+            {
+                return InvalidSearch(ex);
+            }
+
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -337,19 +363,17 @@ public static class DashboardEndpointsBuilder
         return true;
     }
 
-    private static IResult? ValidateLogSearch(string? search)
+    private static IResult InvalidSearch(InvalidTelemetrySearchException exception)
     {
-        if (TelemetryLogSearch.TryGetInvalidSeverity(search, out var invalidValue))
+        // The message names the filter and why it can't match, for example:
+        //   The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: ...
+        // The CLI and MCP tools show it to the user, so it is the only description of the search rules they need.
+        return Results.BadRequest(new ProblemDetails
         {
-            return Results.BadRequest(new ProblemDetails
-            {
-                Title = "Invalid search",
-                Detail = $"The severity value '{invalidValue}' in the search is not valid. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
-                Status = StatusCodes.Status400BadRequest
-            });
-        }
-
-        return null;
+            Title = "Invalid search",
+            Detail = exception.Message,
+            Status = StatusCodes.Status400BadRequest
+        });
     }
 
     private static async Task StreamNdjsonAsync(HttpContext httpContext, IAsyncEnumerable<string> items, CancellationToken cancellationToken)

@@ -563,7 +563,7 @@ internal static class McpToolHelpers
                 continue;
             }
 
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             var allItems = getItems(apiResponse?.Data);
@@ -679,20 +679,6 @@ internal static class McpToolHelpers
         return arguments?.TryGetValue(name, out var element) == true && element.ValueKind == JsonValueKind.String
             ? element.GetString()
             : null;
-    }
-
-    /// <summary>
-    /// Reports a structured log <c>search</c> argument with an invalid <c>severity:</c> qualifier to the caller. Without
-    /// this check, the caller gets a generic dashboard error, or a misleading result from older dashboards.
-    /// </summary>
-    internal static void ValidateLogSearch(string? search)
-    {
-        if (TelemetryLogSearch.TryGetInvalidSeverity(search, out var invalidValue))
-        {
-            throw new McpProtocolException(
-                $"Argument 'search' has an invalid severity value '{invalidValue}'. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
-                McpErrorCode.InvalidParams);
-        }
     }
 
     /// <summary>
