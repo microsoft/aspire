@@ -1,4 +1,4 @@
-﻿#   -------------------------------------------------------------
+#   -------------------------------------------------------------
 #   Copyright (c) Microsoft Corporation. All rights reserved.
 #   Licensed under the MIT License. See LICENSE in project root for information.
 #
@@ -955,7 +955,8 @@ class AspireClient:
             return self.register_callback(value)
         if isinstance(value, dict):
             return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
-        if isinstance(value, (list, tuple)):
+        # Generated collection annotations accept Iterable; materialize generators and sets for JSON-RPC.
+        if isinstance(value, typing.Iterable) and not isinstance(value, (str, bytes, dict)):
             return [self._marshal_transport_value(item) for item in value]
         return value
 
