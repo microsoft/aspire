@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="AppHostSdkNotFoundFormat">
         <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
-        <target state="new">No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</target>
+        <target state="translated">Non è stata trovata alcuna versione idonea di Aspire.AppHost.Sdk nel canale '{0}'. Controllare il canale selezionato, le origini NuGet e i mapping delle origini dei pacchetti per questo AppHost.</target>
         <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
       </trans-unit>
       <trans-unit id="AppHostSdkSearchIncompleteFormat">
         <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
-        <target state="new">The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</target>
+        <target state="translated">La ricerca di Aspire.AppHost.Sdk nel canale '{0}' non è stata completata. Controllare le origini NuGet e le credenziali dell'AppHost, quindi riprovare con 'aspire update'.</target>
         <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
@@ -301,7 +301,7 @@
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <target state="translated">Non sono state trovate versioni idonee di Aspire.Cli per il manifesto dello strumento '{0}' nel canale '{1}'. Verificare che l'origine del pacchetto del canale sia accessibile e contenga Aspire.Cli. Il manifesto non è stato modificato.</target>
         <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">

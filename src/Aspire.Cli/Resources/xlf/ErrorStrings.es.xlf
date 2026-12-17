@@ -289,7 +289,7 @@
       </trans-unit>
       <trans-unit id="NpmInstallTimedOut">
         <source>'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</source>
-        <target state="new">'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</target>
+        <target state="translated">"npm {0}" no se completó en {1} minutos y se detuvo. Compruebe la salida de npm para ver si hay problemas de descarga, scripts de ciclo de vida o servicios de auditoría.</target>
         <note>{0} is the npm command, either 'install' or 'ci'. {1} is the timeout in minutes. Do not translate 'npm'.</note>
       </trans-unit>
       <trans-unit id="NuGetSourceKeyAlreadyInUse">
