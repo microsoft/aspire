@@ -64,9 +64,9 @@ internal static class DashboardRunHistory
 
     internal static bool IsLockContention(IOException ex) => (ex.HResult & 0xffff) is 32 or 33 or 11;
 
-    public static IReadOnlyList<DashboardRunInfo> ReadRuns(string? directory, string? appHostPath)
+    public static IReadOnlyList<DashboardRunInfo> ReadRuns(string? directory, string? appHostPath, Func<string, string>? resolveAppHostPath = null)
     {
-        var filter = NormalizeAppHostPath(appHostPath);
+        var filter = CreateAppHostPathFilter(appHostPath, resolveAppHostPath);
         var runs = new List<DashboardRunInfo>();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -101,35 +101,46 @@ internal static class DashboardRunHistory
         }
     }
 
-    public static DashboardRunMetadata? ReadRun(string? directory, string runId, string? appHostPath)
+    public static DashboardRunMetadata? ReadRun(string? directory, string runId, string? appHostPath, Func<string, string>? resolveAppHostPath = null)
     {
-        var filter = NormalizeAppHostPath(appHostPath);
+        var filter = CreateAppHostPathFilter(appHostPath, resolveAppHostPath);
         var path = FindRunDirectory(directory, runId);
         var metadata = path is null ? null : ReadMetadata(path);
 
         return metadata is not null && MatchesAppHost(metadata, filter) ? metadata : null;
     }
 
-    private static string? NormalizeAppHostPath(string? path)
+    private static (string? Literal, string? Canonical) CreateAppHostPathFilter(string? path, Func<string, string>? resolveAppHostPath)
     {
         if (path is null)
         {
-            return null;
+            return default;
         }
         if (!Path.IsPathFullyQualified(path))
         {
             throw new ArgumentException("AppHost path must be absolute.", nameof(path));
         }
 
-        return Path.GetFullPath(path);
+        var fullPath = Path.GetFullPath(path);
+        return (fullPath, resolveAppHostPath?.Invoke(fullPath));
     }
 
-    private static bool MatchesAppHost(DashboardRunMetadata metadata, string? filter)
+    private static bool MatchesAppHost(DashboardRunMetadata metadata, (string? Literal, string? Canonical) filter)
     {
-        var appHostPath = GetAppHostPath(metadata.Metadata);
+        if (filter.Literal is null)
+        {
+            return true;
+        }
 
-        return filter is null || appHostPath is not null && string.Equals(Path.GetFullPath(appHostPath), filter,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        var appHostPath = GetAppHostPath(metadata.Metadata);
+        if (appHostPath is null)
+        {
+            return false;
+        }
+
+        var fullPath = Path.GetFullPath(appHostPath);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(fullPath, filter.Literal, comparison) || string.Equals(fullPath, filter.Canonical, comparison);
     }
 
     internal static string? GetAppHostPath(IReadOnlyDictionary<string, string> metadata) =>

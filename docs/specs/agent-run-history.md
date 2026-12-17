@@ -252,7 +252,7 @@ Provenance describes startup only, using the run's existing `StartedAtUtc` (`sta
 
 Local discovery uses `--data-directory <path>` when supplied, then `ASPIRE_DASHBOARD_DATA_DIRECTORY`, then the `dashboard` directory under `ASPIRE_HOME` (by default, `~/.aspire`). The same precedence applies to `aspire runs` and historical diagnostic commands. Relative paths resolve from the CLI working directory.
 
-With `--run-id`, `--apphost` is an optional identity filter, not a request to launch or evaluate that AppHost. Without an explicit filter, historical selection searches the resolved data root and does not implicitly narrow to the current working directory or selected AppHost.
+With `--run-id`, `--apphost` is an optional identity filter, not a request to launch or evaluate that AppHost. The local CLI matches the absolute path and its best-effort filesystem-resolved form, so an alias can match the canonical path and a deleted AppHost can still match its stored path. Without an explicit filter, historical selection searches the resolved data root and does not implicitly narrow to the current working directory or selected AppHost.
 
 Only retained `Run` databases belong to the catalog. `None` and `Resume` keep their current behavior and do not appear as retained executions. An active non-retained Dashboard can still report its current ID, but that ID is not a promise of later availability.
 
@@ -315,7 +315,7 @@ aspire runs [--apphost <path>] [--data-directory <path>] [--format <table|json>]
 
 - Default to a table. JSON returns one array containing the same runs.
 - Without `--apphost`, list runs across all AppHosts and standalone Dashboards in the resolved root, regardless of the current directory or selected AppHost.
-- With `--apphost`, include only runs whose stored AppHost path matches the supplied path. Resolve relative paths against the command's working directory.
+- With `--apphost`, include only runs whose stored AppHost path matches the supplied absolute path or its best-effort filesystem-resolved form. Resolve relative paths against the command's working directory.
 - Include published active runs and retained stopped runs, including pinned and incompatible runs. Unpublished partial startup directories are not runs.
 - Sort by `startedAtUtc` descending, then ordinal `runId` for deterministic ties. Pinning does not change this ordering.
 - Do not start an AppHost or Dashboard, open every database, prune history, or create a missing data root. Read run metadata directly through shared catalog logic.

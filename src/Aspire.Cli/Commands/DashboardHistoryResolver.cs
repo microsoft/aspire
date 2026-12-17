@@ -8,6 +8,7 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Resources;
 using Aspire.Dashboard.Utils;
 using Aspire.Hosting;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -42,7 +43,7 @@ internal sealed class DashboardHistoryResolver(
     {
         ValidateId(runId);
         var root = ResolveDataDirectory(dataDirectory, workingDirectory, environment);
-        var metadata = DashboardRunHistory.ReadRun(root, runId, appHostPath)
+        var metadata = DashboardRunHistory.ReadRun(root, runId, appHostPath, PathNormalizer.ResolveToFilesystemPath)
             ?? throw new HistoricalTelemetryException("run_not_found", HttpStatusCode.NotFound);
 
         // Enumerate all connections, not the workspace-scoped or currently selected AppHost.
