@@ -69,9 +69,11 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("--tail", "", false)]
-    [InlineData("--head", "&fromStart=true", true)]
-    public async Task HistoricalConsoleLogsResolveLocalRunAndUseDiscoveredCredentials(string limitOption, string directionQuery, bool useEnvironmentDefault)
+    [InlineData("--tail", 2, "", false, 1)]
+    [InlineData("--head", 2, "&fromStart=true", true, 1)]
+    [InlineData(null, int.MaxValue, "", false, 300)]
+    public async Task HistoricalConsoleLogsResolveLocalRunAndUseDiscoveredCredentials(
+        string? limitOption, int expectedLimit, string directionQuery, bool useEnvironmentDefault, int lineCount)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string relativeRoot = "retained-data";
@@ -89,6 +91,11 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
                 DataDirectory = root
             }
         });
+        var contents = Enumerable.Range(1, lineCount).Select(i => $"captured {i}").ToArray();
+        var consoleLogs = JsonSerializer.Serialize(new
+        {
+            logs = contents.Select(content => new { resourceName = "api", content, isError = false })
+        });
         var requests = new List<string>();
         using var handler = new MockHttpMessageHandler(request =>
         {
@@ -99,9 +106,7 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
                 Content = new StringContent(request.RequestUri.AbsolutePath switch
                 {
                     "/api/telemetry/runs/before" => """{"runId":"before"}""",
-                    "/api/telemetry/console-logs" => """
-                        {"logs":[{"resourceName":"api","content":"captured","isError":false}]}
-                        """,
+                    "/api/telemetry/console-logs" => consoleLogs,
                     _ => throw new InvalidOperationException($"Unexpected request: {request.RequestUri}")
                 }, Encoding.UTF8, "application/json")
             };
@@ -117,7 +122,11 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         }));
         services.AddSingleton<IHttpClientFactory>(new MockHttpClientFactory(handler));
         using var provider = services.BuildServiceProvider();
-        var arguments = new List<string> { "logs", "api", "--run-id", "before", limitOption, "2", "--format", "json" };
+        var arguments = new List<string> { "logs", "api", "--run-id", "before", "--format", "json" };
+        if (limitOption is not null)
+        {
+            arguments.AddRange([limitOption, "2"]);
+        }
         if (!useEnvironmentDefault)
         {
             arguments.AddRange(["--data-directory", relativeRoot]);
@@ -128,14 +137,16 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal(new[]
         {
             "/api/telemetry/runs/before",
-            $"/api/telemetry/console-logs?resource=api&limit=2&includeHidden=true{directionQuery}&runId=before"
+            $"/api/telemetry/console-logs?resource=api&limit={expectedLimit}&includeHidden=true{directionQuery}&runId=before"
         }, requests);
         var output = JsonSerializer.Deserialize(Assert.Single(interaction.DisplayedRawText).Text, LogsCommandJsonContext.Snapshot.LogsOutput);
         Assert.NotNull(output);
-        var line = Assert.Single(output.Logs);
-        Assert.Equal("api", line.ResourceName);
-        Assert.Equal("captured", line.Content);
-        Assert.False(line.IsError);
+        Assert.Equal(contents, output.Logs.Select(line => line.Content));
+        Assert.All(output.Logs, line =>
+        {
+            Assert.Equal("api", line.ResourceName);
+            Assert.False(line.IsError);
+        });
     }
 
     [Fact]
