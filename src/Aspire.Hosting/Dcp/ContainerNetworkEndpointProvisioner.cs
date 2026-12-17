@@ -8,7 +8,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Model;
-using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -50,7 +49,7 @@ internal sealed class ContainerNetworkService
 /// <summary>
 /// Provisions endpoints, and starts associated container tunnels, that make host resources reachable from the default container network.
 /// </summary>
-internal sealed class ContainerNetworkEndpointProvisioner : IDisposable
+internal sealed partial class ContainerNetworkEndpointProvisioner : IDisposable
 {
     private const string DefaultAspireNetworkName = "aspire-session-network";
     private const string DefaultAspirePersistentNetworkName = "aspire-persistent-network";
@@ -514,7 +513,7 @@ internal sealed class ContainerNetworkEndpointProvisioner : IDisposable
             return applicationName;
         }
 
-        applicationName = ApplicationNameHelper.ApplicationNameRegex().Match(applicationName) switch
+        applicationName = ApplicationNameRegex().Match(applicationName) switch
         {
             Match { Success: true } match => match.Groups["name"].Value,
             _ => applicationName
@@ -540,4 +539,6 @@ internal sealed class ContainerNetworkEndpointProvisioner : IDisposable
         return normalizedName.ToString();
     }
 
+    [GeneratedRegex("""^(?<name>.+?)\.?AppHost$""", RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex ApplicationNameRegex();
 }
