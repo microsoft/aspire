@@ -754,6 +754,20 @@ public class TelemetryCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("Bad [31m value  " + new string('x', 1000 - "Bad [31m value  ".Length) + "…", message);
     }
 
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_InvalidRequest_DoesNotSplitCharacterWhenLimitingLength()
+    {
+        // The 1000th UTF-16 unit is the first half of an emoji, which must not be kept on its own.
+        var detail = new string('x', 999) + "\U0001F600" + new string('y', 10);
+        using var response = TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, CancellationToken.None)).DefaultTimeout();
+
+        Assert.True(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out var message));
+        Assert.Equal(new string('x', 999) + "…", message);
+    }
+
     [Theory]
     [InlineData("application/json", "{\"detail\":\"Not problem details\"}")]
     [InlineData("application/problem+json", "{\"title\":\"Invalid search\",\"status\":400}")]

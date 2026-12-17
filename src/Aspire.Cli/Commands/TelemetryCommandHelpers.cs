@@ -249,6 +249,12 @@ internal static class TelemetryCommandHelpers
         {
             if (builder.Length == MaxInvalidRequestMessageLength)
             {
+                // Don't keep half of a character outside the Basic Multilingual Plane, such as an emoji.
+                if (char.IsHighSurrogate(builder[^1]))
+                {
+                    builder.Length--;
+                }
+
                 builder.Append('…');
                 break;
             }
