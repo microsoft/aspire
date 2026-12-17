@@ -584,6 +584,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("callable_mapping")]
     [InlineData("hybrid_sequence")]
     [InlineData("hybrid_mapping")]
+    [InlineData("collection_of_callable_dtos")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
@@ -611,6 +612,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("callable_mapping")]
     [InlineData("hybrid_sequence")]
     [InlineData("hybrid_mapping")]
+    [InlineData("collection_of_callable_dtos")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
@@ -752,6 +754,16 @@ public class AtsPythonCodeGeneratorTests
                     "resource": "app",
                     "commandName": "restart",
                     "arguments": options,
+                })], calls
+            elif scenario == "collection_of_callable_dtos":
+                service = aspire_app.AbstractInteractionService(handle, client)
+                service.create_choice_input("environment", choices=[
+                    CallableMapping({"value": "dev", "label": "Development"}),
+                ])
+                assert calls == [("Aspire.Hosting/createChoiceInput", {
+                    "interactionService": handle.to_json(),
+                    "name": "environment",
+                    "choices": [{"value": "dev", "label": "Development"}],
                 })], calls
             elif scenario == "binary_values":
                 client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})

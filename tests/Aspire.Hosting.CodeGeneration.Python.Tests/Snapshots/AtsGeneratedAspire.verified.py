@@ -1572,13 +1572,13 @@ def _is_sequence(value: typing.Any) -> bool:
     return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
-def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False) -> typing.Any:
+def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False, item_type: typing.Any = None) -> typing.Any:
     if copy_list and isinstance(value, AspireList):
-        return value._to_array()
+        value = value._to_array()
     # A value can be callable or implement both collection interfaces.
     is_collection = _is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)
     if is_collection:
-        return _TransportArgument(value, sequence)
+        return _TransportArgument(value, sequence, item_type=item_type)
     return value
 
 
