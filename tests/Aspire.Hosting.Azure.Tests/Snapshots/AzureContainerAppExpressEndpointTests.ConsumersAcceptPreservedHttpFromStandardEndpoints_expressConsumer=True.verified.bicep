@@ -1,6 +1,7 @@
 ﻿@description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param consumer_outputs_azure_container_apps_environment_default_domain string
 
 param consumer_outputs_azure_container_apps_environment_id string

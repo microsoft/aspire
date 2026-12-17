@@ -60,6 +60,7 @@ public class AzureSearchExtensionsTests(ITestOutputHelper output)
         var searchRolesManifest = await GetManifestWithBicep(searchRoles, skipPreparer: true);
         var expectedBicep = """
             @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
             param location string = resourceGroup().location
 
             param search_outputs_name string

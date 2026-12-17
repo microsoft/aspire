@@ -115,6 +115,84 @@ public class AzureProvisioningResourceTests(ITestOutputHelper testOutputHelper)
         Assert.Same(container.Resource, provisioningResource.TargetResource);
     }
 
+    [Fact]
+    public void SuppressUnusedAzdParameters_InsertsDirectiveOnlyForUnusedAzdParameters()
+    {
+        var bicep = """
+            @description('The location for the resource(s) to be deployed.')
+            param location string = resourceGroup().location
+
+            param userPrincipalId string = ''
+
+            param cae_outputs_azure_container_apps_environment_default_domain string
+
+            param env_outputs_azure_container_registry_endpoint string
+
+            param userCustomUnused string
+
+            resource frontdoor 'Microsoft.Cdn/profiles@2025-06-01' = {
+              name: 'location${uniqueString(resourceGroup().id, 'location')}'
+              tags: {
+                'aspire-resource-name': 'location'
+              }
+              location: 'Global'
+            }
+
+            output location string = frontdoor.location
+            """;
+
+        var expected = """
+            @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
+            param location string = resourceGroup().location
+
+            #disable-next-line no-unused-params
+            param userPrincipalId string = ''
+
+            #disable-next-line no-unused-params
+            param cae_outputs_azure_container_apps_environment_default_domain string
+
+            #disable-next-line no-unused-params
+            param env_outputs_azure_container_registry_endpoint string
+
+            param userCustomUnused string
+
+            resource frontdoor 'Microsoft.Cdn/profiles@2025-06-01' = {
+              name: 'location${uniqueString(resourceGroup().id, 'location')}'
+              tags: {
+                'aspire-resource-name': 'location'
+              }
+              location: 'Global'
+            }
+
+            output location string = frontdoor.location
+            """;
+
+        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep);
+
+        Assert.Equal(expected, result);
+        Assert.Equal(expected, AzureProvisioningResource.SuppressUnusedAzdParameters(result));
+    }
+
+    [Theory]
+    [InlineData("location: location")]
+    [InlineData("name: 'res-${location}'")]
+    [InlineData("location: useDefault ? location : 'eastus'")]
+    [InlineData("output loc string = location")]
+    public void SuppressUnusedAzdParameters_DoesNotInsertDirectiveWhenParameterIsReferenced(string usageLine)
+    {
+        var bicep = $"""
+            @description('The location for the resource(s) to be deployed.')
+            param location string = resourceGroup().location
+
+            {usageLine}
+            """;
+
+        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep);
+
+        Assert.Equal(bicep, result);
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 

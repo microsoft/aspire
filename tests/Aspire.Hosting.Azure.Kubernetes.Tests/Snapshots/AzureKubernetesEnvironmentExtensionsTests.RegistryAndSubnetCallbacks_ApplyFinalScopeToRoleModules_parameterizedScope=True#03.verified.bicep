@@ -1,4 +1,5 @@
 ﻿@description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 resource network 'Microsoft.Network/virtualNetworks@2025-05-01' existing = {

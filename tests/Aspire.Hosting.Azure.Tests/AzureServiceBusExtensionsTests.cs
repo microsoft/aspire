@@ -1106,6 +1106,7 @@ public class AzureServiceBusExtensionsTests(ITestOutputHelper output)
         var sbRolesManifest = await GetManifestWithBicep(sbRoles, skipPreparer: true);
         var expectedBicep = """
             @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
             param location string = resourceGroup().location
 
             param sb_outputs_name string
