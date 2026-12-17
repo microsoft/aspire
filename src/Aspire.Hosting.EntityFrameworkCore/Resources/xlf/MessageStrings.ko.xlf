@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="MigrationsRequireProjectFile">
         <source>EF Core migrations require a project file. Resource '{0}' is a file-based app.</source>
-        <target state="new">EF Core migrations require a project file. Resource '{0}' is a file-based app.</target>
+        <target state="translated">EF Core 마이그레이션에는 프로젝트 파일이 필요합니다. 리소스 '{0}'은(는) 파일 기반 앱입니다.</target>
         <note>AppHost configuration error shown when adding EF Core migrations to a file-based .NET app instead of a project. {0} is the AppHost resource name (for example, api). Keep EF Core unchanged.</note>
       </trans-unit>
     </body>

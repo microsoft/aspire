@@ -315,6 +315,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal bool IsTelemetryOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.TelemetryOnly is not null);
 
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and none of them write console logs, because each is a
+    /// parameter or a telemetry source.
+    /// </summary>
+    internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
+
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
     internal ConcurrentDictionary<string, ResourceViewModel> ResourceByName => _resourceByName;
@@ -2725,7 +2731,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     /// <summary>
     /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
-    /// the resources support the current tab. Terminals stays open when clearing the selection.
+    /// the resources support the current tab. Console logs stays open to explain selections without logs.
+    /// Terminals stays open when clearing the selection.
     /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
@@ -2733,7 +2740,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
-        if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        if (CurrentTab == ResourceTab.Console || IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
         {
             tab = CurrentTab;
         }
@@ -2741,11 +2748,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection is not [{ Resource: { IsParameter: true } }])
         {
             // Keep the chosen telemetry page so it can explain why the selection has no data.
-            tab = CurrentTab;
-        }
-        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
-        {
-            // Console logs explains that a telemetry source has no console logs.
             tab = CurrentTab;
         }
         else

@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="new">Add: {0}</target>
+        <target state="translated">Ekle: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -26,6 +26,16 @@
         <source>Analyzing project...</source>
         <target state="translated">Proje analiz ediliyor...</target>
         <note />
+      </trans-unit>
+      <trans-unit id="AppHostSdkNotFoundFormat">
+        <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
+        <target state="translated">'{0}' kanalında Aspire.AppHost.Sdk'nin uygun bir sürümü bulunamadı. Bu AppHost için seçili kanalı, NuGet kaynaklarını ve paket kaynağı eşlemelerini denetleyin.</target>
+        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+      </trans-unit>
+      <trans-unit id="AppHostSdkSearchIncompleteFormat">
+        <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
+        <target state="translated">'{0}' kanalında Aspire.AppHost.Sdk araması tamamlanamadı. AppHost'un NuGet kaynaklarını ve kimlik bilgilerini denetleyin ve ardından 'aspire update' komutunu yeniden çalıştırın.</target>
+        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
@@ -72,14 +82,24 @@
         <target state="translated">Güncelleştirmeler denetleniyor...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CliDownloadInterruptedFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
+        <target state="translated">{1} kanaldan '{0}' Aspire CLI dosyasının indirilmesi tamamlanmadan kesildi. Yüklü CLI değiştirilmedi. Ağ bağlantınızı kontrol edin ve '{2}' yeniden deneyin.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
+      </trans-unit>
+      <trans-unit id="CliDownloadTimedOutFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
+        <target state="translated">{1} kanaldan '{0}' Aspire CLI dosyasının indirilmesi {2} saniye sonra zaman aşımına uğradı. Yüklü CLI değiştirilmedi. Ağ bağlantınızı kontrol edin ve '{3}' yeniden deneyin.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
+      </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
-        <target state="new">Command '{0}' failed with exit code {1}:</target>
+        <target state="translated">'{0}' komutu {1} çıkış koduyla başarısız oldu:</target>
         <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeFormat">
         <source>Command '{0}' failed with exit code {1}.</source>
-        <target state="new">Command '{0}' failed with exit code {1}.</target>
+        <target state="translated">'{0}' komutu {1} çıkış koduyla başarısız oldu.</target>
         <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
@@ -221,17 +241,17 @@
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
+        <target state="translated">Not: MSBuild, AppHost projesini değerlendiremediği için güncelleştirme planı yedek ayrıştırma kullanılarak oluşturuldu. Bağımlılık analizi doğruluğu azaltmış olabilir.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="new">   Mapping: {0} (add)</target>
+        <target state="translated">   Eşleme: {0} (ekle)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="new">   Mapping: {0} (remove)</target>
+        <target state="translated">   Eşleme: {0} (kaldır)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -278,6 +298,11 @@
         <source>No package found with ID '{0}' in channel '{1}'.</source>
         <target state="translated">'{1}' kanalında '{0}' kimliğine sahip paket bulunamadı.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="NoRepositoryToolPackageFormat">
+        <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
+        <target state="translated">'{0}' araç bildirimi için '{1}' kanalında uygun bir Aspire.Cli sürümü bulunamadı. Kanalın paket kaynağının erişilebilir olduğunu ve Aspire.Cli içerdiğini denetleyin. Bildirim değiştirilmedi.</target>
+        <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
         <source>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</source>
@@ -376,7 +401,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="new">Remove: {0}</target>
+        <target state="translated">Kaldır: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -386,7 +411,7 @@
       </trans-unit>
       <trans-unit id="RepositoryToolVersionChangeFormat">
         <source>{0}: {1} {2} to {3}</source>
-        <target state="new">{0}: {1} {2} to {3}</target>
+        <target state="translated">{0}: {1} paketinin sürümü {2} yerine {3} olarak ayarlandı</target>
         <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
@@ -401,12 +426,12 @@
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <target state="translated">Güncelleştirilmiş .NET aracını kullanmak için depoda '{0}' çalıştırın. NuGet yapılandırmasının seçili kanalın akışını içerdiğinden emin olun.</target>
         <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryNpmToolFormat">
         <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <target state="translated">Kilit dosyaları değiştirilmedi. Kilit dosyasını yenilemek ve güncelleştirilmiş npm aracını kullanmak için paket yöneticinizin yükleme komutunu (örneğin, '{0}') çalıştırın.</target>
         <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
@@ -416,7 +441,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="new">Keep: {0}</target>
+        <target state="translated">Koru: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">

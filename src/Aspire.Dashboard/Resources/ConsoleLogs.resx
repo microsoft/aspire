@@ -139,8 +139,13 @@
   <data name="ConsoleLogsNoLogsMatchFilter" xml:space="preserve">
     <value>No logs match the filter</value>
   </data>
-  <data name="ConsoleLogsNoLogsForTelemetrySource" xml:space="preserve">
-    <value>No console logs for the selected telemetry source</value>
+  <data name="ConsoleLogsNoLogsForSelectedResource" xml:space="preserve">
+    <value>No logs for the selected resource</value>
+    <comment>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</comment>
+  </data>
+  <data name="ConsoleLogsNoLogsForSelectedResources" xml:space="preserve">
+    <value>No logs for the selected resources</value>
+    <comment>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</comment>
   </data>
   <data name="ConsoleLogsTextFilter" xml:space="preserve">
     <value>Console logs filter</value>

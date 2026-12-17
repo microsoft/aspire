@@ -193,6 +193,13 @@ path_rules:
     targets: [ALL]
     reason: shared Arcade/build infrastructure can affect build, restore, and test execution across the repo
 
+  # The build-time RESX translator note check is imported by every project from the root
+  # Directory.Build.targets, so its task, targets, and baseline can fail any build.
+  - paths:
+      - eng/ResxTranslatorNotes/**
+    targets: [ALL]
+    reason: build-time translator note check runs in every project build
+
   # RepoTesting is imported by all tests. Other evaluated shared inputs and imports belong to Layer 1;
   # runtime-only fixtures have narrow rules below, and unknown shared inputs still fall back to ALL.
   - paths:
@@ -577,10 +584,9 @@ path_rules:
   - paths:
       - tools/AnalyzeCiFailure/**
       - .github/workflows/analyze-ci-failure*
-      - .github/workflows/auto-rerun/common.js
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
-    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and the shared retry cap
+    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and retry-pattern evidence
 
   # --- Infrastructure.Tests-only inputs ----------------------------------------------------
   # Keep inputs grouped by their current coverage so test ownership and obsolete checks are visible.
@@ -615,7 +621,6 @@ path_rules:
       - eng/scripts/validate-npm-package-signatures.ps1
       - eng/scripts/validate-npm-release-aliases.ps1
       - eng/scripts/aspire-skills-bundle.common.ps1
-      - eng/test-retry-patterns.json
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj

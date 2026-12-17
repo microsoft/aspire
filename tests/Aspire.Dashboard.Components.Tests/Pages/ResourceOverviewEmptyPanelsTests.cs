@@ -14,6 +14,7 @@ using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared;
@@ -25,6 +26,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
@@ -526,10 +528,10 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         status.WaitForAssertion(() =>
         {
             var names = status.FindAll("td.nameColumn");
-            Assert.Equal(isParameter ? ["Display name", "State", "Type"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
+            Assert.Equal(isParameter ? ["Display name", "State", "Type", "Start time"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
                 names.Select(cell => cell.TextContent.Trim()));
             Assert.Equal(isParameter ? ["test-item", "Running", resourceType] : ["test-item", "Running", "Healthy", resourceType],
-                names.Take(4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
+                names.Take(isParameter ? 3 : 4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
             Assert.Single(status.FindAll("td.valueColumn svg.resource-icon"));
         });
 
@@ -616,6 +618,15 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     [UseCulture("cs-CZ")]
     public void Status_RendersStateAndHealthStateWithIdenticalLocalizedLabels()
     {
+        // Keep the label collision deterministic even when OneLoc changes the Czech wording.
+        Services.AddSingleton<IStringLocalizer<Dashboard.Resources.Resources>>(new TestStringLocalizer<Dashboard.Resources.Resources>
+        {
+            Overrides =
+            {
+                [nameof(Dashboard.Resources.Resources.ResourcesDetailsStateProperty)] = "Status",
+                [nameof(Dashboard.Resources.Resources.ResourcesDetailsHealthStateProperty)] = "Status"
+            }
+        });
         SetupOverview(new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("test", state: KnownResourceState.Running)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
@@ -623,7 +634,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var cut = RenderOverview(s_viewport);
 
         var rows = cut.FindComponent<OverviewStatusCard>().FindAll("td.nameColumn")
-            .Where(cell => cell.TextContent.Trim() == "Stav");
+            .Where(cell => cell.TextContent.Trim() == "Status");
         Assert.Collection(rows,
             state => Assert.Contains(KnownResourceState.Running.ToString(), state.NextElementSibling!.TextContent),
             health => Assert.Contains("Healthy", health.NextElementSibling!.TextContent));

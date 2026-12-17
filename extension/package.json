@@ -99,7 +99,7 @@
             },
             "isolated": {
               "type": "boolean",
-              "description": "%languageModelTool.aspireAppHostStart.isolated.description%"
+              "description": "%languageModelTool.aspireAppHostStart.isolated.description.v2%"
             },
             "launchProfile": {
               "type": "string",
@@ -146,7 +146,7 @@
         "name": "aspire_resource_debug",
         "toolReferenceName": "aspireDebugResource",
         "displayName": "%languageModelTool.aspireResourceDebug.displayName%",
-        "modelDescription": "%languageModelTool.aspireResourceDebug.modelDescription%",
+        "modelDescription": "%languageModelTool.aspireResourceDebug.modelDescription.v2%",
         "userDescription": "%languageModelTool.aspireResourceDebug.userDescription%",
         "icon": "$(debug-alt)",
         "canBeReferencedInPrompt": true,
@@ -174,7 +174,7 @@
                 "attach"
               ],
               "default": "auto",
-              "description": "%languageModelTool.aspireResourceDebug.strategy.description%"
+              "description": "%languageModelTool.aspireResourceDebug.strategy.description.v2%"
             }
           },
           "required": [
@@ -413,7 +413,7 @@
               },
               "command": {
                 "type": "string",
-                "description": "%extension.debug.command%",
+                "description": "%extension.debug.command.v2%",
                 "enum": [
                   "run",
                   "deploy",
@@ -1357,7 +1357,7 @@
         "aspire.registerMcpServerInWorkspace": {
           "type": "boolean",
           "default": true,
-          "description": "%configuration.aspire.registerMcpServerInWorkspace%",
+          "description": "%configuration.aspire.registerMcpServerInWorkspace.v2%",
           "scope": "resource",
           "restricted": true
         },
@@ -1543,7 +1543,7 @@
   },
   "dependencies": {
     "@vscode/extension-telemetry": "1.5.2",
-    "brace-expansion": "5.1.0",
+    "brace-expansion": "5.1.2",
     "express": "5.3.0",
     "jsonc-parser": "3.3.1",
     "node-forge": "1.4.4",
