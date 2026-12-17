@@ -234,7 +234,7 @@
       </trans-unit>
       <trans-unit id="RunningAppHostSelectionUnavailable">
         <source>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</source>
-        <target state="new">Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</target>
+        <target state="translated">Nie można wyświetlić selektora uruchomionego pliku AppHost. Użyj opcji --apphost, aby określić, którego pliku AppHost użyć.</target>
         <note />
       </trans-unit>
       <trans-unit id="ScanningForRunningAppHosts">

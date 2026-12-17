@@ -19,7 +19,6 @@ namespace Aspire.Dashboard.Components.Pages;
 public sealed partial class Overview : ComponentBase, IDisposable
 {
     private ResourcesLayout? _subscribedLayout;
-    private bool _hideEmptyPanels = true;
 
     [Parameter]
     public string? ResourceName { get; set; }
@@ -36,6 +35,11 @@ public sealed partial class Overview : ComponentBase, IDisposable
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.Resources> Loc { get; init; }
 
+    [Inject]
+    public required DashboardViewPreferences ViewPreferences { get; init; }
+
+    private bool HideEmptyPanels => ViewPreferences.HideEmptyPanels;
+
     private ResourceViewModel? Resource => ResourcesLayout?.SelectedResource;
 
     private ResourcesLayout.TelemetryOnlyResource? TelemetrySource =>
@@ -46,6 +50,12 @@ public sealed partial class Overview : ComponentBase, IDisposable
         new(true, new AspireIcons.Size20.HideEmptyPanels(), Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewHideEmptyPanels)]),
         new(false, new Icons.Regular.Size20.Grid(), Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewShowAllPanels)])
     ];
+
+    protected override Task OnInitializedAsync()
+    {
+        ViewPreferences.Changed += OnViewPreferencesChanged;
+        return ViewPreferences.EnsureLoadedAsync();
+    }
 
     protected override void OnParametersSet()
     {
@@ -61,11 +71,10 @@ public sealed partial class Overview : ComponentBase, IDisposable
     // selected source that previously only sent telemetry.
     private void OnResourcesChanged() => StateHasChanged();
 
-    private Task SetHideEmptyPanelsAsync(bool value)
-    {
-        _hideEmptyPanels = value;
-        return InvokeAsync(StateHasChanged);
-    }
+    // Preferences can be loaded or changed off the renderer's thread, for example by another component in the circuit.
+    private void OnViewPreferencesChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private Task SetHideEmptyPanelsAsync(bool value) => ViewPreferences.SetHideEmptyPanelsAsync(value);
 
     private string GetResourceName(ResourceViewModel resource) => ResourcesLayout?.GetResourceName(resource) ?? resource.Name;
 
@@ -81,5 +90,6 @@ public sealed partial class Overview : ComponentBase, IDisposable
     public void Dispose()
     {
         _subscribedLayout?.ResourcesChanged -= OnResourcesChanged;
+        ViewPreferences.Changed -= OnViewPreferencesChanged;
     }
 }

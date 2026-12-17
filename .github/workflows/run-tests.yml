@@ -46,6 +46,10 @@ on:
         required: false
         type: boolean
         default: false
+      includeArtifactMetadata:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -833,7 +837,23 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         continue-on-error: true
         shell: pwsh
-        run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor"
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop `
+            -OutputDirectory "${{ github.workspace }}/artifacts/log/test-logs/resource-monitor" `
+            -WriteJobSummary:($env:JOB_STATUS -ne 'success')
+
+      - name: Write test artifact metadata
+        if: ${{ always() && inputs.includeArtifactMetadata }}
+        shell: pwsh
+        env:
+          TEST_SHORT_NAME: ${{ inputs.testShortName }}
+          TEST_OS: ${{ inputs.os }}
+          TEST_ARTIFACT_NAME: logs-${{ inputs.testShortName }}-${{ inputs.os }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: ./eng/scripts/write-test-artifact-metadata.ps1
 
       - name: Upload logs, and test results
         id: upload-logs
@@ -842,6 +862,7 @@ jobs:
         with:
           name: logs-${{ inputs.testShortName }}-${{ inputs.os }}
           path: |
+            test-artifact-metadata.json
             **/*.binlog
             testresults/**
             artifacts/bin/Aspire.Templates.Tests/Debug/net10.0/logs/**

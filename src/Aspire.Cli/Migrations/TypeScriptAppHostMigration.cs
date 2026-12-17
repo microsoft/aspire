@@ -348,13 +348,12 @@ internal sealed class TypeScriptAppHostMigration : IMigration
 
             var success = await _interactionService.ShowStatusAsync(
                 MigrationStrings.RegeneratingStatus,
-                async () => await guestProject.BuildAndGenerateSdkAsync(appHostDirectory, templateOutputRoot: null, cancellationToken: cancellationToken),
+                async () => await guestProject.BuildAndGenerateSdkAsync(appHostDirectory, templateOutputRoot: null, updateDependencies: true, cancellationToken: cancellationToken),
                 emoji: KnownEmojis.Gear);
 
             if (!success)
             {
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     $"[yellow]{Markup.Escape(MigrationStrings.RegenerateFailedWarning)}[/]",
                     allowMarkup: true);
             }
@@ -366,8 +365,7 @@ internal sealed class TypeScriptAppHostMigration : IMigration
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "SDK regeneration after migration failed");
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"[yellow]{Markup.Escape(MigrationStrings.RegenerateFailedWarning)}[/]",
                 allowMarkup: true);
         }

@@ -79,20 +79,11 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Back to traces.
+        ///   Looks up a localized string similar to Breadcrumb.
         /// </summary>
-        public static string TraceDetailBackToTraces {
+        public static string TraceDetailBreadcrumb {
             get {
-                return ResourceManager.GetString("TraceDetailBackToTraces", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Traces.
-        /// </summary>
-        public static string TraceDetailBackToTracesButton {
-            get {
-                return ResourceManager.GetString("TraceDetailBackToTracesButton", resourceCulture);
+                return ResourceManager.GetString("TraceDetailBreadcrumb", resourceCulture);
             }
         }
 

@@ -2428,12 +2428,12 @@ public class PackagingServiceTests(ITestOutputHelper outputHelper)
             CancellationToken cancellationToken)
             => new((await GetTemplatePackagesAsync(configuration, prerelease, cancellationToken)).ToArray(), LimitReached: false, FailedSources: []);
 
-        public Task<IEnumerable<Aspire.Shared.NuGetPackageCli>> GetPackageVersionsAsync(
+        public async Task<PackageSearchResult<Aspire.Shared.NuGetPackageCli>> GetPackageVersionsAsync(
             NuGetPackageOperationConfiguration configuration,
             string exactPackageId,
             bool prerelease,
             bool useCache,
             CancellationToken cancellationToken)
-            => GetTemplatePackagesAsync(configuration, prerelease, cancellationToken);
+            => new((await GetTemplatePackagesAsync(configuration, prerelease, cancellationToken)).ToArray(), LimitReached: false, FailedSources: []);
     }
 }

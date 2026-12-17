@@ -11,6 +11,7 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -243,8 +244,8 @@ public partial class NewCommandLocalTemplateTests
             return Assert.Single(options, option => formatter(option) == label);
         };
         var services = CreateRealGitTemplateSourceServices(workspace, interaction, git, source);
-        services.AddSingleton<IProcessExecutionFactory>(
-            new ProcessExecutionFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance));
+        services.AddSingleton<IChildProcessFactory>(
+            new CliChildProcessFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance));
         using var provider = services.BuildServiceProvider();
         _ = provider.GetRequiredService<IGitCommandRunner>();
         var run = Assert.IsType<Func<GitCommandInvocation, CancellationToken, Task<string>>>(git.RunCallback);

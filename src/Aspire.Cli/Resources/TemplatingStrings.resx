@@ -257,6 +257,7 @@
   </data>
   <data name="RestoringTemplatePackages" xml:space="preserve">
     <value>Restoring template packages...</value>
+    <comment>Status shown while restoring packages after publishing native template output. No placeholders.</comment>
   </data>
   <data name="TemplateRestoreFailed" xml:space="preserve">
     <value>Template package restore failed with exit code {0}.</value>

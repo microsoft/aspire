@@ -3,6 +3,7 @@
 
 using Aspire.Dashboard.Utils;
 using Aspire.Shared.Model;
+using ResourceStrings = Aspire.Dashboard.Resources.Resources;
 
 namespace Aspire.Dashboard.Model;
 
@@ -19,6 +20,11 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
 
     internal static ResourceSourceViewModel? GetSourceViewModel(ResourceViewModel resource)
     {
+        if (resource.IsParameter)
+        {
+            return GetParameterSourceViewModel(resource);
+        }
+
         var properties = resource.GetPropertiesAsDictionary();
 
         var source = ResourceSource.GetSourceModel(resource.ResourceType, properties);
@@ -48,6 +54,53 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
             valueToVisualize: $"{source.OriginalValue} {commandLineInfo.ArgumentsString}",
             tooltip: $"{source.OriginalValue} {commandLineInfo.TooltipString}");
     }
+
+    private static ResourceSourceViewModel? GetParameterSourceViewModel(ResourceViewModel resource)
+    {
+        if (!resource.Properties.TryGetValue(KnownProperties.Parameter.ValueSource, out var property) ||
+            !property.Value.TryConvertToString(out var sourceId) ||
+            string.IsNullOrEmpty(sourceId))
+        {
+            return null;
+        }
+
+        var valueSource = GetParameterSourceDisplayName(sourceId);
+        var sourcePath = resource.GetResourcePropertyValue(KnownProperties.Parameter.ValueSourcePath);
+        var sourceDetails = sourcePath is { Length: > 0 } ? sourcePath : valueSource;
+        if (sourceId == ParameterValueSourceIds.ConfigurationFile && sourcePath is { Length: > 0 })
+        {
+            // The AppHost and dashboard can run on different operating systems.
+            var fileNameStart = sourcePath.AsSpan().LastIndexOfAny('/', '\\') + 1;
+            if (fileNameStart < sourcePath.Length)
+            {
+                valueSource = sourcePath[fileNameStart..];
+            }
+        }
+
+        return new ResourceSourceViewModel(
+            value: valueSource,
+            originalValue: sourceDetails,
+            property: property,
+            contentAfterValue: null,
+            valueToVisualize: sourceDetails,
+            tooltip: sourceDetails);
+    }
+
+    internal static string GetParameterSourceDisplayName(string sourceId) => sourceId switch
+    {
+        ParameterValueSourceIds.Code => ResourceStrings.ParameterValueSourceCode,
+        ParameterValueSourceIds.CommandLine => ResourceStrings.ParameterValueSourceCommandLine,
+        ParameterValueSourceIds.ConfigurationFile => ResourceStrings.ParameterValueSourceConfigurationFile,
+        ParameterValueSourceIds.DefaultValue => ResourceStrings.ParameterValueSourceDefaultValue,
+        ParameterValueSourceIds.EnvironmentVariable => ResourceStrings.ParameterValueSourceEnvironmentVariable,
+        ParameterValueSourceIds.Generated => ResourceStrings.ParameterValueSourceGenerated,
+        ParameterValueSourceIds.InMemoryConfiguration => ResourceStrings.ParameterValueSourceInMemoryConfiguration,
+        ParameterValueSourceIds.OtherConfigurationProvider => ResourceStrings.ParameterValueSourceOtherConfigurationProvider,
+        ParameterValueSourceIds.UserInput => ResourceStrings.ParameterValueSourceUserInput,
+        ParameterValueSourceIds.UserSecrets => ResourceStrings.ParameterValueSourceUserSecrets,
+        // Forward-compat fallback: show source IDs this dashboard doesn't recognize, such as ones added by a newer AppHost, as-is.
+        _ => sourceId
+    };
 
     private static CommandLineInfo? GetCommandLineInfo(ResourceViewModel resourceViewModel)
     {

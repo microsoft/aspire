@@ -10,6 +10,7 @@ using Aspire.Cli.Utils;
 using Aspire.Cli.Commands;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
@@ -31,6 +32,8 @@ namespace Aspire.Cli.Tests.Commands;
 [Collection(LocalizedResourceMutatingTestCollection.Name)]
 public class NewCommandTests(ITestOutputHelper outputHelper)
 {
+    private const string LocalizedNoneTestFramework = "<localized None>";
+
     [Fact]
     public async Task NewCommandWithHelpArgumentReturnsZero()
     {
@@ -235,7 +238,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData("None", null)]
-    [InlineData("Ninguno", null)]
+    [InlineData(LocalizedNoneTestFramework, null)]
     [InlineData("MSTest", "MSTest")]
     public async Task NewCommandForwardsLocalizedTestFrameworkSelection(string testFramework, string? expectedTestFramework)
     {
@@ -244,6 +247,11 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         try
         {
             TemplatingStrings.Culture = CultureInfo.GetCultureInfo("es-ES");
+            // Read the label from resources so OneLoc can change or reset the Spanish wording.
+            if (testFramework == LocalizedNoneTestFramework)
+            {
+                testFramework = TemplatingStrings.None;
+            }
 
             using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
             var runner = CreateTestRunnerWithStandardPackages();
@@ -251,7 +259,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
             using var provider = services.BuildServiceProvider();
 
             var command = provider.GetRequiredService<NewCommand>();
-            var result = command.Parse($"new aspire-starter --use-redis-cache --test-framework {testFramework}");
+            // Pass tokens directly so a translated label with spaces or quotes stays one argument.
+            var result = command.Parse(["new", "aspire-starter", "--use-redis-cache", "--test-framework", testFramework]);
 
             var exitCode = await result.InvokeAsync().DefaultTimeout();
 
@@ -3291,7 +3300,9 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
                     sp.GetRequiredService<ICliHostEnvironment>(),
                     sp.GetRequiredService<IProcessPathProvider>(),
                     NullLoggerFactory.Instance,
-                    sp.GetRequiredService<ConsoleLogBufferContext>(), TimeProvider.System);
+                    sp.GetRequiredService<ConsoleLogBufferContext>(),
+                    sp.GetRequiredService<FileLoggerProvider>(),
+                    TimeProvider.System);
 
                 return new ExtensionInteractionService(
                     consoleInteractionService,

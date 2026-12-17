@@ -190,7 +190,7 @@
       <trans-unit id="RestoringTemplatePackages">
         <source>Restoring template packages...</source>
         <target state="new">Restoring template packages...</target>
-        <note />
+        <note>Status shown while restoring packages after publishing native template output. No placeholders.</note>
       </trans-unit>
       <trans-unit id="SearchingForAvailableTemplateVersions">
         <source>Searching for available project template versions...</source>

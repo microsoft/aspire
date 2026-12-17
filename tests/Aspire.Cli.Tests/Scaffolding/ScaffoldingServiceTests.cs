@@ -308,7 +308,7 @@ public class ScaffoldingServiceTests(ITestOutputHelper outputHelper)
             executionContext: workspace.CreateExecutionContext(),
             profilingTelemetry: new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             features: new TestFeatures(),
-            processExecutionFactory: new TestProcessExecutionFactory { DefaultExitCode = dependencyExitCode });
+            childProcessFactory: new TestChildProcessFactory { DefaultExitCode = dependencyExitCode });
 
     private static readonly LanguageInfo s_typeScriptLanguage = new(
         LanguageId: new LanguageId(KnownLanguageId.TypeScript),

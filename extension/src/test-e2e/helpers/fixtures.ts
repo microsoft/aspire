@@ -138,11 +138,13 @@ export async function restoreWorkspaceFoldersForE2E(options?: { waitForExtension
 
     const deadline = Date.now() + (options.timeoutMs ?? 120000);
     const currentWorkspaceFolders = await getWorkspaceFoldersForE2E();
-    const workspaceChangeRequired = currentWorkspaceFolders.length !== 1 || !isSamePath(currentWorkspaceFolders[0].fileName, workspaceRoot);
+    // Changing the first folder restarts the host, but removing other roots does not.
+    // https://code.visualstudio.com/api/references/vscode-api#workspace.onDidChangeWorkspaceFolders
+    const extensionHostReloadRequired = currentWorkspaceFolders.length === 0 || !isSamePath(currentWorkspaceFolders[0].fileName, workspaceRoot);
     const previousExtensionHostSessionId = readStateFile().extensionHostSessionId;
 
     await setWorkspaceFoldersForE2E([{ folderPath: workspaceRoot }]);
-    if (!workspaceChangeRequired) {
+    if (!extensionHostReloadRequired) {
         return;
     }
 

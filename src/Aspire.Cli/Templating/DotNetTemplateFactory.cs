@@ -513,7 +513,7 @@ internal class DotNetTemplateFactory(
                 TemplatingStrings.CreatingNewProject,
                 async () =>
                 {
-                    var options = new ProcessInvocationOptions()
+                    var options = new DotNetCliOptions()
                     {
                         StandardOutputCallback = newProjectCollector.AppendOutput,
                         StandardErrorCallback = newProjectCollector.AppendOutput,
@@ -595,7 +595,7 @@ internal class DotNetTemplateFactory(
                     var restoreExitCode = await interactionService.ShowStatusAsync(
                         TemplatingStrings.RestoringTemplatePackages,
                         () => runner.RestoreAsync(new FileInfo(Path.Combine(outputPath, target)),
-                            new ProcessInvocationOptions
+                            new DotNetCliOptions
                             {
                                 StandardOutputCallback = collector.AppendOutput,
                                 StandardErrorCallback = collector.AppendOutput
