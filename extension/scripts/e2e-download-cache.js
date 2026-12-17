@@ -85,6 +85,10 @@ function getDownloadCacheEntryGroupDirectory(cacheRoot, { platform, architecture
   );
 }
 
+function getDownloadCacheKey({ platform, architecture, vscodeVersion, extesterVersion }) {
+  return `extension-e2e-download-v${CACHE_SCHEMA_VERSION}-${encodePathSegment(platform)}-${encodePathSegment(architecture)}-vscode-${encodePathSegment(vscodeVersion)}-extester-${encodePathSegment(extesterVersion)}`;
+}
+
 /**
  * Returns a cache entry holding the VS Code and ChromeDriver downloads for one key, populating a
  * new one first when none of the existing entries is usable.
@@ -1555,6 +1559,7 @@ module.exports = {
   CACHE_MANIFEST_NAME,
   resolveDownloadCacheRoot,
   getDownloadCacheEntryGroupDirectory,
+  getDownloadCacheKey,
   ensureDownloadCache,
   projectDownloadCache,
   removePathWithoutFollowingLinks,

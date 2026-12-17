@@ -148,9 +148,11 @@ The runner retries external VS Code and ChromeDriver downloads five times by def
 Windows CI persists only the Windows tool groups matching
 `.git/aspire-extension-e2e-cache/v*/win32-x64` with `actions/cache`, excluding
 the sibling mutable `nuget-packages/<shard>` state.
-The exact key includes the RID and hashes of the runner, cache implementation, and lockfile;
-there are no fallback restore keys. Restored entries undergo runner validation, and misses
-retain bounded download retries. Linux CI and local runs are unchanged.
+The exact key comes from the runner's cache schema, platform, architecture, VS Code version,
+and pinned ExTester version; unrelated script and lockfile edits do not invalidate it.
+There are no fallback restore keys. Restored entries undergo runner validation, and misses
+retain bounded download retries. Bump the cache schema when the persisted layout or validation
+changes incompatibly. Linux CI and local runs are unchanged.
 
 [GitHub's branch-scoped cache](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/README.md#cache-scopes)
 is saved only after a successful job; fork PRs may restore without permission to save.
