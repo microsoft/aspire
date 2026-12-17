@@ -280,6 +280,42 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         Assert.Contains(errorCode, result.ErrorMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task LaunchDetachedAsync_PreservesDuplicateRunExitCodeWhenChildExitsBeforeBackchannel()
+    {
+        using var harness = AppHostLauncherHarness.Create(outputHelper);
+        harness.ProcessFactory.StartHandler = async (fileName, arguments, _, _, _, cancellationToken) =>
+        {
+            var child = new TestChildProcess(fileName, arguments.ToArray(), null, new ChildProcessOptions(),
+                (_, _, _) => Task.FromResult((CliExitCodes.RunIdAlreadyExists, (string?)null)), () => 1)
+            {
+                ProcessId = int.MaxValue - 12345
+            };
+            await child.StartAsync(cancellationToken);
+            await child.WaitForExitAsync(cancellationToken);
+            return child;
+        };
+
+        var result = await harness.Launcher.LaunchDetachedAsync(
+            harness.AppHostFile,
+            runId: "incident-42",
+            format: null,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 5,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.RunIdAlreadyExists, result.ExitCode);
+        Assert.Collection(harness.InteractionService.DisplayedErrors,
+            error => Assert.Equal(RunCommandStrings.FailedToStartAppHost, error),
+            error => Assert.Equal(string.Format(CultureInfo.CurrentCulture, RunCommandStrings.AppHostExitedWithCode, CliExitCodes.RunIdAlreadyExists), error));
+    }
+
     [Theory]
     [InlineData(false, null, false, "default-discovery")]
     [InlineData(false, "", false, "default-discovery")]

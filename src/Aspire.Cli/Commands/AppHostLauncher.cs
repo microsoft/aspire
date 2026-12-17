@@ -952,9 +952,7 @@ internal sealed class AppHostLauncher(
         if (result.ChildProcess is null)
         {
             interactionService.DisplayError(RunCommandStrings.FailedToStartAppHost);
-            return CommandResult.Failure(result.ChildExitCode == CliExitCodes.RunIdAlreadyExists
-                ? CliExitCodes.RunIdAlreadyExists
-                : CliExitCodes.FailedToDotnetRunAppHost);
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost);
         }
 
         if (result.ChildExitedEarly && IsSuccessfulDetachedEarlyExit(result.ChildExitCode))
@@ -979,7 +977,9 @@ internal sealed class AppHostLauncher(
             interactionService.DisplayError(failureMessage);
         }
 
-        return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost);
+        return CommandResult.Failure(result.ChildExitedEarly && result.ChildExitCode == CliExitCodes.RunIdAlreadyExists
+            ? CliExitCodes.RunIdAlreadyExists
+            : CliExitCodes.FailedToDotnetRunAppHost);
     }
 
     private void DisplayChildLogTail(string childLogFile, int childProcessId)
