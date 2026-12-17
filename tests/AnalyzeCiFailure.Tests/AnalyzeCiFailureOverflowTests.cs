@@ -247,14 +247,33 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
     }
 
     [Theory]
-    [InlineData(true, false, 1)]
-    [InlineData(true, true, 1)]
-    [InlineData(false, false, 0)]
-    [InlineData(false, true, 0)]
+    [InlineData(true, false, false, 1)]
+    [InlineData(true, true, false, 1)]
+    [InlineData(false, false, false, 0)]
+    [InlineData(false, true, false, 0)]
+    [InlineData(true, false, true, 1)]
     [RequiresTools(["git"])]
-    public async Task SmallScheduledReportsRejectUnwritableBodiesWhileCiKeepsItsWarningPolicy(bool scheduled, bool oversized, int exitCode)
+    public async Task SmallScheduledReportsRejectUnwritableBodiesWhileCiKeepsItsWarningPolicy(
+        bool scheduled, bool oversized, bool repositoryBreakage, int exitCode)
     {
         await WriteScheduledOverflowFixtureAsync(causeCount: 1);
+        var evidencePath = Path.Combine(EvidenceDirectory, "evidence.json");
+        var proposalPath = Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json");
+        var bundle = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(evidencePath));
+        var proposal = TransientJson.Read<AnalysisProposal>(await File.ReadAllTextAsync(proposalPath));
+        var cause = Assert.IsType<NewCauseProposal>(Assert.Single(proposal.Causes));
+        var causeType = repositoryBreakage ? CauseType.MainRepositoryBreakage : CauseType.InfrastructureFailure;
+        if (repositoryBreakage)
+        {
+            cause = cause with { Definition = cause.Definition! with { Type = causeType } };
+            var job = Assert.Single(proposal.Jobs);
+            proposal = proposal with
+            {
+                Jobs = [job with { Classification = JobClassification.MainRepositoryBreakage }],
+                Causes = [cause],
+            };
+            await File.WriteAllTextAsync(proposalPath, TransientJson.Write(proposal));
+        }
         Assert.Equal(0, (await RunSuccessfulGroupedPublicationAsync(useTypedProposal: true)).ExitCode);
         var issuesPath = Path.Combine(_workspace.Path, "issue.json");
         var issues = JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray();
@@ -264,11 +283,6 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
             "<!-- ci-failure-occurrences:end -->", "<!-- operator-edited-occurrences:end -->", StringComparison.Ordinal);
         issue["body"] = body;
         await File.WriteAllTextAsync(issuesPath, issues.ToJsonString());
-        var evidencePath = Path.Combine(EvidenceDirectory, "evidence.json");
-        var proposalPath = Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json");
-        var bundle = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(evidencePath));
-        var proposal = TransientJson.Read<AnalysisProposal>(await File.ReadAllTextAsync(proposalPath));
-        var cause = Assert.IsType<NewCauseProposal>(Assert.Single(proposal.Causes));
         bundle = bundle with
         {
             Run = bundle.Run with
@@ -277,7 +291,7 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
                 Event = scheduled ? "schedule" : "push",
                 WorkflowPath = scheduled ? ".github/workflows/tests-daily-smoke.yml" : ".github/workflows/ci.yml",
             },
-            PriorCauseIdentities = [new PriorCauseIdentity { Id = cause.Definition!.Id!, Type = CauseType.InfrastructureFailure }],
+            PriorCauseIdentities = [new PriorCauseIdentity { Id = cause.Definition!.Id!, Type = causeType }],
         };
         proposal = proposal with
         {

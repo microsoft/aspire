@@ -676,7 +676,8 @@ internal sealed partial class AnalysisPublisher
             displayJobs,
             row);
         var body = canonical.Body!;
-        var scheduledRecurrence = analysis.Bundle.Run.Event == "schedule" && Text(issue?["state"]) == "closed";
+        var scheduled = analysis.Bundle.Run.Event == "schedule";
+        var scheduledRecurrence = scheduled && Text(issue?["state"]) == "closed";
         if (scheduledRecurrence)
         {
             body += $"\nPrevious issue: https://github.com/{analysis.Bundle.Run.Repository}/issues/{GetValueText(issue!["number"])}\n";
@@ -694,7 +695,7 @@ internal sealed partial class AnalysisPublisher
             catch (ValidationException ex)
             {
                 AnalysisCommandContext.Output.WriteLine($"::warning::Cause {cause.Id} has an unsupported occurrence section. Keeping existing body: {Display(ex.Message)}");
-                if (cause.Type != CauseType.MainRepositoryBreakage)
+                if (scheduled || cause.Type != CauseType.MainRepositoryBreakage)
                 {
                     return canonical with { Body = null };
                 }
