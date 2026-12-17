@@ -269,41 +269,54 @@
   </data>
   <data name="RunId" xml:space="preserve">
     <value>Run ID</value>
+    <comment>Label for the Dashboard run identifier in the startup and run history tables.</comment>
   </data>
   <data name="RunIdOptionDescription" xml:space="preserve">
     <value>Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</value>
+    <comment>Help text for the --run-id option of 'aspire run'.</comment>
   </data>
   <data name="RunIdUnavailable" xml:space="preserve">
     <value>unavailable</value>
+    <comment>Value shown next to the run ID label when the Dashboard does not report a run identifier.</comment>
   </data>
   <data name="RunIdAlreadyExists" xml:space="preserve">
     <value>run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</value>
+    <comment>Startup error. {0} is the duplicate run identifier and {1} is the Dashboard data directory path. Keep run_id_already_exists and --run-id unchanged.</comment>
   </data>
   <data name="RunIdNotConfirmed" xml:space="preserve">
     <value>The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</value>
+    <comment>Startup error when the Dashboard does not publish a run identifier. Run is a literal persistence mode value.</comment>
   </data>
   <data name="RunsDescription" xml:space="preserve">
     <value>List retained Dashboard runs across AppHosts</value>
+    <comment>Help description for the 'aspire runs' command.</comment>
   </data>
   <data name="DataDirectoryOptionDescription" xml:space="preserve">
     <value>The Dashboard data directory containing retained runs</value>
+    <comment>Help text for the --data-directory option of 'aspire runs'.</comment>
   </data>
   <data name="NoRunsFound" xml:space="preserve">
     <value>No retained Dashboard runs found.</value>
+    <comment>Informational message when 'aspire runs' finds no matching runs.</comment>
   </data>
   <data name="Application" xml:space="preserve">
     <value>Application</value>
+    <comment>Column name in 'aspire runs' for the name of the application that produced each Dashboard run.</comment>
   </data>
   <data name="StartedUtc" xml:space="preserve">
     <value>Started UTC</value>
+    <comment>Column name in 'aspire runs' for the date and time the Dashboard run began, shown in UTC.</comment>
   </data>
   <data name="Compatible" xml:space="preserve">
     <value>Compatible</value>
+    <comment>Column name in 'aspire runs' indicating whether this Dashboard can read the retained run.</comment>
   </data>
   <data name="Yes" xml:space="preserve">
     <value>Yes</value>
+    <comment>Value in the Compatible column of 'aspire runs' when the Dashboard can read the retained run.</comment>
   </data>
   <data name="No" xml:space="preserve">
     <value>No</value>
+    <comment>Value in the Compatible column of 'aspire runs' when the Dashboard cannot read the retained run.</comment>
   </data>
 </root>
