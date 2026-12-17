@@ -39,7 +39,12 @@ internal static partial class ProcessSupervisor
             CreateNoWindow = runtimeStartInfo.CreateNoWindow,
             UseShellExecute = false,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            // The runtime inherits the guardian's pipes, so the owner decodes the runtime's bytes
+            // with these encodings. Without them, decoding falls back to the ambient console code
+            // page (e.g. ASCII on some container hosts, or an OEM code page on Windows).
+            StandardOutputEncoding = runtimeStartInfo.StandardOutputEncoding,
+            StandardErrorEncoding = runtimeStartInfo.StandardErrorEncoding
         };
 #if NET11_0_OR_GREATER
         startInfo.InheritedHandles = [];

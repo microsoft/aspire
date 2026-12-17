@@ -6,6 +6,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Azure.Provisioning;
 using Azure.Provisioning.KeyVault;
+using Azure.Provisioning.Primitives;
 
 namespace Aspire.Hosting;
 
@@ -297,8 +298,9 @@ public static class AzureProvisioningResourceExtensions
     // and every reference would receive the last value. Keep the derived name when it is unused or already
     // bound to the same value expression, and otherwise append a numeric suffix. Any other occupant of the
     // name counts as a collision: a literal or other non-expression binding (for example, from WithParameter),
-    // or a Bicep parameter declared without an Aspire binding (for example, 'location'). Explicit parameter
-    // names are left alone because callers choose them deliberately.
+    // a Bicep parameter declared without an Aspire binding (for example, 'location'), or a variable or resource,
+    // because Bicep parameters share one namespace with them. Explicit parameter names are left alone because
+    // callers choose them deliberately.
     private static string GetUniqueParameterName(AzureResourceInfrastructure infrastructure, string baseName, IManifestExpressionProvider value)
     {
         var parameterName = baseName;
@@ -318,7 +320,10 @@ public static class AzureProvisioningResourceExtensions
                 existingProvider.ValueExpression != value.ValueExpression;
         }
 
-        return infrastructure.GetParameters().Any(p => p.BicepIdentifier == parameterName);
+        // Outputs have their own Bicep namespace ("param name" and "output name" can coexist), so they don't collide.
+        return infrastructure.GetProvisionableResources()
+            .OfType<NamedProvisionableConstruct>()
+            .Any(construct => construct is not ProvisioningOutput && construct.BicepIdentifier == parameterName);
     }
 
     private static string GetNameFromValueExpression(IManifestExpressionProvider ep)

@@ -77,6 +77,16 @@
         <target state="translated">Compilation d’AppHost</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConfirmationNoKey">
+        <source>n</source>
+        <target state="new">n</target>
+        <note>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</note>
+      </trans-unit>
+      <trans-unit id="ConfirmationYesKey">
+        <source>y</source>
+        <target state="new">y</target>
+        <note>Exactly one letter that the user types for yes in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the no key, even ignoring case. Do not use N. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep Y. English y and n are always accepted too.</note>
+      </trans-unit>
       <trans-unit id="CreatedSettingsFile">
         <source>Created settings file at {0}.</source>
         <target state="translated">Fichier de paramètres créé dans {0}.</target>
@@ -144,12 +154,12 @@
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
         <source>For more information, see: {0}</source>
-        <target state="needs-review-translation">Pour plus d’informations, consultez : {0}</target>
+        <target state="translated">Si vous souhaitez obtenir plus d’informations, consultez : {0}</target>
         <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
         <source>A new version of Aspire is available: {0}</source>
-        <target state="needs-review-translation">Une nouvelle version d'Aspire est disponible : {0}</target>
+        <target state="translated">Une nouvelle version de Aspire est disponible : {0}</target>
         <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
@@ -338,7 +348,7 @@ Utilisez {1} ou réexécutez dans un terminal interactif avec prise en charge d�
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
         <source>To update, run: {0}</source>
-        <target state="needs-review-translation">Pour mettre à jour, exécutez : {0}</target>
+        <target state="translated">Pour effectuer la mise à jour, exécutez : {0}</target>
         <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">

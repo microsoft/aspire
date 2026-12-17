@@ -17,7 +17,7 @@
     <!-- dotnet versions for running template tests -->
     <DotNetRuntimeNet10VersionForTesting>10.0.16</DotNetRuntimeNet10VersionForTesting>
     <DotNetSdkNet10VersionForTesting>10.0.405</DotNetSdkNet10VersionForTesting>
-    <XunitV3Version>4.0.4</XunitV3Version>
+    <XunitV3Version>4.0.0</XunitV3Version>
     <XUnitAnalyzersVersion>2.0.0</XUnitAnalyzersVersion>
     <XunitRunnerVisualStudioVersion>4.0.0</XunitRunnerVisualStudioVersion>
     <MicrosoftTestingPlatformVersion>2.4.0</MicrosoftTestingPlatformVersion>
@@ -62,8 +62,8 @@
     <!-- MicroBuild.Core version for VS Code extension signing -->
     <MicrosoftVisualStudioEngMicroBuildCoreVersion>1.0.0</MicrosoftVisualStudioEngMicroBuildCoreVersion>
   </PropertyGroup>
-  <!-- .NET 10 servicing pins are maintained manually. Darc tracks the canonical .NET 11
-       properties below; update these Net10 properties together when servicing .NET 10. -->
+  <!-- .NET 10 servicing pins are maintained manually; update these Net10 properties together
+       when servicing .NET 10. -->
   <PropertyGroup Label="Net10">
     <!-- EF -->
     <MicrosoftEntityFrameworkCoreCosmosNet10Version>10.0.16</MicrosoftEntityFrameworkCoreCosmosNet10Version>
@@ -102,7 +102,8 @@
     <SystemSecurityCryptographyPkcsNet10Version>10.0.16</SystemSecurityCryptographyPkcsNet10Version>
     <SystemTextJsonNet10Version>10.0.16</SystemTextJsonNet10Version>
   </PropertyGroup>
-  <!-- .NET 11 package versions use Darc's package-name-without-punctuation + Version convention. -->
+  <!-- .NET 11 package versions are maintained manually and use the
+       package-name-without-punctuation + Version naming convention. -->
   <PropertyGroup Label="Net11">
     <!-- EF -->
     <MicrosoftEntityFrameworkCoreCosmosVersion>11.0.1</MicrosoftEntityFrameworkCoreCosmosVersion>
@@ -141,7 +142,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <!-- Compatibility aliases for Blazor hosting/playground and template replacement consumers.
-         Keep these derived from the canonical properties so dependency flow updates reach them. -->
+         Keep these derived from the canonical properties so updates to them reach the aliases. -->
     <MicrosoftAspNetCoreComponentsGatewayCliNet11Version>$(MicrosoftAspNetCoreComponentsGatewayCliVersion)</MicrosoftAspNetCoreComponentsGatewayCliNet11Version>
     <MicrosoftAspNetCoreComponentsWebAssemblyNet11Version>$(MicrosoftAspNetCoreComponentsWebAssemblyVersion)</MicrosoftAspNetCoreComponentsWebAssemblyNet11Version>
     <MicrosoftAspNetCoreOpenApiNet11Version>$(MicrosoftAspNetCoreOpenApiVersion)</MicrosoftAspNetCoreOpenApiNet11Version>

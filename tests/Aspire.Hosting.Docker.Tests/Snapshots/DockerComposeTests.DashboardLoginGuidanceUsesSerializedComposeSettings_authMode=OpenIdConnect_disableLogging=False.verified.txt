@@ -1,0 +1,12 @@
+﻿[
+  {
+    Key: env-dashboard,
+    Value: http://localhost:51324,
+    EnableMarkdown: false
+  },
+  {
+    Key: env-dashboard login,
+    Value: The dashboard uses OpenID Connect authentication. Open [http://localhost:51324](http://localhost:51324) and sign in with your identity provider.,
+    EnableMarkdown: true
+  }
+]

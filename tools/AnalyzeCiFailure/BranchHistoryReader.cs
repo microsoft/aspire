@@ -120,7 +120,7 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
         }
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
-            Console.WriteLine("::warning::Unable to compare the last successful branch commit with the failed commit.");
+            AnalysisCommandContext.Output.WriteLine("::warning::Unable to compare the last successful branch commit with the failed commit.");
             return (candidates.ToImmutable(), CandidateHistoryState.Unavailable);
         }
         if (pages is not JsonArray { Count: > 0 } array || Text(Field(array[0], "status")) != "ahead" ||
@@ -130,7 +130,7 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
                 c is not JsonObject || Text(c["sha"]) is not { Length: > 0 } ||
                 c["commit"] is not JsonObject || Text(Field(c["commit"], "message")) is null || Text(c["html_url"]) is null))
         {
-            Console.WriteLine("::warning::GitHub returned invalid comparison metadata.");
+            AnalysisCommandContext.Output.WriteLine("::warning::GitHub returned invalid comparison metadata.");
             return (candidates.ToImmutable(), CandidateHistoryState.Unavailable);
         }
         var commits = array.SelectMany(p => (JsonArray)p!["commits"]!).DistinctBy(c => Text(c!["sha"])).ToArray();
@@ -138,7 +138,7 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
         var state = commits.Length == total ? CandidateHistoryState.Available : CandidateHistoryState.Incomplete;
         if (state == CandidateHistoryState.Incomplete)
         {
-            Console.WriteLine($"::warning::GitHub returned {commits.Length} of {total} unique commits in the comparison.");
+            AnalysisCommandContext.Output.WriteLine($"::warning::GitHub returned {commits.Length} of {total} unique commits in the comparison.");
         }
         foreach (var commit in commits)
         {
@@ -150,13 +150,13 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
             }
             catch (Exception ex) when (ex is ValidationException or JsonException)
             {
-                Console.WriteLine($"::warning::Unable to associate commit {sha} with a merged pull request.");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Unable to associate commit {sha} with a merged pull request.");
                 state = CandidateHistoryState.Incomplete;
                 continue;
             }
             if (prs.Length != 1)
             {
-                Console.WriteLine($"::warning::Commit {sha} does not have exactly one merged pull request association.");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Commit {sha} does not have exactly one merged pull request association.");
                 state = CandidateHistoryState.Incomplete;
                 continue;
             }

@@ -172,11 +172,23 @@
   <data name="ResourcePropertyExecutableWorkingDirectoryDisplayName" xml:space="preserve">
     <value>Working directory</value>
   </data>
+  <data name="ResourcePropertyParameterConfigurationKeyDisplayName" xml:space="preserve">
+    <value>Configuration key</value>
+    <comment>Parameter resource property label in the dashboard. The key is the setting Aspire looks up, such as Parameters:my-value.</comment>
+  </data>
   <data name="ResourcePropertyParameterSavedToUserSecretsDisplayName" xml:space="preserve">
     <value>Saved to user secrets</value>
   </data>
   <data name="ResourcePropertyParameterValueDisplayName" xml:space="preserve">
     <value>Value</value>
+  </data>
+  <data name="ResourcePropertyParameterValueSourceDisplayName" xml:space="preserve">
+    <value>Value source</value>
+    <comment>Parameter resource property label in the dashboard for the origin of the current value, such as a configuration file or user input.</comment>
+  </data>
+  <data name="ResourcePropertyParameterValueSourcePathDisplayName" xml:space="preserve">
+    <value>Value source path</value>
+    <comment>Parameter resource property label in the dashboard for the path to the configuration file that supplied the current value.</comment>
   </data>
   <data name="ResourcePropertyProjectLaunchProfileDisplayName" xml:space="preserve">
     <value>Launch profile</value>

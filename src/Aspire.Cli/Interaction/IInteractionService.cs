@@ -51,7 +51,7 @@ internal interface IInteractionService
     void DisplayPlainText(string text);
     void DisplayRawText(string text, ConsoleOutput? consoleOverride = null);
     void DisplayMarkdown(string markdown, ConsoleOutput? consoleOverride = null, int? maxWidth = null);
-    void DisplayMarkupLine(string markup);
+    void DisplayMarkupLine(string markup, bool expandEmoji = true);
     void DisplaySuccess(string message, bool allowMarkup = false);
     void DisplaySubtleMessage(string message, bool allowMarkup = false);
     void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines);

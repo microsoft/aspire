@@ -759,6 +759,25 @@ public class AddParameterTests
             () => parameter.Resource.GetValueAsync(CancellationToken.None).AsTask());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParameterResourceCreate_NullCallbackValueThrowsWhenRequired(bool initiallyOptional)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = builder.AddResource(ParameterResource.Create("test", _ => new ParameterValue(null, null)));
+
+        if (initiallyOptional)
+        {
+            parameter.AsOptional();
+            Assert.Null(await parameter.Resource.GetValueAsync(CancellationToken.None));
+            parameter.AsRequired();
+        }
+
+        await Assert.ThrowsAsync<MissingParameterValueException>(
+            () => parameter.Resource.GetValueAsync(CancellationToken.None).AsTask());
+    }
+
     [Fact]
     public async Task ParameterAsOptional_AfterRequiredValueTaskWasFaulted_ResolvesToNull()
     {
@@ -1146,6 +1165,21 @@ public class AddParameterTests
         var ex = Assert.Throws<ArgumentException>(() => ParameterResourceBuilderExtensions.AddParameterForPolyglot(appBuilder, "pass", publishValueAsDefault: true));
 
         Assert.Equal("A parameter value is required when publishValueAsDefault is true. (Parameter 'publishValueAsDefault')", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(null, KnownParameterValueSources.ConfigurationFile, null, "source")]
+    [InlineData(null, null, "settings.json", "sourcePath")]
+    [InlineData("value", null, "settings.json", "source")]
+    public void AddParameterForPolyglot_RejectsIncompleteSourceMetadata(
+        string? value, string? source, string? sourcePath, string expectedParameter)
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        var exception = Assert.ThrowsAny<ArgumentException>(() =>
+            ParameterResourceBuilderExtensions.AddParameterForPolyglot(builder, "param", value, source: source, sourcePath: sourcePath));
+
+        Assert.Equal(expectedParameter, exception.ParamName);
     }
 
     [Fact]
