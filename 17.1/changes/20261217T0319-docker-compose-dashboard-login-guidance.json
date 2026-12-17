@@ -1,0 +1,19 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The Docker Compose deployment summary now shows how to get the dashboard login token and the host URL to use, instead of the container-internal port.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🔑",
+  "firstMergedAt": "2026-12-17T03:19:27Z",
+  "lastMergedAt": "2026-12-17T03:19:27Z",
+  "name": "Docker Compose dashboard login guidance",
+  "owner": "adamint",
+  "prs": [
+    22098
+  ]
+}

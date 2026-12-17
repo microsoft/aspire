@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Test-only quarantine change",
+  "mergedAt": "2026-12-17T03:19:05Z",
+  "number": 23295,
+  "runDate": "2026-12-17T06:05:00Z",
+  "status": "excluded",
+  "title": "Repoint KafkaTest quarantine to the open tracker"
+}

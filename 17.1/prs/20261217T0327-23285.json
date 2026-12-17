@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Build warning suppression cleanup, no user impact",
+  "mergedAt": "2026-12-17T03:27:31Z",
+  "number": 23285,
+  "runDate": "2026-12-17T06:05:00Z",
+  "status": "excluded",
+  "title": "Remove the MCPEXP001 suppression from Aspire.Cli"
+}

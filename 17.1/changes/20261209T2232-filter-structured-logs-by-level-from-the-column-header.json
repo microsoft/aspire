@@ -6,7 +6,9 @@
   "changeType": "New features",
   "communityContributors": [],
   "description": "The structured logs column header now offers a log level filter, making it quicker to narrow logs by severity.",
-  "docsPrs": [],
+  "docsPrs": [
+    2368
+  ],
   "docsRequired": true,
   "emoji": "🔽",
   "firstMergedAt": "2026-12-09T22:32:11Z",

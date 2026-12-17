@@ -6,7 +6,9 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "The trace detail header was reworked to use breadcrumb navigation.",
-  "docsPrs": [],
+  "docsPrs": [
+    2366
+  ],
   "docsRequired": false,
   "emoji": "🍞",
   "firstMergedAt": "2026-12-09T21:09:24Z",
