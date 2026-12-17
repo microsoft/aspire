@@ -884,4 +884,16 @@ Import previously exported telemetry or OTLP JSON files by selecting **{0}** in 
   <data name="HelpDialogKeyboardShortcutsTitle" xml:space="preserve">
     <value>Keyboard Shortcuts</value>
   </data>
+  <data name="TraceGraphDialogTitle" xml:space="preserve">
+    <value>Trace graph</value>
+    <comment>Title of the dialog that shows the resources that a trace involved and the calls between them as a graph. It is followed by a shortened ID of the trace.</comment>
+  </data>
+  <data name="TraceGraphDialogGraphLabel" xml:space="preserve">
+    <value>Graph of the resources that the trace involved</value>
+    <comment>Accessible name of the graph in the dialog that shows a trace as a graph of the resources it involved and the calls between them.</comment>
+  </data>
+  <data name="TraceGraphDialogNoCalls" xml:space="preserve">
+    <value>This trace made no calls between resources</value>
+    <comment>Message shown on the graph of a trace when all of its spans are in one resource, so that there are no calls between resources to draw.</comment>
+  </data>
 </root>

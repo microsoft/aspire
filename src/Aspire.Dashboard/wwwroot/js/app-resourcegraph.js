@@ -89,6 +89,16 @@ export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTag
     if (viewport) {
         observer.observe(viewport);
     }
+    resourceGraph.observers.push(observer);
+}
+
+// Releases a graph that is leaving the page. A page keeps its graph for as long as it is open, but a dialog shows a graph
+// for a moment. The simulation would keep running and the observers would keep the removed graph alive.
+export function disposeResourcesGraph() {
+    if (resourceGraph) {
+        resourceGraph.dispose();
+        resourceGraph = null;
+    }
 }
 
 export function updateResourcesGraph(resources) {
@@ -153,6 +163,9 @@ class ResourceGraph {
         // Static icon (SVG path + tooltip) shared by every node's context-menu affordance (cog).
         this.menuIcon = graphIcons ? graphIcons.menu : null;
         this.hiddenIcon = graphIcons ? graphIcons.hidden : null;
+
+        // The observers that watch the page for this graph. See dispose.
+        this.observers = [];
 
         this.nodes = [];
         this.links = [];
@@ -468,6 +481,8 @@ class ResourceGraph {
         if (!this.hasFitGraph && this.nodes.length > 0) {
             this.hasFitGraph = this.fitGraph(false);
         }
+
+        this.positionFlowDetails();
     }
 
     switchTo(resourceName) {
@@ -1122,13 +1137,16 @@ class ResourceGraph {
             .selectAll(".resource-group")
             .select(".resource-endpoint")
             .attr("data-tooltip", n => n.endpointText || "");
+        // Nothing is known about the state of a resource that has no state icon, so it has no status badge.
         this.nodeElementsG
             .selectAll(".resource-group")
             .select(".resource-status-circle")
+            .style("display", n => n.stateIcon.path ? null : "none")
             .attr("data-tooltip", n => n.stateIcon.tooltip);
         this.nodeElementsG
             .selectAll(".resource-group")
             .select(".resource-status-path")
+            .style("display", n => n.stateIcon.path ? null : "none")
             .attr("d", n => n.stateIcon.path)
             .attr("fill", n => n.stateIcon.color)
             .attr("data-tooltip", n => n.stateIcon.tooltip);
@@ -1595,9 +1613,12 @@ class ResourceGraph {
         // A thin line is hard to point at. This one is wider and invisible.
         newEdges.append("path").attr("class", "flow-edge-hit");
         this.flowEdgeElements = newEdges.merge(edgeElements);
-        this.flowEdgeElements.attrIfChanged("aria-label", edge => edge.tooltip.split("\n").join(". "));
+        this.flowEdgeElements.attrIfChanged("role", edge => edge.isStale ? null : "button");
+        this.flowEdgeElements.attrIfChanged("tabindex", edge => edge.isStale ? null : 0);
+        this.flowEdgeElements.attrIfChanged("aria-hidden", edge => edge.isStale ? "true" : null);
+        this.flowEdgeElements.attrIfChanged("aria-label", edge => edge.isStale ? null : edge.tooltip.split("\n").join(". "));
         this.flowEdgeElements.select(".flow-edge-pulse").attrIfChanged("style", edge => `animation-duration: ${getFlowPulseDuration(edge.callsPerMinute)}s`);
-        this.flowEdgeElements.select(".flow-edge-hit").attrIfChanged("data-tooltip", edge => edge.tooltip);
+        this.flowEdgeElements.select(".flow-edge-hit").attrIfChanged("data-tooltip", edge => edge.isStale ? null : edge.tooltip);
         this.updateFlowGradients(edges);
 
         const pillElements = this.flowPillsG.selectAll(".flow-pill").data(edges, edge => edge.key);
@@ -1614,7 +1635,7 @@ class ResourceGraph {
             .attr("rx", flowPillHeight / 2);
         newPills.append("text").attr("dy", "0.32em");
         this.flowPillElements = newPills.merge(pillElements);
-        this.flowPillElements.attrIfChanged("data-tooltip", edge => edge.tooltip);
+        this.flowPillElements.attrIfChanged("data-tooltip", edge => edge.isStale ? null : edge.tooltip);
         this.flowPillElements.select("rect").attrIfChanged("x", edge => -getFlowPillWidth(edge.label) / 2);
         this.flowPillElements.select("rect").attrIfChanged("width", edge => getFlowPillWidth(edge.label));
         this.flowPillElements.select("text").text(edge => edge.label);
@@ -1672,6 +1693,10 @@ class ResourceGraph {
     // which line where they cross. Only the shapes of the calls and the labels change: a class written on the hovered
     // line or one of its ancestors would close its tooltip.
     hoverFlowEdge = (event, edge) => {
+        if (edge.isStale) {
+            return;
+        }
+
         this.flowHoverKey = edge.key;
         this.applyFlowHover();
     };
@@ -1858,8 +1883,19 @@ class ResourceGraph {
                 }
             }
         };
-        new MutationObserver(observe).observe(viewport, { childList: true });
+        const mutationObserver = new MutationObserver(observe);
+        mutationObserver.observe(viewport, { childList: true });
+        this.observers.push(resizeObserver, mutationObserver);
         observe();
+    }
+
+    dispose() {
+        this.cancelLayoutAnimation();
+        this.simulation.stop();
+        for (const observer of this.observers) {
+            observer.disconnect();
+        }
+        this.observers = [];
     }
 
     // Places the details of the selected call beside its label, on the side with room, and keeps them clear of the
@@ -1896,7 +1932,8 @@ class ResourceGraph {
 
         const narrow = width < 560;
         const cardWidth = narrow ? width - margin * 2 : Math.min(card.offsetWidth, width - margin * 2);
-        const cardHeight = card.offsetHeight;
+        const availableHeight = Math.max(0, maxBottom - minTop);
+        const cardHeight = Math.min(card.offsetHeight, availableHeight);
         let left;
         let top;
         const anchor = this.getFlowDetailsAnchor();
@@ -1919,7 +1956,7 @@ class ResourceGraph {
         top = Math.max(minTop, Math.min(top, maxBottom - cardHeight));
 
         // Only write what changes. The close button's tooltip closes when an ancestor's style is written.
-        const style = `left: ${Math.round(left)}px; top: ${Math.round(top)}px;${narrow ? ` width: ${Math.round(cardWidth)}px;` : ""}`;
+        const style = `left: ${Math.round(left)}px; top: ${Math.round(top)}px; max-height: ${Math.round(availableHeight)}px;${narrow ? ` width: ${Math.round(cardWidth)}px;` : ""}`;
         if (card.getAttribute("style") !== style) {
             card.setAttribute("style", style);
         }
@@ -1984,6 +2021,10 @@ class ResourceGraph {
     }
 
     selectFlowEdge = (event, edge) => {
+        if (edge.isStale) {
+            return;
+        }
+
         event.preventDefault();
         event.stopPropagation();
         // The server shows the details of the call. It clears the selection if the same call is clicked again.

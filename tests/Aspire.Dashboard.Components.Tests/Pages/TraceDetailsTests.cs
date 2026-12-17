@@ -10,10 +10,13 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Tests;
+using Aspire.Tests.Shared;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -352,6 +355,65 @@ public partial class TraceDetailsTests : DashboardTestContext
                 string.Equals(invocation.Arguments[0]?.ToString(), "traceDetailScrollContainer", StringComparison.Ordinal) &&
                 string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
         });
+    }
+
+    [Fact]
+    public async Task Render_ViewTraceGraphButton_OpensTheGraphOfTheTrace()
+    {
+        SetupTraceDetailsServices();
+
+        object? dialogContent = null;
+        DialogParameters? dialogParameters = null;
+        var testDialogService = new TestDialogService((content, parameters) =>
+        {
+            dialogContent = content;
+            dialogParameters = parameters;
+            return Task.CompletedTask;
+        });
+        Services.RemoveAll<DashboardDialogService>();
+        Services.AddSingleton<DashboardDialogService>(services => new DashboardDialogService(
+            testDialogService,
+            new TestStringLocalizer<Dashboard.Resources.Dialogs>(),
+            services.GetRequiredService<DimensionManager>()));
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await telemetryRepository.AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = CreateResource(),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId: "1", spanId: "1-1", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(10))
+                        }
+                    }
+                }
+            }
+        });
+
+        var traceId = Convert.ToHexString(Encoding.UTF8.GetBytes("1"));
+        var cut = Render<TraceDetail>(builder =>
+        {
+            builder.Add(p => p.TraceId, traceId);
+            builder.AddCascadingValue(viewport);
+        });
+
+        var loc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.TraceDetail>>();
+        var button = cut.Find($"fluent-button[aria-label='{loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailViewGraphButtonText)].Value}']");
+        await button.ClickAsync();
+
+        var trace = Assert.IsType<OtlpTrace>(dialogContent);
+        Assert.Equal(traceId, trace.TraceId);
+        Assert.Equal("min(1100px, 90vw)", dialogParameters!.Width);
+        Assert.True(dialogParameters.Modal);
     }
 
     [Fact]

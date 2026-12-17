@@ -207,11 +207,18 @@ function appliedZoomTransforms(environment) {
 test("the initial fit waits until the graph has a size and later resizes keep the user's zoom", () => {
     const environment = { viewport: { clientWidth: 0, clientHeight: 0 }, bounds: { x: 0, y: 0, width: 200, height: 100 }, calls: [] };
     const graph = createGraph(environment);
+    let detailPositions = 0;
+    const positionFlowDetails = graph.positionFlowDetails;
+    graph.positionFlowDetails = function () {
+        detailPositions++;
+        return positionFlowDetails.call(this);
+    };
 
     // Resources arrive while the graph is hidden behind another tab. There's nothing to measure, so it isn't fitted yet.
     graph.nodes = [{ id: "api" }];
     assert.equal(graph.fitGraph(false), false);
     graph.resize();
+    assert.equal(detailPositions, 0);
     assert.equal(graph.hasFitGraph, false);
     assert.equal(graph.svg.attributes.has("viewBox"), false);
 
@@ -221,6 +228,7 @@ test("the initial fit waits until the graph has a size and later resizes keep th
     environment.viewport.clientWidth = 800;
     environment.viewport.clientHeight = 600;
     graph.resize();
+    assert.equal(detailPositions, 1);
     assert.deepEqual([...graph.svg.attributes.get("viewBox")], [-400, -300, 800, 600]);
     assert.equal(graph.hasFitGraph, true);
     assert.deepEqual(appliedZoomTransforms(environment), [{ x: -100, y: -50, k: 1 }]);
@@ -230,8 +238,40 @@ test("the initial fit waits until the graph has a size and later resizes keep th
     environment.viewport.clientWidth = 1000;
     environment.viewport.clientHeight = 700;
     graph.resize();
+    assert.equal(detailPositions, 2);
     assert.deepEqual([...graph.svg.attributes.get("viewBox")], [-500, -350, 1000, 700]);
     assert.deepEqual(appliedZoomTransforms(environment), []);
+});
+
+test("the details card is constrained to the space between graph controls", () => {
+    const card = {
+        offsetWidth: 340,
+        offsetHeight: 180,
+        attributes: new Map(),
+        getAttribute(name) { return this.attributes.get(name) ?? null; },
+        hasAttribute(name) { return this.attributes.has(name); },
+        setAttribute(name, value) { this.attributes.set(name, value); }
+    };
+    const controls = [
+        { getBoundingClientRect: () => ({ top: 110, bottom: 150, height: 40 }) },
+        { getBoundingClientRect: () => ({ top: 245, bottom: 280, height: 35 }) }
+    ];
+    const environment = {
+        viewport: {
+            clientWidth: 600,
+            clientHeight: 200,
+            getBoundingClientRect: () => ({ left: 20, top: 100, width: 600, height: 200 }),
+            querySelector: () => card,
+            querySelectorAll: () => controls
+        },
+        bounds: { x: 0, y: 0, width: 200, height: 100 },
+        calls: []
+    };
+    const graph = createGraph(environment);
+
+    graph.positionFlowDetails();
+
+    assert.equal(card.getAttribute("style"), "left: 248px; top: 62px; max-height: 71px;");
 });
 
 test("a sized graph waits for resources before its initial fit and keeps its viewBox while hidden", () => {
@@ -1183,6 +1223,26 @@ test("a layout switch without animation applies at once when the user prefers re
     }
 });
 
+test("disposing a graph stops its simulation and layout animation and disconnects its observers", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    placeNodes(graph);
+    graph.setLayout("hierarchical");
+    assert.equal(graph.animation.running, true);
+
+    let stops = 0;
+    graph.simulation.stop = () => { stops++; return graph.simulation; };
+    const disconnected = [];
+    graph.observers.push({ disconnect: () => disconnected.push("first") }, { disconnect: () => disconnected.push("second") });
+
+    graph.dispose();
+
+    assert.equal(graph.animation.running, false);
+    assert.equal(stops, 1);
+    assert.deepEqual(disconnected, ["first", "second"]);
+    assert.equal(graph.observers.length, 0);
+});
+
 test("choosing a layout before the resources arrive arranges them that way without moving them", () => {
     const graph = createGraph();
 
@@ -1515,6 +1575,17 @@ test("calls that a refresh no longer has stay drawn at rest until the window cha
     assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [`frontend${separator}api`, `api${separator}cache`]);
     assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-ok flow-edge-stale");
     assert.equal(flowEdgeClass(graph, "frontend", "api"), "flow-edge flow-edge-ok flow-edge-active");
+    const stale = getFlowEdge(graph, "api", "cache");
+    assert.equal(graph.flowEdgeElements.attributes.get("role")(stale), null);
+    assert.equal(graph.flowEdgeElements.attributes.get("tabindex")(stale), null);
+    assert.equal(graph.flowEdgeElements.attributes.get("aria-hidden")(stale), "true");
+    assert.equal(graph.flowEdgeElements.attributes.get("aria-label")(stale), null);
+    assert.equal(graph.flowEdgeElements.attributes.get("data-tooltip")(stale), null);
+    assert.equal(graph.flowPillElements.attributes.get("data-tooltip")(stale), null);
+
+    graph.hoverFlowEdge({}, stale);
+    assert.equal(graph.flowHoverKey, null);
+    graph.selectFlowEdge({}, stale);
 
     // Calls that come back are drawn as they are now.
     graph.updateFlow(flow([["frontend", "api"], ["api", "cache", { severity: "error" }]]));
@@ -1541,8 +1612,8 @@ test("a call is a named keyboard target, and its label next to it isn't", async 
     // The label is shown even where the resources leave little room for it.
     assert.equal(graph.flowPillElements.attributes.get("display")(edge), null);
     assert.equal(graph.flowPillElements.attributes.has("tabindex"), false);
-    assert.equal(control.attributes.get("role"), "button");
-    assert.equal(control.attributes.get("tabindex"), 0);
+    assert.equal(control.attributes.get("role")(edge), "button");
+    assert.equal(control.attributes.get("tabindex")(edge), 0);
     assert.equal(control.attributes.get("aria-label")(edge), "frontend to api. 12 calls");
     const createEvent = key => ({ key, repeat: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } });
 

@@ -69,6 +69,90 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(FlowSeverity.Error, edge.Severity);
     }
 
+    [Fact]
+    public void ToTraceDto_LabelsRepeatedCallsWithTheirCountAndHasNothingToSelect()
+    {
+        var loc = CreateLocalizer();
+        var frontend = CreateResource("frontend", "frontend-1");
+        var api = CreateResource("api", "api-1");
+        var worker = CreateResource("worker", "worker-1");
+        var nodes = CreateNodes((frontend, "frontend-id", "Frontend"), (api, "api-id", "API"), (worker, "worker-id", "Worker"));
+        var response = new GetResourceFlowResponse
+        {
+            IsTruncated = false,
+            Edges =
+            [
+                CreateEdge(frontend, api, callCount: 1, median: TimeSpan.FromMilliseconds(45)),
+                CreateEdge(api, worker, callCount: 1500, median: TimeSpan.FromMilliseconds(3)),
+            ]
+        };
+
+        // A trace that was recorded has nothing active, whatever the time is.
+        var flow = ResourceGraphFlowMapper.Map(response, nodes, now: null);
+        var dto = ResourceGraphFlowMapper.ToTraceDto(flow, loc);
+
+        Assert.Null(dto.SelectedSource);
+        Assert.Null(dto.SelectedTarget);
+        Assert.Null(dto.Window);
+        Assert.Collection(dto.Edges,
+            edge => Assert.Equal(("frontend-id", "api-id", "45ms", false), (edge.Source, edge.Target, edge.Label, edge.IsActive)),
+            edge => Assert.Equal(("api-id", "worker-id", "1,500× 3ms", false), (edge.Source, edge.Target, edge.Label, edge.IsActive)));
+    }
+
+    [Fact]
+    public void GetTraceTooltip_HasNoRateAndNothingToClick()
+    {
+        var loc = CreateLocalizer();
+        var single = CreateFlowEdge(callCount: 1, errorCount: 0, callsPerMinute: 60, isAsync: false);
+        var failedSingle = CreateFlowEdge(callCount: 1, errorCount: 1, callsPerMinute: 60, isAsync: true);
+        var repeated = CreateFlowEdge(callCount: 8, errorCount: 3, callsPerMinute: 60, isAsync: false);
+
+        Assert.Equal(
+            """
+            Frontend → API
+            Duration: 12ms
+            """.ReplaceLineEndings("\n"),
+            ResourceGraphFlowMapper.GetTraceTooltip(single, loc));
+        Assert.Equal(
+            """
+            Frontend → API
+            Duration: 12ms
+            The call failed
+            Messages: the caller doesn't wait for the receiver
+            """.ReplaceLineEndings("\n"),
+            ResourceGraphFlowMapper.GetTraceTooltip(failedSingle, loc));
+        Assert.Equal(
+            """
+            Frontend → API
+            Calls: 8
+            Failed: 3 (37.5%)
+            Latency: median 12ms, p95 30ms, slowest 1s
+            """.ReplaceLineEndings("\n"),
+            ResourceGraphFlowMapper.GetTraceTooltip(repeated, loc));
+    }
+
+    [Fact]
+    public async Task LoadTraceAsync_SummarizesOnlyTheTraceAndNothingIsActive()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        using var repositoryContext = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(Path.Combine(workspace.Path, "dashboard.db"));
+        // Both traces called at the same time, and the second just now.
+        await repositoryContext.Repository.AddTracesAsync(new AddContext(), CreateCall("1", s_now.AddSeconds(-1)));
+        await repositoryContext.Repository.AddTracesAsync(new AddContext(), CreateCall("2", s_now.AddSeconds(-1)));
+        await repositoryContext.Repository.AddTracesAsync(new AddContext(), CreateCall("3", s_now.AddMinutes(-30)));
+        var trace = repositoryContext.Repository.GetTrace(GetHexId("1"));
+        Assert.NotNull(trace);
+
+        var flow = await ResourceGraphFlowMapper.LoadTraceAsync(repositoryContext.Repository, trace, GetNodes(repositoryContext.Repository), CancellationToken.None);
+
+        var edge = Assert.Single(flow.Edges);
+        Assert.Equal(("frontend-id", "api-id", 1), (edge.Source, edge.Target, edge.CallCount));
+        Assert.False(edge.IsActive);
+        AssertId("1", edge.LatestTraceId);
+        Assert.False(flow.IsTruncated);
+        Assert.Null(flow.Window);
+    }
+
     [Theory]
     [InlineData(0, true)]
     [InlineData(10, true)]

@@ -177,6 +177,26 @@
         <target state="translated">Graf</target>
         <note />
       </trans-unit>
+      <trans-unit id="GraphTraceFlowLabel">
+        <source>{0}× {1}</source>
+        <target state="new">{0}× {1}</target>
+        <note>Label of the calls from one resource to another in the graph of a trace that made several calls. {0} is the number of calls and {1} is the median duration of the calls, for example '12ms'.</note>
+      </trans-unit>
+      <trans-unit id="GraphTraceFlowTooltipCalls">
+        <source>Calls: {0}</source>
+        <target state="new">Calls: {0}</target>
+        <note>Line of the tooltip of the calls from one resource to another in the graph of a trace that made several calls. {0} is the number of calls.</note>
+      </trans-unit>
+      <trans-unit id="GraphTraceFlowTooltipDuration">
+        <source>Duration: {0}</source>
+        <target state="new">Duration: {0}</target>
+        <note>Line of the tooltip of the call from one resource to another in the graph of a trace that made one call. {0} is how long the call took, for example '12ms'.</note>
+      </trans-unit>
+      <trans-unit id="GraphTraceFlowTooltipFailedCall">
+        <source>The call failed</source>
+        <target state="new">The call failed</target>
+        <note>Line of the tooltip of the call from one resource to another in the graph of a trace that made one call, when the call failed.</note>
+      </trans-unit>
       <trans-unit id="HealthCheckStatusJustNowFormat">
         <source>{0} (just now)</source>
         <target state="translated">{0} (az önce)</target>

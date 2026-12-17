@@ -657,6 +657,22 @@
     <value>Close the details of the calls</value>
     <comment>Tooltip and accessible name of the button that closes the details of the calls between two resources in the resource graph.</comment>
   </data>
+  <data name="GraphTraceFlowLabel" xml:space="preserve">
+    <value>{0}× {1}</value>
+    <comment>Label of the calls from one resource to another in the graph of a trace that made several calls. {0} is the number of calls and {1} is the median duration of the calls, for example '12ms'.</comment>
+  </data>
+  <data name="GraphTraceFlowTooltipCalls" xml:space="preserve">
+    <value>Calls: {0}</value>
+    <comment>Line of the tooltip of the calls from one resource to another in the graph of a trace that made several calls. {0} is the number of calls.</comment>
+  </data>
+  <data name="GraphTraceFlowTooltipDuration" xml:space="preserve">
+    <value>Duration: {0}</value>
+    <comment>Line of the tooltip of the call from one resource to another in the graph of a trace that made one call. {0} is how long the call took, for example '12ms'.</comment>
+  </data>
+  <data name="GraphTraceFlowTooltipFailedCall" xml:space="preserve">
+    <value>The call failed</value>
+    <comment>Line of the tooltip of the call from one resource to another in the graph of a trace that made one call, when the call failed.</comment>
+  </data>
   <data name="GraphPageTitle" xml:space="preserve">
     <value>Graph</value>
   </data>

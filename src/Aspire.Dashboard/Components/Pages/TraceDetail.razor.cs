@@ -612,6 +612,19 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             _cts.Token);
     }
 
+    private async Task OpenTraceGraphAsync()
+    {
+        if (_layout is not null)
+        {
+            await _layout.CloseMobileToolbarAsync();
+        }
+
+        if (_trace is { } trace)
+        {
+            await TraceGraphDialog.OpenDialogAsync(DialogService, DialogsLoc[nameof(Dashboard.Resources.Dialogs.TraceGraphDialogTitle)], trace);
+        }
+    }
+
     private async Task OpenFilterAsync(FieldTelemetryFilter? entry)
     {
         if (_layout is not null)

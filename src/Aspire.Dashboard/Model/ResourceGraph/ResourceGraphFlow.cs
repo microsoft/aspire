@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Shared;
 using Microsoft.Extensions.Localization;
@@ -190,7 +191,46 @@ internal static class ResourceGraphFlowMapper
         return new ResourceGraphFlow { Edges = flow.Edges, IsTruncated = flow.IsTruncated, Window = window };
     }
 
+    /// <summary>
+    /// Reads the calls that one trace made between resources and matches them with the resources of its graph.
+    /// </summary>
+    public static async Task<ResourceGraphFlow> LoadTraceAsync(
+        ITelemetryRepository repository,
+        OtlpTrace trace,
+        IReadOnlyDictionary<ResourceKey, ResourceGraphFlowNode> nodes,
+        CancellationToken cancellationToken)
+    {
+        // The window is every moment that the trace started a span, so that the trace is summarized however long it
+        // took. The end of the request is exclusive. A call that started when the last span did belongs to the trace.
+        var start = trace.Spans.Min(span => span.StartTime);
+        var end = trace.Spans.Max(span => span.StartTime).AddTicks(1);
+        var response = await repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = start,
+            EndTime = end,
+            MaxCallCount = MaxCallCount,
+            TraceId = trace.TraceId
+        }, cancellationToken).ConfigureAwait(false);
+
+        // A trace that was recorded has nothing active.
+        return Map(response, nodes, now: null);
+    }
+
     public static GraphFlowDto ToDto(ResourceGraphFlow flow, (string Source, string Target)? selected, IStringLocalizer<ResourceStrings> loc)
+    {
+        return CreateDto(flow, selected, edge => FormatDuration(edge.MedianDuration), edge => GetTooltip(edge, loc));
+    }
+
+    /// <summary>
+    /// Creates what the graph needs to draw the calls of a trace. The calls of a trace are the calls that it made, so
+    /// they have no rate and nothing to click.
+    /// </summary>
+    public static GraphFlowDto ToTraceDto(ResourceGraphFlow flow, IStringLocalizer<ResourceStrings> loc)
+    {
+        return CreateDto(flow, selected: null, edge => GetTraceLabel(edge, loc), edge => GetTraceTooltip(edge, loc));
+    }
+
+    private static GraphFlowDto CreateDto(ResourceGraphFlow flow, (string Source, string Target)? selected, Func<ResourceGraphFlowEdge, string> getLabel, Func<ResourceGraphFlowEdge, string> getTooltip)
     {
         var edges = new List<GraphFlowEdgeDto>(flow.Edges.Count);
         foreach (var edge in flow.Edges)
@@ -207,11 +247,56 @@ internal static class ResourceGraphFlowMapper
                 edge.IsAsync,
                 edge.IsActive,
                 edge.CallsPerMinute,
-                FormatDuration(edge.MedianDuration),
-                GetTooltip(edge, loc)));
+                getLabel(edge),
+                getTooltip(edge)));
         }
 
         return new GraphFlowDto(edges, selected?.Source, selected?.Target, flow.Window?.ToString());
+    }
+
+    // A resource that calls another once shows how long the call took. When it calls more than once, the number of calls
+    // says why the duration is the median.
+    internal static string GetTraceLabel(ResourceGraphFlowEdge edge, IStringLocalizer<ResourceStrings> loc)
+    {
+        var duration = FormatDuration(edge.MedianDuration);
+        return edge.CallCount > 1
+            ? loc[nameof(ResourceStrings.GraphTraceFlowLabel), edge.CallCount.ToString("N0", CultureInfo.CurrentCulture), duration]
+            : duration;
+    }
+
+    internal static string GetTraceTooltip(ResourceGraphFlowEdge edge, IStringLocalizer<ResourceStrings> loc)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var lines = new List<string>
+        {
+            loc[nameof(ResourceStrings.GraphFlowTooltipTitle), edge.SourceName, edge.TargetName]
+        };
+
+        if (edge.CallCount == 1)
+        {
+            lines.Add(loc[nameof(ResourceStrings.GraphTraceFlowTooltipDuration), FormatDuration(edge.MedianDuration)]);
+            if (edge.ErrorCount > 0)
+            {
+                lines.Add(loc[nameof(ResourceStrings.GraphTraceFlowTooltipFailedCall)]);
+            }
+        }
+        else
+        {
+            lines.Add(loc[nameof(ResourceStrings.GraphTraceFlowTooltipCalls), edge.CallCount.ToString("N0", culture)]);
+            if (edge.ErrorCount > 0)
+            {
+                lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipFailed), edge.ErrorCount.ToString("N0", culture), edge.ErrorRate.ToString("0.#%", culture)]);
+            }
+
+            lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipLatency), FormatDuration(edge.MedianDuration), FormatDuration(edge.P95Duration), FormatDuration(edge.MaxDuration)]);
+        }
+
+        if (edge.IsAsync)
+        {
+            lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipMessages)]);
+        }
+
+        return string.Join('\n', lines);
     }
 
     public static string GetTooltip(ResourceGraphFlowEdge edge, IStringLocalizer<ResourceStrings> loc)

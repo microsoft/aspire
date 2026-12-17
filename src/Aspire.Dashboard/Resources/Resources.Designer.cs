@@ -374,6 +374,42 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("GraphPageTitle", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0}× {1}.
+        /// </summary>
+        public static string GraphTraceFlowLabel {
+            get {
+                return ResourceManager.GetString("GraphTraceFlowLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Calls: {0}.
+        /// </summary>
+        public static string GraphTraceFlowTooltipCalls {
+            get {
+                return ResourceManager.GetString("GraphTraceFlowTooltipCalls", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Duration: {0}.
+        /// </summary>
+        public static string GraphTraceFlowTooltipDuration {
+            get {
+                return ResourceManager.GetString("GraphTraceFlowTooltipDuration", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The call failed.
+        /// </summary>
+        public static string GraphTraceFlowTooltipFailedCall {
+            get {
+                return ResourceManager.GetString("GraphTraceFlowTooltipFailedCall", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to {0} (just now).

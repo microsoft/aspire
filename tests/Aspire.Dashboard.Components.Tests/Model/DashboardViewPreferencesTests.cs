@@ -180,12 +180,12 @@ public class DashboardViewPreferencesTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(null, GraphLayout.Force)]
-    [InlineData("invalid", GraphLayout.Force)]
-    [InlineData("999", GraphLayout.Force)]
+    [InlineData(null, GraphLayout.Hierarchical)]
+    [InlineData("invalid", GraphLayout.Hierarchical)]
+    [InlineData("999", GraphLayout.Hierarchical)]
     [InlineData("Force", GraphLayout.Force)]
     [InlineData("Hierarchical", GraphLayout.Hierarchical)]
-    public async Task Load_GraphLayout_UsesForceUnlessAKnownLayoutIsSaved(string? stored, GraphLayout expected)
+    public async Task Load_GraphLayout_UsesHierarchicalUnlessAKnownLayoutIsSaved(string? stored, GraphLayout expected)
     {
         var storage = new TestLocalStorage
         {
@@ -271,8 +271,8 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         var changes = 0;
         preferences.Changed += () => changes++;
 
-        await preferences.SetGraphLayoutAsync(GraphLayout.Hierarchical);
-        await preferences.SetGraphLayoutAsync(GraphLayout.Hierarchical);
+        await preferences.SetGraphLayoutAsync(GraphLayout.Force);
+        await preferences.SetGraphLayoutAsync(GraphLayout.Force);
         await preferences.SetShowGraphFlowAsync(false);
         await preferences.SetShowGraphFlowAsync(false);
         await preferences.SetAnimateGraphFlowAsync(false);
@@ -284,7 +284,7 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         await preferences.SetGraphFlowWindowAsync((GraphFlowWindow)99);
 
         Assert.Equal(4, changes);
-        Assert.Equal(GraphLayout.Hierarchical, preferences.GraphLayout);
+        Assert.Equal(GraphLayout.Force, preferences.GraphLayout);
         Assert.False(preferences.ShowGraphFlow);
         Assert.False(preferences.AnimateGraphFlow);
         Assert.Equal(GraphFlowWindow.OneHour, preferences.GraphFlowWindow);
@@ -292,7 +292,7 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
         var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
         await reopenedPreferences.EnsureLoadedAsync();
-        Assert.Equal(GraphLayout.Hierarchical, reopenedPreferences.GraphLayout);
+        Assert.Equal(GraphLayout.Force, reopenedPreferences.GraphLayout);
         Assert.False(reopenedPreferences.ShowGraphFlow);
         Assert.False(reopenedPreferences.AnimateGraphFlow);
         Assert.Equal(GraphFlowWindow.OneHour, reopenedPreferences.GraphFlowWindow);

@@ -46,13 +46,24 @@ public sealed partial class SqliteTelemetryRepository
         parameters.Add("ConsumerKind", (int)OtlpSpanKind.Consumer);
         parameters.Add("ErrorStatus", (int)OtlpSpanStatusCode.Error);
 
+        // The calls of one trace are found the same way, with the other traces of the window left out. Without a trace
+        // there is nothing to add, so the query for every trace stays the same.
+        var callTraceFilter = "";
+        var peerTraceFilter = "";
+        if (request.TraceId is { } traceId)
+        {
+            parameters.Add("FlowTraceId", traceId);
+            callTraceFilter = "AND c.trace_id = @FlowTraceId";
+            peerTraceFilter = "AND s.trace_id = @FlowTraceId";
+        }
+
         // A call is a span whose parent is in another resource, or a client or producer span that names an
         // uninstrumented peer (the peer is only recorded on spans without children, so no call is counted twice).
         // Both halves start from the resources so that the span window is read through the index of a resource's
         // spans in time order instead of scanning every span.
         // The duration is the caller's view of the call: the client span lasts until the response arrived. A message's
         // producer span ends when the message is sent, which says nothing about the receiver, so the receiver's span is used.
-        var records = connection.Query<ResourceFlowCallRecord>("""
+        var records = connection.Query<ResourceFlowCallRecord>($"""
             SELECT
                 p.resource_id AS SourceResourceId,
                 c.resource_id AS TargetResourceId,
@@ -71,6 +82,7 @@ public sealed partial class SqliteTelemetryRepository
                 ON c.resource_id = r.resource_id
                 AND c.start_time_ticks >= @FlowStartTicks
                 AND c.start_time_ticks < @FlowEndTicks
+                {callTraceFilter}
             JOIN telemetry_spans p
                 ON p.trace_id = c.trace_id
                 AND p.span_id = c.parent_span_id
@@ -89,6 +101,7 @@ public sealed partial class SqliteTelemetryRepository
                 ON s.resource_id = r.resource_id
                 AND s.start_time_ticks >= @FlowStartTicks
                 AND s.start_time_ticks < @FlowEndTicks
+                {peerTraceFilter}
             WHERE s.uninstrumented_peer_resource_id IS NOT NULL
                 AND s.uninstrumented_peer_resource_id <> s.resource_id
             ORDER BY StartTimeTicks DESC

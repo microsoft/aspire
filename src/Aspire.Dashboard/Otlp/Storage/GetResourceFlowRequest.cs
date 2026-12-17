@@ -22,4 +22,10 @@ public sealed class GetResourceFlowRequest
     /// Gets the most calls summarized. The newest calls are kept when the window has more.
     /// </summary>
     public required int MaxCallCount { get; init; }
+
+    /// <summary>
+    /// Gets the ID of the only trace whose calls are summarized, or <see langword="null"/> for the calls of every trace
+    /// in the window.
+    /// </summary>
+    public string? TraceId { get; init; }
 }

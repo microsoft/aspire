@@ -2174,5 +2174,32 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TextVisualizerWordWrapOff", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Graph of the resources that the trace involved.
+        /// </summary>
+        public static string TraceGraphDialogGraphLabel {
+            get {
+                return ResourceManager.GetString("TraceGraphDialogGraphLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This trace made no calls between resources.
+        /// </summary>
+        public static string TraceGraphDialogNoCalls {
+            get {
+                return ResourceManager.GetString("TraceGraphDialogNoCalls", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Trace graph.
+        /// </summary>
+        public static string TraceGraphDialogTitle {
+            get {
+                return ResourceManager.GetString("TraceGraphDialogTitle", resourceCulture);
+            }
+        }
     }
 }

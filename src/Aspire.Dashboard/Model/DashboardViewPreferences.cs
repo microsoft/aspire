@@ -81,7 +81,7 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     private GroupOverview _groupOverview = GroupOverview.Summary;
 
     private const ResourceListDensity DefaultDensity = ResourceListDensity.Comfortable;
-    private const GraphLayout DefaultGraphLayout = GraphLayout.Force;
+    private const GraphLayout DefaultGraphLayout = GraphLayout.Hierarchical;
     private const GraphFlowWindow DefaultGraphFlowWindow = GraphFlowWindow.FiveMinutes;
 
     /// <summary>

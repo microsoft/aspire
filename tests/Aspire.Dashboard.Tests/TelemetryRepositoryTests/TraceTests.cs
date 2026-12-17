@@ -3449,6 +3449,65 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
     }
 
     [Fact]
+    public async Task GetResourceFlow_TraceId_SummarizesOnlyThatTrace()
+    {
+        using var repositoryContext = await CreateRepositoryAsync(outgoingPeerResolvers: [new TestOutgoingPeerResolver()]);
+        var writer = repositoryContext.Repository.AsWriter();
+
+        // The window holds three traces at the same time. Only the second is asked for. It also calls an uninstrumented peer.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("1", s_testTime.AddMinutes(1), TimeSpan.FromMilliseconds(10)));
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("2", s_testTime.AddMinutes(1), TimeSpan.FromMilliseconds(20), caller: "api", callee: "worker"));
+        await writer.AddTracesAsync(new AddContext(), CreatePeerCall("2", s_testTime.AddMinutes(1).AddMilliseconds(5), TimeSpan.FromMilliseconds(30), spanId: "2-3"));
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("3", s_testTime.AddMinutes(1), TimeSpan.FromMilliseconds(40)));
+
+        var request = new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 100,
+            TraceId = GetHexId("2")
+        };
+        var result = await repositoryContext.Repository.GetResourceFlowAsync(request, CancellationToken.None);
+
+        Assert.False(result.IsTruncated);
+        Assert.Collection(result.Edges.OrderBy(edge => edge.Target.ResourceName, StringComparer.Ordinal),
+            edge =>
+            {
+                Assert.Equal("api", edge.Source.ResourceName);
+                Assert.Equal("TestPeer", edge.Target.ResourceName);
+                Assert.True(edge.Target.UninstrumentedPeer);
+                Assert.Equal(1, edge.CallCount);
+                AssertId("2", edge.LatestTraceId);
+            },
+            edge =>
+            {
+                Assert.Equal("api", edge.Source.ResourceName);
+                Assert.Equal("worker", edge.Target.ResourceName);
+                Assert.Equal(1, edge.CallCount);
+                Assert.Equal(TimeSpan.FromMilliseconds(20), edge.MedianDuration);
+                AssertId("2", edge.LatestTraceId);
+            });
+
+        var unfiltered = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = request.StartTime,
+            EndTime = request.EndTime,
+            MaxCallCount = request.MaxCallCount
+        }, CancellationToken.None);
+        Assert.Equal(4, unfiltered.Edges.Sum(edge => edge.CallCount));
+        Assert.Equal(3, unfiltered.Edges.Count);
+
+        var unknownTrace = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = request.StartTime,
+            EndTime = request.EndTime,
+            MaxCallCount = request.MaxCallCount,
+            TraceId = GetHexId("missing")
+        }, CancellationToken.None);
+        Assert.Empty(unknownTrace.Edges);
+    }
+
+    [Fact]
     public async Task GetResourceFlow_TooManyCalls_KeepsTheNewestCalls()
     {
         using var repositoryContext = await CreateRepositoryAsync();
@@ -3522,7 +3581,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
     }
 
     // A client span in the api to a resource that doesn't send telemetry.
-    private static RepeatedField<ResourceSpans> CreatePeerCall(string traceId, DateTime startTime, TimeSpan duration, Status? status = null)
+    private static RepeatedField<ResourceSpans> CreatePeerCall(string traceId, DateTime startTime, TimeSpan duration, Status? status = null, string? spanId = null)
     {
         return new RepeatedField<ResourceSpans>
         {
@@ -3536,7 +3595,7 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
                         Scope = CreateScope(),
                         Spans =
                         {
-                            CreateSpan(traceId, $"{traceId}-1", startTime, startTime.Add(duration), kind: Span.Types.SpanKind.Client, status: status,
+                            CreateSpan(traceId, spanId ?? $"{traceId}-1", startTime, startTime.Add(duration), kind: Span.Types.SpanKind.Client, status: status,
                                 attributes: [KeyValuePair.Create(OtlpSpan.PeerServiceAttributeKey, "database")])
                         }
                     }
