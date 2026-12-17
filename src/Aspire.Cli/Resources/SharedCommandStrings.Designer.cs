@@ -196,7 +196,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --slice option requires one or more non-empty slice names without semicolons..
+        ///   Looks up a localized string similar to The {0} option requires one or more non-empty slice names without semicolons..
         /// </summary>
         internal static string InvalidSliceName {
             get {
