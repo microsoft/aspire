@@ -604,10 +604,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         {
             if (string.Equals(name, envVarName, StringComparison.OrdinalIgnoreCase) &&
                 context.EnvironmentVariables[name] is string dataDirectory &&
-                !string.IsNullOrWhiteSpace(dataDirectory) &&
-                !Path.IsPathFullyQualified(dataDirectory))
+                !string.IsNullOrWhiteSpace(dataDirectory))
             {
-                context.EnvironmentVariables[name] = Path.GetFullPath(dataDirectory, appHostDirectory);
+                context.EnvironmentVariables[name] = DashboardRunState.ResolveConfiguredDataDirectory(dataDirectory, appHostDirectory);
             }
         }
     }

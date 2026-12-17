@@ -24,7 +24,9 @@ internal sealed class DashboardRunState : IDisposable
         RequestedRunId = GetRequestedRunId(configuration);
         var configuredDataDirectory = GetOptionalValue(configuration, DashboardConfigNames.DashboardDataDirectoryName);
         _hasConfiguredDataDirectory = configuredDataDirectory is not null;
-        _dataDirectory = DashboardRunHistory.GetDataRoot(configuredDataDirectory);
+        _dataDirectory = DashboardRunHistory.GetDataRoot(configuredDataDirectory is null
+            ? null
+            : ResolveConfiguredDataDirectory(configuredDataDirectory, configuration["AppHost:Directory"]));
         PersistenceMode = GetPersistenceMode(configuration);
         Metadata = DashboardConfigNames.GetRunMetadata(configuration);
 
@@ -59,6 +61,11 @@ internal sealed class DashboardRunState : IDisposable
     public string? ErrorMessage => Volatile.Read(ref _status)?.ErrorMessage;
     // Share the startup gate's exit watch with concurrent backchannel publication waits.
     internal Task<int?>? DashboardExited { get; set; }
+
+    internal static string ResolveConfiguredDataDirectory(string dataDirectory, string? appHostDirectory) =>
+        appHostDirectory is { Length: > 0 } && !Path.IsPathFullyQualified(dataDirectory)
+            ? Path.GetFullPath(dataDirectory, appHostDirectory)
+            : dataDirectory;
 
     internal static string? GetOptionalValue(IConfiguration configuration, ConfigName name)
     {

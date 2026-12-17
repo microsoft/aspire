@@ -256,6 +256,8 @@ Provenance describes startup only, using the run's existing `StartedAtUtc` (`sta
 
 ### Data root
 
+For an AppHost-managed Dashboard, a relative `Dashboard:Data:Directory` (or `ASPIRE_DASHBOARD_DATA_DIRECTORY` override) resolves from the AppHost directory, regardless of the process working directory.
+
 Local discovery uses `--data-directory <path>` when supplied, then `ASPIRE_DASHBOARD_DATA_DIRECTORY`, then the `dashboard` directory under `ASPIRE_HOME` (by default, `~/.aspire`). The same precedence applies to `aspire runs` and historical diagnostic commands. Relative paths resolve from the CLI working directory.
 
 With `--run-id`, `--apphost` is an optional identity filter, not a request to launch or evaluate that AppHost. The local CLI matches the absolute path and its best-effort filesystem-resolved form, so an alias can match the canonical path and a deleted AppHost can still match its stored path. Without an explicit filter, historical selection searches the resolved data root and does not implicitly narrow to the current working directory or selected AppHost.
