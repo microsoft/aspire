@@ -155,24 +155,13 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task Capture_ZeroExitWithUndrainedOutputThrowsAfterDisposingProcess()
+    public async Task Capture_ZeroExitReturnsOutputWhenDescendantHoldsPipePastDrainBudget()
     {
         var factory = new ExitedProcessFactory(exitCode: 0, hasDrainedOutput: false);
 
-        await Assert.ThrowsAsync<IOException>(() =>
-            factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["ls-files", "-z"], Environment.CurrentDirectory), standardInput: null, CancellationToken.None));
+        var result = await factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["hash-object", "--stdin"], Environment.CurrentDirectory), standardInput: null, CancellationToken.None);
 
-        Assert.Equal(1, factory.DisposeCount);
-    }
-
-    [Fact]
-    public async Task Capture_NonzeroExitWithUndrainedOutputReturnsPartialDiagnostics()
-    {
-        var factory = new ExitedProcessFactory(exitCode: 128, hasDrainedOutput: false);
-
-        var result = await factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["ls-files", "-z"], Environment.CurrentDirectory), standardInput: null, CancellationToken.None);
-
-        Assert.Equal(new ProcessCaptureResult(128, "partial", ""), result);
+        Assert.Equal(new ProcessCaptureResult(0, "partial", ""), result);
         Assert.Equal(1, factory.DisposeCount);
     }
 

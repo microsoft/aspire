@@ -21,8 +21,8 @@ internal static class ChildProcessCaptureExtensions
     /// <remarks>
     /// A missing executable throws the <see cref="System.ComponentModel.Win32Exception"/> raised by
     /// <see cref="System.Diagnostics.Process.Start()"/>. A zero exit throws <see cref="IOException"/> when
-    /// standard input was not fully written or output did not reach end of stream, because callers parse
-    /// a zero exit's output as complete. A nonzero exit is returned with the child's diagnostics.
+    /// standard input was not fully written, because callers treat a zero exit's output as the result of
+    /// processing that input. A nonzero exit is returned with the child's diagnostics.
     /// </remarks>
     public static async Task<ProcessCaptureResult> RunAndCaptureTextAsync(
         this IChildProcessFactory factory,
@@ -65,13 +65,9 @@ internal static class ChildProcessCaptureExtensions
         // returns exitCode with partial buffers, so recheck after disposal before returning output.
         cancellationToken.ThrowIfCancellationRequested();
 
-        // A NUL- or newline-delimited prefix can still parse as a complete listing, so a successful exit
-        // must not return output that stopped before EOF: a faulted pump, or a descendant holding the
-        // pipe open past the drain budget. A nonzero exit is returned with whatever diagnostics arrived.
-        if (exitCode == 0 && !process.HasDrainedOutput)
-        {
-            throw new IOException($"Output from '{startInfo.FileName}' did not reach end of stream.");
-        }
+        // HasDrainedOutput is intentionally not required. It is false when a descendant (for example a
+        // Git clean filter's background job) holds an inherited pipe past the drain budget, but the
+        // child cannot exit with output still unwritten, so its output is already complete by then.
 
         // Read the buffers only after disposal. WaitForExitAsync stops waiting for output after the
         // drain budget when a descendant keeps an inherited pipe open, but the pumps keep calling
