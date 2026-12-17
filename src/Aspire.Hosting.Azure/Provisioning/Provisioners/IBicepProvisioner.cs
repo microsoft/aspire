@@ -12,10 +12,10 @@ internal interface IBicepProvisioner
     /// Configures an Azure Bicep resource from persisted deployment state.
     /// </summary>
     /// <param name="resource">The Azure Bicep resource to configure.</param>
-    /// <param name="scopedDeploymentLocation">The inferred location when validating reuse for a scoped deployment; otherwise null.</param>
+    /// <param name="deploymentContext">The current context for a deployment, or null for local run.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A task that represents the asynchronous operation. The task result contains a value indicating whether the resource was successfully configured.</returns>
-    Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken);
+    Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken);
 
     /// <summary>
     /// Reconciles persisted deployment state with the current ARM deployment state.

@@ -6056,7 +6056,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             }
         }
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
         {
             lock (_lock)
             {
@@ -6092,7 +6092,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         public int GetOrCreateResourceCallCount { get; private set; }
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
         {
             ConfigureResourceCallCount++;
             resource.Outputs["blobEndpoint"] = "https://storage.blob.core.windows.net/";
@@ -6193,7 +6193,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             }
         }
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken) => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
             => Task.FromResult(false);
@@ -6223,7 +6223,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public TaskCompletionSource OperationCancellationRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource AllowFirstProvisionToComplete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken) => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
             => Task.FromResult(false);
@@ -6243,7 +6243,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         public TaskCompletionSource FirstProvisionStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource AllowFirstProvisionToThrow { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken) => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
             => Task.FromResult(false);
@@ -6260,7 +6260,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
     {
         private readonly Exception _exception = exception ?? new InvalidOperationException("boom");
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken) => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
             => Task.FromResult(false);
@@ -6277,7 +6277,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         public TaskCompletionSource AllowFirstProvisionToComplete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken) => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
             => Task.FromResult(false);
@@ -6303,7 +6303,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
 
         public int GetOrCreateResourceCallCount => Volatile.Read(ref _getOrCreateResourceCallCount);
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken) => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
             => Task.FromResult(false);
@@ -6359,7 +6359,7 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
             }
         }
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
             => Task.FromResult(false);
 
         public Task<bool> ReconcileDeploymentStateAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)

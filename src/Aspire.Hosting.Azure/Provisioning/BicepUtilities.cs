@@ -3,6 +3,7 @@
 
 using System.IO.Hashing;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning.Internal;
@@ -37,12 +38,16 @@ internal static class BicepUtilities
     /// <summary>
     /// Converts the parameters to a JSON object compatible with the ARM template.
     /// </summary>
-    public static async Task SetParametersAsync(JsonObject parameters, AzureBicepResource resource, DistributedApplicationExecutionContext executionContext, bool skipKnownValues = false, CancellationToken cancellationToken = default)
+    public static Task SetParametersAsync(JsonObject parameters, AzureBicepResource resource, DistributedApplicationExecutionContext executionContext, bool skipKnownValues = false, CancellationToken cancellationToken = default) =>
+        SetParametersAsync(parameters, resource, resource.Parameters, executionContext, skipKnownValues, cancellationToken);
+
+    private static async Task SetParametersAsync(JsonObject parameters, AzureBicepResource resource, IReadOnlyDictionary<string, object?> bindings,
+        DistributedApplicationExecutionContext executionContext, bool skipKnownValues, CancellationToken cancellationToken)
     {
         var valueProviderContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = resource };
 
         // Convert the parameters to a JSON object
-        foreach (var parameter in resource.Parameters)
+        foreach (var parameter in bindings)
         {
             // Execute parameter values which are deferred.
             var parameterValue = parameter.Value is Func<object?> f ? f() : parameter.Value;
@@ -80,7 +85,7 @@ internal static class BicepUtilities
                     int i => i,
                     bool b => b,
                     Guid g => g.ToString(),
-                    JsonNode node => node,
+                    JsonNode node => node.DeepClone(),
                     IValueProvider v => await v.GetValueAsync(valueProviderContext, cancellationToken).ConfigureAwait(false),
                     null => null,
                     _ => throw new NotSupportedException($"The parameter value type {parameterValue.GetType()} is not supported.")
@@ -142,50 +147,47 @@ internal static class BicepUtilities
     /// Gets the current checksum for a Bicep resource from deployment state.
     /// </summary>
     public static ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken = default) =>
-        GetCurrentChecksumAsync(resource, section, executionContext, logger, scopedDeploymentLocation: null, cancellationToken);
+        GetCurrentChecksumAsync(resource, section, executionContext, logger, deploymentContext: null, cancellationToken);
 
-    internal static async ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+    internal static async ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
     {
-        if (section.Data[DeploymentStateParametersKey]?.GetValue<string>() is not { Length: > 0 } jsonString)
+        if (!TryReadCachedObject(section.Data[DeploymentStateParametersKey], out var parameters) ||
+            !TryReadCachedObject(section.Data[DeploymentStateScopeKey], out var scope))
+        {
+            logger.LogDebug("Cached Bicep parameters or scope for resource {ResourceName} are malformed.", resource.Name);
+            return null;
+        }
+
+        if (parameters is null)
         {
             return null;
         }
 
         try
         {
-            var parameters = JsonNode.Parse(jsonString)?.AsObject();
-            var scope = section.Data[DeploymentStateScopeKey]?.GetValue<string>() is { Length: > 0 } scopeString
-                ? JsonNode.Parse(scopeString)?.AsObject()
-                : GetExistingResourceScope(resource) is not null
-                    ? new JsonObject()
-                    : null;
-
-            if (parameters is null)
-            {
-                return null;
-            }
-
             _ = resource.GetBicepTemplateString();
 
-            if (scopedDeploymentLocation is not null)
+            IReadOnlyDictionary<string, object?> bindings = resource.Parameters;
+            if (deploymentContext is not null)
             {
-                var location = AzureBicepResource.KnownParameters.Location;
-                var inferLocation = resource.HasLocationParameter &&
-                    (!resource.Parameters.TryGetValue(location, out var value) || value is null);
-                if (parameters.Any(parameter => !resource.Parameters.ContainsKey(parameter.Key) && !(inferLocation && parameter.Key == location)))
+                var current = new Dictionary<string, object?>(resource.Parameters, resource.Parameters.Comparer);
+                PopulateWellKnownParameters(current, resource.HasLocationParameter, deploymentContext);
+                if (parameters.Count != current.Count || current.Keys.Any(key => !parameters.ContainsKey(key)))
                 {
-                    logger.LogDebug("Cached deployment state for resource {ResourceName} contains a removed Bicep parameter binding.", resource.Name);
+                    logger.LogDebug("Cached Bicep parameter bindings changed for resource {ResourceName}.", resource.Name);
                     return null;
                 }
 
-                if (inferLocation && parameters.ContainsKey(location))
-                {
-                    // Provisioning supplies location even when template rendering doesn't add a binding.
-                    parameters[location] = new JsonObject { ["value"] = scopedDeploymentLocation };
-                }
+                bindings = current;
             }
 
-            await SetParametersAsync(parameters, resource, executionContext, skipKnownValues: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+            // Replace values in the saved object's order so a change in binding order alone
+            // does not invalidate a previously deployed template.
+            await SetParametersAsync(parameters, resource, bindings, executionContext, skipKnownValues: deploymentContext is null, cancellationToken).ConfigureAwait(false);
+            if (scope is null && GetExistingResourceScope(resource) is not null)
+            {
+                scope = new JsonObject();
+            }
             if (scope is not null)
             {
                 await SetScopeAsync(scope, resource, executionContext, cancellationToken).ConfigureAwait(false);
@@ -193,10 +195,99 @@ internal static class BicepUtilities
 
             return GetChecksum(resource, parameters, scope);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (deploymentContext is null)
         {
             logger.LogDebug(ex, "Unable to compute current checksum for resource {ResourceName}.", resource.Name);
             return null;
+        }
+    }
+
+    private static bool TryReadCachedObject(JsonNode? field, out JsonObject? value)
+    {
+        value = null;
+        if (field is null)
+        {
+            return true;
+        }
+        if (field is not JsonValue cached || !cached.TryGetValue<string>(out var json))
+        {
+            return false;
+        }
+        if (string.IsNullOrEmpty(json))
+        {
+            return true;
+        }
+
+        try
+        {
+            // Deployment state stores the serialized object as a string, e.g.
+            // Parameters = "{\"location\":{\"value\":\"westus2\"}}".
+            value = JsonNode.Parse(json) as JsonObject;
+            return value is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Supplies the context-dependent bindings required by Bicep provisioning.
+    /// </summary>
+    internal static void PopulateWellKnownParameters(Dictionary<string, object?> bindings, bool hasLocationParameter, ProvisioningContext context)
+    {
+        static void ValidateUnknownPrincipalParameter(ProvisioningContext context)
+        {
+            // Published artifacts bind application principal parameters from their outer template
+            // because the application identity can differ from the deployment credential.
+            if (context.ExecutionContext.IsPublishMode)
+            {
+                throw new InvalidOperationException("An Azure principal parameter was not supplied a value. Ensure you are using an environment that supports role assignments, for example AddAzureContainerAppEnvironment.");
+            }
+        }
+
+        if (bindings.TryGetValue(AzureBicepResource.KnownParameters.PrincipalId, out var principalId) && principalId is null)
+        {
+            ValidateUnknownPrincipalParameter(context);
+            bindings[AzureBicepResource.KnownParameters.PrincipalId] = context.Principal.Id;
+        }
+
+        var hasUserPrincipalId = bindings.TryGetValue(AzureBicepResource.KnownParameters.UserPrincipalId, out var userPrincipalId);
+        if (hasUserPrincipalId && userPrincipalId is null)
+        {
+            // Direct deploy has no outer template. Bind the identity that performs data-plane operations.
+            bindings[AzureBicepResource.KnownParameters.UserPrincipalId] = context.Principal.Id;
+        }
+
+        if (bindings.TryGetValue(AzureBicepResource.KnownParameters.PrincipalName, out var principalName) && principalName is null)
+        {
+            ValidateUnknownPrincipalParameter(context);
+            bindings[AzureBicepResource.KnownParameters.PrincipalName] = context.Principal.Name;
+        }
+
+        if (bindings.TryGetValue(AzureBicepResource.KnownParameters.PrincipalType, out var principalType) && principalType is null)
+        {
+            if (hasUserPrincipalId && userPrincipalId is not null)
+            {
+                throw new InvalidOperationException(
+                    $"The Azure parameter '{AzureBicepResource.KnownParameters.PrincipalType}' must be supplied when " +
+                    $"'{AzureBicepResource.KnownParameters.UserPrincipalId}' is provided explicitly.");
+            }
+
+            if (!hasUserPrincipalId)
+            {
+                ValidateUnknownPrincipalParameter(context);
+            }
+
+            // Use the credential's principal type. Hardcoding "User" breaks role assignment
+            // when the AppHost runs under a service principal. See https://github.com/microsoft/aspire/issues/13933.
+            bindings[AzureBicepResource.KnownParameters.PrincipalType] = context.Principal.Type;
+        }
+
+        if (hasLocationParameter &&
+            (!bindings.TryGetValue(AzureBicepResource.KnownParameters.Location, out var location) || location is null))
+        {
+            bindings[AzureBicepResource.KnownParameters.Location] = context.Location.Name;
         }
     }
 

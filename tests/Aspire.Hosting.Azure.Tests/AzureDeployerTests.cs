@@ -83,6 +83,86 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FullDeployRefreshesChangedBindingsForLaterScopedReuse(bool removeOverride)
+    {
+        var state = CreateSavedAzureDeployment();
+        var arm = ProvisioningTestHelpers.CreateArmClientProvider(new Dictionary<string, object> { ["value"] = new { value = "output" } });
+        var original = await DeployAsync(scoped: false, previousBindings: true);
+        Assert.Contains(original.CompletedTasks, task => task.CompletionMessage == "Successfully provisioned **dependency**");
+        var before = await GetSavedBindingsAsync();
+        Assert.Equal(removeOverride ? """{"flavor":{"value":"custom"},"location":{"value":"westus2"}}""" :
+            """{"location":{"value":"westus2"}}""", before);
+
+        var scoped = await DeployAsync(scoped: true, previousBindings: false);
+        Assert.Equal(CompletionState.CompletedWithError, scoped.ResultCompletionState);
+        Assert.Contains(scoped.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
+            task.CompletionMessage?.Contains(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage, StringComparison.Ordinal) == true);
+        Assert.Equal(before, await GetSavedBindingsAsync());
+
+        var full = await DeployAsync(scoped: false, previousBindings: false);
+        Assert.Contains(full.CompletedTasks, task => task.CompletionMessage == "Successfully provisioned **dependency**");
+        var updated = JsonNode.Parse(await GetSavedBindingsAsync())!.AsObject();
+        if (removeOverride)
+        {
+            Assert.Equal("""{"location":{"value":"westus2"}}""", updated.ToJsonString());
+        }
+        else
+        {
+            Assert.Collection(updated,
+                binding =>
+                {
+                    Assert.Equal("userPrincipalId", binding.Key);
+                    Assert.Equal("11111111-2222-3333-4444-555555555555", binding.Value!["value"]!.GetValue<string>());
+                },
+                binding =>
+                {
+                    Assert.Equal("location", binding.Key);
+                    Assert.Equal("westus2", binding.Value!["value"]!.GetValue<string>());
+                });
+        }
+
+        var recovered = await DeployAsync(scoped: true, previousBindings: false);
+        Assert.Contains(recovered.CompletedTasks, task => task.CompletionMessage == "Using existing deployment for **dependency**");
+
+        async Task<string> GetSavedBindingsAsync()
+        {
+            var deployment = await state.AcquireSectionAsync("Azure:Deployments:dependency", TestContext.Current.CancellationToken);
+            return deployment.Data[BicepUtilities.DeploymentStateParametersKey]!.GetValue<string>();
+        }
+
+        async Task<TestPipelineActivityReporter> DeployAsync(bool scoped, bool previousBindings)
+        {
+            using var builder = scoped ? CreateScopedBuilder() :
+                TestDistributedApplicationBuilder.Create(testOutputHelper, "--operation", "publish", "--step", "deploy");
+            var reporter = new TestPipelineActivityReporter(testOutputHelper);
+            ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: arm, deploymentStateManager: state);
+            var dependency = builder.AddBicepTemplateString("dependency", """
+                param flavor string = 'default'
+                param location string
+                param userPrincipalId string = ''
+                output value string = flavor
+                """);
+            if (removeOverride && previousBindings)
+            {
+                dependency.WithParameter("flavor", "custom");
+            }
+            if (!removeOverride && !previousBindings)
+            {
+                dependency.WithParameter(AzureBicepResource.KnownParameters.UserPrincipalId);
+            }
+            builder.AddBicepTemplateString("selected", "param location string\nparam value string\noutput result string = value")
+                .WithParameter("value", dependency.GetOutput("value"))
+                .WithSlices(builder.AddSlice("catalog"));
+
+            using var app = builder.Build();
+            await app.RunAsync().DefaultTimeout();
+            return reporter;
+        }
+    }
+
+    [Theory]
     [InlineData("module storage './storage.bicep' = {\n  name: 'storage'\n}\noutput value string = 'test'")]
     [InlineData("module\tstorage\n'./storage.bicep' = {\n  name: 'storage'\n}\noutput value string = 'test'")]
     [InlineData("module/* storage */storage './storage.bicep' = {\n  name: 'storage'\n}\noutput value string = 'test'")]
@@ -2021,7 +2101,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         public Func<AzureBicepResource, bool> CanReuse { get; init; } = _ => true;
         public ConcurrentQueue<string> ProvisionedResources { get; } = new();
 
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
         {
             return Task.FromResult(CanReuse(resource));
         }
@@ -2052,7 +2132,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
     private sealed class FailingBicepProvisioner : IBicepProvisioner
     {
-        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+        public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
         {
             return Task.FromResult(false);
         }

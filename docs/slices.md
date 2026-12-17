@@ -128,7 +128,8 @@ aspire deploy --slice catalog
 Only the selected apps deploy. Infrastructure outside the slice can be reused when
 its saved deployment state is unchanged. Run a full `aspire deploy` first, and
 again whenever shared infrastructure or the Azure deployment scope changes.
-This includes removing a Bicep parameter override to use the template default.
+Full deploy refreshes the saved Bicep bindings, including when you remove a
+parameter override to use the template default.
 
 If a scoped deploy would skip an app-wide pipeline step required by `Deploy`,
 it stops and names the step. Run a full `aspire deploy` instead. App-wide steps

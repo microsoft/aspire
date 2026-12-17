@@ -4153,7 +4153,7 @@ internal sealed class AzureProvisioningController(
                         cancellationToken).ConfigureAwait(false);
                 }
 
-                if (await bicepProvisioner.ConfigureResourceAsync(bicepResource, scopedDeploymentLocation: null, cancellationToken).ConfigureAwait(false))
+                if (await bicepProvisioner.ConfigureResourceAsync(bicepResource, deploymentContext: null, cancellationToken).ConfigureAwait(false))
                 {
                     // ConfigureResourceAsync returns true when existing local configuration is enough
                     // to satisfy the resource. Complete the TCS and publish connection-string events

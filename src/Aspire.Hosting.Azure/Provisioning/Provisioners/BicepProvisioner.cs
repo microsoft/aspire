@@ -46,7 +46,7 @@ internal sealed class BicepProvisioner(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     /// <inheritdoc />
-    public async Task<bool> ConfigureResourceAsync(AzureBicepResource resource, string? scopedDeploymentLocation, CancellationToken cancellationToken)
+    public async Task<bool> ConfigureResourceAsync(AzureBicepResource resource, ProvisioningContext? deploymentContext, CancellationToken cancellationToken)
     {
         var stateSection = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}", cancellationToken).ConfigureAwait(false);
         if (stateSection.Data.Count == 0)
@@ -61,7 +61,7 @@ internal sealed class BicepProvisioner(
             return false;
         }
 
-        var currentCheckSum = await BicepUtilities.GetCurrentChecksumAsync(resource, stateSection, executionContext, logger, scopedDeploymentLocation, cancellationToken).ConfigureAwait(false);
+        var currentCheckSum = await BicepUtilities.GetCurrentChecksumAsync(resource, stateSection, executionContext, logger, deploymentContext, cancellationToken).ConfigureAwait(false);
         var configCheckSum = stateSection.Data[BicepUtilities.DeploymentStateChecksumKey]?.GetValue<string>();
 
         if (string.IsNullOrEmpty(configCheckSum))
@@ -383,7 +383,7 @@ internal sealed class BicepProvisioner(
             provisioningState: null);
         await deploymentStateManager.SaveSectionAsync(stateSection, cancellationToken).ConfigureAwait(false);
 
-        return await ConfigureResourceAsync(resource, scopedDeploymentLocation: null, cancellationToken).ConfigureAwait(false);
+        return await ConfigureResourceAsync(resource, deploymentContext: null, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<bool> TryApplyTerminalReconciledDeploymentStateAsync(
@@ -552,7 +552,7 @@ internal sealed class BicepProvisioner(
 
         // GetBicepTemplateFile may have added new well-known parameters, so we need
         // to populate them only after calling GetBicepTemplateFile.
-        PopulateWellKnownParameters(resource, context);
+        BicepUtilities.PopulateWellKnownParameters(resource.Parameters, resource.HasLocationParameter, context);
 
         await notificationService.PublishUpdateAsync(resource, state =>
         {
@@ -1376,80 +1376,6 @@ internal sealed class BicepProvisioner(
             var secret = await client.GetSecretAsync(secretRef.SecretName, cancellationToken: ct).ConfigureAwait(false);
             return secret.Value.Value;
         };
-    }
-
-    private static void PopulateWellKnownParameters(AzureBicepResource resource, ProvisioningContext context)
-    {
-        static void ValidateUnknownPrincipalParameter(ProvisioningContext context)
-        {
-            // Application principal parameters can only be populated in run mode. Published artifacts
-            // bind them from their outer template because the application identity can differ from the
-            // credential applying the deployment.
-
-            // We assume that the BicepProvisioner only runs in publish mode during `aspire deploy` operations
-            // and not from azd. azd fills in principal parameters during its deployment process with a managed
-            // identity it creates. The deployment-principal parameters are the exception: direct `aspire deploy`
-            // intentionally binds them from the current credential because that identity performs subsequent
-            // data-plane operations.
-            if (context.ExecutionContext.IsPublishMode)
-            {
-                throw new InvalidOperationException("An Azure principal parameter was not supplied a value. Ensure you are using an environment that supports role assignments, for example AddAzureContainerAppEnvironment.");
-            }
-        }
-
-        if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalId, out var principalId) && principalId is null)
-        {
-            ValidateUnknownPrincipalParameter(context);
-
-            resource.Parameters[AzureBicepResource.KnownParameters.PrincipalId] = context.Principal.Id;
-        }
-
-        var hasUserPrincipalId = resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.UserPrincipalId, out var userPrincipalId);
-        var populatedUserPrincipalId = false;
-        if (hasUserPrincipalId && userPrincipalId is null)
-        {
-            // Published artifacts bind this deployment-principal parameter from the outer
-            // main.bicep template. Direct `aspire deploy` has no outer template, so use the
-            // authenticated principal that performs the data-plane deployment.
-            resource.Parameters[AzureBicepResource.KnownParameters.UserPrincipalId] = context.Principal.Id;
-            populatedUserPrincipalId = true;
-        }
-
-        if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalName, out var principalName) && principalName is null)
-        {
-            ValidateUnknownPrincipalParameter(context);
-
-            resource.Parameters[AzureBicepResource.KnownParameters.PrincipalName] = context.Principal.Name;
-        }
-
-        if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalType, out var principalType) && principalType is null)
-        {
-            if (hasUserPrincipalId && !populatedUserPrincipalId)
-            {
-                throw new InvalidOperationException(
-                    $"The Azure parameter '{AzureBicepResource.KnownParameters.PrincipalType}' must be supplied when " +
-                    $"'{AzureBicepResource.KnownParameters.UserPrincipalId}' is provided explicitly.");
-            }
-
-            if (!hasUserPrincipalId)
-            {
-                ValidateUnknownPrincipalParameter(context);
-            }
-
-            // Use the principal type detected from the credential's access token (the `idtyp`
-            // claim) instead of hardcoding "User". A hardcoded "User" caused the role-assignment
-            // `-roles` deployments synthesized by AzureResourcePreparer to fail with
-            // `UnmatchedPrincipalType` / `PrincipalNotFound` whenever the AppHost ran under a
-            // service-principal / federated-workload-identity credential (CI, CD, deploy bots).
-            // See https://github.com/microsoft/aspire/issues/13933.
-            resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType] = context.Principal.Type;
-        }
-
-        if (resource.HasLocationParameter &&
-            (!resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.Location, out var location) || location is null))
-        {
-            resource.Parameters[AzureBicepResource.KnownParameters.Location] = context.Location.Name;
-        }
     }
 
     public static string GetDeploymentUrl(ResourceIdentifier deploymentId) =>
