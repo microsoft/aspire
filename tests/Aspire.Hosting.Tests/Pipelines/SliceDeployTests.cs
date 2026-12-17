@@ -203,6 +203,58 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task DeployDoesNotSilentlyOmitAppWideSteps(bool scoped, bool dependsOnAppWideStep)
+    {
+        using var builder = scoped
+            ? CreateScopedBuilder()
+            : TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: WellKnownPipelineSteps.Deploy);
+        if (!scoped)
+        {
+            builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
+        }
+
+        var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        var appWideRuns = 0;
+        var selectedRuns = 0;
+        pipeline.AddStep("record-deployment", _ =>
+        {
+            appWideRuns++;
+            return Task.CompletedTask;
+        }, requiredBy: WellKnownPipelineSteps.Deploy);
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "selected-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
+            Resource = selected,
+            DependsOnSteps = dependsOnAppWideStep ? ["record-deployment"] : [],
+            Action = _ =>
+            {
+                selectedRuns++;
+                return Task.CompletedTask;
+            }
+        });
+
+        if (scoped && !dependsOnAppWideStep)
+        {
+            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(CreateContext(app)));
+            Assert.Equal("Deploying slice 'catalog' would skip app-wide pipeline step 'record-deployment'. Run a full 'aspire deploy'.", exception.Message);
+            Assert.Equal(0, appWideRuns);
+            Assert.Equal(0, selectedRuns);
+        }
+        else
+        {
+            await pipeline.ExecuteAsync(CreateContext(app));
+            Assert.Equal(1, appWideRuns);
+            Assert.Equal(1, selectedRuns);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task DeployInitializesParametersForTheExecutionScope(bool scoped)

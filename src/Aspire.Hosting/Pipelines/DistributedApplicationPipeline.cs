@@ -826,6 +826,22 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         }
 
         var steps = ComputeTransitiveDependencies(seeds, allStepsByName);
+        if (deployStep is not null)
+        {
+            // Deploy can have app-wide dependencies that don't belong to a resource. Don't
+            // skip those silently or run them without a dependency from the scoped graph.
+            var scopedStepNames = steps.Select(step => step.Name).ToHashSet(StringComparer.Ordinal);
+            var omittedAppWideSteps = deployStep.DependsOnSteps
+                .Where(name => !scopedStepNames.Contains(name) && allStepsByName[name].Resource is null)
+                .ToArray();
+            if (omittedAppWideSteps.Length > 0)
+            {
+                var stepLabel = omittedAppWideSteps.Length == 1 ? "step" : "steps";
+                var names = string.Join(", ", omittedAppWideSteps.Select(name => $"'{name}'"));
+                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} would skip app-wide pipeline {stepLabel} {names}. Run a full 'aspire deploy'.");
+            }
+        }
+
         ValidateSliceSteps(steps, model, slice, preparing: false);
         return GetTopologicalOrder(steps);
     }
