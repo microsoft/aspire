@@ -191,15 +191,9 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         Debug.Assert(InstrumentViewModel.MatchedDimensions != null);
         Debug.Assert(InstrumentViewModel.Instrument != null);
 
-        // The unit is the legend name. Dimensionless instruments (unit "1") resolve to no text, so use the
-        // localized "Value" instead of letting the chart fall back to English.
         var unit = !InstrumentViewModel.ShowCount
-            ? GetDisplayedUnit(InstrumentViewModel.Instrument)
+            ? InstrumentUnitResolver.ResolveSeriesName(InstrumentViewModel.Instrument, Loc)
             : Loc[nameof(ControlsStrings.PlotlyChartCount)];
-        if (unit.Length == 0)
-        {
-            unit = Loc[nameof(ControlsStrings.PlotlyChartValue)];
-        }
 
         var showChangePerInterval = ChartDataCalculator.IsMonotonicCounter(InstrumentViewModel.Instrument) && !InstrumentViewModel.ShowRunningTotal;
         if (showChangePerInterval)
@@ -339,11 +333,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         isTimeFrozen = false;
         // Compensate for delay in receiving metrics from services.
         return TimeProvider.GetUtcNow().Subtract(TimeSpan.FromSeconds(1));
-    }
-
-    private string GetDisplayedUnit(OtlpInstrumentSummary instrument)
-    {
-        return InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: true, pluralize: true);
     }
 
     protected abstract Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken);

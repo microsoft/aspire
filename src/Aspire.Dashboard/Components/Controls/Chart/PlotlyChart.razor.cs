@@ -76,15 +76,14 @@ public partial class PlotlyChart : ChartBase
             var is24Hour = BrowserTimeProvider.Is24HourFormat(TimeProvider.ResolvedTimeFormat);
             // Plotly uses d3-time-format https://d3js.org/d3-time-format
             var time = is24Hour ? "%H:%M:%S" : "%-I:%M:%S %p";
-            var formatInfo = DateTimeFormatInfo.CurrentInfo;
+            var formatInfo = GetGregorianFormatInfo(CultureInfo.CurrentCulture);
             var userLocale = new PlotlyUserLocale
             {
                 Periods = [formatInfo.AMDesignator, formatInfo.PMDesignator],
                 Time = time,
                 Days = [.. formatInfo.DayNames],
                 ShortDays = [.. formatInfo.AbbreviatedDayNames],
-                // .NET month name arrays have a 13th entry for 13-month calendars, which is empty for Gregorian calendars.
-                // Plotly expects exactly 12 names.
+                // .NET month name arrays have a 13th entry, which is empty for Gregorian calendars. Plotly expects exactly 12 names.
                 Months = [.. formatInfo.MonthNames.Take(12)],
                 ShortMonths = [.. formatInfo.AbbreviatedMonthNames.Take(12)],
                 Decimal = NumberFormatInfo.CurrentInfo.NumberDecimalSeparator,
@@ -219,6 +218,27 @@ public partial class PlotlyChart : ChartBase
     /// <summary>
     /// Handle user clicking on a trace point in the browser.
     /// </summary>
+
+    // Plotly formats JavaScript dates, which are always Gregorian. Some cultures default to another calendar.
+    // For example, ar-SA uses Umm al-Qura, where the first month is "محرم", so take names from the culture's
+    // Gregorian calendar when it has one.
+    internal static DateTimeFormatInfo GetGregorianFormatInfo(CultureInfo culture)
+    {
+        if (culture.Calendar is GregorianCalendar)
+        {
+            return culture.DateTimeFormat;
+        }
+
+        var gregorian = culture.OptionalCalendars.OfType<GregorianCalendar>().FirstOrDefault();
+        if (gregorian is null)
+        {
+            return culture.DateTimeFormat;
+        }
+
+        var formatInfo = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
+        formatInfo.Calendar = gregorian;
+        return formatInfo;
+    }
     private sealed class ChartInterop
     {
         private readonly PlotlyChart _plotlyChart;

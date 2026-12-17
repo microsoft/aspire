@@ -1,7 +1,6 @@
 ﻿@using Aspire.Dashboard.Configuration
 @using Microsoft.Extensions.Options
 @inject IOptionsMonitor<DashboardOptions> DashboardOptions
-@inject IStringLocalizer<Resources.ClientScripts> ClientScriptsLoc
 
 <!DOCTYPE html>
 <html lang="@GlobalizationHelpers.GetHtmlLanguageName(System.Globalization.CultureInfo.CurrentUICulture)">
@@ -29,8 +28,7 @@
     <HeadOutlet @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
 </head>
 
-@* data-copy-failed is the default text app.js shows when a copy button can't write to the clipboard. *@
-<body data-copy-failed="@ClientScriptsLoc[nameof(Resources.ClientScripts.ClipboardCopyFailed)]">
+<body>
     <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
     @* Shared controls show tooltips through data-tooltip, which this provider displays. It's here rather than in a
        layout so the pages of both experiences, and every layout, get it. *@

@@ -58,7 +58,7 @@ public partial class DashboardFluentLocalizerTests
         var localizer = scope.ServiceProvider.GetRequiredService<IFluentLocalizer>();
 
         Assert.IsType<DashboardFluentLocalizer>(localizer);
-        Assert.Equal("Page 2 of 7", localizer[LanguageResource.Paginator_Status, 2, 7]);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, FluentComponents.Paginator_Status, 2, 7), localizer[LanguageResource.Paginator_Status, 2, 7]);
     }
 
     private static Dictionary<string, string> GetNeutralStrings(ResourceManager resourceManager)

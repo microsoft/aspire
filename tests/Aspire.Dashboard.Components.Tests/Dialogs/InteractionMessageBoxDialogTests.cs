@@ -147,7 +147,7 @@ public sealed class InteractionMessageBoxDialogTests : DashboardTestContext
         dialogService = new DashboardDialogService(
             testDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
-            new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>()),
             Services.GetRequiredService<DimensionManager>());
         return () => cut ?? throw new InvalidOperationException("The dialog was not rendered.");
     }

@@ -44,7 +44,7 @@ internal static class InteractionsSetupHelpers
         dialogService = new DashboardDialogService(
             testDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
-            new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>()),
             context.Services.GetRequiredService<DimensionManager>());
         return () => cut ?? throw new InvalidOperationException("The dialog was not rendered.");
     }

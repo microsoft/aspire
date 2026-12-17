@@ -287,11 +287,11 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
                 return;
             }
             if (copyStatus) {
-                copyStatus.textContent = button.getAttribute('data-copyfailed') || document.body.dataset.copyFailed || '';
+                copyStatus.textContent = button.getAttribute('data-copyfailed') ?? '';
             }
             if (tooltipDiv) {
-                // App.razor renders the localized default on <body> so copy buttons don't each need it.
-                tooltipDiv.innerText = button.getAttribute('data-copyfailed') || document.body.dataset.copyFailed || '';
+                // The localized text comes from the button. There's no English fallback.
+                tooltipDiv.innerText = button.getAttribute('data-copyfailed') ?? '';
             } else {
                 console.warn("Dashboard clipboard copy failed.", error);
             }

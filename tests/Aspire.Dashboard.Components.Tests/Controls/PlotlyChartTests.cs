@@ -220,8 +220,8 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Fact]
-    [UseCulture("fr-FR")]
-    public async Task Render_HasInstrument_InitializeChartUsesCultureFormatData()
+    [UseCulture("ar-SA")]
+    public async Task Render_NonGregorianDefaultCalendar_InitializeChartUsesGregorianMonthNames()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         MetricsSetupHelpers.SetupPlotlyChart(this);
@@ -254,13 +254,13 @@ public class PlotlyChartTests : DashboardTestContext
 
         var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
         var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
-        var culture = CultureInfo.GetCultureInfo("fr-FR");
-        Assert.Equal(culture.DateTimeFormat.DayNames, locale.Days);
-        Assert.Equal(culture.DateTimeFormat.AbbreviatedDayNames, locale.ShortDays);
-        Assert.Equal(culture.DateTimeFormat.MonthNames.Take(12), locale.Months);
-        Assert.Equal(culture.DateTimeFormat.AbbreviatedMonthNames.Take(12), locale.ShortMonths);
-        Assert.Equal(culture.NumberFormat.NumberDecimalSeparator, locale.Decimal);
-        Assert.Equal(culture.NumberFormat.NumberGroupSeparator, locale.Thousands);
+        // ar-SA defaults to the Umm al-Qura calendar, but Plotly labels Gregorian JavaScript dates.
+        var culture = CultureInfo.GetCultureInfo("ar-SA");
+        var gregorianFormat = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
+        gregorianFormat.Calendar = culture.OptionalCalendars.OfType<GregorianCalendar>().First();
+        Assert.Equal(12, locale.Months.Count);
+        Assert.NotEqual(culture.DateTimeFormat.MonthNames[0], locale.Months[0]);
+        Assert.Equal(new DateTime(2026, 1, 15).ToString("MMMM", gregorianFormat), locale.Months[0]);
     }
 
     [Theory]

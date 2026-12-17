@@ -36,7 +36,7 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         _dialogService = new DashboardDialogService(
             new TestDialogService(),
             new TestStringLocalizer<Dialogs>(),
-            new TestStringLocalizer<FluentComponents>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<FluentComponents>()),
             dimensionManager);
     }
 
