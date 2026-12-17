@@ -153,6 +153,22 @@ public class DashboardDialogServiceTests
         await reference.CloseAsync();
     }
 
+    [Fact]
+    public async Task ShowConfirmation_UsesDashboardTextForFluentDefaults()
+    {
+        var dialogService = CreateDialogService(out var innerDialogService);
+
+        var confirmationTask = dialogService.ShowConfirmationAsync("Restart the resource?");
+        var instance = Assert.IsType<DialogInstance>(innerDialogService.LastInstance);
+
+        Assert.Equal("Localized:MessageBox_Confirmation", instance.Options.Header.Title);
+        Assert.Equal("Localized:MessageBox_ButtonYes", instance.Options.Footer.PrimaryAction.Label);
+        Assert.Equal("Localized:MessageBox_ButtonNo", instance.Options.Footer.SecondaryAction.Label);
+
+        await instance.CloseAsync(DialogResult.Cancel());
+        await confirmationTask.DefaultTimeout();
+    }
+
     private static DashboardDialogService CreateDialogService(out TestDialogService innerDialogService)
     {
         innerDialogService = new TestDialogService();
@@ -162,6 +178,7 @@ public class DashboardDialogServiceTests
         return new DashboardDialogService(
             innerDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
+            new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>(),
             dimensionManager);
     }
 }

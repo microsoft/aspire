@@ -76,10 +76,19 @@ public partial class PlotlyChart : ChartBase
             var is24Hour = BrowserTimeProvider.Is24HourFormat(TimeProvider.ResolvedTimeFormat);
             // Plotly uses d3-time-format https://d3js.org/d3-time-format
             var time = is24Hour ? "%H:%M:%S" : "%-I:%M:%S %p";
+            var formatInfo = DateTimeFormatInfo.CurrentInfo;
             var userLocale = new PlotlyUserLocale
             {
-                Periods = [DateTimeFormatInfo.CurrentInfo.AMDesignator, DateTimeFormatInfo.CurrentInfo.PMDesignator],
-                Time = time
+                Periods = [formatInfo.AMDesignator, formatInfo.PMDesignator],
+                Time = time,
+                Days = [.. formatInfo.DayNames],
+                ShortDays = [.. formatInfo.AbbreviatedDayNames],
+                // .NET month name arrays have a 13th entry for 13-month calendars, which is empty for Gregorian calendars.
+                // Plotly expects exactly 12 names.
+                Months = [.. formatInfo.MonthNames.Take(12)],
+                ShortMonths = [.. formatInfo.AbbreviatedMonthNames.Take(12)],
+                Decimal = NumberFormatInfo.CurrentInfo.NumberDecimalSeparator,
+                Thousands = NumberFormatInfo.CurrentInfo.NumberGroupSeparator
             };
 
             _chartInteropReference?.Dispose();

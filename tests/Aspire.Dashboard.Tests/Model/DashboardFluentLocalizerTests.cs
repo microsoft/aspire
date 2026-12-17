@@ -1,0 +1,76 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections;
+using System.Globalization;
+using System.Resources;
+using System.Text.RegularExpressions;
+using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Resources;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.FluentUI.AspNetCore.Components.Localization;
+using Xunit;
+
+namespace Aspire.Dashboard.Tests.Model;
+
+public partial class DashboardFluentLocalizerTests
+{
+    // Fluent UI's own test string. No component renders it.
+    private const string FluentTestKey = "Fake_Hello";
+
+    [Fact]
+    public void FluentComponentsResources_MatchFluentLibraryKeys()
+    {
+        // A Fluent UI upgrade can add, remove, or change text. When it does, update FluentComponents.resx
+        // so every built-in label goes to translators. Without an entry, the label renders in English.
+        var fluentStrings = GetNeutralStrings(LanguageResource.ResourceManager);
+        fluentStrings.Remove(FluentTestKey);
+        var dashboardStrings = GetNeutralStrings(FluentComponents.ResourceManager);
+
+        Assert.Equal(fluentStrings.Keys.Order(StringComparer.Ordinal), dashboardStrings.Keys.Order(StringComparer.Ordinal));
+        foreach (var (key, fluentValue) in fluentStrings)
+        {
+            Assert.True(
+                GetPlaceholders(fluentValue).SetEquals(GetPlaceholders(dashboardStrings[key])),
+                $"{key} must use the same placeholders as Fluent UI's \"{fluentValue}\", but is \"{dashboardStrings[key]}\".");
+        }
+    }
+
+    [Fact]
+    public void Indexer_UsesDashboardResources()
+    {
+        var localizer = new DashboardFluentLocalizer(new TestStringLocalizer<FluentComponents>());
+
+        Assert.Equal("Localized:MessageBox_ButtonYes:", localizer[LanguageResource.MessageBox_ButtonYes]);
+        Assert.Equal("Localized:Paginator_Status:2+7", localizer[LanguageResource.Paginator_Status, 2, 7]);
+    }
+
+    [Fact]
+    public void AddDashboardFluentUIComponents_RegistersDashboardLocalizer()
+    {
+        using var serviceProvider = new ServiceCollection()
+            .AddLogging()
+            .AddDashboardFluentUIComponents()
+            .BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+
+        var localizer = scope.ServiceProvider.GetRequiredService<IFluentLocalizer>();
+
+        Assert.IsType<DashboardFluentLocalizer>(localizer);
+        Assert.Equal("Page 2 of 7", localizer[LanguageResource.Paginator_Status, 2, 7]);
+    }
+
+    private static Dictionary<string, string> GetNeutralStrings(ResourceManager resourceManager)
+    {
+        var resourceSet = resourceManager.GetResourceSet(CultureInfo.InvariantCulture, createIfNotExists: true, tryParents: false)
+            ?? throw new InvalidOperationException("Neutral resources not found.");
+
+        return resourceSet.Cast<DictionaryEntry>().ToDictionary(e => (string)e.Key, e => (string)e.Value!, StringComparer.Ordinal);
+    }
+
+    private static HashSet<string> GetPlaceholders(string value) => PlaceholderRegex().Matches(value).Select(m => m.Groups[1].Value).ToHashSet();
+
+    [GeneratedRegex(@"\{(\d+)[^}]*\}")]
+    private static partial Regex PlaceholderRegex();
+}

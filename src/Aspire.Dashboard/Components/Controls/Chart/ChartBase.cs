@@ -183,21 +183,23 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     private string FormatTooltip(string name, double yValue, DateTimeOffset xValue)
     {
-        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{HttpUtility.HtmlEncode(name)}: {FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture)}<br />Time: {FormatHelpers.FormatTime(TimeProvider, xValue)}";
+        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{HttpUtility.HtmlEncode(name)}: {FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture)}<br />{HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.PlotlyChartTime)])}: {FormatHelpers.FormatTime(TimeProvider, xValue)}";
     }
 
     private async Task UpdateChartAsync(bool tickUpdate, DateTimeOffset inProgressDataTime)
     {
-        // Unit comes from the instrument and they're not localized.
-        // The hardcoded "Count" label isn't localized for consistency.
-        const string CountUnit = "Count";
-
         Debug.Assert(InstrumentViewModel.MatchedDimensions != null);
         Debug.Assert(InstrumentViewModel.Instrument != null);
 
+        // The unit is the legend name. Dimensionless instruments (unit "1") resolve to no text, so use the
+        // localized "Value" instead of letting the chart fall back to English.
         var unit = !InstrumentViewModel.ShowCount
             ? GetDisplayedUnit(InstrumentViewModel.Instrument)
-            : CountUnit;
+            : Loc[nameof(ControlsStrings.PlotlyChartCount)];
+        if (unit.Length == 0)
+        {
+            unit = Loc[nameof(ControlsStrings.PlotlyChartValue)];
+        }
 
         var showChangePerInterval = ChartDataCalculator.IsMonotonicCounter(InstrumentViewModel.Instrument) && !InstrumentViewModel.ShowRunningTotal;
         if (showChangePerInterval)

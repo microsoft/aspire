@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
@@ -8,8 +9,10 @@ using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
+using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Metrics.V1;
 using Xunit;
@@ -174,6 +177,90 @@ public class PlotlyChartTests : DashboardTestContext
                 });
                 Assert.Equal(expectedPlotlyTimeFormat, Assert.IsType<PlotlyUserLocale>(i.Arguments[5]).Time);
             });
+    }
+
+    [Fact]
+    public async Task Render_DimensionlessInstrument_UsesLocalizedValueLegend()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+        // The real resolver gives "1" no display text, which is the case being tested.
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var instrumentSummary = new OtlpInstrumentSummary
+        {
+            Name = "Name",
+            // OpenTelemetry's unit for dimensionless values. It has no display text.
+            Unit = "1",
+            Description = "Description",
+            Parent = new OtlpScope("Parent-Name", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+
+        var model = new InstrumentViewModel();
+        var dimension = new DimensionScope(capacity: 100, []);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+
+        Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
+        Assert.Equal(ControlsStrings.PlotlyChartValue, trace.Name);
+    }
+
+    [Fact]
+    [UseCulture("fr-FR")]
+    public async Task Render_HasInstrument_InitializeChartUsesCultureFormatData()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var instrumentSummary = new OtlpInstrumentSummary
+        {
+            Name = "Name",
+            Unit = "Unit",
+            Description = "Description",
+            Parent = new OtlpScope("Parent-Name", string.Empty, []),
+            Type = OtlpInstrumentType.Sum,
+            AggregationTemporality = OtlpAggregationTemporality.Cumulative,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+
+        var model = new InstrumentViewModel();
+        var dimension = new DimensionScope(capacity: 100, []);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+
+        Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
+        var culture = CultureInfo.GetCultureInfo("fr-FR");
+        Assert.Equal(culture.DateTimeFormat.DayNames, locale.Days);
+        Assert.Equal(culture.DateTimeFormat.AbbreviatedDayNames, locale.ShortDays);
+        Assert.Equal(culture.DateTimeFormat.MonthNames.Take(12), locale.Months);
+        Assert.Equal(culture.DateTimeFormat.AbbreviatedMonthNames.Take(12), locale.ShortMonths);
+        Assert.Equal(culture.NumberFormat.NumberDecimalSeparator, locale.Decimal);
+        Assert.Equal(culture.NumberFormat.NumberGroupSeparator, locale.Thousands);
     }
 
     [Theory]

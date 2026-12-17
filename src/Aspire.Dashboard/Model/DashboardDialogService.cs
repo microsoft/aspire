@@ -18,6 +18,7 @@ namespace Aspire.Dashboard.Model;
 public sealed class DashboardDialogService(
     IDialogService dialogService,
     IStringLocalizer<Dialogs> dialogsLoc,
+    IStringLocalizer<FluentComponents> fluentLoc,
     DimensionManager dimensionManager)
 {
     private readonly AsyncLock _confirmationLock = new();
@@ -113,7 +114,11 @@ public sealed class DashboardDialogService(
             return DialogResult.Cancel();
         }
 
-        return await dialogService.ShowConfirmationAsync(message).ConfigureAwait(false);
+        return await dialogService.ShowConfirmationAsync(
+            message,
+            title: fluentLoc[nameof(FluentComponents.MessageBox_Confirmation)],
+            primaryButton: fluentLoc[nameof(FluentComponents.MessageBox_ButtonYes)],
+            secondaryButton: fluentLoc[nameof(FluentComponents.MessageBox_ButtonNo)]).ConfigureAwait(false);
     }
 
     internal void CancelPendingConfirmations()

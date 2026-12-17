@@ -287,10 +287,11 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
                 return;
             }
             if (copyStatus) {
-                copyStatus.textContent = button.getAttribute('data-copyfailed');
+                copyStatus.textContent = button.getAttribute('data-copyfailed') || document.body.dataset.copyFailed || '';
             }
             if (tooltipDiv) {
-                tooltipDiv.innerText = button.getAttribute('data-copyfailed') || 'Could not access clipboard';
+                // App.razor renders the localized default on <body> so copy buttons don't each need it.
+                tooltipDiv.innerText = button.getAttribute('data-copyfailed') || document.body.dataset.copyFailed || '';
             } else {
                 console.warn("Dashboard clipboard copy failed.", error);
             }

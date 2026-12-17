@@ -698,6 +698,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Services.AddSingleton<DashboardDialogService>(services => new DashboardDialogService(
             testDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
+            new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>(),
             services.GetRequiredService<DimensionManager>()));
         dialogService = Services.GetRequiredService<DashboardDialogService>();
         return () => cut ?? throw new InvalidOperationException("The dialog was not rendered.");
