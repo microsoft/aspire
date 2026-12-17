@@ -12,7 +12,9 @@ using Aspire.Cli.Layout;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -134,6 +136,63 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal("api", line.ResourceName);
         Assert.Equal("captured", line.Content);
         Assert.False(line.IsError);
+    }
+
+    [Fact]
+    public async Task HistoricalCommandsMatchCanonicalAndLiteralAppHostPaths()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.CreateDirectory("retained-data").FullName;
+        var appHostDirectory = workspace.CreateDirectory("app");
+        var linkDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "app-alias");
+        var appHostPath = Path.Combine(appHostDirectory.FullName, "apphost.cs");
+        await File.WriteAllTextAsync(appHostPath, "");
+        TestSymlinkHelper.TryCreateSymlink(linkDirectory, appHostDirectory.FullName);
+        var aliasPath = Path.Combine(linkDirectory, "apphost.cs");
+        WriteRun(root, "before", PathNormalizer.ResolveToFilesystemPath(appHostPath));
+        WriteRun(root, "legacy", aliasPath);
+        WriteRun(root, "unrelated", Path.Combine(workspace.WorkspaceRoot.FullName, "other", "apphost.cs"));
+
+        var interaction = new TestInteractionService();
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("historical", new TestAppHostAuxiliaryBackchannel
+        {
+            DashboardInfoResponse = new GetDashboardInfoResponse
+            {
+                ApiBaseUrl = "http://localhost:18888",
+                ApiToken = "key",
+                DashboardUrls = ["http://localhost:18888"],
+                DataDirectory = root
+            }
+        });
+        using var handler = new MockHttpMessageHandler(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.RequestUri!.AbsolutePath switch
+            {
+                "/api/telemetry/runs/before" => """{"runId":"before"}""",
+                "/api/telemetry/console-logs" => """{"logs":[{"resourceName":"api","content":"captured","isError":false}]}""",
+                _ => throw new InvalidOperationException($"Unexpected request: {request.RequestUri}")
+            }, Encoding.UTF8, "application/json")
+        });
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+        });
+        services.AddSingleton<IHttpClientFactory>(new MockHttpClientFactory(handler));
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var catalog = command.Parse(["runs", "--data-directory", root, "--apphost", aliasPath, "--format", "json"]);
+        Assert.Equal(CliExitCodes.Success, await catalog.InvokeAsync().DefaultTimeout());
+        var runs = JsonSerializer.Deserialize(Assert.Single(interaction.DisplayedRawText).Text, RunsCommandJsonContext.Default.DashboardRunInfoArray);
+        Assert.Equal(["before", "legacy"], runs!.Select(r => r.RunId));
+
+        interaction.DisplayedRawText.Clear();
+        var logs = command.Parse(["logs", "--run-id", "before", "--data-directory", root, "--apphost", aliasPath, "--format", "json"]);
+        Assert.Equal(CliExitCodes.Success, await logs.InvokeAsync().DefaultTimeout());
+        var output = JsonSerializer.Deserialize(Assert.Single(interaction.DisplayedRawText).Text, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.Equal("captured", Assert.Single(output!.Logs).Content);
     }
 
     [Theory]

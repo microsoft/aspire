@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -53,7 +54,7 @@ internal sealed class RunsCommand : BaseCommand
             var appHost = parseResult.GetValue(s_appHostOption);
             var appHostPath = appHost is null ? null : Path.GetFullPath(appHost, workingDirectory);
             var dataDirectory = DashboardHistoryResolver.ResolveDataDirectory(parseResult.GetValue(s_dataDirectoryOption), workingDirectory, _environment);
-            var runs = DashboardRunHistory.ReadRuns(dataDirectory, appHostPath).ToArray();
+            var runs = DashboardRunHistory.ReadRuns(dataDirectory, appHostPath, PathNormalizer.ResolveToFilesystemPath).ToArray();
             if (parseResult.GetValue(s_formatOption) == OutputFormat.Json)
             {
                 InteractionService.DisplayRawText(
