@@ -49,6 +49,11 @@ internal sealed class StartCommand : BaseCommand
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (AppHostLauncher.HasMissingSliceValue(parseResult, AppHostLauncher.s_sliceOption))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, SharedCommandStrings.InvalidSliceName);
+        }
+
         var passedAppHostProjectFile = parseResult.GetValue(AppHostLauncher.s_appHostOption);
         var format = parseResult.GetValue(AppHostLauncher.s_formatOption);
         var explicitIsolated = AppHostLauncher.GetExplicitIsolated(parseResult);
