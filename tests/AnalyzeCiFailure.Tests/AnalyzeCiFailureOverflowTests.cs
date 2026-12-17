@@ -246,6 +246,59 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
         Assert.True(JsonNode.DeepEquals(unwritable, issues.Single(issue => issue!["number"]!.GetValue<int>() == 88)));
     }
 
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 1)]
+    [InlineData(false, false, 0)]
+    [InlineData(false, true, 0)]
+    [RequiresTools(["git"])]
+    public async Task SmallScheduledReportsRejectUnwritableBodiesWhileCiKeepsItsWarningPolicy(bool scheduled, bool oversized, int exitCode)
+    {
+        await WriteScheduledOverflowFixtureAsync(causeCount: 1);
+        Assert.Equal(0, (await RunSuccessfulGroupedPublicationAsync(useTypedProposal: true)).ExitCode);
+        var issuesPath = Path.Combine(_workspace.Path, "issue.json");
+        var issues = JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray();
+        var issue = Assert.Single(issues)!;
+        var body = issue["body"]!.GetValue<string>();
+        body = oversized ? body + new string('x', count: 65000) : body.Replace(
+            "<!-- ci-failure-occurrences:end -->", "<!-- operator-edited-occurrences:end -->", StringComparison.Ordinal);
+        issue["body"] = body;
+        await File.WriteAllTextAsync(issuesPath, issues.ToJsonString());
+        var evidencePath = Path.Combine(EvidenceDirectory, "evidence.json");
+        var proposalPath = Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json");
+        var bundle = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(evidencePath));
+        var proposal = TransientJson.Read<AnalysisProposal>(await File.ReadAllTextAsync(proposalPath));
+        var cause = Assert.IsType<NewCauseProposal>(Assert.Single(proposal.Causes));
+        bundle = bundle with
+        {
+            Run = bundle.Run with
+            {
+                Id = 124, Url = "https://github.com/microsoft/aspire/actions/runs/124",
+                Event = scheduled ? "schedule" : "push",
+                WorkflowPath = scheduled ? ".github/workflows/tests-daily-smoke.yml" : ".github/workflows/ci.yml",
+            },
+            PriorCauseIdentities = [new PriorCauseIdentity { Id = cause.Definition!.Id!, Type = CauseType.InfrastructureFailure }],
+        };
+        proposal = proposal with
+        {
+            Run = proposal.Run with { Id = 124 },
+            Causes = [new ExistingCauseProposal
+            {
+                Id = cause.Definition!.Id, JobIds = cause.JobIds, TestRefs = cause.TestRefs, Reason = "Same observed mechanism",
+            }],
+        };
+        await File.WriteAllTextAsync(evidencePath, TransientJson.Write(bundle));
+        await File.WriteAllTextAsync(proposalPath, TransientJson.Write(proposal));
+
+        var result = await RunTypedPublicationCommandAsync("2026-10-21T02:00:00Z");
+
+        Assert.True(result.ExitCode == exitCode, result.Output);
+        Assert.Equal(body, Assert.Single(JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray())!["body"]!.GetValue<string>());
+        Assert.Contains(scheduled
+            ? "Repair the issue and rerun publication with its original artifacts."
+            : "Skipping body update.", result.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task ScheduledBatchesCreateLinkedIssuesForClosedRecurrence()
