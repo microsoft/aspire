@@ -9,8 +9,12 @@ on:
       - eng/build.ps1
       - eng/common/build.ps1
       - eng/restore-toolset.ps1
+      - tests/Aspire.TestUtilities/**
+      - tests/Infrastructure.Tests/Infrastructure.Tests.csproj
       - tests/Infrastructure.Tests/Pipelines/MauiRestoreWrapperTests.cs
+      - tests/Infrastructure.Tests/Shared/RepoRoot.cs
       - tests/Infrastructure.Tests/Shared/TestProcessRunner.cs
+      - tests/Shared/TemporaryWorkspace.cs
       - tools/Aspire.TestTools/ProcessRunner.cs
       - .github/workflows/validate-windows-maui-restore.yml
 
@@ -36,6 +40,6 @@ jobs:
           ./.dotnet/dotnet.exe test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj --no-restore --no-launch-profile -- --filter-class '*.MauiRestoreWrapperTests' --filter-not-trait 'quarantined=true' --filter-not-trait 'outerloop=true' --results-directory artifacts/maui-restore --report-trx --report-trx-filename restore.trx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $trx = [xml](Get-Content artifacts/maui-restore/restore.trx -Raw)
-          if ($trx.TestRun.ResultSummary.Counters.passed -ne 4) {
-            throw 'Expected all four MAUI restore wrapper cases to pass on Windows.'
+          if ($trx.TestRun.ResultSummary.Counters.passed -ne 11) {
+            throw 'Expected all 11 MAUI restore wrapper cases to pass on Windows.'
           }

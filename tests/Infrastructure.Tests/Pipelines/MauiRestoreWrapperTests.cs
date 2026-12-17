@@ -10,12 +10,19 @@ namespace Infrastructure.Tests;
 public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(false, false, null)]
-    [InlineData(true, false, null)]
-    [InlineData(true, true, null)]
-    [InlineData(true, true, "-rest")]
+    [InlineData(null, false, false)]
+    [InlineData(null, true, false)]
+    [InlineData("-build", true, true)]
+    [InlineData("-build -res", true, true)]
+    [InlineData("-build -rest", true, true)]
+    [InlineData("-build -resto", true, true)]
+    [InlineData("-build -restor", true, true)]
+    [InlineData("-build -restore", true, true)]
+    [InlineData("-b", true, true)]
+    [InlineData("-b -r", true, true)]
+    [InlineData("-r", true, false)]
     [RequiresTools(["pwsh"])]
-    public async Task RestoreRunsMauiHookOnlyWhenRequested(bool restoreMaui, bool build, string? explicitRestore)
+    public async Task RestoreRunsMauiHookOnlyWhenRequested(string? buildArguments, bool restoreMaui, bool build)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
@@ -79,11 +86,11 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             """);
 
         var flag = restoreMaui ? "-mauirestore" : "";
-        var launcher = build ? "build.cmd -build" : "restore.cmd";
-        var action = build ? "-build" : "-restore";
+        var launcher = buildArguments is null ? "restore.cmd" : $"build.cmd {buildArguments}";
+        var action = buildArguments ?? "-restore";
         var result = OperatingSystem.IsWindows()
-            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {explicitRestore} {flag} -warnAsError false"], root)
-            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {explicitRestore} {flag} -warnAsError false; exit $LASTEXITCODE"], root);
+            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root)
+            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root);
 
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);

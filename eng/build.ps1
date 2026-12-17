@@ -9,6 +9,8 @@ Param(
   [switch]$testnobuild,
   [ValidateSet("x86","x64","arm","arm64")][string[]][Alias('a')]$arch = @([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant()),
   [switch]$mauirestore,
+  [switch][Alias('b')]$build,
+  [switch][Alias('r')]$restore,
   [switch]$bundle,
   [string]$runtimeVersion,
   [switch]$ci,
@@ -100,9 +102,6 @@ for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
       throw "No property value supplied for $($remainingArguments[$i])."
     }
     $normalizedArguments += "/p:$($remainingArguments[++$i])"
-  } elseif ($remainingArguments[$i] -in '-res', '-rest', '-resto', '-restor') {
-    # Arcade binds these prefixes to -restore; don't add a second restore switch.
-    $normalizedArguments += '-restore'
   } else {
     $normalizedArguments += $remainingArguments[$i]
   }
@@ -114,17 +113,18 @@ $remainingArguments = $normalizedArguments
 $restoreMaui = $mauirestore.IsPresent
 
 # Check if an action is passed in
-$actions = "b","build","r","restore","rebuild","sign","testnobuild","publish","clean","t","test"
+$actions = "build","restore","rebuild","sign","testnobuild","publish","clean","t","test"
 $actionPassedIn = @(Compare-Object -ReferenceObject @($PSBoundParameters.Keys) -DifferenceObject $actions -ExcludeDifferent -IncludeEqual).Length -ne 0
 if ($null -ne $remainingArguments -and $actionPassedIn -ne $true) {
   $actionPassedIn = @(Compare-Object -ReferenceObject $remainingArguments -DifferenceObject $actions.ForEach({ "-" + $_ }) -ExcludeDifferent -IncludeEqual).Length -ne 0
 }
 
 $arguments = @()
-if (!$actionPassedIn) {
-  $arguments += '-restore', '-build'
-} elseif ($restoreMaui -and $remainingArguments -notcontains '-restore' -and $remainingArguments -notcontains '-r') {
+if (!$actionPassedIn -or $restore -or $restoreMaui) {
   $arguments += '-restore'
+}
+if (!$actionPassedIn -or $build) {
+  $arguments += '-build'
 }
 
 foreach ($argument in $PSBoundParameters.Keys)
@@ -138,6 +138,8 @@ foreach ($argument in $PSBoundParameters.Keys)
     "arch"                   { $arguments += "/p:TargetArchitecture=$($PSBoundParameters[$argument])" }
     "testnobuild"            { $arguments += "/p:VSTestNoBuild=true" }
     "buildExtension"         { $arguments += "/p:BuildExtension=true" }
+    "build"                  { } # Forwarded above with the default actions.
+    "restore"                { }
     "mauirestore"            { } # Read by restore-toolset.ps1.
     "ci"                    { $arguments += '-ci' }
     "clean"                 { if ($clean) { $arguments += '-clean' } }
