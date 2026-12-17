@@ -21,28 +21,25 @@ internal sealed class DashboardHistoryResolver(
     IEnvironment environment,
     ILogger<DashboardHistoryResolver> logger)
 {
-    internal static string ResolveDataDirectory(string? dataDirectory, string workingDirectory, IEnvironment environment)
+    internal static string ResolveDataDirectory(string workingDirectory, IEnvironment environment)
     {
+        var dataDirectory = environment.GetEnvironmentVariable(DashboardConfigNames.DashboardDataDirectoryName.EnvVarName);
         if (string.IsNullOrWhiteSpace(dataDirectory))
         {
-            dataDirectory = environment.GetEnvironmentVariable(DashboardConfigNames.DashboardDataDirectoryName.EnvVarName);
-            if (string.IsNullOrWhiteSpace(dataDirectory))
-            {
-                var aspireHome = AspireHomeDirectory.GetDefault(
-                    environment.GetEnvironmentVariable(AspireHomeDirectory.EnvironmentVariable),
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-                dataDirectory = Path.Combine(aspireHome, "dashboard");
-            }
+            var aspireHome = AspireHomeDirectory.GetDefault(
+                environment.GetEnvironmentVariable(AspireHomeDirectory.EnvironmentVariable),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            dataDirectory = Path.Combine(aspireHome, "dashboard");
         }
 
         return Path.GetFullPath(dataDirectory, workingDirectory);
     }
 
     internal async Task<DashboardHistorySession> ResolveAsync(
-        string runId, string? dataDirectory, string? appHostPath, string workingDirectory, CancellationToken cancellationToken)
+        string runId, string? appHostPath, string workingDirectory, CancellationToken cancellationToken)
     {
         ValidateId(runId);
-        var root = ResolveDataDirectory(dataDirectory, workingDirectory, environment);
+        var root = ResolveDataDirectory(workingDirectory, environment);
         var metadata = DashboardRunHistory.ReadRun(root, runId, appHostPath, PathNormalizer.ResolveToFilesystemPath)
             ?? throw new HistoricalTelemetryException("run_not_found", HttpStatusCode.NotFound);
 

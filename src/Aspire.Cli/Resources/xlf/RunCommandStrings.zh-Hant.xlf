@@ -87,11 +87,6 @@
         <target state="translated">Aspire 儀表板無法啟動或已停用。</target>
         <note />
       </trans-unit>
-      <trans-unit id="DataDirectoryOptionDescription">
-        <source>The Dashboard data directory containing retained runs</source>
-        <target state="new">The Dashboard data directory containing retained runs</target>
-        <note>Help text for the --data-directory option of 'aspire runs'.</note>
-      </trans-unit>
       <trans-unit id="Description">
         <source>Run an Aspire AppHost interactively for development</source>
         <target state="translated">以互動方式執行 Aspire AppHost 以進行開發</target>

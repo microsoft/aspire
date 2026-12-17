@@ -73,7 +73,6 @@ internal sealed class DashboardRunCommand : BaseCommand
     {
         Description = DashboardCommandStrings.ConfigFilePathOptionDescription
     };
-    private static readonly Option<string?> s_dataDirectoryOption = TelemetryCommandHelpers.CreateDataDirectoryOption();
 
     public DashboardRunCommand(
         IBundleService bundleService,
@@ -97,7 +96,6 @@ internal sealed class DashboardRunCommand : BaseCommand
         Options.Add(s_applicationNameOption);
         Options.Add(s_persistenceModeOption);
         Options.Add(s_configFilePathOption);
-        Options.Add(s_dataDirectoryOption);
         TreatUnmatchedTokensAsErrors = false;
     }
 
@@ -191,7 +189,6 @@ internal sealed class DashboardRunCommand : BaseCommand
         AddBoolOptionArg(parseResult, args, unmatchedTokens, environment, s_allowAnonymousOption, KnownConfigNames.DashboardUnsecuredAllowAnonymous);
         AddStringOptionArg(parseResult, args, unmatchedTokens, environment, s_applicationNameOption, DashboardConfigNames.DashboardApplicationName.EnvVarName, defaultValue: null);
         AddStringOptionArg(parseResult, args, unmatchedTokens, environment, s_persistenceModeOption, DashboardConfigNames.DashboardPersistenceModeName.EnvVarName, defaultValue: null);
-        AddStringOptionArg(parseResult, args, unmatchedTokens, environment, s_dataDirectoryOption, "ASPIRE_DASHBOARD_DATA_DIRECTORY", defaultValue: null);
 
         // Always enable the telemetry API so CLI commands (e.g. aspire otel) can query the dashboard,
         // unless the user has explicitly configured either the enabled or disabled setting.

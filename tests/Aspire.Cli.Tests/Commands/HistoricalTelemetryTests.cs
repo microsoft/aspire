@@ -65,15 +65,15 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         var root = provider.GetRequiredService<RootCommand>();
 
         Assert.Equal(CliExitCodes.InvalidCommand,
-            await root.Parse($"{command} --run-id before --dashboard-url http://localhost:18888 --data-directory .").InvokeAsync());
+            await root.Parse($"{command} --run-id before --dashboard-url http://localhost:18888 --apphost apphost.cs").InvokeAsync());
     }
 
     [Theory]
-    [InlineData("--tail", 2, "", false, 1)]
-    [InlineData("--head", 2, "&fromStart=true", true, 1)]
-    [InlineData(null, int.MaxValue, "", false, 300)]
+    [InlineData("--tail", 2, "", 1)]
+    [InlineData("--head", 2, "&fromStart=true", 1)]
+    [InlineData(null, int.MaxValue, "", 300)]
     public async Task HistoricalConsoleLogsResolveLocalRunAndUseDiscoveredCredentials(
-        string? limitOption, int expectedLimit, string directionQuery, bool useEnvironmentDefault, int lineCount)
+        string? limitOption, int expectedLimit, string directionQuery, int lineCount)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string relativeRoot = "retained-data";
@@ -118,7 +118,7 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         });
         services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
         {
-            [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = useEnvironmentDefault ? relativeRoot : "unused"
+            [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = relativeRoot
         }));
         services.AddSingleton<IHttpClientFactory>(new MockHttpClientFactory(handler));
         using var provider = services.BuildServiceProvider();
@@ -126,10 +126,6 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         if (limitOption is not null)
         {
             arguments.AddRange([limitOption, "2"]);
-        }
-        if (!useEnvironmentDefault)
-        {
-            arguments.AddRange(["--data-directory", relativeRoot]);
         }
         var result = provider.GetRequiredService<RootCommand>().Parse(arguments.ToArray());
 
@@ -190,17 +186,18 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             options.InteractionServiceFactory = _ => interaction;
             options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
         });
+        services.AddSingleton<IEnvironment>(DataDirectoryEnvironment(root));
         services.AddSingleton<IHttpClientFactory>(new MockHttpClientFactory(handler));
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
-        var catalog = command.Parse(["runs", "--data-directory", root, "--apphost", aliasPath, "--format", "json"]);
+        var catalog = command.Parse(["runs", "--apphost", aliasPath, "--format", "json"]);
         Assert.Equal(CliExitCodes.Success, await catalog.InvokeAsync().DefaultTimeout());
         var runs = JsonSerializer.Deserialize(Assert.Single(interaction.DisplayedRawText).Text, RunsCommandJsonContext.Default.DashboardRunInfoArray);
         Assert.Equal(["before", "legacy"], runs!.Select(r => r.RunId));
 
         interaction.DisplayedRawText.Clear();
-        var logs = command.Parse(["logs", "--run-id", "before", "--data-directory", root, "--apphost", aliasPath, "--format", "json"]);
+        var logs = command.Parse(["logs", "--run-id", "before", "--apphost", aliasPath, "--format", "json"]);
         Assert.Equal(CliExitCodes.Success, await logs.InvokeAsync().DefaultTimeout());
         var output = JsonSerializer.Deserialize(Assert.Single(interaction.DisplayedRawText).Text, LogsCommandJsonContext.Snapshot.LogsOutput);
         Assert.Equal("captured", Assert.Single(output!.Logs).Content);
@@ -314,8 +311,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
         using var provider = services.BuildServiceProvider();
         var resolver = new DashboardHistoryResolver(monitor, provider.GetRequiredService<DashboardHistoryReaderLauncher>(),
-            new MockHttpClientFactory(handler), new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
-        await using var session = await resolver.ResolveAsync("before", root, null, workspace.WorkspaceRoot.FullName, CancellationToken.None)
+            new MockHttpClientFactory(handler), DataDirectoryEnvironment(root), NullLogger<DashboardHistoryResolver>.Instance);
+        await using var session = await resolver.ResolveAsync("before", null, workspace.WorkspaceRoot.FullName, CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal(firstAppHostDoesNotReply ? 2 : 1, probeCount);
         Assert.Equal("before", session.RunId);
@@ -378,16 +375,16 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         });
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
         var resolver = new DashboardHistoryResolver(monitor, provider.GetRequiredService<DashboardHistoryReaderLauncher>(),
-            new MockHttpClientFactory(handler), new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
+            new MockHttpClientFactory(handler), DataDirectoryEnvironment(root), NullLogger<DashboardHistoryResolver>.Instance);
         var cancellationToken = TestContext.Current.CancellationToken;
         if (ownerStatusCode is HttpStatusCode.Unauthorized)
         {
-            var exception = await Assert.ThrowsAsync<HttpRequestException>(() => resolver.ResolveAsync("before", root, null, root, cancellationToken));
+            var exception = await Assert.ThrowsAsync<HttpRequestException>(() => resolver.ResolveAsync("before", null, root, cancellationToken));
             Assert.Equal(HttpStatusCode.Unauthorized, exception.StatusCode);
         }
         else
         {
-            await using var session = await resolver.ResolveAsync("before", root, null, root, cancellationToken);
+            await using var session = await resolver.ResolveAsync("before", null, root, cancellationToken);
             Assert.Equal(ownerStatusCode is null ? peer.ApiBaseUrl : owner.ApiBaseUrl, session.BaseUrl);
             Assert.Equal("before", session.RunId);
         }
@@ -631,8 +628,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             new LayoutProcessRunner(factory));
         var httpFactory = provider.GetRequiredService<IHttpClientFactory>();
         var resolver = new DashboardHistoryResolver(new TestAuxiliaryBackchannelMonitor(), launcher,
-            httpFactory, new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
-        var session = await resolver.ResolveAsync("reader-smoke", root, null, workspace.WorkspaceRoot.FullName, CancellationToken.None);
+            httpFactory, DataDirectoryEnvironment(root), NullLogger<DashboardHistoryResolver>.Instance);
+        var session = await resolver.ResolveAsync("reader-smoke", null, workspace.WorkspaceRoot.FullName, CancellationToken.None);
         using var ownedProcess = Process.GetProcessById(Assert.Single(factory.CreatedExecutions).ProcessId);
         try
         {
@@ -659,6 +656,9 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal(originalMetadata, await File.ReadAllTextAsync(metadataPath));
         Assert.Equal("reader-smoke", Assert.Single(DashboardRunHistory.ReadRuns(root, null)).RunId);
     }
+
+    private static TestEnvironment DataDirectoryEnvironment(string root) =>
+        new(new Dictionary<string, string?> { [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = root });
 
     private static void WriteRun(string root, string id, string? appHostPath)
     {

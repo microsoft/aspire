@@ -23,10 +23,6 @@ internal sealed class RunsCommand : BaseCommand
     {
         Description = SharedCommandStrings.AppHostOptionDescription
     };
-    private static readonly Option<string?> s_dataDirectoryOption = new("--data-directory")
-    {
-        Description = RunCommandStrings.DataDirectoryOptionDescription
-    };
     private static readonly Option<OutputFormat> s_formatOption = new("--format")
     {
         Description = SharedCommandStrings.FormatOptionDescription
@@ -41,7 +37,6 @@ internal sealed class RunsCommand : BaseCommand
         _environment = environment;
         _logger = logger;
         Options.Add(s_appHostOption);
-        Options.Add(s_dataDirectoryOption);
         Options.Add(s_formatOption);
     }
 
@@ -53,7 +48,7 @@ internal sealed class RunsCommand : BaseCommand
             var workingDirectory = ExecutionContext.WorkingDirectory.FullName;
             var appHost = parseResult.GetValue(s_appHostOption);
             var appHostPath = appHost is null ? null : Path.GetFullPath(appHost, workingDirectory);
-            var dataDirectory = DashboardHistoryResolver.ResolveDataDirectory(parseResult.GetValue(s_dataDirectoryOption), workingDirectory, _environment);
+            var dataDirectory = DashboardHistoryResolver.ResolveDataDirectory(workingDirectory, _environment);
             var runs = DashboardRunHistory.ReadRuns(dataDirectory, appHostPath, PathNormalizer.ResolveToFilesystemPath).ToArray();
             if (parseResult.GetValue(s_formatOption) == OutputFormat.Json)
             {

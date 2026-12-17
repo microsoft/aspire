@@ -42,9 +42,10 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
         {
             options.InteractionServiceFactory = _ => interaction;
         });
+        UseDataDirectory(services, root.FullName);
         using var provider = services.BuildServiceProvider();
 
-        var command = provider.GetRequiredService<RootCommand>().Parse(["runs", "--data-directory", root.FullName]);
+        var command = provider.GetRequiredService<RootCommand>().Parse(["runs"]);
         Assert.Equal(CliExitCodes.Success, await command.InvokeAsync().DefaultTimeout());
 
         var table = Assert.IsType<Table>(Assert.Single(interaction.DisplayedRenderables));
@@ -72,9 +73,10 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
         {
             options.InteractionServiceFactory = _ => interaction;
         });
+        UseDataDirectory(services, dataDirectory);
         using var provider = services.BuildServiceProvider();
 
-        var result = provider.GetRequiredService<RootCommand>().Parse(["runs", "--data-directory", dataDirectory, "--format", "json"]);
+        var result = provider.GetRequiredService<RootCommand>().Parse(["runs", "--format", "json"]);
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
@@ -87,10 +89,9 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("explicit-data", "env-data", "explicit-data")]
-    [InlineData(null, "env-data", "env-data")]
-    [InlineData(null, " ", "aspire-home/dashboard")]
-    public async Task RunsCommand_UsesExplicitDirectoryBeforeInjectedDefaults(string? explicitDirectory, string? environmentDirectory, string expectedDirectory)
+    [InlineData("env-data", "env-data")]
+    [InlineData(" ", "aspire-home/dashboard")]
+    public async Task RunsCommand_UsesEnvironmentDirectoryBeforeAspireHome(string environmentDirectory, string expectedDirectory)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var metadata = new DashboardRunMetadata
@@ -111,13 +112,7 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
             [AspireHomeDirectory.EnvironmentVariable] = "aspire-home"
         }));
         using var provider = services.BuildServiceProvider();
-        var arguments = new List<string> { "runs", "--format", "json" };
-        if (explicitDirectory is not null)
-        {
-            arguments.AddRange(["--data-directory", explicitDirectory]);
-        }
-
-        var result = provider.GetRequiredService<RootCommand>().Parse(arguments.ToArray());
+        var result = provider.GetRequiredService<RootCommand>().Parse(["runs", "--format", "json"]);
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         using var document = JsonDocument.Parse(Assert.Single(interaction.DisplayedRawText).Text);
         Assert.Equal(metadata.RunId, Assert.Single(document.RootElement.EnumerateArray()).GetProperty("runId").GetString());
@@ -141,8 +136,9 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
         var logger = new FakeLogger<RunsCommand>();
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options => options.InteractionServiceFactory = _ => interaction);
         services.AddSingleton<ILogger<RunsCommand>>(logger);
+        UseDataDirectory(services, dataDirectory);
         using var provider = services.BuildServiceProvider();
-        var result = provider.GetRequiredService<RootCommand>().Parse(["runs", "--data-directory", dataDirectory, "--format", "json"]);
+        var result = provider.GetRequiredService<RootCommand>().Parse(["runs", "--format", "json"]);
 
         Assert.Equal(CliExitCodes.InvalidCommand, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(RunCommandStrings.ListRunsFailed, Assert.Single(interaction.DisplayedErrors));
@@ -178,14 +174,15 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
         {
             options.InteractionServiceFactory = _ => interaction;
         });
+        UseDataDirectory(services, root.FullName);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
         var snapshots = new List<string>();
 
         foreach (var arguments in new[]
         {
-            new[] { "runs", "--data-directory", root.FullName, "--format", "json" },
-            new[] { "runs", "--data-directory", root.FullName, "--format", "json", "--apphost", appHostPath }
+            new[] { "runs", "--format", "json" },
+            new[] { "runs", "--format", "json", "--apphost", appHostPath }
         })
         {
             interaction.DisplayedRawText.Clear();
@@ -201,4 +198,10 @@ public class RunsCommandTests(ITestOutputHelper outputHelper)
         await Verify(snapshots[0].Replace(JsonSerializer.Serialize(appHostPath), "\"APPHOST_PATH\"", StringComparison.Ordinal), "json")
             .UseDirectory("Snapshots");
     }
+
+    private static void UseDataDirectory(IServiceCollection services, string dataDirectory) =>
+        services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
+        {
+            [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory
+        }));
 }

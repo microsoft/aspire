@@ -214,15 +214,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The Dashboard data directory containing retained runs.
-        /// </summary>
-        internal static string DataDirectoryOptionDescription {
-            get {
-                return ResourceManager.GetString("DataDirectoryOptionDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Run an Aspire AppHost interactively for development.
         /// </summary>
         internal static string Description {

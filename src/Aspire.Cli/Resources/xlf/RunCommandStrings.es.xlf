@@ -87,11 +87,6 @@
         <target state="translated">Error al iniciar el panel de Aspire o está deshabilitado.</target>
         <note />
       </trans-unit>
-      <trans-unit id="DataDirectoryOptionDescription">
-        <source>The Dashboard data directory containing retained runs</source>
-        <target state="new">The Dashboard data directory containing retained runs</target>
-        <note>Help text for the --data-directory option of 'aspire runs'.</note>
-      </trans-unit>
       <trans-unit id="Description">
         <source>Run an Aspire AppHost interactively for development</source>
         <target state="translated">Ejecuta Aspire AppHost de forma interactiva para el desarrollo</target>
