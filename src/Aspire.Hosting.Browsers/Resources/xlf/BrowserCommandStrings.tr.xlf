@@ -118,9 +118,9 @@
         <note>{0} is the user secrets configuration key</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured">
-        <source>Save these settings to [user secrets](https://aka.ms/aspire/user-secrets) so future AppHost runs use them.</source>
-        <target state="translated">Gelecekteki AppHost çalıştırmalarının kullanması için bu ayarları [kullanıcı gizli dizilerine](https://aka.ms/aspire/user-secrets) kaydedin.</target>
-        <note />
+        <source>Save these settings to [user secrets]({0}) so future AppHost runs use them.</source>
+        <target state="new">Save these settings to [user secrets]({0}) so future AppHost runs use them.</target>
+        <note>Save option in the browser settings dialog. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured">
         <source>User secrets are not configured for this AppHost, so settings can only apply to this running AppHost.</source>

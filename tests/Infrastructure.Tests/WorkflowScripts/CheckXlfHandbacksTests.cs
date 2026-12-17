@@ -49,6 +49,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Run `aspire init {0}`", "Ejecuta `aspire iniciar {0}`", "code spans")]
     [InlineData("Use ``foo`bar``", "Usa ``foo`baz``", "code spans")]
     [InlineData("Run `aspire init`", "Ejecuta `aspire init2`", "code spans")]
+    [InlineData("Run `aspire init`", "Ejecuta `aspire init --help`", "code spans")]
     [InlineData("Run \"dotnet run --property 'Version={0}'\"", "Ejecuta \"dotnet run --property 'Versión={0}'\"", "commands")]
     [InlineData("See https://example.test/docs", "Vea https://example.test/docs(new)", "URLs")]
     [InlineData("See <a href=\"{0}\">details</a>.", "Vea </a>detalles<a href=\"{0}\">.", "incorrectly nested")]
@@ -61,6 +62,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Hello {0}", "Hola {0} {0\n}", "unmatched brace")]
     [InlineData("Press [[Enter]]", "Presione [Enter]", "Spectre markup is invalid")]
     [InlineData("Run 'aspire setup --force'", "Ejecuta 'aspire preparar --force'", "commands")]
+    [InlineData("Run 'aspire update'", "Ejecuta „aspire update --help“", "commands")]
     [InlineData("Use \"aspire <command> --help\"", "Usa \"<command> --help\"", "commands")]
     [InlineData("Use --apphost", "Usa --AppHost", "flags")]
     [InlineData("Pass --apphost and --wait", "Usa --apphost y --esperar", "flags")]
@@ -152,6 +154,42 @@ public sealed class CheckXlfHandbacksTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             $"{ExtensionCatalog}:views.appHosts.welcome [pl]: link targets differ from source; expected ['command:aspire-vscode.add'], found ['polecenie:aspire-vscode.add'].",
+            result.StandardError.Trim());
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReportsExplicitEmptyVsCodeTargetButSkipsMissingTarget()
+    {
+        var baseline = Commit();
+        const string Source = "[Add](command:aspire-vscode.add)";
+        Write(ExtensionCatalog, Document(
+            $"""<trans-unit id="views.appHosts.missing"><source>{SecurityElement.Escape(Source)}</source></trans-unit>""" +
+            $"""<trans-unit id="views.appHosts.empty"><source>{SecurityElement.Escape(Source)}</source><target state="translated"></target></trans-unit>""", "pl", "package"));
+
+        var result = await RunAsync("--base", baseline);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(
+            $"{ExtensionCatalog}:views.appHosts.empty [pl]: link targets differ from source; expected ['command:aspire-vscode.add'], found [].",
+            result.StandardError.Trim());
+        Assert.Equal("Checked 1 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReportsVsCodeLinkWithPhysicalNewlineWithoutImportRepair()
+    {
+        var baseline = Commit();
+        Write(ExtensionCatalog, Document(
+            Unit("views.appHosts.welcome", "[Add](command:aspire-vscode.add)", "[Do\ndaj](command:aspire-vscode.add)"), "pl", "package"));
+        Write("extension/gulpfile.js", "function restoreTranslations() {}");
+
+        var result = await RunAsync("--base", baseline);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(
+            $"{ExtensionCatalog}:views.appHosts.welcome [pl]: link targets rendered by VS Code differ from source; expected ['command:aspire-vscode.add'], found [].",
             result.StandardError.Trim());
     }
 
@@ -331,6 +369,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("Code", "Run `aspire init` --force {0}", "{0} --force: `aspire init`") +
             Unit("Particles", "See https://aka.ms/aspire and --all.", "https://aka.ms/aspire에서 --all를 참조하세요.") +
             Unit("Quotes", "Run 'aspire setup --force'.", "Führen Sie „aspire setup --force“ aus.") +
+            Unit("LocalizedCommandQuotes", "Run 'aspire update'.", "Exécutez «aspire update».") +
             Unit("Usage", "aspire <command> [options] <Log capture paused>", "aspire <comando> [opciones] <Captura en pausa>") +
             """<trans-unit id="Untranslated"><source>[yellow]New[/]</source></trans-unit>""", "pl"));
 
@@ -338,7 +377,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 18 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 19 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]
@@ -423,6 +462,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("<xliff>")]
     [InlineData("<root />")]
     [InlineData("""<!DOCTYPE xliff [<!ENTITY x "payload">]><xliff />""")]
+    [InlineData("""<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2" />""")]
+    [InlineData("""<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2"><file original="Messages" source-language="en" target-language="es" /></xliff>""")]
     [InlineData("""<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2"><file original="Messages"><body /></file></xliff>""")]
     [RequiresTools(["git"])]
     public async Task InvalidCatalogFailsWithItsPath(string xml)
@@ -454,28 +495,45 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
     [Fact]
     [RequiresTools(["git"])]
+    public async Task ReportsChangedVsCodeVariableSyntax()
+    {
+        var baseline = Commit();
+        Write(ExtensionCatalog, Document(Unit("aspire.envFile", "Use ${workspaceFolder}", "Użyj {workspaceFolder}"), "pl", "package"));
+
+        var result = await RunAsync("--base", baseline);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal($"{ExtensionCatalog}:aspire.envFile [pl]: placeholders differ from source; expected ['${{workspaceFolder}}'], found ['workspaceFolder'].", result.StandardError.Trim());
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
     public async Task CliStringsAreValidatedAsSpectreMarkupEvenWithoutSourceTags()
     {
         var baseline = Commit();
         var cli = "src/Aspire.Cli/Resources/xlf/UpdateCommandStrings.es.xlf";
         Write("src/Aspire.Cli/Commands/UpdateCommand.cs", """
             var all = new Option<bool>("--all") { Description = UpdateCommandStrings.AllOptionDescription };
-            var self = new Option<bool>("--self") { Description = UpdateCommandStrings.SelfOptionDescription };
+            var self = new Option<bool>("--self") { Description = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.SelfOptionDescription, "--self") };
             Console.WriteLine(UpdateCommandStrings.SelfOptionDescription);
+            DisplayMarkup(UpdateCommandStrings.MarkupPrompt);
+            Render(UpdateCommandStrings.EscapedPrompt.EscapeMarkup());
             """);
         Write(cli, Document(
             Unit("PerformUpdates", "Perform updates?", "¿Actualizar [incorrecto]?") +
             Unit("Usage", "aspire <command> [options]", "aspire <comando> [opciones]") +
             Unit("AllOptionDescription", "Update all packages. Summary is shown at the end.", "Actualiza todos los paquetes. Al final se muestra el [Resumen].") +
-            Unit("SelfOptionDescription", "Update the CLI. Summary is shown at the end.", "Actualiza la CLI. Al final se muestra el [Resumen].")));
+            Unit("SelfOptionDescription", "Use {0} to update the CLI.", "Para actualizar la CLI, use {0} [Resumen].") +
+            Unit("EscapedPrompt", "Update the CLI?", "¿Actualizar [incorrecto]?") +
+            Unit("MarkupPrompt", "Update the CLI?", "¿Actualizar [incorrecto]?")));
 
         var result = await RunAsync("--base", baseline);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             [
+                $"{cli}:MarkupPrompt [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
                 $"{cli}:PerformUpdates [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
-                $"{cli}:SelfOptionDescription [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
             ],
             result.StandardError.Trim().Split('\n').Order(StringComparer.Ordinal));
     }

@@ -147,7 +147,7 @@
     <comment>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name.</comment>
   </data>
   <data name="RegenerateFailedWarning" xml:space="preserve">
-    <value>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</value>
-    <comment>'aspire restore' is a command; keep it unchanged.</comment>
+    <value>Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</value>
+    <comment>Warning after a TypeScript migration when SDK regeneration fails. {0} is the SDK regeneration command (aspire restore).</comment>
   </data>
 </root>

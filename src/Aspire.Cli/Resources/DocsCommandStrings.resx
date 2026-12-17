@@ -155,8 +155,8 @@
     <value>No results found for '{0}'. Try different search terms.</value>
   </data>
   <data name="DocumentNotFound" xml:space="preserve">
-    <value>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</value>
-    <comment>{0} is the documentation page the user requested. 'aspire docs list' is a command; keep it unchanged.</comment>
+    <value>Documentation page '{0}' not found. Use '{1}' to see available pages.</value>
+    <comment>Documentation lookup error. {0} is the requested page slug (for example, integrations/redis). {1} is the page list command (aspire docs list).</comment>
   </data>
   <data name="DocumentSource" xml:space="preserve">
     <value>Source: {0}</value>

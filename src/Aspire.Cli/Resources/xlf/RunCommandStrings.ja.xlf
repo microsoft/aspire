@@ -103,9 +103,9 @@
         <note />
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
-        <source>The --format option can only be used together with --detach.</source>
-        <target state="translated">--format オプションは、--detach との組み合わせでのみ使用できます。</target>
-        <note />
+        <source>The {0} option can only be used together with {1}.</source>
+        <target state="new">The {0} option can only be used together with {1}.</target>
+        <note>Error when requesting an output format for a non-detached run. {0} and {1} are the fixed options --format and --detach.</note>
       </trans-unit>
       <trans-unit id="Health">
         <source>The health of the resource, eg Healthy</source>
@@ -148,14 +148,14 @@
         <note />
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
-        <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
-        <target state="translated">Aspire VS Code 拡張機能によって aspire run が AppHost を開始する場合、--no-build オプションはサポートされません。</target>
-        <note />
+        <source>The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</source>
+        <target state="new">The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</target>
+        <note>Error when skipping a build in the VS Code terminal. {0} is the fixed option --no-build. {1} is the command aspire run.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
-        <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
-        <target state="translated">[bold]Ctrl+C[/] キーを押して AppHost を停止して終了します。</target>
-        <note>[bold] should not be localized</note>
+        <source>Press {0} to stop the AppHost and exit.</source>
+        <target state="new">Press {0} to stop the AppHost and exit.</target>
+        <note>Keyboard instruction displayed while the AppHost is running. {0} is the shortcut (CTRL+C), already styled by the terminal renderer.</note>
       </trans-unit>
       <trans-unit id="ProcessId">
         <source>PID</source>
@@ -207,15 +207,15 @@
         <target state="translated">ダッシュボードを起動しています...</target>
         <note />
       </trans-unit>
-      <trans-unit id="StartingDebugSessionInExtension">
-        <source>Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code...</source>
-        <target state="translated">Aspire 拡張機能内で aspire {0} が検出されました。VS Code でデバッグ セッションを開始しています...</target>
-        <note />
+      <trans-unit id="StartingDebugSessionInExtensionWithCommand">
+        <source>Detected {0} inside the Aspire extension, starting a debug session in VS Code...</source>
+        <target state="new">Detected {0} inside the Aspire extension, starting a debug session in VS Code...</target>
+        <note>VS Code terminal status when starting debugging. {0} is the fixed CLI command (for example, aspire run).</note>
       </trans-unit>
       <trans-unit id="StartingRunSessionInExtension">
-        <source>Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session.</source>
-        <target state="translated">VS Code でアプリを実行している Aspire 拡張機能内で aspire {0} が検出されました。デバッグ セッションを開始するには、--start-debug-session を追加します。</target>
-        <note />
+        <source>Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</source>
+        <target state="new">Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</target>
+        <note>VS Code terminal status when running without debugging. {0} is the fixed CLI command (for example, aspire run). {1} is the fixed debug option --start-debug-session.</note>
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>

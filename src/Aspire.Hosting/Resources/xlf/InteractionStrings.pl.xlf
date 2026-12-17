@@ -23,9 +23,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledMessage">
-        <source>Container runtime could not be found. See https://aka.ms/aspire/containers for more details on supported container runtimes.</source>
-        <target state="translated">Nie można odnaleźć środowiska uruchomieniowego kontenera. Aby uzyskać więcej informacji o obsługiwanych środowiskach uruchomieniowych kontenerów, zobacz https://aka.ms/aspire/containers.</target>
-        <note />
+        <source>Container runtime could not be found. See {0} for more details on supported container runtimes.</source>
+        <target state="new">Container runtime could not be found. See {0} for more details on supported container runtimes.</target>
+        <note>Startup warning when the container runtime is missing. {0} is the documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledTitle">
         <source>Container runtime not installed</source>
@@ -47,10 +47,10 @@
         <target state="translated">Nieprawidłowa kondycja środowiska uruchomieniowego kontenera</target>
         <note />
       </trans-unit>
-      <trans-unit id="DeleteParameterMessage">
-        <source>Are you sure you want to delete the value for parameter `{0}`?</source>
-        <target state="needs-review-translation">Czy na pewno chcesz usunąć wartość parametru '{0}'?</target>
-        <note>Contains Markdown. {0} is the parameter name. Keep the backticks around {0}.</note>
+      <trans-unit id="DeleteParameterMessageWithName">
+        <source>Are you sure you want to delete the value for parameter {0}?</source>
+        <target state="new">Are you sure you want to delete the value for parameter {0}?</target>
+        <note>Parameter deletion confirmation. {0} is the parameter name already formatted as Markdown code (for example, `api-key`).</note>
       </trans-unit>
       <trans-unit id="DeleteParameterPrimaryButtonText">
         <source>Delete</source>
@@ -63,9 +63,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedMessage">
-        <source>The most recent development certificate isn't fully trusted. See https://aka.ms/aspire/devcerts for more information.</source>
-        <target state="translated">Najnowszy certyfikat deweloperski nie jest w pełni zaufany. Aby uzyskać więcej informacji, zobacz https://aka.ms/aspire/devcerts.</target>
-        <note />
+        <source>The most recent development certificate isn't fully trusted. See {0} for more information.</source>
+        <target state="new">The most recent development certificate isn't fully trusted. See {0} for more information.</target>
+        <note>Startup warning when a development certificate is only partly trusted. {0} is the documentation URL (https://aka.ms/aspire/devcerts).</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedTitle">
         <source>Development certificate not fully trusted</source>
@@ -73,9 +73,9 @@
         <note />
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedMessage">
-        <source>No trusted development certificate was found. See https://aka.ms/aspire/devcerts for more information.</source>
-        <target state="translated">Nie znaleziono zaufanego certyfikatu programistycznego. Aby uzyskać więcej informacji, zobacz https://aka.ms/aspire/devcerts.</target>
-        <note />
+        <source>No trusted development certificate was found. See {0} for more information.</source>
+        <target state="new">No trusted development certificate was found. See {0} for more information.</target>
+        <note>Startup warning when there is no trusted development certificate. {0} is the documentation URL (https://aka.ms/aspire/devcerts).</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedTitle">
         <source>No trusted development certificate</source>
@@ -98,9 +98,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteDescription">
-        <source>Delete a value that is saved in [user secrets](https://aka.ms/aspire/user-secrets).</source>
-        <target state="translated">Usuń wartość zapisaną w [sekretach użytkownika](https://aka.ms/aspire/user-secrets).</target>
-        <note>Contains markdown</note>
+        <source>Delete a value that is saved in [user secrets]({0}).</source>
+        <target state="new">Delete a value that is saved in [user secrets]({0}).</target>
+        <note>Parameter prompt delete option. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteLabel">
         <source>Delete from user secrets</source>
@@ -108,9 +108,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ParametersInputsMessage">
-        <source>Please provide values for the unresolved parameters. Parameters can be saved to [user secrets](https://aka.ms/aspire/user-secrets) for future use.</source>
-        <target state="translated">Podaj wartości dla nierozpoznanych parametrów. Parametry można zapisać we [wpisach tajnych użytkownika](https://aka.ms/aspire/user-secrets) do przyszłego użytku.</target>
-        <note>Contains markdown</note>
+        <source>Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use.</source>
+        <target state="new">Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use.</target>
+        <note>Parameter prompt. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsMessagePublishMode">
         <source>Please provide values for the unresolved parameters.</source>
@@ -128,14 +128,14 @@
         <note />
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionConfigured">
-        <source>Save value to [user secrets](https://aka.ms/aspire/user-secrets) for future use.</source>
-        <target state="translated">Zapisz wartość w [user secrets](https://aka.ms/aspire/user-secrets) do użycia w przyszłości.</target>
-        <note>Contains markdown</note>
+        <source>Save value to [user secrets]({0}) for future use.</source>
+        <target state="new">Save value to [user secrets]({0}) for future use.</target>
+        <note>Parameter prompt save option. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionNotConfigured">
-        <source>Requires user secrets to be configured for the AppHost. Run `aspire secret set &lt;key&gt; &lt;value&gt;` to initialize user secrets, or see [user secrets](https://aka.ms/aspire/user-secrets) for more information.</source>
-        <target state="translated">Wymaga skonfigurowania wpisów tajnych użytkownika dla hosta apphost. Uruchom polecenie `aspire secret set &lt;key&gt; &lt;value&gt;`, aby zainicjować wpisy tajne użytkownika, lub zobacz [wpisy tajne użytkownika](https://aka.ms/aspire/user-secrets), aby uzyskać więcej informacji.</target>
-        <note>Contains markdown</note>
+        <source>Requires user secrets to be configured for the AppHost. Run `{0}` to initialize user secrets, or see [user secrets]({1}) for more information.</source>
+        <target state="new">Requires user secrets to be configured for the AppHost. Run `{0}` to initialize user secrets, or see [user secrets]({1}) for more information.</target>
+        <note>Disabled save option in the parameter prompt. {0} is the command example (aspire secret set &lt;key&gt; &lt;value&gt;); {1} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown code and link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberLabel">
         <source>Save to user secrets</source>

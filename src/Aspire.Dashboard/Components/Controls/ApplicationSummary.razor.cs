@@ -812,7 +812,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         {
             DialogService = DialogService,
             ValueDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)],
-            MarkdownDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidDescription)],
+            MarkdownDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidDescription), "https://aka.ms/aspire/about-mermaid"],
             Value = ResourceGraphMermaidExporter.Export(GetResourceGraphResources()),
             DownloadFileName = "resources.mmd",
             FixedFormat = DashboardUIHelpers.PlaintextFormat

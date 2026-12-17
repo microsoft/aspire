@@ -142,7 +142,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Developer certificates are not trusted. Trust them interactively by running &apos;aspire certs trust&apos;..
+        ///   Looks up a localized string similar to Developer certificates are not trusted. Trust them interactively by running &apos;{0}&apos;..
         /// </summary>
         internal static string CertificatesNotTrustedNonInteractive {
             get {
@@ -151,7 +151,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Developer certificates are only partially trusted. Trust them interactively by running &apos;aspire certs trust&apos;..
+        ///   Looks up a localized string similar to Developer certificates are only partially trusted. Trust them interactively by running &apos;{0}&apos;..
         /// </summary>
         internal static string CertificatesPartiallyTrustedNonInteractive {
             get {
@@ -430,7 +430,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Hosting integrations authored outside .NET are experimental and disabled by default. Run &apos;aspire config set features.experimentalHostingIntegrations true&apos; to enable them..
+        ///   Looks up a localized string similar to Hosting integrations authored outside .NET are experimental and disabled by default. Run &apos;{0}&apos; to enable them..
         /// </summary>
         internal static string HostingIntegrationsFeatureNotEnabled {
             get {
@@ -655,7 +655,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --log-file path &apos;{0}&apos; is reserved. Choose a path outside the Aspire home&apos;s logs and cli directories..
+        ///   Looks up a localized string similar to The {1} path &apos;{0}&apos; is reserved. Choose a path outside the Aspire home&apos;s {2} and {3} directories..
         /// </summary>
         internal static string ReservedLogFilePath {
             get {

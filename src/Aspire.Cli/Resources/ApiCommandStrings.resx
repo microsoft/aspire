@@ -98,8 +98,8 @@
     <value>No API results found for '{0}'. Try different search terms.</value>
   </data>
   <data name="ApiNotFound" xml:space="preserve">
-    <value>API item '{0}' not found. Use 'aspire docs api search' or 'aspire docs api list &lt;scope&gt;' to find available identifiers.</value>
-    <comment>{0} is the API item identifier the user requested. 'aspire docs api search' and 'aspire docs api list &lt;scope&gt;' are commands; keep them unchanged.</comment>
+    <value>API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</value>
+    <comment>API lookup error. {0} is the requested API identifier (for example, AddRedis). {1} is the search command (aspire docs api search). {2} is the scoped list command (aspire docs api list &lt;scope&gt;).</comment>
   </data>
   <data name="FoundApiEntries" xml:space="preserve">
     <value>Found {0} API entries under '{1}'.</value>

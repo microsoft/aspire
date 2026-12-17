@@ -183,24 +183,27 @@
     <comment>{0} is a path</comment>
   </data>
   <data name="ProjectOptionDoesntExist" xml:space="preserve">
-    <value>The --apphost option specified a project that does not exist.</value>
+    <value>The {0} option specified a project that does not exist.</value>
+    <comment>Error when the selected AppHost project does not exist. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts" xml:space="preserve">
-    <value>The --apphost option specified a directory that contains multiple AppHost project files.</value>
+    <value>The {0} option specified a directory that contains multiple AppHost project files.</value>
+    <comment>Error when the specified directory contains multiple AppHosts. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectOptionSpecifiedDirectoryContainsNoAppHosts" xml:space="preserve">
-    <value>The --apphost option specified a directory that does not contain any AppHost project files.</value>
+    <value>The {0} option specified a directory that does not contain any AppHost project files.</value>
+    <comment>Error when the specified directory contains no AppHosts. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="NoSupportedAppHostsFound" xml:space="preserve">
     <value>No supported app hosts were found.</value>
   </data>
   <data name="ProjectOptionNotSpecifiedMultipleAppHostsFound" xml:space="preserve">
-    <value>The --apphost option was not specified and multiple AppHost project files were detected.</value>
-    <comment>--apphost is a command-line option; keep it unchanged.</comment>
+    <value>The {0} option was not specified and multiple AppHost project files were detected.</value>
+    <comment>Error when automatic discovery finds multiple AppHosts. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectOptionNotSpecifiedNoAppHostsFound" xml:space="preserve">
-    <value>The --apphost option was not specified and no AppHost project files were detected.</value>
-    <comment>--apphost is a command-line option; keep it unchanged.</comment>
+    <value>The {0} option was not specified and no AppHost project files were detected.</value>
+    <comment>Error when automatic discovery does not find an AppHost. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectCouldNotBeBuilt" xml:space="preserve">
     <value>The project could not be built.</value>

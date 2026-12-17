@@ -18,9 +18,9 @@
         <note>{0} is the configured packages override directory path. Shown when ASPIRE_CLI_PACKAGES or the sidecar 'packages' field points at a directory that is missing.</note>
       </trans-unit>
       <trans-unit id="StagingChannelUnavailableOnDailyCli">
-        <source>The 'staging' channel cannot be resolved from a CLI with identity '{0}'. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set 'overrideStagingFeed' (for example: aspire config set -g overrideStagingFeed &lt;feed-url&gt;) to point at the staging feed you want to use.</source>
-        <target state="translated">Non è possibile risolvere il canale ''staging'' da un'interfaccia della riga di comando con identità ''{0}''. Le build CLI giornaliere, locali e per PR non dispongono di un feed di staging deterministico. Installare una CLI di Aspire di staging o stabile, oppure impostare ''overrideStagingFeed'' (ad esempio: aspire config set -g overrideStagingFeed &lt;feed-url&gt;).</target>
-        <note>{0} is the running CLI's baked identity channel (one of daily, local, or pr-N). Shown when --channel staging is requested on a CLI that cannot produce a real staging feed. Tracks https://github.com/microsoft/aspire/issues/16652.</note>
+        <source>The '{1}' channel cannot be resolved from a CLI with identity '{0}'. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set '{2}' (for example: {3}) to point at the staging feed you want to use.</source>
+        <target state="new">The '{1}' channel cannot be resolved from a CLI with identity '{0}'. Daily, local, and per-PR CLI builds do not have a deterministic staging feed. Install a staging or stable Aspire CLI, or set '{2}' (for example: {3}) to point at the staging feed you want to use.</target>
+        <note>Error when the CLI cannot resolve a staging feed. {0} is its running build identity (for example, daily). {1} is the fixed channel name staging. {2} is the configuration key overrideStagingFeed. {3} is the full command, for example aspire config set -g overrideStagingFeed &lt;feed-url&gt;.</note>
       </trans-unit>
     </body>
   </file>

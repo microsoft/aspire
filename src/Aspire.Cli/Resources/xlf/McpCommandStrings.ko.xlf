@@ -23,9 +23,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedCommandWarning">
-        <source>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</source>
-        <target state="needs-review-translation">경고: 'aspire mcp' 명령은 더 이상 사용되지 않으며 향후 릴리스에서 제거될 예정입니다. 대신 'aspire agent'를 사용하세요.</target>
-        <note>'aspire mcp' and 'aspire agent' are commands; keep them unchanged.</note>
+        <source>Warning: '{0}' commands are deprecated and will be removed in a future release. Please use '{1}' instead.</source>
+        <target state="new">Warning: '{0}' commands are deprecated and will be removed in a future release. Please use '{1}' instead.</target>
+        <note>Warning printed for deprecated MCP commands. {0} is the deprecated command group (aspire mcp). {1} is its replacement (aspire agent).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Interact with MCP (Model Context Protocol) tools exposed by Aspire resources</source>

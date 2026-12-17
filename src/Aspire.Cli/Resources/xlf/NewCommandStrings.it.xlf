@@ -48,9 +48,9 @@
         <note />
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
-        <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="needs-review-translation">È previsto un oggetto origine con un 'path' assoluto, oppure un 'repository' e un 'ref'/'path' facoltativo. Usare 'aspire template source add' per configurare un'origine.</target>
-        <note>'path', 'repository' and 'ref' are configuration property names, and 'aspire template source add' is a command; keep them unchanged.</note>
+        <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
+        <target state="new">Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</target>
+        <note>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
@@ -113,9 +113,9 @@
         <note />
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
-        <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="needs-review-translation">È necessario specificare un modello durante l'esecuzione in modalità non interattiva. Usare 'aspire new &lt;template&gt;'.</target>
-        <note>'aspire new &lt;template&gt;' is a command; keep it unchanged.</note>
+        <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
+        <target state="new">A template must be specified when running in non-interactive mode. Use '{0}'.</target>
+        <note>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
@@ -247,10 +247,10 @@
         <target state="translated">Esiste già una fonte dei modelli con questo nome. Rimuoverla prima di aggiungerne una sostitutiva.</target>
         <note />
       </trans-unit>
-      <trans-unit id="TemplateSourceCannotExtendString">
-        <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="needs-review-translation">L'origine è una stringa. Eliminarla con 'aspire config delete {0} --global' prima di impostare i campi dell'oggetto.</target>
-        <note>{0} is the configuration key of the template source. 'aspire config delete {0} --global' is a command; keep it unchanged.</note>
+      <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
+        <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
+        <target state="new">This source is a string. Delete it with '{0}' before setting object fields.</target>
+        <note>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
@@ -278,9 +278,9 @@
         <note />
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
-        <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="needs-review-translation">Le origini del modello richiedono aspire.config.json. Eseguire 'aspire config info' per eseguire la migrazione della configurazione globale legacy, quindi riprovare.</target>
-        <note>aspire.config.json is a file name and 'aspire config info' is a command; keep them unchanged.</note>
+        <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
+        <target state="new">Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</target>
+        <note>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>

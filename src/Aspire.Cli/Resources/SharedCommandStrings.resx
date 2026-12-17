@@ -149,8 +149,8 @@
     <value>No running AppHost found in the current worktree. Use '--apphost &lt;path&gt;' to target one directly, or '--all' to include AppHosts from other worktrees.</value>
   </data>
   <data name="AppHostNotRunningAtPath" xml:space="preserve">
-    <value>No AppHost is currently running for '{0}'. Use 'aspire run' to start it first.</value>
-    <comment>{0} is the AppHost project path. 'aspire run' is a command; keep it unchanged.</comment>
+    <value>No AppHost is currently running for '{0}'. Use '{1}' to start it first.</value>
+    <comment>CLI message when the specified AppHost is not running. {0} is the AppHost path (for example, apphost.cs). {1} is the command that starts the AppHost (aspire run).</comment>
   </data>
   <data name="AppHostOptionDescription" xml:space="preserve">
     <value>The path to the Aspire AppHost project file or a directory to search</value>
@@ -245,8 +245,8 @@
     <value>The --format option can only be used together with --list-steps.</value>
   </data>
   <data name="NonInteractiveRequiresYesFormat" xml:space="preserve">
-    <value>The {0} command requires --yes when the --non-interactive option is specified.</value>
-    <comment>{0} is the command name. --yes and --non-interactive are command-line options; keep them unchanged.</comment>
+    <value>The {0} command requires {1} when the {2} option is specified.</value>
+    <comment>Error when a destructive command needs confirmation without prompts. {0} is the command name (for example, destroy). {1} is the confirmation flag (--yes). {2} is the option that disables prompts (--non-interactive).</comment>
   </data>
   <data name="UnrecognizedOptionDidYouMeanFormat" xml:space="preserve">
     <value>Unrecognized option '{0}'. Did you mean '{1}'?</value>

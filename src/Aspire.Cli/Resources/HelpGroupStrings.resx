@@ -145,7 +145,7 @@
     <value>Options:</value>
   </data>
   <data name="HelpHint" xml:space="preserve">
-    <value>Use "aspire &lt;command&gt; --help" for more information about a command.</value>
-    <comment>Shown at the end of CLI help. "aspire &lt;command&gt; --help" is a command; keep it unchanged.</comment>
+    <value>Use "{0}" for more information about a command.</value>
+    <comment>Footer in CLI help. {0} is an example of the command-specific help syntax (aspire &lt;command&gt; --help).</comment>
   </data>
 </root>

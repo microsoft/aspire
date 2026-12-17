@@ -148,14 +148,14 @@
         <note>Suffix marking a configured runtime. Preserve the leading space and arrow.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallDockerFix">
-        <source>Install Docker Desktop: https://www.docker.com/products/docker-desktop</source>
-        <target state="translated">Docker Desktop 설치: https://www.docker.com/products/docker-desktop</target>
-        <note />
+        <source>Install Docker Desktop: {0}</source>
+        <target state="new">Install Docker Desktop: {0}</target>
+        <note>Container setup advice in aspire doctor. {0} is the Docker Desktop URL (https://www.docker.com/products/docker-desktop).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallFix">
-        <source>Install Docker Desktop: https://www.docker.com/products/docker-desktop or Podman: https://podman.io/getting-started/installation</source>
-        <target state="translated">Docker Desktop 설치: https://www.docker.com/products/docker-desktop 또는 Podman 설치: https://podman.io/getting-started/installation</target>
-        <note />
+        <source>Install Docker Desktop: {0} or Podman: {1}</source>
+        <target state="new">Install Docker Desktop: {0} or Podman: {1}</target>
+        <note>Container setup advice in aspire doctor. {0} is the Docker Desktop URL (https://www.docker.com/products/docker-desktop); {1} is the Podman URL (https://podman.io/getting-started/installation).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallGenericFixFormat">
         <source>Install {0}</source>
@@ -163,19 +163,19 @@
         <note>{0} is the runtime name.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallPodmanFix">
-        <source>Install Podman: https://podman.io/getting-started/installation</source>
-        <target state="translated">Podman 설치: https://podman.io/getting-started/installation</target>
-        <note />
+        <source>Install Podman: {0}</source>
+        <target state="new">Install Podman: {0}</target>
+        <note>Container setup advice in aspire doctor. {0} is the Podman URL (https://podman.io/getting-started/installation).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallWindowsFix">
-        <source>Install Docker Desktop: https://www.docker.com/products/docker-desktop or Podman: https://podman.io/getting-started/installation or WSLc: https://aka.ms/aspire/containers</source>
-        <target state="translated">Docker Desktop: https://www.docker.com/products/docker-desktop 또는 Podman: https://podman.io/getting-started/installation 또는 WSLc: https://aka.ms/aspire/containers 설치</target>
-        <note />
+        <source>Install Docker Desktop: {0} or Podman: {1} or WSLc: {2}</source>
+        <target state="new">Install Docker Desktop: {0} or Podman: {1} or WSLc: {2}</target>
+        <note>Container setup advice on Windows in aspire doctor. {0} is the Docker Desktop URL (https://www.docker.com/products/docker-desktop); {1} is the Podman URL (https://podman.io/getting-started/installation); {2} is the WSLc documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallWslcFix">
-        <source>Install WSLc on Windows: https://aka.ms/aspire/containers</source>
-        <target state="translated">Windows에 WSL 설치: https://aka.ms/aspire/containers</target>
-        <note />
+        <source>Install WSLc on Windows: {0}</source>
+        <target state="new">Install WSLc on Windows: {0}</target>
+        <note>Container setup advice in aspire doctor. {0} is the WSLc documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotDetectedMessage">
         <source>No container runtime detected</source>
@@ -193,9 +193,9 @@
         <note>{0} is the runtime name, {1} the optional version suffix, {2} the selection suffix.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeSelectAlternativeFix">
-        <source>Set ASPIRE_CONTAINER_RUNTIME to docker or podman.</source>
-        <target state="translated">ASPIRE_CONTAINER_RUNTIME을 docker 또는 podman으로 설정하세요.</target>
-        <note>ASPIRE_CONTAINER_RUNTIME, docker and podman are configuration identifiers. Do not translate them.</note>
+        <source>Set {0} to {1} or {2}.</source>
+        <target state="new">Set {0} to {1} or {2}.</target>
+        <note>Container runtime configuration advice in aspire doctor. {0} is the environment variable (ASPIRE_CONTAINER_RUNTIME); {1} and {2} are valid values (docker and podman).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeServerVersionWarningFormat">
         <source>{0} server version {1} is below minimum required {2}</source>
@@ -218,9 +218,9 @@
         <note>Do not translate the command sudo systemctl start podman.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeStartWslcFix">
-        <source>Ensure the WSLc session manager is running. Check its status with: wslc info --format json</source>
-        <target state="translated">WSL 세션 관리자가 실행 중인지 확인하세요. 다음 명령으로 상태 확인: wslc info --format json</target>
-        <note>Do not translate the command wslc info --format json.</note>
+        <source>Ensure the WSLc session manager is running. Check its status with: {0}</source>
+        <target state="new">Ensure the WSLc session manager is running. Check its status with: {0}</target>
+        <note>Troubleshooting advice in aspire doctor. {0} is the status command (wslc info --format json).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeStoppedMessageFormat">
         <source>{0}: installed but not running{1}</source>
@@ -238,9 +238,9 @@
         <note>{0} is the runtime name.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUpgradeWslcFixFormat">
-        <source>Upgrade WSLc to version {0} or later. See: https://aka.ms/aspire/containers</source>
-        <target state="translated">WSLc를 버전 {0} 이상으로 업그레이드합니다. 참조: https://aka.ms/aspire/containers</target>
-        <note>{0} is the minimum version.</note>
+        <source>Upgrade WSLc to version {0} or later. See: {1}</source>
+        <target state="new">Upgrade WSLc to version {0} or later. See: {1}</target>
+        <note>Upgrade advice in aspire doctor. {0} is the minimum WSLc version (for example, 3.0.4.0); {1} is the documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeVersionSuffixFormat">
         <source> v{0}</source>
@@ -483,9 +483,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingDetailsFormat">
-        <source>The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="needs-review-translation">'{0}'의 OpenSSL 인증서 캐시에 .NET 현재 사용자 인증서 저장소의 인증서 {1}이(가) 포함되어 있지 않습니다. 오래되었거나 손상된 인증서를 제거하고 신뢰할 수 있는 개발 인증서를 다시 생성하려면 'aspire certs clean'을 실행한 다음 'aspire certs trust'를 실행하세요.</target>
-        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of one or more certificate thumbprints. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</note>
+        <source>The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
+        <target state="new">The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</target>
+        <note>Certificate cache diagnosis in aspire doctor. {0} is the OpenSSL cache directory (for example, /certs). {1} is a list of certificate thumbprints (for example, A1B2, C3D4). {2} is the command that removes development certificates (aspire certs clean). {3} is the command that creates and trusts a development certificate (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingHashLinkDetailsFormat">
         <source>The OpenSSL certificate cache at '{0}' contains certificate {1}, but no subject-hash entry points to it. OpenSSL workloads use subject-hash entries when loading CA directories.</source>
@@ -498,9 +498,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableFilesDetailsFormat">
-        <source>Could not read certificate files under '{0}': {1}. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="needs-review-translation">'{0}' 아래의 인증서 파일을 읽을 수 없습니다: {1}. 오래되었거나 손상된 인증서를 제거하고 신뢰할 수 있는 개발 인증서를 다시 생성하려면 'aspire certs clean'을 실행한 다음 'aspire certs trust'를 실행하세요.</target>
-        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</note>
+        <source>Could not read certificate files under '{0}': {1}. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
+        <target state="new">Could not read certificate files under '{0}': {1}. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</target>
+        <note>Certificate cache diagnosis in aspire doctor. {0} is the OpenSSL cache directory (for example, /certs). {1} is a list of unreadable file names (for example, a.pem, b.pem). {2} is the command that removes development certificates (aspire certs clean). {3} is the command that creates and trusts a development certificate (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableMessage">
         <source>OpenSSL HTTPS development certificate cache contains unreadable certificate files</source>
@@ -508,9 +508,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedDetailsFormat">
-        <source>The certificate is in the trusted store, but SSL_CERT_DIR is not configured to include '{0}'. Some applications may not trust the certificate. 'aspire run' will configure this automatically.</source>
-        <target state="needs-review-translation">인증서가 신뢰할 수 있는 저장소에 있지만 SSL_CERT_DIR '{0}'을 포함하도록 구성되지 않았습니다. 일부 애플리케이션은 인증서를 신뢰하지 않을 수 있습니다. 'aspire run'이 자동으로 구성됩니다.</target>
-        <note>{0} is the certificate directory path. SSL_CERT_DIR is an environment variable and 'aspire run' is a command; keep them unchanged.</note>
+        <source>The certificate is in the trusted store, but {1} is not configured to include '{0}'. Some applications may not trust the certificate. '{2}' will configure this automatically.</source>
+        <target state="new">The certificate is in the trusted store, but {1} is not configured to include '{0}'. Some applications may not trust the certificate. '{2}' will configure this automatically.</target>
+        <note>Partial certificate trust diagnosis in aspire doctor. {0} is the certificate trust directory (for example, /certs). {1} is the environment variable (SSL_CERT_DIR). {2} is the CLI command (aspire run).</note>
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedFixFormat">
         <source>Set SSL_CERT_DIR in your shell profile: {0}</source>
@@ -588,11 +588,11 @@
         <note />
       </trans-unit>
       <trans-unit id="LegacySettingsDetectedFix">
-        <source>Run 'aspire init' (or any aspire run/add/update/pipeline command) to migrate to aspire.config.json.
+        <source>Run '{0}' (or any {1} command) to migrate to {2}.
 The legacy file continues to work — this is a non-blocking warning.</source>
-        <target state="needs-review-translation">'aspire init'(또는 aspire run/add/update/pipeline 명령)을 실행하여 aspire.config.json으로 마이그레이션하세요.
-레거시 파일은 계속 작동하며, 이는 작업을 차단하지 않는 경고입니다.</target>
-        <note>'aspire init' is a command, and run, add, update and pipeline are aspire commands; keep them and the aspire prefix unchanged. aspire.config.json is a file name; keep it unchanged.</note>
+        <target state="new">Run '{0}' (or any {1} command) to migrate to {2}.
+The legacy file continues to work — this is a non-blocking warning.</target>
+        <note>Legacy configuration repair advice in aspire doctor. {0} is the CLI initialization command (aspire init). {1} is a shorthand list of CLI commands (aspire run/add/update/pipeline). {2} is the new file name (aspire.config.json).</note>
       </trans-unit>
       <trans-unit id="LegacySettingsDetectedMessageFormat">
         <source>Legacy .aspire/settings.json detected at {0}</source>
@@ -625,9 +625,9 @@ The legacy file continues to work — this is a non-blocking warning.</source>
         <note>{0} is the operating system display name and version, for example "Windows 10.0.22631", "macOS 26.0", or "Linux Ubuntu 24.04".</note>
       </trans-unit>
       <trans-unit id="PendingMigrationFix">
-        <source>Run 'aspire update --migrate' to apply the recommended migration.</source>
-        <target state="needs-review-translation">'aspire update --migrate'를 실행하여 권장 마이그레이션을 적용하세요.</target>
-        <note>'aspire update --migrate' is a command; keep it unchanged.</note>
+        <source>Run '{0}' to apply the recommended migration.</source>
+        <target state="new">Run '{0}' to apply the recommended migration.</target>
+        <note>Repair advice in aspire doctor. {0} is the migration command (aspire update --migrate).</note>
       </trans-unit>
       <trans-unit id="SdkCategoryHeader">
         <source>.NET SDK</source>

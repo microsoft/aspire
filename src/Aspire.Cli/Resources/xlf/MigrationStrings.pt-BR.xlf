@@ -38,9 +38,9 @@
         <note />
       </trans-unit>
       <trans-unit id="RegenerateFailedWarning">
-        <source>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</source>
-        <target state="needs-review-translation">Migração concluída, mas a regeneração do código do SDK falhou. Execute a 'restauração de restauração' para regenerá-la.</target>
-        <note>'aspire restore' is a command; keep it unchanged.</note>
+        <source>Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</source>
+        <target state="new">Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</target>
+        <note>Warning after a TypeScript migration when SDK regeneration fails. {0} is the SDK regeneration command (aspire restore).</note>
       </trans-unit>
       <trans-unit id="RegeneratingStatus">
         <source>Regenerating SDK code</source>

@@ -576,7 +576,7 @@ namespace Aspire.Hosting.Azure.Resources {
         /// <summary>
         ///   Looks up a localized string similar to Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
         ///
-        ///To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning)..
+        ///To learn more, see the [Azure provisioning docs]({0})..
         /// </summary>
         internal static string InputsMessage {
             get {

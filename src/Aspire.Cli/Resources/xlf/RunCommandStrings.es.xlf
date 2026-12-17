@@ -103,9 +103,9 @@
         <note />
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
-        <source>The --format option can only be used together with --detach.</source>
-        <target state="translated">La opción --format solo se puede usar junto con --detach.</target>
-        <note />
+        <source>The {0} option can only be used together with {1}.</source>
+        <target state="new">The {0} option can only be used together with {1}.</target>
+        <note>Error when requesting an output format for a non-detached run. {0} and {1} are the fixed options --format and --detach.</note>
       </trans-unit>
       <trans-unit id="Health">
         <source>The health of the resource, eg Healthy</source>
@@ -148,14 +148,14 @@
         <note />
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
-        <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
-        <target state="translated">La opción --no-build no se admite cuando aspire run inicia AppHost mediante la extensión de Aspire para VS Code.</target>
-        <note />
+        <source>The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</source>
+        <target state="new">The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</target>
+        <note>Error when skipping a build in the VS Code terminal. {0} is the fixed option --no-build. {1} is the command aspire run.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
-        <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
-        <target state="translated">Presione [bold]CTRL+C[/] para detener AppHost y salir.</target>
-        <note>[bold] should not be localized</note>
+        <source>Press {0} to stop the AppHost and exit.</source>
+        <target state="new">Press {0} to stop the AppHost and exit.</target>
+        <note>Keyboard instruction displayed while the AppHost is running. {0} is the shortcut (CTRL+C), already styled by the terminal renderer.</note>
       </trans-unit>
       <trans-unit id="ProcessId">
         <source>PID</source>
@@ -207,15 +207,15 @@
         <target state="translated">Iniciando el panel...</target>
         <note />
       </trans-unit>
-      <trans-unit id="StartingDebugSessionInExtension">
-        <source>Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code...</source>
-        <target state="translated">Se ha detectado Aspire {0} dentro de la extensión Aspire; se está iniciando una sesión de depuración en VS Code...</target>
-        <note />
+      <trans-unit id="StartingDebugSessionInExtensionWithCommand">
+        <source>Detected {0} inside the Aspire extension, starting a debug session in VS Code...</source>
+        <target state="new">Detected {0} inside the Aspire extension, starting a debug session in VS Code...</target>
+        <note>VS Code terminal status when starting debugging. {0} is the fixed CLI command (for example, aspire run).</note>
       </trans-unit>
       <trans-unit id="StartingRunSessionInExtension">
-        <source>Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session.</source>
-        <target state="translated">Se detectó {0} de aspire dentro de la extensión de Aspire, ejecutando la aplicación en VS Code. Para iniciar una sesión de depuración, agregue --start-debug-session.</target>
-        <note />
+        <source>Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</source>
+        <target state="new">Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</target>
+        <note>VS Code terminal status when running without debugging. {0} is the fixed CLI command (for example, aspire run). {1} is the fixed debug option --start-debug-session.</note>
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>

@@ -132,10 +132,6 @@
   <data name="AppHostIdentifierWithProcessId" xml:space="preserve">
     <value>{0} (PID {1})</value>
   </data>
-  <data name="MultipleAppHostsRunning" xml:space="preserve">
-    <value>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</value>
-    <comment>Followed by a list of running AppHosts. --apphost is a command-line option; keep it unchanged.</comment>
-  </data>
   <data name="FailedToStopAppHost" xml:space="preserve">
     <value>Failed to stop {0}.</value>
   </data>
@@ -212,8 +208,8 @@
     <value>an unknown version</value>
   </data>
   <data name="ProtocolRequiresExactIdentity" xml:space="preserve">
-    <value>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</value>
-    <comment>--protocol-version 1, --format json, --apphost, --pid, --started-at, --all and --force are command-line options; keep them unchanged.</comment>
+    <value>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</value>
+    <comment>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</comment>
   </data>
   <data name="WaitOptionDescription" xml:space="preserve">
     <value>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</value>

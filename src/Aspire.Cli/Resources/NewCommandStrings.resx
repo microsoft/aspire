@@ -212,8 +212,8 @@
     <value>Resolving template version...</value>
   </data>
   <data name="NonInteractiveTemplateRequired" xml:space="preserve">
-    <value>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</value>
-    <comment>'aspire new &lt;template&gt;' is a command; keep it unchanged.</comment>
+    <value>A template must be specified when running in non-interactive mode. Use '{0}'.</value>
+    <comment>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</comment>
   </data>
   <data name="OutputDirectoryNotEmptyNonInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</value>
@@ -255,8 +255,8 @@
     <value>The global 'templateSources' setting must be an object containing named template sources.</value>
   </data>
   <data name="InvalidConfiguredTemplateSource" xml:space="preserve">
-    <value>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</value>
-    <comment>'path', 'repository' and 'ref' are configuration property names, and 'aspire template source add' is a command; keep them unchanged.</comment>
+    <value>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</value>
+    <comment>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</comment>
   </data>
   <data name="TemplateSourceSettingInvalid" xml:space="preserve">
     <value>Invalid template setting '{0}': {1}</value>
@@ -279,9 +279,9 @@
   <data name="TemplateSourceNameRequired" xml:space="preserve">
     <value>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</value>
   </data>
-  <data name="TemplateSourceCannotExtendString" xml:space="preserve">
-    <value>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</value>
-    <comment>{0} is the configuration key of the template source. 'aspire config delete {0} --global' is a command; keep it unchanged.</comment>
+  <data name="TemplateSourceCannotExtendStringWithDeleteCommand" xml:space="preserve">
+    <value>This source is a string. Delete it with '{0}' before setting object fields.</value>
+    <comment>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</comment>
   </data>
   <data name="TemplateCommandDescription" xml:space="preserve">
     <value>Manage project templates.</value>
@@ -341,7 +341,7 @@
     <value>Could not read global template sources. Check the configuration file's JSON format and file permissions.</value>
   </data>
   <data name="TemplateSourceLegacyConfiguration" xml:space="preserve">
-    <value>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</value>
-    <comment>aspire.config.json is a file name and 'aspire config info' is a command; keep them unchanged.</comment>
+    <value>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</value>
+    <comment>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</comment>
   </data>
 </root>

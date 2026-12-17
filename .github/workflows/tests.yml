@@ -911,7 +911,7 @@ jobs:
               cat "$findings"
               echo '```'
             else
-              echo "These translations don't preserve text from their English source, or were edited by hand. Don't fix the translation: OneLoc overwrites hand edits. To get a string retranslated, change its translator note to say what has to stay unchanged; if the note is already right, give the string a new key with the same English. In the VS Code catalogs (extension/loc/xlf), a note change doesn't mark existing translations for review, so use a new key there. See \"Translation handback report\" in docs/contributing.md. This check doesn't block the PR."
+              echo "These translations break their English source or were edited by hand. Don't edit the translation: OneLoc can overwrite it. Pass fixed commands, flags, and URLs as format arguments in the source. If the English doesn't need to change, see \"Translation handback report\" in docs/contributing.md for how to request retranslation. This check doesn't block the PR."
               echo
               echo '```text'
               cat "$findings"

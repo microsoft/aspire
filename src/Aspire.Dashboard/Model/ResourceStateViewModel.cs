@@ -134,7 +134,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         else if (resource.IsRuntimeUnhealthy() && resource.IsContainer())
         {
             // DCP reports the container runtime is unhealthy. Most likely the container runtime (e.g. Docker) isn't running.
-            return loc[nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy)];
+            return loc[nameof(Columns.StateColumnResourceContainerRuntimeUnhealthy), "https://aka.ms/aspire/container-runtime-unhealthy"];
         }
         else if (resource.KnownState is KnownResourceState.UnresolvedParameters &&
             resource.TryGetUnresolvedParameters(out var parameters))

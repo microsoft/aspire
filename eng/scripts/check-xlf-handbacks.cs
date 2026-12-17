@@ -99,7 +99,7 @@ try
         ? (File.Exists(Path.Combine(workspace, gulpfile)) ? File.ReadAllText(Path.Combine(workspace, gulpfile)) : "")
         : Git(workspace, "ls-tree", "--name-only", headCommit, "--", gulpfile).Length == 0 ? "" : Encoding.UTF8.GetString(GitBytes(workspace, "show", $"{headCommit}:{gulpfile}"));
     var importRepairsLinks = gulp.Contains("restoreLinkTargets", StringComparison.Ordinal);
-    var plainHelp = PlainHelpResources(workspace, headCommit);
+    var plainText = PlainTextResources(workspace, headCommit);
 
     var findings = 0;
     var errors = 0;
@@ -110,8 +110,8 @@ try
         Dictionary<string, Entry> previous;
         try
         {
-            current = Read(path, headCommit is null ? File.ReadAllBytes(Path.Combine(workspace, path)) : GitBytes(workspace, "show", $"{headCommit}:{path}"), importRepairsLinks, plainHelp);
-            previous = oldPath is null ? [] : Read(oldPath, GitBytes(workspace, "show", $"{baseCommit}:{oldPath}"), importRepairsLinks, plainHelp);
+            current = Read(path, headCommit is null ? File.ReadAllBytes(Path.Combine(workspace, path)) : GitBytes(workspace, "show", $"{headCommit}:{path}"), importRepairsLinks, plainText);
+            previous = oldPath is null ? [] : Read(oldPath, GitBytes(workspace, "show", $"{baseCommit}:{oldPath}"), importRepairsLinks, plainText);
             if (oldPath is not null && oldPath != path)
             {
                 previous = Renamed(previous, current);
@@ -195,7 +195,7 @@ static Dictionary<string, Entry> Renamed(Dictionary<string, Entry> previous, Dic
     return previous.ToDictionary(pair => newOriginals[0] + pair.Key[oldOriginals[0].Length..], pair => pair.Value, StringComparer.Ordinal);
 }
 
-static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepairsLinks, HashSet<string> plainHelp)
+static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepairsLinks, HashSet<string> plainText)
 {
     XDocument document;
     try
@@ -215,8 +215,14 @@ static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepair
         throw new CheckException($"{path}: expected an XLIFF 1.2 document");
     }
 
+    var files = document.Root.Elements(ns + "file").ToArray();
+    if (files.Length == 0)
+    {
+        throw new CheckException($"{path}: expected at least one <file>");
+    }
+
     var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
-    foreach (var file in document.Root.Elements(ns + "file"))
+    foreach (var file in files)
     {
         var language = (string?)file.Attribute("target-language");
         var original = (string?)file.Attribute("original");
@@ -225,7 +231,13 @@ static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepair
             throw new CheckException($"{path}: each <file> requires original and target-language attributes");
         }
 
-        foreach (var unit in file.Descendants(ns + "trans-unit"))
+        var bodies = file.Elements(ns + "body").ToArray();
+        if (bodies.Length != 1)
+        {
+            throw new CheckException($"{path}: each <file> requires exactly one <body>");
+        }
+
+        foreach (var unit in bodies[0].Descendants(ns + "trans-unit"))
         {
             var id = (string?)unit.Attribute("id");
             var sources = unit.Elements(ns + "source").ToArray();
@@ -242,10 +254,12 @@ static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepair
             // Include the original and language: XLIFF can contain multiple <file> elements
             // that reuse message IDs. Translation state and notes are deliberately not identity.
             var key = $"{original}\0{language}\0{id}";
+            var vsCodeManifest = path.StartsWith("extension/", StringComparison.Ordinal) && original == "package";
             var entry = new Entry(id, language, source.Value, target?.Value, InlineTags(source), target is null ? "" : InlineTags(target),
                 (string?)target?.Attribute("state"),
-                RendersMarkup: path.StartsWith("src/Aspire.Cli/", StringComparison.Ordinal) && !plainHelp.Contains($"{Path.GetFileName(path).Split('.')[0]}.{id}"),
-                RepairsLinkTargets: importRepairsLinks && path.StartsWith("extension/", StringComparison.Ordinal) && original == "package");
+                RendersMarkup: path.StartsWith("src/Aspire.Cli/", StringComparison.Ordinal) && !plainText.Contains($"{Path.GetFileName(path).Split('.')[0]}.{id}"),
+                VsCodeManifest: vsCodeManifest,
+                RepairsLinkTargets: importRepairsLinks && vsCodeManifest);
             if (!entries.TryAdd(key, entry))
             {
                 throw new CheckException($"{path}:{id} [{language}]: duplicate trans-unit");
@@ -317,6 +331,17 @@ static IEnumerable<string> Validate(Entry entry)
     {
         yield return $"link targets differ from source; expected {Describe(sourceLinks)}, found {Describe(targetLinks)}.";
     }
+    else if (!linksDropped && entry.VsCodeManifest)
+    {
+        // VS Code parses manifest links one line at a time. A physical newline in a translated
+        // label leaves the Markdown destination intact, but the UI shows it as plain text.
+        var sourceRenderedLinks = VsCodeImport.RenderedLinkTargets(entry.Source);
+        var targetRenderedLinks = VsCodeImport.RenderedLinkTargets(translation);
+        if (!sourceRenderedLinks.SequenceEqual(targetRenderedLinks, StringComparer.Ordinal))
+        {
+            yield return $"link targets rendered by VS Code differ from source; expected {Describe(sourceRenderedLinks)}, found {Describe(targetRenderedLinks)}.";
+        }
+    }
 
     // [](url) renders as a link with nothing to click.
     if (!linksDropped && EmptyLinkLabels(translation) > EmptyLinkLabels(entry.Source))
@@ -367,12 +392,22 @@ static IEnumerable<string> Validate(Entry entry)
     var targetText = WithoutLinkTargets(translation);
     foreach (var (kind, pattern, lead, trail) in Tokens.Verbatim)
     {
-        var missing = Matches(pattern, sourceText)
+        var sourceTokens = Matches(pattern, sourceText);
+        if (sourceTokens.Length == 0)
+        {
+            continue;
+        }
+
+        // A translation may swap backticks for quotes, but a different code span is not a
+        // match just because it contains the old text, e.g. `aspire init --help`.
+        var codeSpans = kind == "code spans" ? Matches(pattern, targetText) : [];
+        var outsideCode = codeSpans.Length > 0 ? pattern.Replace(targetText, " ") : targetText;
+        var missing = sourceTokens
             .Where(token => token.Trim().Length > 0)
             .GroupBy(token => token, StringComparer.Ordinal)
             .Where(group => (kind == "URLs"
                 ? pattern.Matches(targetText).Count(match => Regex.IsMatch(match.Value, $@"\A{Regex.Escape(group.Key)}{trail}"))
-                : Regex.Count(targetText, $"{lead}{Regex.Escape(group.Key)}{trail}")) < group.Count())
+                : codeSpans.Count(token => token == group.Key) + Regex.Count(outsideCode, $"{lead}{Regex.Escape(group.Key)}{trail}")) < group.Count())
             .Select(group => group.Key)
             .ToArray();
         if (missing.Length > 0)
@@ -630,11 +665,10 @@ static IEnumerable<(int LabelStart, int Start, int End, bool Complete)> LinkSpan
     return links;
 }
 
-// CLI option and argument descriptions only reach the help writer (GroupedHelpWriter), which writes
-// plain text, so brackets a translator adds there, such as "[要約]", can't crash the CLI. Find the
-// resources used only that way, as in `Description = TelemetryCommandStrings.TracesViewOptionDescription`.
-// A resource used anywhere else, including string.Format(...) in a description, is still checked.
-static HashSet<string> PlainHelpResources(string workspace, string? headCommit)
+// Find resources whose references all visibly produce plain text: option and argument descriptions
+// (including Description = string.Format(CultureInfo.CurrentCulture, Strings.Help, "--flag")),
+// Console.WriteLine(Strings.Hint), or Strings.Hint.EscapeMarkup(). Keep checking unclassified uses.
+static HashSet<string> PlainTextResources(string workspace, string? headCommit)
 {
     const string Pattern = @"[A-Za-z]+Strings\.[A-Za-z0-9_]+";
     // git grep exits 1 when nothing matches, for example in a checkout without the CLI.
@@ -643,15 +677,16 @@ static HashSet<string> PlainHelpResources(string workspace, string? headCommit)
         ? GitCore(workspace, true, ["grep", "--untracked", "-h", "-E", Pattern, "--", "src/Aspire.Cli/", ":!*.Designer.cs"])
         : GitCore(workspace, true, ["grep", "-h", "-E", Pattern, headCommit, "--", "src/Aspire.Cli/", ":!*.Designer.cs"]);
 
-    var help = new HashSet<string>(StringComparer.Ordinal);
+    var plain = new HashSet<string>(StringComparer.Ordinal);
     var other = new HashSet<string>(StringComparer.Ordinal);
-    foreach (Match use in Regex.Matches(text, @"(?<description>\bDescription\s*=\s*)?\b(?<key>[A-Za-z]+Strings\.[A-Za-z0-9_]+)\b"))
+    const string PlainPrefix = @"(?:\bDescription\s*=\s*|\b(?:Console\.Write(?:Line)?|Markup\.Escape)\s*\(\s*)(?:string\.Format\(\s*(?:CultureInfo\.\w+\s*,\s*)?)?";
+    foreach (Match use in Regex.Matches(text, $@"(?<plain>{PlainPrefix})?\b(?<key>{Pattern})\b(?<escaped>(?=\s*\.EscapeMarkup\(\)))?"))
     {
-        (use.Groups["description"].Success ? help : other).Add(use.Groups["key"].Value);
+        (use.Groups["plain"].Success || use.Groups["escaped"].Success ? plain : other).Add(use.Groups["key"].Value);
     }
 
-    help.ExceptWith(other);
-    return help;
+    plain.ExceptWith(other);
+    return plain;
 }
 
 static string[] Fields(string text) => text.Split('\0', StringSplitOptions.RemoveEmptyEntries);
@@ -728,7 +763,7 @@ static class VsCodeImport
 
     public static string? RestoreLinkTargets(string source, string translation)
     {
-        var targets = Rendered(source);
+        var targets = RenderedLinkTargets(source);
         if (targets.Length == 0)
         {
             return translation;
@@ -751,11 +786,11 @@ static class VsCodeImport
             return $"[{match.Groups[1].Value}]({target})";
         });
 
-        return !duplicate && Rendered(restored).SequenceEqual(targets, StringComparer.Ordinal) ? restored : null;
+        return !duplicate && RenderedLinkTargets(restored).SequenceEqual(targets, StringComparer.Ordinal) ? restored : null;
     }
 
     // A label that is only whitespace still renders a blank button, so it never matches an English target.
-    private static string[] Rendered(string text) =>
+    public static string[] RenderedLinkTargets(string text) =>
         text.Split('\n')
             .SelectMany(line => s_rendered.Matches(line))
             .Select(match => match.Groups[1].Value.Trim(s_spaceChars).Length == 0 ? $"blank:{match.Groups[2].Value}" : match.Groups[2].Value)
@@ -800,7 +835,8 @@ static class Tokens
 
     public static readonly (string Kind, Regex Pattern)[] Exact =
     [
-        ("placeholders", new($@"\{{\{{|\{{(?<token>{Item})\}}")),
+        // A VS Code variable like ${workspaceFolder} or ${env:PATH} also needs the '$'.
+        ("placeholders", new($@"\{{\{{|(?<token>\$\{{[^{{}}\s]+\}})|\{{(?<token>{Item})\}}")),
         // Only real HTML elements: usage text such as `aspire <command>` and prose such as
         // <Log capture paused at {0}> is translatable.
         ("markup tags", new(@"(?<token></?(?:a|abbr|b|br|code|div|em|i|kbd|li|ol|p|pre|span|strong|sub|sup|u|ul)(?:\s+[\w-]+(?:=(?:""[^""]*""|'[^']*'|[^\s>]+))?)*\s*/?>)", RegexOptions.IgnoreCase)),
@@ -822,7 +858,9 @@ static class Tokens
         ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", "(?![A-Za-z0-9/_~%#?=&+(@-]|[.:,;!][A-Za-z0-9/_~%#?=&+-])"),
         // Commands quoted in source text, for example 'aspire config list --all'. The target may
         // use language-specific quotes, so only the command itself is compared.
-        ("commands", new("""(?<q>['"])(?<token>(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", @"(?![\w-])"),
+        // Don't accept the source command as a prefix when a translation adds an option inside
+        // localized quotes, for example „aspire update --help“ for 'aspire update'.
+        ("commands", new("""(?<q>['"])(?<token>(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", @"(?![\w-]|[ \t]+-{1,2}[A-Za-z])"),
     ];
 
     public const string IncompleteLink = " (incomplete link)";
@@ -831,12 +869,12 @@ static class Tokens
 }
 
 // RendersMarkup marks CLI strings that the CLI may pass to Spectre even without tags in the
-// English text (for example, a caller wraps the resource in [yellow]...[/]). Strings used only as
-// option or argument descriptions aren't marked, because help is written as plain text.
+// English text (for example, a caller wraps the resource in [yellow]...[/]). Strings with only
+// recognized plain-text or explicitly escaped uses aren't marked.
 // RepairsLinkTargets marks the VS Code manifest section (original="package") when the checked
 // revision's import has the repair: `yarn run localize`
 // restores every Markdown link destination from the English source on import and drops the
 // translation if the links still don't match (see extension/gulpfile.js), so a translated
 // destination never reaches users. Runtime strings (original="bundle") aren't repaired.
-sealed record Entry(string Id, string Language, string Source, string? Target, string SourceInline, string TargetInline, string? State, bool RendersMarkup, bool RepairsLinkTargets);
+sealed record Entry(string Id, string Language, string Source, string? Target, string SourceInline, string TargetInline, string? State, bool RendersMarkup, bool VsCodeManifest, bool RepairsLinkTargets);
 sealed class CheckException(string message) : Exception(message);

@@ -47,11 +47,6 @@
         <target state="translated">Používají se aktualizace…</target>
         <note />
       </trans-unit>
-      <trans-unit id="CentralPackageManagementNotSupported">
-        <source>Central package management is currently not supported by 'aspire update'.</source>
-        <target state="needs-review-translation">Centrální správa balíčků není v současné době přes aspire update podporována.</target>
-        <note>'aspire update' is a command; keep it unchanged.</note>
-      </trans-unit>
       <trans-unit id="ChannelFeedAlreadyConfiguredFormat">
         <source>Cannot modify '{0}' because channel source '{1}' is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead.</source>
         <target state="translated">Nelze změnit '{0}', protože zdrojová '{1}' kanálu je zakázána nebo jsou mapování zdroje nebo jeho balíčků zděděna či vlastněna uživatelem. Místo toho aktualizujte konfiguraci NuGet ručně.</target>

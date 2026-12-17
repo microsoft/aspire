@@ -87,7 +87,8 @@
     <value>Save to AppHost user secrets</value>
   </data>
   <data name="ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured" xml:space="preserve">
-    <value>Save these settings to [user secrets](https://aka.ms/aspire/user-secrets) so future AppHost runs use them.</value>
+    <value>Save these settings to [user secrets]({0}) so future AppHost runs use them.</value>
+    <comment>Save option in the browser settings dialog. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</comment>
   </data>
   <data name="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured" xml:space="preserve">
     <value>User secrets are not configured for this AppHost, so settings can only apply to this running AppHost.</value>

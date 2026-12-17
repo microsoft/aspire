@@ -192,7 +192,7 @@ internal sealed class RunCommand : BaseCommand
         // Validate that --format is only used with --detach
         if (format == OutputFormat.Json && !detach)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.FormatRequiresDetach);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, RunCommandStrings.FormatRequiresDetach, "--format", "--detach"));
         }
 
         // The extension terminal path enables watch mode by delegating to VS Code
@@ -204,7 +204,7 @@ internal sealed class RunCommand : BaseCommand
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId]);
         if (noBuild && extensionTerminalRunWithoutDebugSession)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedInExtensionTerminal);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, RunCommandStrings.NoBuildNotSupportedInExtensionTerminal, "--no-build", "aspire run"));
         }
 
         // --no-build means the AppHost was already built (for example by the dotnet run hook), and
@@ -242,7 +242,9 @@ internal sealed class RunCommand : BaseCommand
                 s_detachOption,
                 RootCommand.StartDebugSessionOption,
                 RootCommand.NonInteractiveOption);
-            extensionInteractionService.DisplayConsolePlainText(string.Format(CultureInfo.CurrentCulture, startDebugSession ? RunCommandStrings.StartingDebugSessionInExtension : RunCommandStrings.StartingRunSessionInExtension, "run"));
+            extensionInteractionService.DisplayConsolePlainText(startDebugSession
+                ? string.Format(CultureInfo.CurrentCulture, RunCommandStrings.StartingDebugSessionInExtensionWithCommand, "aspire run")
+                : string.Format(CultureInfo.CurrentCulture, RunCommandStrings.StartingRunSessionInExtension, "aspire run", "--start-debug-session"));
             await extensionInteractionService.StartDebugSessionAsync(
                 ExecutionContext.WorkingDirectory.FullName,
                 passedAppHostProjectFile?.FullName,
@@ -1113,7 +1115,8 @@ internal sealed class RunCommand : BaseCommand
         ctrlCGrid.AddColumn();
         ctrlCGrid.Columns[0].Width = longestLocalizedLengthWithColon;
         ctrlCGrid.AddRow(Text.Empty, Text.Empty);
-        ctrlCGrid.AddRow(new Text(string.Empty), new Markup(RunCommandStrings.PressCtrlCToStopAppHost) { Overflow = Overflow.Ellipsis });
+        var stopInstruction = string.Format(CultureInfo.CurrentCulture, RunCommandStrings.PressCtrlCToStopAppHost.EscapeMarkup(), "[bold]CTRL+C[/]");
+        ctrlCGrid.AddRow(new Text(string.Empty), new Markup(stopInstruction) { Overflow = Overflow.Ellipsis });
 
         return new Padder(ctrlCGrid, new Padding(3, 0));
     }

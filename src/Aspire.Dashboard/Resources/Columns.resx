@@ -158,8 +158,8 @@
   </data>
   <data name="StateColumnResourceContainerRuntimeUnhealthy" xml:space="preserve">
     <value>Container runtime was found but appears to be unhealthy. Ensure that it is running.
-For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</value>
-    <comment>Contains a new line. Keep the URL https://aka.ms/aspire/container-runtime-unhealthy unchanged.</comment>
+For more information, see {0}.</value>
+    <comment>Tooltip for an unhealthy container runtime. Keep the line break. {0} is the troubleshooting URL (https://aka.ms/aspire/container-runtime-unhealthy).</comment>
   </data>
   <data name="StateColumnResourceNotStarted" xml:space="preserve">
     <value>Resource is not configured to start automatically.</value>

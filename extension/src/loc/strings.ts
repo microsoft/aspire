@@ -32,8 +32,8 @@ export const createNewAspireAppLabel = vscode.l10n.t('Create a new Aspire app');
 export const createNewAspireAppDescription = vscode.l10n.t('Start a greenfield application in a new directory using an Aspire template.');
 export const addAspireToWorkspaceLabel = vscode.l10n.t('Add Aspire to this workspace');
 export const addAspireToWorkspaceDescription = vscode.l10n.t('Add an AppHost and Aspire configuration alongside applications already in this workspace.');
-export const aspireCliPathEnvironmentDescription = vscode.l10n.t('Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.');
-export const configuredCliPathRejected = (configuredPath: string) => vscode.l10n.t('The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.', configuredPath);
+export const aspireCliPathEnvironmentDescription = vscode.l10n.t({ message: 'Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.', args: ['aspire.aspireCliExecutablePath', 'AspireCliPath'], comment: '{0} is the setting ID; {1} is the environment variable name.' });
+export const configuredCliPathRejected = (configuredPath: string) => vscode.l10n.t({ message: 'The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.', args: [configuredPath, 'aspire.aspireCliExecutablePath', 'aspire'], comment: '{0} is the configured path; {1} is the setting ID; {2} is the executable name.' });
 export const configuredCliPathRejectedOpenSetting = vscode.l10n.t('Open Setting');
 export const installCliPlaceholder = vscode.l10n.t('Select how to install the Aspire CLI');
 export const installCliViewAllOptions = vscode.l10n.t('View all installation options');
@@ -42,10 +42,10 @@ export const installCliDailyBuild = vscode.l10n.t('Daily build (dev)');
 export const installCliDailyBuildDescription = vscode.l10n.t('Latest build from main via the install script');
 export const terminalCommandArgumentControlCharacters = vscode.l10n.t('Aspire terminal command arguments cannot contain control characters.');
 export const terminalCommandUnsafeLiteral = vscode.l10n.t('Aspire terminal command syntax can only contain command names and flags.');
-export const cmdShimPercentArgument = vscode.l10n.t({ message: 'Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure {0} to point at aspire.exe instead of the .cmd shim and try again.', args: ['aspire.aspireCliExecutablePath'], comment: '{0} is the ID of a VS Code setting.' });
-export const azureFunctionsUnsupportedTaskShell = vscode.l10n.t('The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.');
-export const azureFunctionsCmdPercentArgument = vscode.l10n.t('Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.');
-export const azureFunctionsCmdDelayedExpansion = vscode.l10n.t('Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.');
+export const cmdShimPercentArgument = vscode.l10n.t({ message: 'Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.', args: ['%NAME%', '.cmd', '.bat', 'cmd.exe', 'aspire.aspireCliExecutablePath', 'aspire.exe'], comment: '{0} is an example of Windows variable syntax; {1} and {2} are file extensions; {3} is the Windows shell executable; {4} is the setting ID; {5} is the Aspire CLI executable.' });
+export const azureFunctionsUnsupportedTaskShell = vscode.l10n.t({ message: 'The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.', args: ['terminal.integrated.automationProfile', 'bash', 'zsh', 'fish'], comment: '{0} is the setting ID; {1}, {2}, and {3} are shell names.' });
+export const azureFunctionsCmdPercentArgument = vscode.l10n.t({ message: 'Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.', args: ['%', 'cmd.exe', 'terminal.integrated.automationProfile.windows'], comment: '{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.' });
+export const azureFunctionsCmdDelayedExpansion = vscode.l10n.t({ message: 'Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.', args: ['!', 'cmd.exe', 'terminal.integrated.automationProfile.windows'], comment: '{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.' });
 export const azureFunctionsInvalidProcessId = (processId: string) => vscode.l10n.t('Azure Functions returned an invalid worker process ID: {0}.', processId);
 export const azureFunctionsTaskExitedBeforeStartup = (exitCode: number) => vscode.l10n.t('Azure Functions task exited with code {0} before startup completed.', exitCode);
 export const azureFunctionsHostStartupTimedOut = (timeoutSeconds: number, port: number) => vscode.l10n.t('Timed out after {0} seconds waiting for the Azure Functions host to start on port {1}.', timeoutSeconds, port);
@@ -60,7 +60,7 @@ export const noCsharpBuildTask = vscode.l10n.t('No C# Dev Kit build task found, 
 export const noWatchTask = vscode.l10n.t('No watch task found. Please ensure a watch task is defined in your workspace.');
 export const buildFailedWithExitCode = (exitCode: number | string) => vscode.l10n.t('Build failed with exit code {0}.', exitCode);
 export const noOutputFromMsbuild = vscode.l10n.t('No output from msbuild.');
-export const failedToGetTargetPath = (err: string) => vscode.l10n.t('Failed to get TargetPath: {0}.', err);
+export const failedToGetTargetPath = (err: string) => vscode.l10n.t({ message: 'Failed to get {1}: {0}.', args: [err, 'TargetPath'], comment: '{0} is the error; {1} is the MSBuild property name.' });
 export const prebuiltProjectOutputMissing = (projectPath: string, outputPath: string) => vscode.l10n.t('The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.', projectPath, outputPath);
 export const unsupportedResourceType = (type: string) => vscode.l10n.t('Attempted to start unsupported resource type: {0}.', type);
 export const rpcServerNotInitialized = vscode.l10n.t('RPC server is not initialized.');
@@ -89,8 +89,8 @@ export const debugSessionStopTimedOut = (sessionName: string, seconds: number) =
 export const invalidTokenProvided = vscode.l10n.t('Invalid token provided.');
 export const noWorkspaceFolder = vscode.l10n.t('No workspace folder found.');
 export const selectWorkspaceFolderForAspireCommand = vscode.l10n.t('Select the workspace folder for the Aspire command');
-export const aspireConfigExists = vscode.l10n.t('Aspire launch configuration already exists in launch.json.');
-export const failedToConfigureLaunchJson = (error: any) => vscode.l10n.t('Failed to configure launch.json: {0}.', error);
+export const aspireConfigExists = vscode.l10n.t({ message: 'Aspire launch configuration already exists in {0}.', args: ['launch.json'], comment: '{0} is the launch configuration file name.' });
+export const failedToConfigureLaunchJson = (error: any) => vscode.l10n.t({ message: 'Failed to configure {0}: {1}.', args: ['launch.json', error], comment: '{0} is the launch configuration file name; {1} is the error.' });
 // Debug configuration names aren't translated. VS Code remembers the selected configuration by name and
 // restores it by exact match, so a translated name stops resolving when the display language changes.
 export const defaultConfigurationName = 'Aspire: Launch default AppHost';
@@ -189,9 +189,9 @@ export const attachDebuggerAlreadyDebugging = (resource: string) => vscode.l10n.
 export const resourceCountDescription = (count: number) => vscode.l10n.t('({0} resources)', count);
 export const appHostCandidateDescription = (language: string, status: string) => vscode.l10n.t('{0} · {1}', language, status);
 export const workspaceViewSelectedSingleAppHost = (language?: string) => language
-    ? vscode.l10n.t('Workspace view selected because aspire ls found one buildable {0} AppHost.', language)
-    : vscode.l10n.t('Workspace view selected because aspire ls found one buildable AppHost.');
-export const workspaceViewSelectedMultipleAppHosts = (count: number) => vscode.l10n.t('Workspace view selected because aspire ls found {0} buildable AppHosts.', count);
+    ? vscode.l10n.t({ message: 'Workspace view selected because {0} found one buildable {1} AppHost.', args: ['aspire ls', language], comment: '{0} is the CLI command; {1} is the AppHost language.' })
+    : vscode.l10n.t({ message: 'Workspace view selected because {0} found one buildable AppHost.', args: ['aspire ls'], comment: '{0} is the CLI command.' });
+export const workspaceViewSelectedMultipleAppHosts = (count: number) => vscode.l10n.t({ message: 'Workspace view selected because {0} found {1} buildable AppHosts.', args: ['aspire ls', count], comment: '{0} is the CLI command; {1} is the number of AppHosts.' });
 export const tooltipType = (type: string) => vscode.l10n.t({ message: 'Type: {0}', args: [type], comment: 'Line in the tooltip of a resource in the Aspire panel. {0} is the resource type, such as Project or Container, and stays in English.' });
 export const tooltipState = (state: string) => vscode.l10n.t({ message: 'State: {0}', args: [state], comment: 'Line in the tooltip of a resource in the Aspire panel. {0} is the resource state, such as Running.' });
 export const tooltipHealth = (health: string) => vscode.l10n.t({ message: 'Health: {0}', args: [health], comment: 'Line in the tooltip of a resource in the Aspire panel. {0} is the health status, such as Healthy, and stays in English.' });
@@ -204,9 +204,9 @@ export const resourceDescriptionExitCode = (exitCode: number) => vscode.l10n.t({
 export const parameterValueMissing = vscode.l10n.t('Value missing');
 export const resourceUnresolvedParameters = vscode.l10n.t('Unresolved parameters');
 export const failedToStartDebugSession = vscode.l10n.t('Failed to start debug session.');
-export const failedToGetConfigInfo = (exitCode: number) => vscode.l10n.t('Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update', exitCode);
-export const failedToParseConfigInfo = (error: any) => vscode.l10n.t('Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update', error);
-export const errorGettingConfigInfo = (error: any) => vscode.l10n.t('Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update', error);
+export const failedToGetConfigInfo = (exitCode: number) => vscode.l10n.t({ message: 'Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}', args: [exitCode, 'aspire update'], comment: '{0} is the exit code; {1} is the CLI command.' });
+export const failedToParseConfigInfo = (error: any) => vscode.l10n.t({ message: 'Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}', args: [error, 'aspire update'], comment: '{0} is the parse error; {1} is the CLI command.' });
+export const errorGettingConfigInfo = (error: any) => vscode.l10n.t({ message: 'Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}', args: [error, 'aspire update'], comment: '{0} is the error; {1} is the CLI command.' });
 export const configInfoTimedOut = (seconds: number) => vscode.l10n.t('Aspire config info timed out after {0} seconds.', seconds);
 export const outdatedAspireCliWarning = (version: string, cliPath: string, recommendedVersion: string) => vscode.l10n.t('Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.', version, cliPath, recommendedVersion);
 export const updateAspireCliAction = vscode.l10n.t({ message: 'Update Aspire CLI', comment: 'Button label that updates the installed Aspire CLI.' });
@@ -275,12 +275,12 @@ export const buildFailedForProjectWithError = (project: string, error: string) =
 export const failedToInspectRuntimeConfig = (outputPath: string, error: string) => vscode.l10n.t('Failed to inspect runtimeconfig for {0}: {1}', outputPath, error);
 export const resolvedRunCommandDisablesDebugger = (outputPath: string, projectPath: string) => vscode.l10n.t('Project output {0} is not directly runnable; launching the resolved run command for {1} without debugger attach. Breakpoints will not be hit for this resource.', outputPath, projectPath);
 export const failedToGetProjectRunProperties = (project: string, error: string) => vscode.l10n.t('Failed to resolve the run command for project {0}: {1}', project, error);
-export const invalidMsBuildRunCommandResponse = vscode.l10n.t('dotnet msbuild returned an invalid run-command response.');
+export const invalidMsBuildRunCommandResponse = vscode.l10n.t({ message: '{0} returned an invalid run-command response.', args: ['dotnet msbuild'], comment: '{0} is the CLI command.' });
 export const dotNetRunFileBasedExecutableProfileFallback = (profileName: string, projectPath: string) => vscode.l10n.t({ message: "The default launch profile '{0}' is an {2} profile, so {3} does not return the file-based app {1}; launching it with {4} without debugger attach. Breakpoints will not be hit for this resource.", args: [profileName, projectPath, 'Executable', 'dotnet run-api', 'dotnet run'], comment: '{0} is the launch profile name; {1} is the project path; {2} is a launch profile type; {3} and {4} are commands.' });
-export const executableLaunchProfileMissingExecutablePath = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.", args: [profileName, 'Executable'], comment: '{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.' });
+export const executableLaunchProfileMissingExecutablePath = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.", args: [profileName, 'Executable', 'commandName', 'executablePath'], comment: '{0} is the launch profile name; {1} is a property value; {2} and {3} are launchSettings.json property names.' });
 export const explicitLaunchProfileNotResolved = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' could not be uniquely resolved from the project launch settings.', profileName);
-export const launchProfileUnsupportedCommandName = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses a commandName that {1} does not support. Use '{2}' or '{3}'.", args: [profileName, 'dotnet run', 'Project', 'Executable'], comment: '{0} is the launch profile name. {1} is the dotnet run command. {2} and {3} are commandName values. commandName is a launchSettings.json property name.' });
-export const launchProfileHasInvalidProperties = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' contains property values that dotnet run does not support.', profileName);
+export const launchProfileUnsupportedCommandName = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.", args: [profileName, 'dotnet run', 'Project', 'Executable', 'commandName'], comment: '{0} is the launch profile name; {1} is the CLI command; {2} and {3} are property values; {4} is the launchSettings.json property name.' });
+export const launchProfileHasInvalidProperties = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' contains property values that {1} does not support.", args: [profileName, 'dotnet run'], comment: '{0} is the launch profile name; {1} is the CLI command.' });
 export const lookingForDevkitBuildTask = vscode.l10n.t('C# Dev Kit is installed, looking for C# Dev Kit build task...');
 export const javaDebuggerExtensionNotInstalled = (extensionId: string) => vscode.l10n.t('Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.', extensionId);
 export const javaAppHostCommandNotRecognized = () => vscode.l10n.t('The Java AppHost launch command was not recognized and cannot be debugged.');
@@ -294,11 +294,11 @@ export const cliNotAvailable = vscode.l10n.t('Aspire CLI is not available on PAT
 export const cliFoundAtDefaultPath = (path: string) => vscode.l10n.t('Aspire CLI found at {0}. The extension will use this path.', path);
 export const selectDirectoryTitle = vscode.l10n.t('Select directory');
 export const unableToAddFolderToWorkspace = (path: string) => vscode.l10n.t('Unable to add folder to workspace: {0}', path);
-export const runningAspireRestore = (configPath: string) => vscode.l10n.t('Running aspire restore on {0} ...', configPath);
-export const runningAspireRestoreProgress = (completed: number, total: number) => vscode.l10n.t('Running aspire restore ({0}/{1} projects) ...', completed, total);
+export const runningAspireRestore = (configPath: string) => vscode.l10n.t({ message: 'Running {0} on {1} ...', args: ['aspire restore', configPath], comment: '{0} is the CLI command; {1} is the configuration path.' });
+export const runningAspireRestoreProgress = (completed: number, total: number) => vscode.l10n.t({ message: 'Running {0} ({1}/{2} projects) ...', args: ['aspire restore', completed, total], comment: '{0} is the CLI command; {1} is the number of finished projects; {2} is the total.' });
 export const aspireRestoreCompleted = (configPath: string) => vscode.l10n.t('Aspire restore completed for {0}.', configPath);
 export const aspireRestoreAllCompleted = vscode.l10n.t('Aspire restore completed');
-export const aspireRestoreFailed = (configPath: string, error: string) => vscode.l10n.t('aspire restore failed for {0}: {1}', configPath, error);
+export const aspireRestoreFailed = (configPath: string, error: string) => vscode.l10n.t({ message: '{0} failed for {1}: {2}', args: ['aspire restore', configPath, error], comment: '{0} is the CLI command; {1} is the configuration path; {2} is the error.' });
 export const aspireRestoreFailedStatusBar = vscode.l10n.t('Aspire restore failed (click to retry)');
 export const selectFileTitle = vscode.l10n.t('Select file');
 export const enterPipelineStep = vscode.l10n.t('Enter the pipeline step to execute');

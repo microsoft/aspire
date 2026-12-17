@@ -3,9 +3,9 @@
   <file datatype="xml" source-language="en" target-language="ru" original="../ApiCommandStrings.resx">
     <body>
       <trans-unit id="ApiNotFound">
-        <source>API item '{0}' not found. Use 'aspire docs api search' or 'aspire docs api list &lt;scope&gt;' to find available identifiers.</source>
-        <target state="needs-review-translation">Элемент API '{0}' не найден. Для поиска доступных идентификаторов используйте "поиск в API документов aspire" или "&lt;scope&gt; список API в документах aspire".</target>
-        <note>{0} is the API item identifier the user requested. 'aspire docs api search' and 'aspire docs api list &lt;scope&gt;' are commands; keep them unchanged.</note>
+        <source>API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</source>
+        <target state="new">API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</target>
+        <note>API lookup error. {0} is the requested API identifier (for example, AddRedis). {1} is the search command (aspire docs api search). {2} is the scoped list command (aspire docs api list &lt;scope&gt;).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Browse and search Aspire API reference documentation from aspire.dev</source>

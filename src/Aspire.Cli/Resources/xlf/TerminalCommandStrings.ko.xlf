@@ -8,9 +8,9 @@
         <note />
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
-        <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use 'aspire ps' or 'aspire describe' to check the current resource instances.</source>
-        <target state="needs-review-translation">복제본 메타데이터가 없거나 잘못되었거나 사용할 수 없으므로 인스턴스 '{0}'의 터미널 엔드포인트를 확인할 수 없습니다. 현재 리소스 인스턴스를 확인하려면 'aspire ps' 또는 'aspire describe'를 사용합니다.</target>
-        <note>{0} is the resource instance ID. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
+        <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use '{1}' or '{2}' to check the current resource instances.</source>
+        <target state="new">Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use '{1}' or '{2}' to check the current resource instances.</target>
+        <note>Error when the selected resource instance has no resolvable terminal endpoint. {0} is the resource instance ID (for example, shell-def456). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="LookingUpResource">
         <source>Looking up resource...</source>
@@ -28,14 +28,14 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
-        <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use 'aspire ps' or 'aspire describe' to discover instance IDs.</source>
-        <target state="needs-review-translation">싱글톤의 리소스 표시 이름 또는 복제본의 정확한 리소스 인스턴스 ID입니다. 인스턴스 ID를 검색하려면 'aspire ps' 또는 'aspire describe'를 사용합니다.</target>
-        <note>Help text for the resource argument. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
+        <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</source>
+        <target state="new">The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</target>
+        <note>Help for the resource argument of a terminal command. {0} is the AppHost list command (aspire ps). {1} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
-        <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from 'aspire ps' or 'aspire describe'.</source>
-        <target state="needs-review-translation">리소스 '{0}'에 터미널 인스턴스가 여러 개 있습니다. 'aspire ps' 또는 'aspire describe'에서 정확한 인스턴스 ID를 지정합니다.</target>
-        <note>{0} is the resource name. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
+        <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</source>
+        <target state="new">Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</target>
+        <note>Error when a resource name does not uniquely identify a terminal instance. {0} is the resource name (for example, shell). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>

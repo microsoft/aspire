@@ -1960,7 +1960,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Set OTEL_EXPORTER_OTLP_HEADERS to x-otlp-api-key=&lt;your-api-key&gt;, replacing &lt;your-api-key&gt; with the dashboard&apos;s configured OTLP API key..
+        ///   Looks up a localized string similar to Set {0} to {1}, replacing {2} with the dashboard&apos;s configured OTLP API key..
         /// </summary>
         public static string TelemetryHelpApiKeyDescription {
             get {

@@ -97,7 +97,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.False(result.IsProjectResolutionError);
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("TestAppHost", "TestAppHost.csproj")),
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("TestAppHost", "TestAppHost.csproj"), "aspire run"),
             result.ErrorMessage);
     }
 
@@ -129,7 +129,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
 
         Assert.False(result.Success);
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("TestAppHost", "TestAppHost.csproj")),
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("TestAppHost", "TestAppHost.csproj"), "aspire run"),
             result.ErrorMessage);
         Assert.False(File.Exists(socketPath));
     }
@@ -395,7 +395,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
         Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts, result.ErrorMessage);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts, "--apphost"), result.ErrorMessage);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
         Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, result.ErrorMessage);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost"), result.ErrorMessage);
     }
 
     [Fact]
