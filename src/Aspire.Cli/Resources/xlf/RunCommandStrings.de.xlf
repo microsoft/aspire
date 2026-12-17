@@ -152,6 +152,11 @@
         <target state="translated">Eine laufende Instanz dieses AppHosts wurde gefunden und wird beendet. Um mehrere isolierte Instanzen gleichzeitig auszuführen, starten Sie sie aus verschiedenen Verzeichnissen, zum Beispiel aus Git-Worktree-Verzeichnissen.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ListRunsFailed">
+        <source>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</source>
+        <target state="new">Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</target>
+        <note>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</note>
+      </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
         <target state="translated">Protokolle</target>

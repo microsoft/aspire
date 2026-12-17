@@ -152,6 +152,11 @@
         <target state="translated">找到此 AppHost 的一個執行中執行個體，將會停止。若要同時執行多個隔離的執行個體，請從 git worktree 目錄等不同目錄執行。</target>
         <note />
       </trans-unit>
+      <trans-unit id="ListRunsFailed">
+        <source>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</source>
+        <target state="new">Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</target>
+        <note>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</note>
+      </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
         <target state="translated">記錄</target>

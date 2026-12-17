@@ -152,6 +152,11 @@
         <target state="translated">È stata trovata un'istanza in esecuzione di questo AppHost e verrà arrestata. Per eseguire più istanze isolate contemporaneamente, avviare l'app da directory diverse, ad esempio dalle directory di un albero di lavoro Git.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ListRunsFailed">
+        <source>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</source>
+        <target state="new">Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</target>
+        <note>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</note>
+      </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
         <target state="translated">Log</target>

@@ -299,6 +299,10 @@
     <value>No retained Dashboard runs found.</value>
     <comment>Informational message when 'aspire runs' finds no matching runs.</comment>
   </data>
+  <data name="ListRunsFailed" xml:space="preserve">
+    <value>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</value>
+    <comment>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</comment>
+  </data>
   <data name="Application" xml:space="preserve">
     <value>Application</value>
     <comment>Column name in 'aspire runs' for the name of the application that produced each Dashboard run.</comment>

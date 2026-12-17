@@ -331,6 +331,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log..
+        /// </summary>
+        internal static string ListRunsFailed {
+            get {
+                return ResourceManager.GetString("ListRunsFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Logs.
         /// </summary>
         internal static string Logs {
