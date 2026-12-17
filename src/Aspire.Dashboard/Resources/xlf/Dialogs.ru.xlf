@@ -25,28 +25,28 @@ This command configures skill files for your AI agent. The skill files tell the 
 Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
 
 For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</source>
-        <target state="needs-review-translation">Aspire предоставляет агентам ИИ для написания кода глубокую наблюдаемость приложения на основе тех же сведений, которые отображаются на панели мониторинга. Агенты используют данные телеметрии, чтобы быстрее диагностировать проблемы и уверенно проверять исправления. 🚀
+        <target state="new">Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀
 
-- 📦 Состояние ресурса, проверки работоспособности и связи
-- 🖥️ Журналы консоли
-- 📊 Распределенные трассировки
-- 🪵 Структурированные журналы
+- 📦 Resource state, health checks, and relationships
+- 🖥️ Console logs
+- 📊 Distributed traces
+- 🪵 Structured logs
 
-## Начало работы
+## Getting started
 
-Агенты ИИ получают доступ к данным телеметрии панели мониторинга через Aspire CLI. Если вы еще не установили его, [установите Aspire CLI]({1}).
+AI agents access dashboard telemetry through the Aspire CLI. If you haven't installed it yet, [install the Aspire CLI]({1}).
 
-Инициализируйте поддержку агентов ИИ в проекте с помощью следующей команды:
+Initialize AI agent support in your project with:
 
 ```bash
 {2}
 ```
 
-Эта команда настраивает файлы навыков для агента ИИ. Файлы навыков сообщают агенту, как использовать команды Aspire CLI, например [`aspire logs`](https://aspire.dev/reference/cli/commands/aspire-logs/) и [`aspire otel traces`](https://aspire.dev/reference/cli/commands/aspire-otel-traces/).
+This command configures skill files for your AI agent. The skill files tell the agent how to use Aspire CLI commands like [`aspire logs`](https://aspire.dev/reference/cli/commands/aspire-logs/) and [`aspire otel traces`](https://aspire.dev/reference/cli/commands/aspire-otel-traces/).
 
-После подключения агенты смогут запускать приложение, проверять работоспособность ресурсов, получать журналы и трассировки и выполнять другие действия.
+Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
 
-Дополнительные сведения об использовании агентов ИИ с Aspire, например о настройке навыков: [Агенты ИИ для написания кода]({0}).</target>
+For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</target>
         <note>Help → AI agents in the AppHost dashboard. {0} is the learn more URL (https://aka.ms/aspire/ai-agents-apphost). {1} is the install CLI URL (https://aka.ms/aspire/install-cli). {2} is the full CLI command (aspire agent init); keep it on its own line inside the bash block. Do not translate the inline CLI command names.</note>
       </trans-unit>
       <trans-unit id="AIAgentsDialogStandaloneDescription">
@@ -68,24 +68,24 @@ Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
 This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
 For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</source>
-        <target state="needs-review-translation">Aspire предоставляет агентам ИИ для написания кода глубокую наблюдаемость приложения на основе тех же сведений, которые отображаются на панели мониторинга. Агенты используют данные телеметрии, чтобы быстрее диагностировать проблемы и уверенно проверять исправления. 🚀
+        <target state="new">Aspire gives AI coding agents deep observability into your app using the same information visible in the dashboard. Agents use telemetry to diagnose issues faster and verify fixes with confidence. 🚀
 
-- 📊 Распределенные трассировки
-- 🔗 Диапазоны трассировки
-- 🪵 Структурированные журналы
-- 🗃️ Экспорт ZIP-файла
+- 📊 Distributed traces
+- 🔗 Trace spans
+- 🪵 Structured logs
+- 🗂️ Zip file export
 
-Агенты ИИ получают доступ к данным телеметрии панели мониторинга с помощью Aspire CLI. [Установите Aspire CLI]({2}), если вы еще не сделали этого.
+AI agents access dashboard telemetry using the Aspire CLI. [Install the Aspire CLI]({2}) if you haven't already.
 
-Используйте команды Aspire CLI для получения данных телеметрии прямо в терминале: 
+Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
 
 ```bash
 {0}
 ```
 
-Это один из примеров того, как агенты ИИ могут получать доступ к данным телеметрии приложения. См. [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) и [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
+This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
-Дополнительные сведения об использовании агентов ИИ с панелью мониторинга, включая настройку навыков: [Автономная панель мониторинга и агенты ИИ для написания кода]({1}).</target>
+For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</target>
         <note>Help → AI agents in the standalone dashboard. {0} is the full CLI command (for example, aspire otel logs --dashboard-url https://dashboard.example); keep it on its own line inside the bash block. {1} is the learn more URL (https://aka.ms/aspire/dashboard-ai-standalone). {2} is the install CLI URL (https://aka.ms/aspire/install-cli). Do not translate the inline CLI command names.</note>
       </trans-unit>
       <trans-unit id="AIAgentsDialogTitle">
