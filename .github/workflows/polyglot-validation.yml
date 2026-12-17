@@ -131,6 +131,9 @@ jobs:
       # The CLI bundle and NuGet packages built for this run are mounted from the
       # workspace at `docker run` time, so they are never part of the cached image.
       # A cache miss or export failure falls back to a normal build.
+      # `version=2` is required: with ACTIONS_CACHE_URL exported, buildx otherwise
+      # selects the retired v1 cache service, which rejects every request with HTTP 400.
+      # See https://docs.docker.com/build/cache/backends/gha/#version
       - name: Build Go validation image
         run: |
           set -euo pipefail
@@ -138,8 +141,8 @@ jobs:
           docker buildx create --name polyglot-go-builder --use
           docker buildx build \
             --load \
-            --cache-from "type=gha,scope=polyglot-validation-go" \
-            --cache-to "type=gha,scope=polyglot-validation-go,mode=max,ignore-error=true" \
+            --cache-from "type=gha,version=2,scope=polyglot-validation-go" \
+            --cache-to "type=gha,version=2,scope=polyglot-validation-go,mode=max,ignore-error=true" \
             -f .github/workflows/polyglot-validation/Dockerfile.golang \
             -t polyglot-go \
             .github/workflows/polyglot-validation/
