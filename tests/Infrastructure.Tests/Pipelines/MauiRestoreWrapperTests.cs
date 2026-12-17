@@ -97,9 +97,14 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         var flag = restoreMaui ? "-mauirestore" : "";
         var launcher = buildArguments is null ? "restore.cmd" : $"build.cmd {buildArguments}";
         var action = buildArguments ?? "-restore";
+        // The bundle target uses dotnet from PATH, not the SDK stub used for the workload.
+        var environment = new Dictionary<string, string>
+        {
+            ["PATH"] = $"{Path.Combine(RepoRoot.Path, ".dotnet")}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
+        };
         var result = OperatingSystem.IsWindows()
-            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root)
-            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root);
+            ? await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", $"{launcher} {flag} -warnAsError false"], root, environment)
+            : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", $"& ./eng/build.ps1 {action} {flag} -warnAsError false; exit $LASTEXITCODE"], root, environment);
 
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
