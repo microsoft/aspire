@@ -935,6 +935,10 @@
       <source xml:lang="en">The temporary folder &quot;{0}&quot; contains &quot;%&quot; or &quot;!&quot;, which cmd.exe and Windows .cmd or .bat shims can&apos;t pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
       <note>Error when an Azure Functions debug session can&apos;t start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep &quot;%&quot;, &quot;!&quot;, cmd.exe, .cmd and .bat unchanged.</note>
     </trans-unit>
+    <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
+      <source xml:lang="en">The {0} &quot;{1}&quot; is a symbolic link that doesn&apos;t lead to an existing file, so Aspire can&apos;t tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file&apos;s path instead of the link.</source>
+      <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn&apos;t exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
+    </trans-unit>
     <trans-unit id="++CODE++7c5c38f0031a25806978346ef91c95fe2ea3829306ed794f1dec7f7b1b93af19">
       <source xml:lang="en">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</source>
     </trans-unit>

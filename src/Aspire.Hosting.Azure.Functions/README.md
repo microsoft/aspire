@@ -71,8 +71,11 @@ profile, Aspire assigns the Core Tools port. A named profile must be defined in 
 profile annotations added later, including in before-start callbacks, such as `ExcludeLaunchProfileAnnotation`, change
 that selection. The endpoint keeps the port and scheme that the profile's `--port` and `--useHttps` options set when the
 resource is added, so after you change those options in `launchSettings.json`, restart the AppHost; until then, the
-resource fails to start. Multiple replicas of a profile that sets the port are the exception: they keep the profile
+resource fails to start. Aspire reads the profile's other Core Tools arguments for each launch, so changes to them apply
+when the resource restarts. Multiple replicas of a profile that sets the port are the exception: they keep the profile
 arguments captured when the AppHost started, so they ignore later changes to the profile until the AppHost restarts.
+Aspire reads the profile's environment variables when the resource is added, as it does for `AddDotnetProject`
+resources, so changes to them apply after the AppHost restarts.
 
 For .NET Functions projects, `WithReplicas(2)` / `withReplicas(2)` keeps a launch profile's
 `--port` as the public proxy port and assigns a separate listener port to each Functions
@@ -225,7 +228,9 @@ as replicas, can't share such a file, because its events don't identify the Func
 extension rejects a launch whose `--json-output-file` another running launch already uses, so remove the option or run
 a single replica. A launch whose `--json-output-file` a stopped launch uses, as when the resource restarts, waits until
 that launch's Core Tools task exits, up to the startup timeout set by `azureFunctions.pickProcessTimeout`, and fails if
-it doesn't.
+it doesn't. The extension also rejects a `--json-output-file` that is a symbolic link to a file that doesn't exist yet,
+because it can't tell which file the Functions host will write until the host creates it. Create the file that the link
+points to, or name that file instead of the link.
 
 TypeScript and JavaScript Functions apps use VS Code JavaScript debugging. Aspire does not add a service-discovery endpoint for the Node inspector. During a VS Code debug session, the Aspire extension starts the Functions host with a loopback-only Node inspector port by setting `languageWorkers__node__arguments`, then attaches the JavaScript debugger to that port.
 

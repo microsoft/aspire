@@ -1447,6 +1447,10 @@
         <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</source>
         <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
       </trans-unit>
+      <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
+        <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
+        <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
+      </trans-unit>
     </body>
   </file>
   <file original="package" source-language="en" datatype="plaintext" target-language="tr">

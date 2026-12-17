@@ -16,6 +16,7 @@ import {
     azureFunctionsInvalidProcessId,
     azureFunctionsJsonOutputFileHeldByStoppedLaunch,
     azureFunctionsJsonOutputFileInUse,
+    azureFunctionsJsonOutputFileUnresolvedLink,
     azureFunctionsNodeInspectorPortAllocationFailed,
     azureFunctionsPowerShellShimArgument,
     azureFunctionsSdkCombinedPortOption,
@@ -162,11 +163,28 @@ function getCanonicalJsonOutputFilePath(jsonOutputFile: string): string {
     try {
         return fs.realpathSync.native(jsonOutputFile);
     } catch {
+        // A symbolic link that doesn't lead to an existing file, such as alias.json -> worker.json before worker.json
+        // exists, can't be keyed through its directory like a file that doesn't exist yet: Core Tools opens the file for
+        // appending through the link, which creates worker.json, and from then on the link resolves to worker.json's
+        // key. Launches that use the link and launches that use worker.json, or a restarted launch that uses the link
+        // again, would hold different keys for one file. Reject the link instead.
+        if (isSymbolicLink(jsonOutputFile)) {
+            throw new Error(azureFunctionsJsonOutputFileUnresolvedLink(jsonOutputFile));
+        }
+
         try {
             return path.join(fs.realpathSync.native(path.dirname(jsonOutputFile)), path.basename(jsonOutputFile));
         } catch {
             return jsonOutputFile;
         }
+    }
+}
+
+function isSymbolicLink(filePath: string): boolean {
+    try {
+        return fs.lstatSync(filePath).isSymbolicLink();
+    } catch {
+        return false;
     }
 }
 
@@ -519,8 +537,8 @@ function parseFuncHostEndpointOptions(args: string[]): FuncHostEndpointOptions {
             }
             if (!result.portSpecified) {
                 result.portSpecified = true;
-                const value = Number(port.value);
-                if (port.value === undefined || !Number.isInteger(value) || value <= 0 || value > 65_535) {
+                const value = parsePortValue(port.value);
+                if (value === undefined) {
                     result.invalid = true;
                 } else {
                     result.port = value;
@@ -672,6 +690,23 @@ function parseBooleanValue(value: string): boolean | undefined {
         default:
             return undefined;
     }
+}
+
+// Core Tools binds --port to an int with int.TryParse, which Fluent Command Line Parser's Int32 option parser calls:
+// https://github.com/fclp/fluent-command-line-parser/blob/db447adcc6b30a0e9fe778d894a54cdd89c7b8c5/FluentCommandLineParser/Internals/Parsing/OptionParsers/Int32CommandLineOptionParser.cs#L52
+// AzureFunctionsHostOptions.Parse uses int.TryParse too, so CLI launches accept the same values. With its default
+// NumberStyles.Integer, int.TryParse accepts ASCII digits with an optional leading sign, padded with optional white
+// space (U+0009-U+000D and U+0020). Number() also accepts forms that int.TryParse rejects, such as "1e3", "0x1BB",
+// "7071.0", and values padded with other Unicode white space.
+const PORT_VALUE_PATTERN = /^[\t\n\v\f\r ]*[+-]?[0-9]+[\t\n\v\f\r ]*$/;
+
+function parsePortValue(value: string | undefined): number | undefined {
+    if (value === undefined || !PORT_VALUE_PATTERN.test(value)) {
+        return undefined;
+    }
+
+    const port = Number(value);
+    return port > 0 && port <= 65_535 ? port : undefined;
 }
 
 function isCommandLineOption(value: string): boolean {

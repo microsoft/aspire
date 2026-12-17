@@ -14,7 +14,7 @@ import { DotNetService } from '../debugger/languages/dotnet';
 import { cleanupRun, registerRunCleanup } from '../debugger/runCleanupRegistry';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
 import { AspireResourceExtendedDebugConfiguration, AzureFunctionsExternalBuildLaunchConfiguration, AzureFunctionsLaunchConfiguration, EnvVar, LaunchOptions } from '../dcp/types';
-import { azureFunctionsCmdDelayedExpansion, azureFunctionsCmdPercentArgument, azureFunctionsExternalBuildEvaluationFailed, azureFunctionsInvalidExternalBuildConfiguration, azureFunctionsInvalidProcessId, azureFunctionsJsonOutputFileHeldByStoppedLaunch, azureFunctionsJsonOutputFileInUse, azureFunctionsPowerShellShimArgument, azureFunctionsSdkCombinedPortOption, azureFunctionsSdkEndpointConflict, azureFunctionsTaskExitedBeforeStartup, azureFunctionsTemporaryFolderCharacters, azureFunctionsUnsupportedSdkInvocation, azureFunctionsUnsupportedTaskShell, azureFunctionsWorkerStartupTimedOut } from '../loc/strings';
+import { azureFunctionsCmdDelayedExpansion, azureFunctionsCmdPercentArgument, azureFunctionsExternalBuildEvaluationFailed, azureFunctionsInvalidExternalBuildConfiguration, azureFunctionsInvalidProcessId, azureFunctionsJsonOutputFileHeldByStoppedLaunch, azureFunctionsJsonOutputFileInUse, azureFunctionsJsonOutputFileUnresolvedLink, azureFunctionsPowerShellShimArgument, azureFunctionsSdkCombinedPortOption, azureFunctionsSdkEndpointConflict, azureFunctionsTaskExitedBeforeStartup, azureFunctionsTemporaryFolderCharacters, azureFunctionsUnsupportedSdkInvocation, azureFunctionsUnsupportedTaskShell, azureFunctionsWorkerStartupTimedOut } from '../loc/strings';
 import { getSupportedCapabilities } from '../capabilities';
 import { extensionLogOutputChannel } from '../utils/logging';
 
@@ -652,7 +652,65 @@ suite('Azure Functions Debugger Extension Tests', () => {
             }
         });
 
-        for (const sdkPortArguments of ['-p=7193', '--p 7193']) {
+        test('rejects a --json-output-file symbolic link to a missing file and keys the link by its target once the target exists', async function () {
+            // The suite stubs fs.mkdtempSync and fs.rmSync, so use their promise versions for a real directory.
+            const workerDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'aspire-functions-link-'));
+            const linkedJsonOutputFile = path.join(workerDirectory, 'alias.json');
+            const jsonOutputFile = path.join(workerDirectory, 'worker.json');
+            try {
+                try {
+                    await fs.promises.symlink('worker.json', linkedJsonOutputFile, 'file');
+                } catch (error) {
+                    // Windows creates symbolic links only for accounts that have the privilege to, or in Developer Mode.
+                    if ((error as NodeJS.ErrnoException).code === 'EPERM') {
+                        this.skip();
+                    }
+                    throw error;
+                }
+
+                const runProperties = (jsonOutputFileArgument: string) => ({
+                    targetPath,
+                    runCommand: 'func',
+                    runArguments: `start --json-output-file ${jsonOutputFileArgument}`,
+                    runWorkingDirectory: workerDirectory,
+                });
+                sinon.stub(DotNetService.prototype, 'getDotNetProjectRunProperties')
+                    .onFirstCall().resolves(runProperties('alias.json'))
+                    .onSecondCall().resolves(runProperties('alias.json'))
+                    .onThirdCall().resolves(runProperties('worker.json'));
+                sinon.stub(fs, 'existsSync').returns(true);
+                fsReadFileSync.withArgs(linkedJsonOutputFile, 'utf8')
+                    .returns(`${JSON.stringify({ name: 'dotnet-worker-startup', workerProcessId: 1111 })}\n`)
+                    .onCall(0).returns('');
+                const launch = (runId: string): Promise<unknown> => Promise.resolve(externalBuildAzureFunctionsDebuggerExtension.createDebugSessionConfigurationCallback!(
+                    createExternalBuildLaunchConfiguration(projectPath),
+                    [], [], { ...createLaunchOptions(true), runId }, { ...createDebugConfiguration(projectPath), runId }));
+
+                await assert.rejects(
+                    launch('functions-link-1'),
+                    new Error(azureFunctionsJsonOutputFileUnresolvedLink(linkedJsonOutputFile)));
+                sinon.assert.notCalled(vscode.tasks.executeTask as sinon.SinonStub);
+
+                // A Core Tools host that writes through the link creates the target, as one from an earlier launch would.
+                await fs.promises.writeFile(jsonOutputFile, '');
+                await launch('functions-link-2');
+                await assert.rejects(
+                    launch('functions-link-3'),
+                    new Error(azureFunctionsJsonOutputFileInUse(jsonOutputFile)));
+                sinon.assert.calledOnce(vscode.tasks.executeTask as sinon.SinonStub);
+            } finally {
+                cleanupRun('functions-link-1');
+                cleanupRun('functions-link-2');
+                cleanupRun('functions-link-3');
+                if (taskHarness.getExecutedTask()) {
+                    taskHarness.end(0);
+                }
+                await fs.promises.rm(workerDirectory, { recursive: true, force: true });
+            }
+        });
+
+        // Core Tools and the CLI launcher parse the port with int.TryParse, which accepts a sign and leading zeros.
+        for (const sdkPortArguments of ['-p=7193', '--p 7193', '--port 07193', '--port=+7193']) {
             test(`removes equivalent SDK endpoint options while preserving the selected command and unrelated flags (${sdkPortArguments})`, async () => {
                 const selectedCommand = 'C:\\Program Files\\Core Tools\\func.exe';
                 sinon.stub(DotNetService.prototype, 'getDotNetProjectRunProperties').resolves({
@@ -743,6 +801,31 @@ suite('Azure Functions Debugger Extension Tests', () => {
                     { message: azureFunctionsSdkEndpointConflict });
 
                 assert.strictEqual(JSON.stringify([...info.args, ...warn.args, ...error.args]).includes('private-sdk-value'), false);
+                sinon.assert.notCalled(activateAzureFunctionsExtension);
+                sinon.assert.notCalled(vscode.tasks.executeTask as sinon.SinonStub);
+            });
+        }
+
+        // Number() reads these values as 1000, 443, and 7071, but Core Tools and the CLI launcher reject them, so the
+        // launcher must not accept them as matching the model's port.
+        for (const [sdkPort, modelPort] of [['1e3', '1000'], ['0x1BB', '443'], ['7071.0', '7071']] as const) {
+            test(`rejects an SDK port that int.TryParse doesn't accept even when its numeric value matches the model (${sdkPort})`, async () => {
+                sinon.stub(DotNetService.prototype, 'getDotNetProjectRunProperties').resolves({
+                    targetPath,
+                    runCommand: 'func',
+                    runArguments: `start --port ${sdkPort}`,
+                    runWorkingDirectory: hostDirectory,
+                });
+
+                await assert.rejects(
+                    externalBuildAzureFunctionsDebuggerExtension.createDebugSessionConfigurationCallback!(
+                        createExternalBuildLaunchConfiguration(projectPath),
+                        ['--port', modelPort],
+                        [],
+                        createLaunchOptions(true),
+                        createDebugConfiguration(projectPath)),
+                    { message: azureFunctionsSdkEndpointConflict });
+
                 sinon.assert.notCalled(activateAzureFunctionsExtension);
                 sinon.assert.notCalled(vscode.tasks.executeTask as sinon.SinonStub);
             });

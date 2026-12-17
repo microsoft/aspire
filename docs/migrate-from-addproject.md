@@ -465,9 +465,11 @@ options, and the profile's environment variables. The project's launch settings 
 resources fail when the AppHost starts if launch profile annotations added later, including in before-start callbacks,
 such as `ExcludeLaunchProfileAnnotation` or `LaunchProfileAnnotation`, change that selection. They also fail to start,
 until the AppHost restarts, after the selected profile's `--port` or `--useHttps` options change in the project's
-launch settings, because the Functions endpoint keeps the port and scheme it was created with. Multiple replicas of a
-profile that sets the port keep the profile arguments captured when the AppHost started instead, so they ignore later
-changes to the profile until the AppHost restarts.
+launch settings, because the Functions endpoint keeps the port and scheme it was created with. Other changes to the
+profile's Core Tools arguments apply when the resource restarts, because Aspire reads them for each launch. Multiple
+replicas of a profile that sets the port keep the profile arguments captured when the AppHost started instead, so they
+ignore later changes to the profile until the AppHost restarts. Like `AddDotnetProject`, `AddDotnetAzureFunction` reads
+the profile's environment variables when the resource is added, so changes to them apply after the AppHost restarts.
 
 Keep the `Aspire.Hosting.Azure.Functions` integration. Remove generated project-metadata
 references only when they have no other consumer, applying the build/test-selection guidance

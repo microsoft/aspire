@@ -51,9 +51,12 @@ public static partial class AzureFunctionsProjectResourceExtensions
     /// profile annotations added later, including in before-start callbacks, such as
     /// <see cref="ExcludeLaunchProfileAnnotation"/>, change that selection. The endpoint keeps the port and scheme that
     /// the profile's <c>--port</c> and <c>--useHttps</c> options set when this method runs, so after those options
-    /// change in the project's launch settings, the resource fails to start until the AppHost restarts. Multiple
-    /// replicas of a profile that sets the port keep the profile arguments captured when the application started
-    /// instead, so they ignore later changes to the profile until the AppHost restarts.
+    /// change in the project's launch settings, the resource fails to start until the AppHost restarts. The profile's
+    /// other Core Tools arguments are read for each launch, so changes to them apply when the resource restarts.
+    /// Multiple replicas of a profile that sets the port keep the profile arguments captured when the application
+    /// started instead, so they ignore later changes to the profile until the AppHost restarts. The profile's
+    /// environment variables are read when this method runs, as they are for other .NET project resources, so changes
+    /// to them apply after the AppHost restarts.
     /// </para>
     /// <para>
     /// An implicit Azure Storage resource is shared by Functions apps for host bookkeeping.
@@ -485,7 +488,10 @@ public static partial class AzureFunctionsProjectResourceExtensions
     {
         // The launch settings can change after the application starts, for example when the project's
         // Properties/launchSettings.json is edited. Compare the profile that a launch would use now with the one the
-        // endpoint was created from. Only the options that shape the endpoint matter; other edits apply on restart.
+        // endpoint was created from. Only the options that shape the endpoint matter here. Edits to the profile's other
+        // Core Tools arguments apply when the resource restarts, because each launch reads them. Its environment
+        // variables, like those of other .NET project resources, are read once when AddDotnetAzureFunction runs, so
+        // edits to them apply only after the AppHost restarts.
         var launchProfile = resource.GetEffectiveLaunchProfile();
         var currentOptions = AzureFunctionsHostOptions.LaunchProfileEndpointOptions.FromLaunchProfile(launchProfile?.LaunchProfile);
         var sameLaunchProfile = string.Equals(selectedLaunchProfileName, launchProfile?.Name, StringComparison.Ordinal);
