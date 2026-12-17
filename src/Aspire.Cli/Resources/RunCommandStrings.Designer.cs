@@ -439,7 +439,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to run_id_already_exists: Run ID &apos;{0}&apos; already exists in &apos;{1}&apos;. Choose another --run-id or omit --run-id to generate a new ID..
+        ///   Looks up a localized string similar to Run ID &apos;{0}&apos; already exists or is reserved in &apos;{1}&apos;. Choose another {2} or omit {2} to generate a new ID..
         /// </summary>
         internal static string RunIdAlreadyExists {
             get {

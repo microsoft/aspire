@@ -106,7 +106,8 @@ internal sealed class DashboardRunState : IDisposable
             mode = configuration["Aspire:Dashboard:PersistenceMode"];
         }
 
-        return string.IsNullOrWhiteSpace(mode) ? "Run" : mode;
+        // Trim to match the Dashboard, which trims the configured mode before parsing it.
+        return string.IsNullOrWhiteSpace(mode) ? "Run" : mode.Trim();
     }
 
     internal void ConfigureEnvironment(IDictionary<string, object> environment)

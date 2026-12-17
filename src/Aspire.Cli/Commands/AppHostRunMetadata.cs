@@ -122,12 +122,23 @@ internal static class AppHostRunMetadata
         return environment;
     }
 
-    internal static string GetStartupFailureMessage(DashboardUrlsState dashboardUrls)
+    internal static string GetStartupFailureMessage(DashboardUrlsState dashboardUrls, string? requestedRunId)
     {
-        return dashboardUrls.RunErrorCode is not null && dashboardUrls.RunErrorMessage is not null
-            ? $"Error [{dashboardUrls.RunErrorCode}]: {dashboardUrls.RunErrorMessage}"
-            : Resources.RunCommandStrings.RunIdNotConfirmed;
+        if (dashboardUrls.RunErrorCode is null || dashboardUrls.RunErrorMessage is null)
+        {
+            return Resources.RunCommandStrings.RunIdNotConfirmed;
+        }
+
+        // Hosting reports an English message. When the duplicate ID came from --run-id, show the localized
+        // message that names the option; an ID from another source (such as a launch profile) keeps Hosting's text.
+        var message = dashboardUrls.RunErrorCode == RunIdAlreadyExistsErrorCode && requestedRunId is not null && dashboardUrls.DataDirectory is not null
+            ? string.Format(CultureInfo.CurrentCulture, Resources.RunCommandStrings.RunIdAlreadyExists, requestedRunId, dashboardUrls.DataDirectory, AppHostLauncher.s_runIdOption.Name)
+            : dashboardUrls.RunErrorMessage;
+
+        return $"Error [{dashboardUrls.RunErrorCode}]: {message}";
     }
+
+    internal const string RunIdAlreadyExistsErrorCode = "run_id_already_exists";
 
     private static string? GetConfiguredValue(IConfiguration configuration, string environmentKey, string configurationKey)
     {

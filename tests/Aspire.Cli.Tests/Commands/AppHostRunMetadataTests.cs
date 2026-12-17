@@ -13,7 +13,7 @@ namespace Aspire.Cli.Tests.Commands;
 public class AppHostRunMetadataTests(ITestOutputHelper outputHelper)
 {
     [Fact]
-    public void StartupFailure_PreservesResolvedRunIdAndDiagnostic()
+    public void StartupFailure_PreservesHostingDiagnosticWhenRunIdWasNotRequested()
     {
         var state = new DashboardUrlsState
         {
@@ -23,7 +23,22 @@ public class AppHostRunMetadataTests(ITestOutputHelper outputHelper)
         };
 
         Assert.Equal("Error [run_id_already_exists]: Dashboard run ID 'profile-id' already exists. Choose another run ID.",
-            AppHostRunMetadata.GetStartupFailureMessage(state));
+            AppHostRunMetadata.GetStartupFailureMessage(state, requestedRunId: null));
+    }
+
+    [Fact]
+    public void StartupFailure_DuplicateRequestedRunIdUsesLocalizedMessage()
+    {
+        var dataDirectory = Path.GetFullPath("dashboard-root");
+        var state = new DashboardUrlsState
+        {
+            DataDirectory = dataDirectory,
+            RunErrorCode = "run_id_already_exists",
+            RunErrorMessage = "Hosting message."
+        };
+
+        Assert.Equal($"Error [run_id_already_exists]: Run ID 'incident-42' already exists or is reserved in '{dataDirectory}'. Choose another --run-id or omit --run-id to generate a new ID.",
+            AppHostRunMetadata.GetStartupFailureMessage(state, "incident-42"));
     }
 
     [Fact]
