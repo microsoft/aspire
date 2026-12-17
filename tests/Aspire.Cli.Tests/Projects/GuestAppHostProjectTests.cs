@@ -2022,63 +2022,43 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task RunAsync_OverlapsMetadataWithPreparationButWaitsBeforeLaunch(bool noBuild, bool cancel)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    public async Task RunAsync_OverlapsMetadataWithPreparationButWaitsBeforeServerLaunch(bool noBuild, bool cancel, bool useProfile)
     {
         var directory = _workspace.WorkspaceRoot;
         var appHostFile = new FileInfo(Path.Combine(directory.FullName, "apphost.mts"));
         await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
-        var properties = directory.CreateSubdirectory("Properties");
-        await File.WriteAllTextAsync(Path.Combine(properties.FullName, "launchSettings.json"), """
-            {
-              "profiles": {
-                "AppHost": {
-                  "commandName": "Project",
-                  "environmentVariables": {
-                    "DASHBOARD__RUN__RUNID": "profile-run",
-                    "DASHBOARD__RUN__METADATA__gitBranch": "Profile/Override",
-                    "ASPIRE_DEBUG": "profile"
+        if (useProfile)
+        {
+            var properties = directory.CreateSubdirectory("Properties");
+            await File.WriteAllTextAsync(Path.Combine(properties.FullName, "launchSettings.json"), """
+                {
+                  "profiles": {
+                    "AppHost": {
+                      "commandName": "Project",
+                      "environmentVariables": {
+                        "DASHBOARD__RUN__RUNID": "profile-run",
+                        "DASHBOARD__RUN__METADATA__gitBranch": "Profile/Override",
+                        "ASPIRE_DEBUG": "profile"
+                      }
+                    }
                   }
                 }
-              }
-            }
-            """);
+                """);
+        }
         var command = ProcessTestHelpers.CreateScript(directory, "guest-command", "exit 0", "@exit /b 0");
         var metadata = new TaskCompletionSource<Dictionary<string, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var preparationCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var preparationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var preparationCommands = noBuild ? 1 : 2;
-        var processFactory = new TestChildProcessFactory
-        {
-            AttemptCallback = (attempt, _) =>
-            {
-                if (attempt <= preparationCommands)
-                {
-                    Assert.False(metadata.Task.IsCompleted);
-                    if (attempt == preparationCommands)
-                    {
-                        preparationCompleted.TrySetResult();
-                    }
-                }
-                return (0, null);
-            },
-            AssertionCallback = (_, env, _, _) =>
-            {
-                Assert.Equal("existing", env!["setup-value"]);
-                if (metadata.Task.IsCompletedSuccessfully)
-                {
-                    Assert.Equal("Profile/Override", env[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
-                    Assert.Equal("profile-run", env[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
-                    Assert.Equal("captured", env["DASHBOARD__RUN__METADATA__custom"]);
-                    Assert.Equal("fake.sock", env["REMOTE_APP_HOST_SOCKET_PATH"]);
-                    Assert.Equal("fake-token", env[KnownConfigNames.RemoteAppHostToken]);
-                    Assert.Equal("true", env["ASPIRE_DEBUG"]);
-                }
-            }
-        };
+        var expectedBranch = useProfile ? "Profile/Override" : "Feature/Initial";
+        var expectedRunId = useProfile ? "profile-run" : "requested-run";
+        var processFactory = new TestChildProcessFactory();
         var runtimeSpec = new RuntimeSpec
         {
             Language = "test/runtime",
@@ -2090,14 +2070,23 @@ public class GuestAppHostProjectTests : IDisposable
             PreExecute = [new CommandSpec { Command = command, Args = [] }]
         };
         var serverSession = new FakeAppHostServerSession(new FakeAppHostRpcClient { RuntimeSpec = runtimeSpec });
+        var sessionFactory = new FakeAppHostServerSessionFactory
+        {
+            CreateCallback = () =>
+            {
+                Assert.True(metadata.Task.IsCompletedSuccessfully);
+                return serverSession;
+            }
+        };
         var project = CreateGuestAppHostProject(
             childProcessFactory: processFactory,
-            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            serverSessionFactory: sessionFactory,
             appHostServerProjectFactory: new TestAppHostServerProjectFactory
             {
                 CreateAsyncCallback = (path, _) =>
                 {
                     Assert.False(metadata.Task.IsCompleted);
+                    preparationStarted.SetResult();
                     return Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path));
                 }
             });
@@ -2116,17 +2105,16 @@ public class GuestAppHostProjectTests : IDisposable
 
         try
         {
-            await preparationCompleted.Task.DefaultTimeout();
+            await preparationStarted.Task.DefaultTimeout();
             Assert.False(metadata.Task.IsCompleted);
-            Assert.True(serverSession.StartAsyncCalled);
-            Assert.Equal(preparationCommands, processFactory.AttemptCount);
             Assert.False(buildCompletion.Task.IsCompleted);
             Assert.False(pendingRun.IsCompleted);
             if (cancel)
             {
                 await cancellation.CancelAsync();
                 Assert.Equal(CliExitCodes.Cancelled, await pendingRun.DefaultTimeout());
-                Assert.Equal(preparationCommands, processFactory.AttemptCount);
+                Assert.Empty(sessionFactory.CreatedSessionEnvironments);
+                Assert.Equal(0, processFactory.AttemptCount);
             }
             else
             {
@@ -2137,7 +2125,22 @@ public class GuestAppHostProjectTests : IDisposable
                     ["DASHBOARD__RUN__METADATA__custom"] = "captured"
                 });
                 Assert.Equal(CliExitCodes.Success, await pendingRun.DefaultTimeout());
+                var serverEnvironment = Assert.Single(sessionFactory.CreatedSessionEnvironments);
+                Assert.NotNull(serverEnvironment);
+                Assert.Equal(expectedBranch, serverEnvironment[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
+                Assert.Equal(expectedRunId, serverEnvironment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+                Assert.Equal("captured", serverEnvironment["DASHBOARD__RUN__METADATA__custom"]);
+                Assert.True(serverSession.StartAsyncCalled);
                 Assert.Equal(preparationCommands + 1, processFactory.AttemptCount);
+                var guestEnvironment = processFactory.LastEnvironmentVariables;
+                Assert.NotNull(guestEnvironment);
+                Assert.Equal("existing", guestEnvironment["setup-value"]);
+                Assert.Equal(expectedBranch, guestEnvironment[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
+                Assert.Equal(expectedRunId, guestEnvironment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+                Assert.Equal("captured", guestEnvironment["DASHBOARD__RUN__METADATA__custom"]);
+                Assert.Equal("fake.sock", guestEnvironment["REMOTE_APP_HOST_SOCKET_PATH"]);
+                Assert.Equal("fake-token", guestEnvironment[KnownConfigNames.RemoteAppHostToken]);
+                Assert.Equal("true", guestEnvironment["ASPIRE_DEBUG"]);
                 Assert.True(await buildCompletion.Task.DefaultTimeout());
             }
         }
