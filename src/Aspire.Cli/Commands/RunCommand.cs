@@ -519,11 +519,11 @@ internal sealed class RunCommand : BaseCommand
                     requestedRunId is not null && dashboardUrls.RunId is null)
                 {
                     await CancelAppHostRunAsync(runCts, runTask, s_appHostStartupCancellationTimeout, CancellationToken.None).ConfigureAwait(false);
-                    return dashboardUrls.RunErrorCode == "run_id_already_exists"
+                    return dashboardUrls.RunErrorCode == AppHostRunMetadata.RunIdAlreadyExistsErrorCode
                         ? CommandResult.Failure(CliExitCodes.RunIdAlreadyExists,
-                            AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls))
+                            AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls, requestedRunId))
                         : CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost,
-                            AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls));
+                            AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls, requestedRunId));
                 }
 
                 if (dashboardUrls.DashboardHealthy is false)
@@ -1143,10 +1143,10 @@ internal sealed class RunCommand : BaseCommand
         if (dashboardUrls.RunErrorCode is not null ||
             requestedRunId is not null && dashboardUrls.RunId is null)
         {
-            var duplicate = dashboardUrls.RunErrorCode == "run_id_already_exists";
+            var duplicate = dashboardUrls.RunErrorCode == AppHostRunMetadata.RunIdAlreadyExistsErrorCode;
             throw new AppHostExitedDuringStartupException(
                 duplicate ? CliExitCodes.RunIdAlreadyExists : CliExitCodes.FailedToDotnetRunAppHost,
-                failureMessage: AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls))
+                failureMessage: AppHostRunMetadata.GetStartupFailureMessage(dashboardUrls, requestedRunId))
             {
                 IsRunPublicationFailure = true
             };

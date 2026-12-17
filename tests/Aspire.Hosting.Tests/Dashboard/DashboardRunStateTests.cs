@@ -89,6 +89,22 @@ public class DashboardRunStateTests
         Assert.Null(state.RunId);
     }
 
+    [Fact]
+    public void RequestedRunId_AcceptsRunPersistenceWithSurroundingWhitespace()
+    {
+        using var dataDirectory = CreateTempDirectory();
+        var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardPersistenceModeName.ConfigKey] = " Run ";
+
+        DashboardRunState.ValidateConfiguration(configuration, isRunMode: true, dashboardEnabled: true);
+        using var state = new DashboardRunState(configuration);
+        state.ReserveRun();
+
+        Assert.Equal("Run", state.PersistenceMode);
+        Assert.Equal("incident-42", state.RunId);
+    }
+
     [Theory]
     [InlineData("None", true, true)]
     [InlineData("Resume", true, true)]

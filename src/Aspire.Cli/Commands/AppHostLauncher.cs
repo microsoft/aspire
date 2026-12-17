@@ -297,12 +297,12 @@ internal sealed class AppHostLauncher(
         {
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await StopLaunchedAppHostAsync(launchResult, TimeSpan.Zero, cleanup.Token).ConfigureAwait(false);
-            return launchResult.DashboardUrls?.RunErrorCode == "run_id_already_exists"
+            return launchResult.DashboardUrls?.RunErrorCode == AppHostRunMetadata.RunIdAlreadyExistsErrorCode
                 ? CommandResult.Failure(CliExitCodes.RunIdAlreadyExists,
-                    AppHostRunMetadata.GetStartupFailureMessage(launchResult.DashboardUrls))
+                    AppHostRunMetadata.GetStartupFailureMessage(launchResult.DashboardUrls, requestedRunId))
                 : CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost,
                     launchResult.DashboardUrls is not null
-                        ? AppHostRunMetadata.GetStartupFailureMessage(launchResult.DashboardUrls)
+                        ? AppHostRunMetadata.GetStartupFailureMessage(launchResult.DashboardUrls, requestedRunId)
                         : RunCommandStrings.RunIdNotConfirmed);
         }
 

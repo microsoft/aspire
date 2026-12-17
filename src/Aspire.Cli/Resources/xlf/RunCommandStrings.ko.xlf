@@ -213,9 +213,9 @@
         <note>Label for the Dashboard run identifier in the startup and run history tables.</note>
       </trans-unit>
       <trans-unit id="RunIdAlreadyExists">
-        <source>run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</source>
-        <target state="new">run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</target>
-        <note>Startup error. {0} is the duplicate run identifier and {1} is the Dashboard data directory path. Keep run_id_already_exists and --run-id unchanged.</note>
+        <source>Run ID '{0}' already exists or is reserved in '{1}'. Choose another {2} or omit {2} to generate a new ID.</source>
+        <target state="new">Run ID '{0}' already exists or is reserved in '{1}'. Choose another {2} or omit {2} to generate a new ID.</target>
+        <note>Startup error shown after an "Error [run_id_already_exists]:" prefix when the run ID requested with a command-line option is already used. {0} is the duplicate run identifier (for example, incident-42), {1} is the Dashboard data directory path, and {2} is the command-line option name (--run-id).</note>
       </trans-unit>
       <trans-unit id="RunIdNotConfirmed">
         <source>The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</source>
