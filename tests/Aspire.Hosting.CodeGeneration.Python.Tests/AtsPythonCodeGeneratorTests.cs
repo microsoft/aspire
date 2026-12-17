@@ -586,6 +586,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("hybrid_mapping")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
+    [InlineData("choice_dto_collection")]
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
@@ -613,6 +614,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("hybrid_mapping")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
+    [InlineData("choice_dto_collection")]
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
@@ -756,6 +758,12 @@ public class AtsPythonCodeGeneratorTests
             elif scenario == "binary_values":
                 client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})
                 assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls
+            elif scenario == "choice_dto_collection":
+                choice = {"value": "dev", "label": "Development"}
+                aspire_app.InteractionInputBuilder(handle, client).with_choice_options([CallableMapping(choice)])
+                assert calls == [("Aspire.Hosting.Ats/withChoiceOptions", {
+                    "context": handle.to_json(), "choices": [choice],
+                })], calls
             elif scenario == "dto_nested_collections":
                 resource.with_process_command("test", "Test", {
                     "successExitCodes": CallableSequence(range(2)),
