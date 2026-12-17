@@ -48,7 +48,7 @@ internal sealed class NativeDashboardService(NativeApplicationServer server, str
                     .ToDictionary(resource => resource.Name, StringComparer.Ordinal) ?? [];
                 if (initial)
                 {
-                    var data = new InitialResourceData();
+                    var data = new InitialResourceData { ApplicationName = applicationName };
                     data.Resources.AddRange(current.Values);
                     data.ResourceTypes.AddRange(current.Values.Select(resource => resource.ResourceType)
                         .Distinct(StringComparer.Ordinal).Select(type => new ResourceType { UniqueName = type }));

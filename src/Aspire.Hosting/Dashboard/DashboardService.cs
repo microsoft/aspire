@@ -63,17 +63,16 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
     [GeneratedRegex("""^(?<name>.+?)\.?AppHost$""", RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex ApplicationNameRegex();
 
+    private string DashboardApplicationName => GetDashboardApplicationName(configuration["AppHost:DashboardApplicationName"] ?? hostEnvironment.ApplicationName);
+
     public override Task<ApplicationInformationResponse> GetApplicationInformation(
         ApplicationInformationRequest request,
         ServerCallContext context)
     {
-        // Read the application name from configuration if available, otherwise fall back to the environment
-        var applicationName = configuration["AppHost:DashboardApplicationName"] ?? hostEnvironment.ApplicationName;
         var response = new ApplicationInformationResponse
         {
-            ApplicationName = GetDashboardApplicationName(applicationName),
-            MinDashboardVersion = MinRequiredDashboardVersion,
-            Slices = sliceService.DashboardSliceInformation
+            ApplicationName = DashboardApplicationName,
+            MinDashboardVersion = MinRequiredDashboardVersion
         };
         return Task.FromResult(response);
     }
@@ -329,7 +328,11 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         {
             var (initialData, updates) = serviceData.SubscribeResources();
 
-            var data = new InitialResourceData();
+            var data = new InitialResourceData
+            {
+                ApplicationName = DashboardApplicationName,
+                Slices = sliceService.DashboardSliceInformation
+            };
 
             foreach (var resource in initialData)
             {
