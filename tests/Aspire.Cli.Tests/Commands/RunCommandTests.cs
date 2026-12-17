@@ -52,11 +52,58 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse([commandName, "--slice", "catalog", "--", "--slice", "guest-value"]);
+        var result = command.Parse([commandName, "--slice:catalog", "basket", "--slice=orders", "--", "--slice", "guest-value"]);
 
         Assert.Empty(result.Errors);
-        Assert.Equal(["catalog"], AppHostLauncher.GetSlices(result));
+        Assert.Equal(["catalog", "basket", "orders"], AppHostLauncher.GetSlices(result));
         Assert.Equal(["--slice", "guest-value"], result.UnmatchedTokens);
+    }
+
+    [Theory]
+    [InlineData("run", "--slice|catalog|orders|--slice|--launch-profile|http")]
+    [InlineData("start", "--slice|catalog|orders|--slice|--launch-profile|http")]
+    [InlineData("run", "--slice|--slice|catalog|orders")]
+    [InlineData("start", "--slice|--slice|catalog|orders")]
+    [InlineData("run", "--slice|catalog|orders|--slice|--|--slice|guest")]
+    [InlineData("start", "--slice|catalog|orders|--slice|--|--slice|guest")]
+    [InlineData("run", "--slice|catalog|orders|--slice=")]
+    [InlineData("start", "--slice:|--slice|catalog|orders")]
+    public async Task IncompleteSliceOptionDoesNotLaunchAppHost(string commandName, string sliceArguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interactionService = new TestInteractionService();
+        var processFactory = new TestChildProcessFactory { DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost };
+        var launched = false;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                    Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+            };
+            options.AppHostProjectFactory = _ => new TestAppHostProjectFactory
+            {
+                RunAsyncCallback = (context, _) =>
+                {
+                    launched = true;
+                    context.BuildCompletionSource?.TrySetResult(false);
+                    return Task.FromResult(42);
+                }
+            };
+        });
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse([commandName, "--apphost", appHostFile.FullName, .. sliceArguments.Split('|')])
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.False(launched);
+        Assert.Equal(0, processFactory.AttemptCount);
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(SharedCommandStrings.InvalidSliceName, Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Theory]
