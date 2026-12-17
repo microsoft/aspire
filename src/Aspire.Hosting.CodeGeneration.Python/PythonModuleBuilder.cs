@@ -1810,8 +1810,9 @@ internal sealed class PythonModuleBuilder
         def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False) -> typing.Any:
             if copy_list and isinstance(value, AspireList):
                 return value._to_array()
-            # Only override callback detection when a declared collection accepts the value.
-            if callable(value) and (_is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)):
+            # A value can be callable or implement both collection interfaces.
+            is_collection = _is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)
+            if is_collection:
                 return _TransportArgument(value, sequence)
             return value
 
@@ -1828,6 +1829,11 @@ internal sealed class PythonModuleBuilder
 
 
         def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
+            if expected_type is typing.Any:
+                return True
+            if typing.is_typeddict(expected_type):
+                return _validate_dict_types(arg, expected_type)
+
             origin = typing.get_origin(expected_type)
             if origin is collections.abc.Sequence:
                 if isinstance(arg, AspireList):
@@ -1919,9 +1925,12 @@ internal sealed class PythonModuleBuilder
             def __enter__(self) -> DistributedApplicationBuilder:
                 # The builder wrapper can be generated without the hosting DTO exports.
                 dto_type = globals().get("CreateBuilderOptions")
+                options: typing.Mapping[str, typing.Any] = self._options
+                if dto_type is None and "args" in options:
+                    options = {**options, "args": _as_collection_argument(options["args"], sequence=True)}
                 self._handle = self._client.invoke_capability(
                     'Aspire.Hosting/createBuilder',
-                    {'argsOrOptions': _TransportArgument(self._options, copy_collections=True, dto_type=dto_type)}
+                    {'argsOrOptions': _TransportArgument(options, sequence=False, copy_collections=True, dto_type=dto_type)}
                 )
                 return self
 
@@ -2008,7 +2017,7 @@ internal sealed class PythonModuleBuilder
             client = _get_client(debug=is_debug, heartbeat_interval=heartbeat_interval)
 
             # Default args and project_directory if not provided
-            effective_options = options or CreateBuilderOptions()
+            effective_options: CreateBuilderOptions = options or {}
             if args is not None:
                 effective_options['args'] = args
             elif not effective_options.get('args'):
