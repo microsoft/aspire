@@ -95,7 +95,6 @@ internal sealed class SliceService(
         }
 
         WarnAboutExcludedReferences(model.Resources, selection.Members);
-        LogStartupSummary(model.Resources, selection);
     }
 
     internal void RecordBuild(IResource resource, bool isInitial, bool hasPersistentLifetime, bool isGeneratedBuild, string? sharedWith)
@@ -114,10 +113,12 @@ internal sealed class SliceService(
 
     internal void CompleteBuildPlan(DistributedApplicationModel model)
     {
-        if (!HasSelection)
+        if (_selection is not { Names.Count: > 0 } selection)
         {
             return;
         }
+
+        LogStartupSummary(model.Resources, selection);
 
         foreach (var resource in model.Resources)
         {
@@ -275,6 +276,7 @@ internal sealed class SliceService(
     {
         var localResources = resources
             .Where(IsVisibleLocalExecutionResource)
+            .Where(resource => !_builds.TryGetValue(resource, out var build) || !build.IsGenerated)
             .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(resource => resource.Name, StringComparer.Ordinal)
             .Select(resource => (resource.Name, ExplicitStart: HasUserExplicitStart(resource), Excluded: IsExcluded(resource, selection.Members)))

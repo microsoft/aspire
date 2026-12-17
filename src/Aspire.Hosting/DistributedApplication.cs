@@ -749,8 +749,9 @@ public class DistributedApplication : IHost, IAsyncDisposable
                 if (finalizeBuildPlan is not null)
                 {
                     await finalizeBuildPlan(appModel).ConfigureAwait(false);
-                    slices.CompleteBuildPlan(appModel);
                 }
+
+                slices.CompleteBuildPlan(appModel);
             }
 
             if (execContext.IsRunMode && configuration[KnownConfigNames.TestOutputPath] is not null)

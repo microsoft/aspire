@@ -132,6 +132,7 @@ public class SliceMetadataTests
         var cache = builder.AddExecutable("cache", "unused", ".").WithSlices(backend).Resource;
         var shared = builder.AddExecutable("shared", "unused", ".").WithSlices(backend).Resource;
         var worker = builder.AddExecutable("worker", "unused", ".").WithSlices(backend).Resource;
+        var buildHelper = builder.AddExecutable("build-projects", "unused", ".").ExcludeFromSlices().Resource;
         builder.Services.AddKeyedSingleton<Func<DistributedApplicationModel, Task>>(
             SliceService.BuildPlanFinalizerKey,
             (services, _) => _ =>
@@ -141,6 +142,7 @@ public class SliceMetadataTests
                 report(cache, true, true, false, null);
                 report(shared, true, false, false, api.Name);
                 report(worker, false, false, false, null);
+                report(buildHelper, true, false, true, null);
                 return Task.CompletedTask;
             });
         await using var app = builder.Build();
