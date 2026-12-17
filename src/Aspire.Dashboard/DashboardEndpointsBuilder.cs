@@ -205,7 +205,8 @@ public static class DashboardEndpointsBuilder
             [FromQuery] bool? includeHidden, [FromQuery] bool? fromStart, CancellationToken cancellationToken) =>
         {
             var repository = selection.ResourceRepository;
-            var resources = repository.GetResources().Where(r => !r.IsResourceHidden(includeHidden == true)).ToArray();
+            var allResources = repository.GetResources();
+            var resources = allResources.Where(r => !r.IsResourceHidden(includeHidden == true)).ToArray();
             if (resource is { Length: > 0 } && resource.Any(name => !resources.Any(r =>
                 string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase) || string.Equals(r.DisplayName, name, StringComparison.OrdinalIgnoreCase))))
             {
@@ -219,7 +220,7 @@ public static class DashboardEndpointsBuilder
                 return TelemetryRunSelection.Problem(400, "invalid_limit", "Limit must not be negative.");
             }
             var logs = repository is SqliteResourceRepository sqlite
-                ? await sqlite.GetConsoleLogSnapshotAsync(names, search, limit ?? 200, fromStart == true, cancellationToken).ConfigureAwait(false)
+                ? await sqlite.GetConsoleLogSnapshotAsync(allResources, names, search, limit ?? 200, fromStart == true, cancellationToken).ConfigureAwait(false)
                 : [];
             return Results.Json(new ConsoleLogsSnapshot(logs), ConsoleLogsSnapshotJsonContext.Default.ConsoleLogsSnapshot);
         });
