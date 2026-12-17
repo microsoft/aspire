@@ -107,7 +107,7 @@ public class TraceGraphMapperTests(ITestOutputHelper testOutputHelper)
             resource => Assert.Equal("frontend-f1", resource.Name),
             resource =>
             {
-                Assert.Equal(("telemetry:api:a1", "api"), (resource.Name, resource.DisplayName));
+                Assert.Equal(("telemetry:3:api:2:a1", "api"), (resource.Name, resource.DisplayName));
                 Assert.Null(resource.EndpointText);
                 // The dashboard doesn't know the state of what the app host has no resource for.
                 Assert.Empty(resource.StateIcon.Path);
@@ -115,12 +115,47 @@ public class TraceGraphMapperTests(ITestOutputHelper testOutputHelper)
             },
             resource =>
             {
-                Assert.Equal(("telemetry:database:", "database"), (resource.Name, resource.DisplayName));
+                Assert.Equal(("telemetry:8:database:-1:", "database"), (resource.Name, resource.DisplayName));
                 Assert.Empty(resource.StateIcon.Path);
                 // A peer that isn't instrumented is drawn as something outside of the app.
                 Assert.NotEqual(graph.Resources[1].ResourceIcon.Path, resource.ResourceIcon.Path);
             });
-        Assert.Equal(["frontend-f1", "telemetry:api:a1", "telemetry:database:"], graph.Nodes.Values.Select(node => node.Id));
+        Assert.Equal(
+            [
+                "frontend-f1",
+                "telemetry:3:api:2:a1",
+                "telemetry:8:database:-1:"
+            ],
+            graph.Nodes.Values.Select(node => node.Id));
+    }
+
+    [Fact]
+    public void Create_TelemetryResourceIds_EncodeNamesAndInstancesWithoutCollisions()
+    {
+        var resources = new[]
+        {
+            CreateOtlpResource("api:a", "1"),
+            CreateOtlpResource("api", "a:1"),
+            CreateOtlpResource("api", instanceId: null),
+            CreateOtlpResource("api", instanceId: "")
+        };
+
+        var graph = TraceGraphMapper.Create(
+            resources,
+            resources,
+            ImmutableArray<ResourceViewModel>.Empty,
+            new TestStringLocalizer<Columns>(),
+            _iconResolver);
+
+        Assert.Equal(
+            [
+                "telemetry:5:api:a:1:1",
+                "telemetry:3:api:3:a:1",
+                "telemetry:3:api:-1:",
+                "telemetry:3:api:0:"
+            ],
+            graph.Resources.Select(resource => resource.Name));
+        Assert.Equal(4, graph.Nodes.Count);
     }
 
     [Fact]
@@ -138,7 +173,9 @@ public class TraceGraphMapperTests(ITestOutputHelper testOutputHelper)
             new TestStringLocalizer<Columns>(),
             _iconResolver);
 
-        Assert.Equal(["telemetry:api-a:1", "telemetry:api:a-1"], graph.Resources.Select(resource => resource.Name));
+        Assert.Equal(
+            ["telemetry:5:api-a:1:1", "telemetry:3:api:3:a-1"],
+            graph.Resources.Select(resource => resource.Name));
         Assert.Equal(2, graph.Nodes.Count);
     }
 

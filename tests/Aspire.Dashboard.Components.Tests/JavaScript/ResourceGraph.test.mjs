@@ -1058,6 +1058,8 @@ function createResource(name, ...referencedNames) {
     return { name, displayName: name, isHidden: false, referencedNames, tags: [], resourceIcon: icon, stateIcon: icon };
 }
 
+const getResourceLinkId = (source, target) => JSON.stringify([source, target]);
+
 // A frontend that uses an API and a cache directly, with the API using the cache too, plus a resource nothing references.
 function createLayeredResources() {
     return [
@@ -1127,8 +1129,8 @@ test("the layered layout shows routes instead of lines and hides the tag outline
 test("routes follow the layout until a resource is dragged away from it", () => {
     const graph = createGraph(null, true, "hierarchical");
     graph.updateResources(createLayeredResources());
-    const link = graph.links.find(candidate => candidate.id === "frontend-cache");
-    const route = graph.routes.get("frontend-cache");
+    const link = graph.links.find(candidate => candidate.id === getResourceLinkId("frontend", "cache"));
+    const route = graph.routes.get(getResourceLinkId("frontend", "cache"));
 
     // The frontend reaches the cache over a resource in the layer between them, so the route bends around it.
     assert.ok(route.points.length > 2);
@@ -1152,8 +1154,25 @@ test("routes follow the layout until a resource is dragged away from it", () => 
     ], graph.getRouteArrival(cache)));
 
     // A link between resources that are both in place keeps its route.
-    const apiLink = graph.links.find(candidate => candidate.id === "api-cache");
-    assert.equal(graph.routeElements.attributes.get("d")(apiLink), buildRoutePath(graph.routes.get("api-cache").points, graph.getRouteArrival(cache), graph.routes.get("api-cache").bends));
+    const apiLink = graph.links.find(candidate => candidate.id === getResourceLinkId("api", "cache"));
+    assert.equal(graph.routeElements.attributes.get("d")(apiLink), buildRoutePath(graph.routes.get(getResourceLinkId("api", "cache")).points, graph.getRouteArrival(cache), graph.routes.get(getResourceLinkId("api", "cache")).bends));
+});
+
+test("resource links with hyphenated names keep distinct IDs and routes", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources([
+        createResource("a-b", "c"),
+        createResource("a", "b-c"),
+        createResource("c"),
+        createResource("b-c")
+    ]);
+
+    const links = graph.links.filter(link => link.source === "a-b" || link.source === "a");
+    assert.deepEqual(
+        [...links.map(link => link.id)],
+        [getResourceLinkId("a-b", "c"), getResourceLinkId("a", "b-c")]
+    );
+    assert.ok(links.every(link => graph.routes.has(link.id)));
 });
 
 test("switching to the layered layout moves the resources there with their routes in view", () => {
@@ -1177,7 +1196,7 @@ test("switching to the layered layout moves the resources there with their route
     assert.ok(halfway.x !== before.get("frontend").x || halfway.y !== before.get("frontend").y);
     assert.ok(halfway.x !== halfway.layoutX || halfway.y !== halfway.layoutY);
     // Until the resources are in place, a link takes a route of the same shape between where they are.
-    const link = graph.links.find(candidate => candidate.id === "frontend-api");
+    const link = graph.links.find(candidate => candidate.id === getResourceLinkId("frontend", "api"));
     const api = getNode(graph, "api");
     assert.equal(graph.routeElements.attributes.get("d")(link), buildRoutePath([
         { x: halfway.x, y: halfway.y + link.startOffset },
@@ -1370,7 +1389,7 @@ test("the calls between resources are drawn instead of the links they follow", (
     // The links the calls follow give way to them. The one nothing called through is still there.
     const isFlowed = graph.linkElements.classes.get("resource-link-flowed");
     const linkIds = graph.links.filter(isFlowed).map(link => link.id);
-    assert.deepEqual([...linkIds], ["frontend-api", "api-cache"]);
+    assert.deepEqual([...linkIds], [getResourceLinkId("frontend", "api"), getResourceLinkId("api", "cache")]);
 
     graph.updateFlow(null);
     assert.equal(graph.flowEdges.length, 0);
@@ -1718,17 +1737,17 @@ test("the routes that meet at a resource are apart, in the order of the resource
     graph.updateResources(createLayeredResources());
 
     const [frontend, cache] = ["frontend", "cache"].map(name => getNode(graph, name));
-    const route = id => graph.routes.get(id).points;
+    const route = (source, target) => graph.routes.get(getResourceLinkId(source, target)).points;
     // The frontend leaves for the API and for the cache, which it reaches around the API.
-    const leaving = [route("frontend-api")[0], route("frontend-cache")[0]];
+    const leaving = [route("frontend", "api")[0], route("frontend", "cache")[0]];
     assert.ok(leaving.every(point => point.x === frontend.x));
     assert.equal(Math.abs(leaving[0].y - leaving[1].y), 16);
-    assert.ok(Math.sign(leaving[0].y - leaving[1].y) === Math.sign(route("frontend-api")[1].y - route("frontend-cache")[1].y));
+    assert.ok(Math.sign(leaving[0].y - leaving[1].y) === Math.sign(route("frontend", "api")[1].y - route("frontend", "cache")[1].y));
     // The cache is reached from the API and from the frontend, on the other side of the API.
-    const arriving = [route("api-cache").at(-1), route("frontend-cache").at(-1)];
+    const arriving = [route("api", "cache").at(-1), route("frontend", "cache").at(-1)];
     assert.ok(arriving.every(point => point.x === cache.x));
     assert.equal(Math.abs(arriving[0].y - arriving[1].y), 16);
-    assert.ok(Math.sign(arriving[0].y - arriving[1].y) === Math.sign(route("api-cache").at(-2).y - route("frontend-cache").at(-2).y));
+    assert.ok(Math.sign(arriving[0].y - arriving[1].y) === Math.sign(route("api", "cache").at(-2).y - route("frontend", "cache").at(-2).y));
 });
 
 test("selecting a resource moves the arrows of the routes that end at it with its larger cover", () => {
@@ -1737,7 +1756,7 @@ test("selecting a resource moves the arrows of the routes that end at it with it
     graph.updateFlow(createFlow([["api", "cache"]]));
     graph.animation.advance(1000);
     const cache = getNode(graph, "cache");
-    const route = () => graph.routeElements.attributes.get("d")(graph.links.find(link => link.id === "api-cache"));
+    const route = () => graph.routeElements.attributes.get("d")(graph.links.find(link => link.id === getResourceLinkId("api", "cache")));
 
     const normal = getFlowArrowDistance(graph, "api", "cache", cache);
     assert.ok(Math.abs(normal - (normalMaskRadius + 1)) < 0.01, `${normal}`);

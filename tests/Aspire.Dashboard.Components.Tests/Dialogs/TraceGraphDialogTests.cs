@@ -12,6 +12,7 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.Collections;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using OpenTelemetry.Proto.Trace.V1;
@@ -65,7 +66,9 @@ public class TraceGraphDialogTests : DashboardTestContext
 
         await WaitForGraphCallAsync(module, "updateResourcesGraphFlow");
         var resources = Assert.IsAssignableFrom<IReadOnlyList<ResourceDto>>(Assert.Single(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0]);
-        Assert.Equal(["telemetry:frontend:TestId", "telemetry:api:TestId"], resources.Select(resource => resource.Name));
+        Assert.Equal(
+            ["telemetry:8:frontend:6:TestId", "telemetry:3:api:6:TestId"],
+            resources.Select(resource => resource.Name));
         // There is no state to show for what the app host doesn't have.
         Assert.All(resources, resource => Assert.Empty(resource.StateIcon.Path));
         var flow = Assert.IsType<GraphFlowDto>(Assert.Single(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraphFlow").Arguments[0]);
@@ -103,6 +106,38 @@ public class TraceGraphDialogTests : DashboardTestContext
 
         // The graph script is shared by the page, so it only stops what this dialog started when it is told to.
         Assert.Single(module.Invocations, invocation => invocation.Identifier == "disposeResourcesGraph");
+    }
+
+    [Fact]
+    public async Task Dispose_WhileModuleImportIsPending_DisposesTheLateModuleWithoutInitializingTheGraph()
+    {
+        var importTcs = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var importStartedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<IJSRuntime>(new InterceptingJSRuntime(JSInterop.JSRuntime, (identifier, args) =>
+        {
+            if (identifier == "import" && args is ["/js/app-resourcegraph.js"])
+            {
+                importStartedTcs.TrySetResult();
+                return new ValueTask<IJSObjectReference>(importTcs.Task);
+            }
+
+            return null;
+        }));
+        SetupDialogServices();
+        var trace = await AddTraceAsync(
+            CreateResourceSpans("frontend", CreateSpan("1", "1-1", s_testTime, s_testTime.AddMilliseconds(50))));
+        var cut = Render<TraceGraphDialog>(builder => builder.Add(p => p.Content, trace));
+        await importStartedTcs.Task.DefaultTimeout();
+
+        var disposalTask = cut.Instance.DisposeAsync().AsTask();
+        Assert.False(disposalTask.IsCompleted);
+
+        var lateModule = new TrackingJSObjectReference();
+        importTcs.SetResult(lateModule);
+        await disposalTask.DefaultTimeout();
+
+        Assert.True(lateModule.IsDisposed);
+        Assert.Empty(lateModule.InvokedIdentifiers);
     }
 
     [Fact]

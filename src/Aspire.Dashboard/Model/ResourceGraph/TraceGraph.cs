@@ -121,9 +121,9 @@ internal static class TraceGraphMapper
         var icon = iconResolver.ResolveIconName(resource.UninstrumentedPeer ? "GlobeArrowForward" : "Apps", IconSize.Size24, IconVariant.Filled)
             ?? throw new InvalidOperationException($"Couldn't resolve the resource icon for {displayName}.");
 
-        // The name isn't the name of a resource of the app host so it can't clash with one: those don't contain ':'. It
-        // carries the instance so that resources with the same composite name stay apart.
-        var name = $"telemetry:{resource.ResourceName}:{resource.InstanceId}";
+        // Length-prefix both parts so delimiters and null or empty instance IDs cannot collide.
+        var instanceId = resource.InstanceId;
+        var name = $"telemetry:{resource.ResourceName.Length}:{resource.ResourceName}:{instanceId?.Length ?? -1}:{instanceId}";
 
         return new ResourceDto
         {

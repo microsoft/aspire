@@ -18,14 +18,16 @@ namespace Aspire.Dashboard.Components.Dialogs;
 public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
 {
     private readonly CancellationTokenSource _cts = new();
+    private readonly object _graphLifecycleLock = new();
 
     private IJSObjectReference? _jsModule;
     private DotNetObjectReference<TraceGraphDialogInterop>? _interopReference;
+    private Task? _graphInitializationTask;
     private TraceGraph? _graph;
     private ResourceGraphFlow _flow = ResourceGraphFlow.Empty;
     private bool _isLoaded;
     private bool _isGraphInitialized;
-    private bool _isDisposing;
+    private volatile bool _isDisposing;
 
     [Parameter, EditorRequired]
     public required OtlpTrace Content { get; set; }
@@ -88,28 +90,64 @@ public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
         _isLoaded = true;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender)
     {
         // The dialog renders once while the calls are being read, so the first render doesn't have what the graph needs.
         // The graph is sent its resources and calls on the first render after they are read.
-        if (!_isLoaded || _isGraphInitialized || _graph is null || _isDisposing)
+        lock (_graphLifecycleLock)
+        {
+            if (!_isLoaded || _isGraphInitialized || _graph is null || _isDisposing)
+            {
+                return Task.CompletedTask;
+            }
+
+            _isGraphInitialized = true;
+            _graphInitializationTask = InitializeGraphAsync();
+            return _graphInitializationTask;
+        }
+    }
+
+    private async Task InitializeGraphAsync()
+    {
+        var graph = _graph;
+        if (graph is null)
         {
             return;
         }
 
-        _isGraphInitialized = true;
-
         try
         {
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+            if (_isDisposing)
+            {
+                await module.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+
+            _jsModule = module;
             _interopReference = DotNetObjectReference.Create(new TraceGraphDialogInterop());
+
+            if (_isDisposing)
+            {
+                return;
+            }
 
             // The graph is laid out in layers that follow the calls, so that a trace reads from the resource that started
             // it to the ones it reached. It has no menus, tags or game: those are for working with the app host's
             // resources, not for looking at one trace.
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _interopReference, null, false, "hierarchical");
-            await _jsModule.InvokeVoidAsync("updateResourcesGraph", _graph.Resources);
-            await _jsModule.InvokeVoidAsync("updateResourcesGraphFlow", ResourceGraphFlowMapper.ToTraceDto(_flow, ResourcesLoc));
+            await module.InvokeVoidAsync("initializeResourcesGraph", _interopReference, null, false, "hierarchical");
+            if (_isDisposing)
+            {
+                return;
+            }
+
+            await module.InvokeVoidAsync("updateResourcesGraph", graph.Resources);
+            if (_isDisposing)
+            {
+                return;
+            }
+
+            await module.InvokeVoidAsync("updateResourcesGraphFlow", ResourceGraphFlowMapper.ToTraceDto(_flow, ResourcesLoc));
         }
         catch (JSDisconnectedException ex)
         {
@@ -127,26 +165,46 @@ public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _isDisposing = true;
-        _cts.Cancel();
+        Task? graphInitializationTask;
+        lock (_graphLifecycleLock)
+        {
+            _isDisposing = true;
+            _cts.Cancel();
+            graphInitializationTask = _graphInitializationTask;
+        }
 
         try
         {
-            if (_jsModule is not null)
+            if (graphInitializationTask is not null)
             {
-                // The graph script is shared by every graph on the page, so the graph of this dialog is released
-                // explicitly. Otherwise its simulation would keep running after the dialog is gone.
-                await _jsModule.InvokeVoidAsync("disposeResourcesGraph");
-                await _jsModule.DisposeAsync().AsTask().ConfigureAwait(false);
+                await graphInitializationTask.ConfigureAwait(false);
             }
         }
-        catch (JSDisconnectedException ex)
+        finally
         {
-            Logger.LogDebug(ex, "Trace graph disposal stopped because the circuit disconnected.");
-        }
+            try
+            {
+                if (_jsModule is not null)
+                {
+                    // The graph script is shared by every graph on the page, so the graph of this dialog is released
+                    // explicitly. Otherwise its simulation would keep running after the dialog is gone.
+                    await _jsModule.InvokeVoidAsync("disposeResourcesGraph");
+                    await _jsModule.DisposeAsync().AsTask().ConfigureAwait(false);
+                    _jsModule = null;
+                }
+            }
+            catch (JSDisconnectedException ex)
+            {
+                Logger.LogDebug(ex, "Trace graph disposal stopped because the circuit disconnected.");
+            }
+            finally
+            {
+                _interopReference?.Dispose();
+                _interopReference = null;
+                _cts.Dispose();
+            }
 
-        _interopReference?.Dispose();
-        _cts.Dispose();
+        }
     }
 
     // The graph calls these by name when a resource or the calls on it are chosen. A trace graph only looks at a trace so

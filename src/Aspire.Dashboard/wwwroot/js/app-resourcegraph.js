@@ -1482,7 +1482,7 @@ class ResourceGraph {
         this.links = this.resources.flatMap(resource => resource.referencedNames
             .filter(name => resourcesByName.has(name))
             .map(name => ({
-                id: `${resource.name}-${name}`,
+                id: JSON.stringify([resource.name, name]),
                 target: name,
                 source: resource.name,
                 strength: 0.7
