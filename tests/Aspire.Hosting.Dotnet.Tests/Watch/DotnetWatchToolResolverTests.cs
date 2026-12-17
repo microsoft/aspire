@@ -183,6 +183,28 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
         Assert.Contains($"The runtime configuration '{versionsRuntimeConfig}' has no 'runtimeOptions' object.", result.Unavailable.Details);
     }
 
+    [Theory]
+    [InlineData("Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json")]
+    [InlineData("Microsoft.DotNet.HotReload.Watch.Aspire.versions.runtimeconfig.json")]
+    public void ShippedWatcherWhoseRuntimeConfigDoesNotReferenceTheRuntimeIsIncomplete(string runtimeConfigFileName)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var layout = new WatchLayout(workspace.Path);
+        var runtimeConfig = Path.Combine(layout.ToolsDirectory, "10", runtimeConfigFileName);
+        // A valid file, with which the .NET host would run the watcher as a self-contained application and fail.
+        File.WriteAllText(runtimeConfig, """{ "runtimeOptions": {} }""");
+
+        var result = layout.CreateResolver().ResolveTool("10.0.405");
+
+        Assert.False(result.IsAvailable);
+        Assert.Equal(
+            new DotnetWatchUnavailable(
+                DotnetWatchUnavailableReason.PayloadIncomplete,
+                $"The .NET watcher 10.0.405 for SDK major 10 is incomplete. The runtime configuration '{runtimeConfig}' does not reference Microsoft.NETCore.App.",
+                RestoreAndRebuild),
+            result.Unavailable);
+    }
+
     [Fact]
     public void PrereleaseWatcherWithoutAVersionsRuntimeConfigUsesItsOwn()
     {
@@ -424,6 +446,25 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
         Assert.Equal(DotnetWatchUnavailableReason.WatchHostMissing, result.Unavailable.Reason);
         Assert.Contains(missingPath, result.Unavailable.Details);
         Assert.Equal(RestoreAndRebuild, result.Unavailable.FixHint);
+    }
+
+    [Fact]
+    public void WatchHostWhoseRuntimeConfigDoesNotReferenceTheRuntimeIsIncomplete()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var layout = new WatchLayout(workspace.Path);
+        var runtimeConfig = Path.Combine(layout.WatchHostDirectory, "Aspire.Hosting.Dotnet.WatchHost.runtimeconfig.json");
+        File.WriteAllText(runtimeConfig, """{ "runtimeOptions": { "frameworks": [] } }""");
+
+        var result = layout.CreateResolver().ResolveWatchHost();
+
+        Assert.False(result.IsAvailable);
+        Assert.Equal(
+            new DotnetWatchUnavailable(
+                DotnetWatchUnavailableReason.WatchHostMissing,
+                $"The .NET watch host in '{layout.WatchHostDirectory}{Path.DirectorySeparatorChar}' is incomplete. The runtime configuration '{runtimeConfig}' does not reference Microsoft.NETCore.App.",
+                RestoreAndRebuild),
+            result.Unavailable);
     }
 
     [Theory]

@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Aspire.TestUtilities;
+using Semver;
 using Xunit;
 
 namespace Aspire.Tests.Utils;
@@ -256,33 +257,15 @@ internal sealed record TestSdk(string DotnetRoot, string Version)
         return dot > 0 && int.TryParse(version.AsSpan(0, dot), out var major) ? major : -1;
     }
 
-    // SDK folder names are SemVer 2.0 versions such as "10.0.405" or "11.0.100-rc.2.26504.105". A release sorts
-    // above any prerelease of the same version; prerelease labels compare ordinally, which is enough to pick the
-    // newest of the SDKs that test machines install.
-    internal static int CompareVersions(string left, string right)
-    {
-        var (leftCore, leftLabel) = Split(left);
-        var (rightCore, rightLabel) = Split(right);
+    // SDK folder names are SemVer 2.0 versions such as "10.0.405" or "11.0.100-rc.2.26504.105". They are ordered by SemVer
+    // precedence (https://semver.org/#spec-item-11), as the product orders SDK and runtime versions: a release sorts above
+    // its prereleases, and numeric prerelease identifiers compare as numbers, so "11.0.100-rc.2.26504.105" is newer than
+    // "11.0.100-rc.2.26504.99". A folder name that is not a version sorts below every version. Projects that compile this
+    // file need a reference to the Semver package.
+    internal static int CompareVersions(string left, string right) =>
+        SemVersion.ComparePrecedence(ParseVersion(left), ParseVersion(right));
 
-        var coreComparison = leftCore.CompareTo(rightCore);
-        if (coreComparison != 0)
-        {
-            return coreComparison;
-        }
-
-        return (leftLabel, rightLabel) switch
-        {
-            (null, null) => 0,
-            (null, _) => 1,
-            (_, null) => -1,
-            _ => string.CompareOrdinal(leftLabel, rightLabel)
-        };
-
-        static (System.Version Core, string? Label) Split(string version)
-        {
-            var dash = version.IndexOf('-');
-            var core = dash < 0 ? version : version[..dash];
-            return (System.Version.TryParse(core, out var parsed) ? parsed : new System.Version(0, 0), dash < 0 ? null : version[(dash + 1)..]);
-        }
-    }
+    // ComparePrecedence sorts null below every version.
+    private static SemVersion? ParseVersion(string version) =>
+        SemVersion.TryParse(version, SemVersionStyles.Strict, out var parsed) ? parsed : null;
 }

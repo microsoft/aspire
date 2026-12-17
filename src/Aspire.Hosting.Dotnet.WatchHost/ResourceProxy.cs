@@ -25,7 +25,7 @@ namespace Aspire.Hosting.Dotnet.WatchHost;
 /// length-prefixed UTF-8 string. The watcher answers with an acknowledgement byte, <c>1</c> when it accepts the request,
 /// before it launches the service. It then sends output records until it closes the pipe: a type byte (<c>1</c>
 /// standard output, <c>2</c> standard error) and the line as a length-prefixed UTF-8 string without its line break.
-/// When the proxy disconnects, the watcher ends the service.
+/// When the proxy disconnects, the watcher ends the service, so the proxy accepts lines of any length.
 /// </para>
 /// </remarks>
 internal static class ResourceProxy
@@ -36,12 +36,7 @@ internal static class ResourceProxy
     private const byte RequestAccepted = 1;
     private const byte StandardOutputRecord = 1;
     private const byte StandardErrorRecord = 2;
-
-    /// <summary>
-    /// The longest output record the proxy accepts, which guards against a corrupt length prefix. A record is one line
-    /// of the service's output.
-    /// </summary>
-    internal const int MaxRecordLength = 16 * 1024 * 1024;
+    private const int CopyBufferSize = 64 * 1024;
 
     // A longer connect timeout would overflow the millisecond timer of CancellationTokenSource.CancelAfter.
     private const int MaxConnectTimeoutSeconds = int.MaxValue / 1000;
@@ -254,12 +249,17 @@ internal static class ResourceProxy
     /// <summary>
     /// Reads a length-prefixed UTF-8 string.
     /// </summary>
-    internal static async Task<string> ReadStringAsync(Stream stream, CancellationToken cancellationToken) =>
-        Encoding.UTF8.GetString(await ReadRecordAsync(stream, trailer: [], cancellationToken).ConfigureAwait(false));
+    internal static async Task<string> ReadStringAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[await Read7BitEncodedLengthAsync(stream, cancellationToken).ConfigureAwait(false)];
+        await stream.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
+        return Encoding.UTF8.GetString(buffer);
+    }
 
     private static async Task ForwardOutputAsync(Stream pipe, Stream output, Stream error, CancellationToken cancellationToken)
     {
         var type = new byte[1];
+        var buffer = new byte[CopyBufferSize];
         while (await pipe.ReadAsync(type, cancellationToken).ConfigureAwait(false) == 1)
         {
             var target = type[0] switch
@@ -269,47 +269,49 @@ internal static class ResourceProxy
                 var unexpected => throw new InvalidDataException($"Unexpected output record type 0x{unexpected:X2}.")
             };
 
-            // The record's bytes are already UTF-8, so they are written unchanged, with this platform's line break.
-            var line = await ReadRecordAsync(pipe, s_newLine, cancellationToken).ConfigureAwait(false);
-            await target.WriteAsync(line, cancellationToken).ConfigureAwait(false);
+            // A record holds a whole line, however long: the watcher collects each line of the service's output with
+            // Process.OutputDataReceived and sends it as one record
+            // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/Watch/Process/ProcessRunner.cs#L174-L220).
+            // So the proxy copies the record in pieces instead of reading it whole, which keeps its memory use bounded.
+            // The bytes are already UTF-8, so they are written unchanged, followed by this platform's line break.
+            var remaining = await Read7BitEncodedLengthAsync(pipe, cancellationToken).ConfigureAwait(false);
+            while (remaining > 0)
+            {
+                var chunk = buffer.AsMemory(0, Math.Min(remaining, buffer.Length));
+                await pipe.ReadExactlyAsync(chunk, cancellationToken).ConfigureAwait(false);
+                await target.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                remaining -= chunk.Length;
+            }
+
+            await target.WriteAsync(s_newLine, cancellationToken).ConfigureAwait(false);
             await target.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    // Reads a length-prefixed record and returns its bytes followed by the trailer.
-    private static async Task<byte[]> ReadRecordAsync(Stream stream, byte[] trailer, CancellationToken cancellationToken)
-    {
-        var length = await Read7BitEncodedLengthAsync(stream, cancellationToken).ConfigureAwait(false);
-        var buffer = new byte[length + trailer.Length];
-        await stream.ReadExactlyAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-        trailer.CopyTo(buffer, length);
-        return buffer;
     }
 
     // Lengths use the 7-bit encoding of BinaryWriter.Write7BitEncodedInt, as the watcher's stream helpers do
     // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/HotReloadAgent.PipeRpc/StreamExtensions.cs#L84-L106):
     // seven bits per byte, least significant group first, with the high bit set on every byte but the last. For example
-    // 5 is [0x05], 128 is [0x80, 0x01], and 70000 is [0xF0, 0xA2, 0x04]. A 32-bit length takes at most five bytes, and
-    // the fifth carries only the four highest bits.
+    // 5 is [0x05], 128 is [0x80, 0x01], and 70000 is [0xF0, 0xA2, 0x04]. A 32-bit value takes at most five bytes, and
+    // the fifth carries only the four highest bits. A length is a non-negative Int32, as the watcher's reader requires
+    // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/HotReloadAgent.PipeRpc/StreamExtensions.cs#L204-L259),
+    // so its fifth byte is at most 0x07: [0xFF, 0xFF, 0xFF, 0xFF, 0x07] is Int32.MaxValue.
     private static async Task<int> Read7BitEncodedLengthAsync(Stream stream, CancellationToken cancellationToken)
     {
         var buffer = new byte[1];
-        uint length = 0;
+        var length = 0;
         for (var shift = 0; shift <= 28; shift += 7)
         {
             await stream.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
             var value = buffer[0];
-            if (shift == 28 && value > 0x0F)
+            if (shift == 28 && value > 0x07)
             {
                 break;
             }
 
-            length |= (uint)(value & 0x7F) << shift;
+            length |= (value & 0x7F) << shift;
             if (value < 0x80)
             {
-                return length <= MaxRecordLength
-                    ? (int)length
-                    : throw new InvalidDataException($"The record length {length} exceeds the limit of {MaxRecordLength} bytes.");
+                return length;
             }
         }
 

@@ -1393,7 +1393,10 @@ record them. Across the work items:
   DLL: the payload's `configProperties`, both frameworks at `<major>.0.0`), every watcher launch
   (W9's contract tests, W12's watch groups) passes it with `--runtimeconfig` and the payload's `deps.json`
   with `--depsfile`, and the `--list-runtimes` check reads it; a shipped GA payload without it is reported as
-  incomplete, not as a missing runtime. Watchers start with `--roll-forward Minor` and
+  incomplete, not as a missing runtime. Each runtimeconfig of a watcher or the WatchHost, the Aspire one
+  included, must reference `Microsoft.NETCore.App`, because the .NET host cannot start a program whose
+  runtimeconfig references no framework; validation reports one that doesn't as incomplete.
+  Watchers start with `--roll-forward Minor` and
   the WatchHost with `--roll-forward Major`, and the check applies the same policy. Like the .NET host, the
   check also follows the runtimeconfig of each framework that it selects, so a watcher is not reported as
   runnable when the newest ASP.NET Core patch of its major requires a newer `Microsoft.NETCore.App` patch

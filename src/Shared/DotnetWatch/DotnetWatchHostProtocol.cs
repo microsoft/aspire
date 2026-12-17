@@ -123,17 +123,28 @@ internal static class DotnetWatchHostProtocol
     /// <summary>
     /// <c>proxy</c> variable that names variables that exist only for the watcher, separated by
     /// <see cref="VariableNameSeparator"/>. Unless the service's own environment sets a listed name, the proxy resets
-    /// it in the service to the proxy's own value, or removes it from the service when the proxy does not have it.
+    /// it in the service to the proxy's own value, or to an empty value when the proxy does not have it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Services inherit the watcher's process environment, including variables that only configure the watcher and
     /// its builds (<see href="https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/Watch.Aspire/Program.cs#L11-L17"/>),
     /// until the watcher can launch them with only the variables that the caller lists
     /// (<see href="https://github.com/dotnet/sdk/issues/57520"/>).
-    /// The resets travel in the launch request with the forwarded variables. A removal is sent as an empty value,
-    /// because the hot reload agent applies values with <c>Environment.SetEnvironmentVariable</c>, which removes a
-    /// variable that is set to an empty string
+    /// The resets travel in the launch request with the forwarded variables, and the hot reload agent applies them in the
+    /// service with <c>Environment.SetEnvironmentVariable</c>
     /// (<see href="https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/HotReloadAgent.Host/Listener.cs#L121-L141"/>).
+    /// </para>
+    /// <para>
+    /// The request cannot carry a removal, because the watcher sends every value to the agent as a string
+    /// (<see href="https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/HotReloadClient/DefaultHotReloadClient.cs#L202-L216"/>).
+    /// An empty value is the closest reset: it removes the variable only in services on runtimes before .NET 9, and from
+    /// .NET 9 on the variable stays defined with an empty value
+    /// (<see href="https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/9.0/empty-env-variable"/>).
+    /// On Linux and macOS, <c>Environment.SetEnvironmentVariable</c> changes only .NET's own copy of the environment
+    /// (<see href="https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Environment.Variables.Unix.cs#L39-L57"/>),
+    /// so native code in the service still sees the values that the service inherited from the watcher.
+    /// </para>
     /// </remarks>
     public const string RestoreEnvironmentNamesVariable = "ASPIRE_DOTNET_WATCH_RESTORE_ENV";
 

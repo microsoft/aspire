@@ -68,6 +68,12 @@ internal static partial class DotnetWatchPayload
     public const DotnetRollForward WatchHostRollForward = DotnetRollForward.Major;
 
     /// <summary>
+    /// Name of the .NET runtime's shared framework, which the runtime configuration of every watcher and of the watch host
+    /// references.
+    /// </summary>
+    public const string NetCoreFrameworkName = "Microsoft.NETCore.App";
+
+    /// <summary>
     /// The hot reload agents that a watcher injects into the services it starts, relative to the watcher's folder. Its
     /// <c>deps.json</c> does not list them.
     /// </summary>
@@ -85,8 +91,8 @@ internal static partial class DotnetWatchPayload
     };
 
     /// <summary>
-    /// Returns what is missing or unreadable in the watcher whose assembly is <paramref name="toolAssemblyPath"/>, or an
-    /// empty list when it can run.
+    /// Returns what is missing, unreadable, or invalid in the watcher whose assembly is <paramref name="toolAssemblyPath"/>,
+    /// or an empty list when it can run.
     /// </summary>
     public static IReadOnlyList<string> FindToolProblems(string toolAssemblyPath)
     {
@@ -111,8 +117,8 @@ internal static partial class DotnetWatchPayload
     }
 
     /// <summary>
-    /// Returns what is missing or unreadable in the watch host in <paramref name="watchHostDirectory"/>, and in the project
-    /// evaluation adapter that ships next to it, or an empty list when they can run.
+    /// Returns what is missing, unreadable, or invalid in the watch host in <paramref name="watchHostDirectory"/>, and in
+    /// the project evaluation adapter that ships next to it, or an empty list when they can run.
     /// </summary>
     /// <remarks>
     /// The adapter runs on the runtime and MSBuild of the SDK whose projects it evaluates, never on its own runtime
@@ -359,11 +365,24 @@ internal static partial class DotnetWatchPayload
         return problems;
     }
 
+    // Checks a runtime configuration of the watcher or the watch host, which must reference the .NET runtime. A file that
+    // references no framework is valid, but the .NET host cannot start the program with it: without a "framework" or
+    // "frameworks" property, as in {"runtimeOptions":{}}, the host runs the program as a self-contained application and
+    // fails ("The application was run as a self-contained app because '<file>' did not specify a framework."), and with
+    // an empty "frameworks" array it finds no runtime either
+    // (https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/runtime_config.cpp#L184-L205,
+    // https://github.com/dotnet/runtime/blob/6edef1f331068bf5342d2dad85058af9c65339ef/src/native/corehost/fxr/standalone/hostpolicy_resolver.cpp#L312-L334).
+    // Like the tool path override, the check requires the runtime by name rather than any framework. It applies only to
+    // these programs: the runtime configurations of installed frameworks, which ReadRuntimeConfig also reads, can
+    // reference no other framework.
     private static void AddRuntimeConfigProblem(string runtimeConfigPath, List<string> problems)
     {
         try
         {
-            ReadRuntimeConfig(runtimeConfigPath);
+            if (!ReadRuntimeConfig(runtimeConfigPath).Frameworks.Any(static framework => framework.Name == NetCoreFrameworkName))
+            {
+                problems.Add($"The runtime configuration '{runtimeConfigPath}' does not reference {NetCoreFrameworkName}.");
+            }
         }
         catch (InvalidDataException ex)
         {

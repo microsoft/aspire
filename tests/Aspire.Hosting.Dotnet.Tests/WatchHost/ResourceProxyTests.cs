@@ -236,10 +236,10 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0x10 })]
-    [InlineData(new byte[] { 0x81, 0x80, 0x80, 0x08 })]
+    [InlineData(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x08 })]
     public async Task ReadingAnInvalidLengthFails(byte[] bytes)
     {
-        // A fifth length byte that uses more than the remaining four bits, and a length of 16 MiB + 1.
+        // A fifth length byte that uses more than the remaining four bits, and a length of 2^31, which is not an Int32.
         using var stream = new MemoryStream(bytes);
 
         await Assert.ThrowsAsync<InvalidDataException>(() => ResourceProxy.ReadStringAsync(stream, CancellationToken.None));
@@ -278,6 +278,33 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             $"warning: héllo ✓{Environment.NewLine}dotnet-watch proxy: the watch server disconnected; the application's exit status is unknown.{Environment.NewLine}",
             Encoding.UTF8.GetString(error.ToArray()));
+    }
+
+    [Fact]
+    public async Task ForwardsLinesOfAnyLengthWhole()
+    {
+        // A line of 20 MiB, which the proxy relays in many pieces, followed by a short line that must still be in step.
+        var longLine = new string('x', 20 * 1024 * 1024);
+        var server = new FakeResourceServer();
+        var output = new MemoryStream();
+        var error = new MemoryStream();
+
+        var proxy = ResourceProxy.RunAsync(["--server", server.PipeName, "--entrypoint", EntryPoint], _ => null, output, error, CancellationToken.None);
+        await using (var connection = await server.AcceptAsync())
+        {
+            await connection.AcknowledgeAsync(1);
+            await connection.WriteRecordAsync(1, longLine);
+            await connection.WriteRecordAsync(1, "next");
+        }
+
+        Assert.Equal(75, await proxy.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        Assert.Equal(
+            $"dotnet-watch proxy: the watch server disconnected; the application's exit status is unknown.{Environment.NewLine}",
+            Encoding.UTF8.GetString(error.ToArray()));
+        // Compared as bytes, so that a failure does not print 20 MiB of text.
+        var expected = Encoding.UTF8.GetBytes($"{longLine}{Environment.NewLine}next{Environment.NewLine}");
+        Assert.Equal(expected.Length, output.Length);
+        Assert.True(expected.AsSpan().SequenceEqual(output.ToArray()), "The relayed output differs from the lines that the watcher sent.");
     }
 
     [Theory]

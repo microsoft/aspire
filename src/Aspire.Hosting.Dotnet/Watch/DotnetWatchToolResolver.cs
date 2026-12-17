@@ -62,7 +62,6 @@ internal sealed class DotnetWatchToolResolver
     /// </summary>
     public const string WatchHostDirectoryMetadataKey = "aspiredotnetwatchhostdir";
 
-    private const string NetCoreFrameworkName = "Microsoft.NETCore.App";
     private const string RestoreAndRebuildFixHint = "Restore and rebuild the AppHost project.";
     private const int MaxReportedProblems = 5;
 
@@ -353,13 +352,14 @@ internal sealed class DotnetWatchToolResolver
                 fixHint);
         }
 
-        // A watcher runs on the runtime major of the SDKs it works with, because it loads their MSBuild.
-        var runtime = watcher.RuntimeConfig.Frameworks.FirstOrDefault(static f => f.Name == NetCoreFrameworkName);
+        // A watcher runs on the runtime major of the SDKs it works with, because it loads their MSBuild. FindToolProblems
+        // has already required the reference, but the file is read again here and can have changed in between.
+        var runtime = watcher.RuntimeConfig.Frameworks.FirstOrDefault(static f => f.Name == DotnetWatchPayload.NetCoreFrameworkName);
         if (runtime is null)
         {
             return new DotnetWatchUnavailable(
                 DotnetWatchUnavailableReason.InvalidOverride,
-                $"{ToolPathConfigurationKey} names '{toolPath}', whose runtime configuration '{watcher.RuntimeConfig.Path}' does not reference {NetCoreFrameworkName}.",
+                $"{ToolPathConfigurationKey} names '{toolPath}', whose runtime configuration '{watcher.RuntimeConfig.Path}' does not reference {DotnetWatchPayload.NetCoreFrameworkName}.",
                 fixHint);
         }
 
