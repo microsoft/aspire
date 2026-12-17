@@ -2119,6 +2119,52 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.Equal(sameTarget, await completion.Task.DefaultTimeout());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_SliceVerifiesBuildGeneratedProjectProfile(bool noBuild)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var targetPath = CreateSliceCapableHostingOutput();
+        var builds = 0;
+        var launches = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) =>
+            {
+                builds++;
+                File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"),
+                    """{"profiles":{"Dev":{"commandName":"Project","environmentVariables":{"PROFILE_MARKER":"dev"}}}}""");
+                return 0;
+            },
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath, runArguments: $"exec \"{targetPath}\"")),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, env, _, options, _) =>
+            {
+                Assert.Equal("Dev", options.LaunchProfile);
+                Assert.NotNull(env);
+                Assert.Equal("dev", env["PROFILE_MARKER"]);
+                launches++;
+                return Task.FromResult(0);
+            },
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected direct launch.")
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var result = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = "Dev",
+            Slices = ["catalog"],
+            NoBuild = noBuild,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(noBuild ? CliExitCodes.FailedToDotnetRunAppHost : 0, result);
+        Assert.Equal(noBuild ? 0 : 1, builds);
+        Assert.Equal(noBuild ? 0 : 1, launches);
+    }
+
     [Fact]
     public async Task RunAsync_SliceRejectsExecutableProfileGeneratedDuringBuild()
     {

@@ -51,7 +51,7 @@ internal sealed class StartCommand : BaseCommand
     {
         if (AppHostLauncher.HasMissingSliceValue(parseResult, AppHostLauncher.s_sliceOption))
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, SharedCommandStrings.InvalidSliceName);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, AppHostLauncher.GetInvalidSliceNameError(AppHostLauncher.s_sliceOption));
         }
 
         var passedAppHostProjectFile = parseResult.GetValue(AppHostLauncher.s_appHostOption);
