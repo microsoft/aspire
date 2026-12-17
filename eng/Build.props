@@ -37,7 +37,7 @@
     <ProjectToBuild Remove="$(RepoRoot)src\Aspire.TerminalHost\Aspire.TerminalHost.csproj" Condition="'$(SkipBundleDeps)' == 'true'" />
     <!-- The hardcoded C# text report (AspireHardcodedTextReportDir) needs these compiled too. Building them in this
          parallel build costs much less than a second, serial build after it, which delayed the Linux test jobs.
-         src/Directory.Build.targets turns off packing for them so the package output stays the same as with
+         src/AspireHardcodedTextReport.targets turns off packing for them so the package output stays the same as with
          SkipBundleDeps. See "Report hardcoded C# text" in docs/contributing.md. -->
     <ProjectToBuild Include="$(RepoRoot)src\Aspire.Cli\Aspire.Cli.csproj;$(RepoRoot)src\Aspire.Dashboard\Aspire.Dashboard.csproj;$(RepoRoot)src\Aspire.TerminalHost\Aspire.TerminalHost.csproj"
                     Condition="'$(SkipBundleDeps)' == 'true' and '$(AspireHardcodedTextReportDir)' != ''" />

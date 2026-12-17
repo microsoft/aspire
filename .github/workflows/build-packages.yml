@@ -70,15 +70,19 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts/hardcoded-text
-          # Exit code 2 means an incomplete scan. Capture it so the partial result still reaches the summary.
+          # A compiler failure can happen before the script emits a report.
           status=0
           ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs | tee artifacts/hardcoded-text/dashboard.txt || status=$?
           {
             echo "### Hardcoded Dashboard text"
             echo
-            tail -n 1 artifacts/hardcoded-text/dashboard.txt
-            echo
-            echo "See this step's log for each candidate."
+            if [ "$status" -eq 0 ]; then
+              tail -n 1 artifacts/hardcoded-text/dashboard.txt
+              echo
+              echo "See this step's log for each candidate."
+            else
+              echo "The hardcoded Dashboard text report couldn't run or was incomplete (exit code $status). See this step's log."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 

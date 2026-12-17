@@ -93,6 +93,8 @@ Aspire.Cli.Interaction.IInteractionService.PromptForSelectionAsync(promptText); 
 Aspire.Cli.Interaction.IInteractionService.PromptForSelectionsAsync(promptText); markup
 Spectre.Console.ValidationResult.Error(message)
 Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup=allowMarkup
+# Bundle extraction advice is displayed via Exception.Message, not passed directly to a display API.
+Aspire.Cli.Bundles.BundleExtractionException.CreateMessage; return
 Aspire.Cli.Interaction.IInteractionService.DisplayWarning(message); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.DisplayMessage(message); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.DisplayPlainText(text)

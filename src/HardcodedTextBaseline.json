@@ -26,6 +26,84 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "A file is in use by another process. Close other Aspire processes, then run 'aspire setup --force'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it, then run 'aspire setup --force'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "Antivirus software might have removed files. Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "Reinstall the Aspire CLI. If the problem continues, report it at https://github.com/microsoft/aspire/issues and include the CLI log.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The Aspire CLI could not activate its unpacked bundle.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The Aspire CLI could not find its bundle after activating it.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The Aspire CLI could not move its unpacked bundle into place.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The Aspire CLI could not prepare its bundle directory.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The Aspire CLI could not unpack its embedded bundle.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The disk is full. Free up disk space, then run 'aspire setup --force'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The embedded bundle is corrupt. Reinstall the Aspire CLI.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Bundles/BundleExtractionException.cs",
+      "sink": "BundleExtractionException.CreateMessage return",
+      "text": "The unpacked Aspire CLI bundle is missing required files.",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Commands/ConfigCommand.cs",
       "sink": "IInteractionService.DisplayMarkupLine(markup)",
       "text": "  [cyan]{0}[/] - {1} [dim](default: {2})[/]",

@@ -271,7 +271,7 @@ static Scan ReadScan(string sarifDirectory, string repoRoot)
                     var status = result!["properties"]?["customProperties"];
                     foreach (var analyzedFile in Lines(status, "Files"))
                     {
-                        var relative = Path.GetRelativePath(repoRoot, analyzedFile).Replace('\\', '/');
+                        var relative = GetSarifRelativePath(repoRoot, analyzedFile, path);
                         // Files outside the checkout, like NuGet content files, aren't part of the count.
                         if (!relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
                         {
@@ -313,7 +313,12 @@ static Scan ReadScan(string sarifDirectory, string repoRoot)
                     throw new InvalidDataException($"'{path}' has an {RuleId} result without a location, \"Sink\" or \"Text\".");
                 }
 
-                var file = Path.GetRelativePath(repoRoot, new Uri(uri).LocalPath).Replace('\\', '/');
+                if (!Uri.TryCreate(uri, UriKind.Absolute, out var fileUri) || !fileUri.IsFile)
+                {
+                    throw new InvalidDataException($"'{path}' has an {RuleId} result without a valid absolute file URI: '{uri}'.");
+                }
+
+                var file = GetSarifRelativePath(repoRoot, fileUri.LocalPath, path);
 
                 // Multiline raw strings keep the checkout's line endings, so normalize them to keep LF and CRLF
                 // checkouts matching the same baseline entry.
@@ -335,6 +340,18 @@ static Scan ReadScan(string sarifDirectory, string repoRoot)
     static IEnumerable<string> Lines(JsonNode? status, string name) =>
         (StringValue(status?[name]) ?? throw new InvalidDataException($"an {StatusRuleId} result has no \"{name}\" property."))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+}
+
+static string GetSarifRelativePath(string repoRoot, string sourcePath, string logPath)
+{
+    try
+    {
+        return Path.GetRelativePath(repoRoot, sourcePath).Replace('\\', '/');
+    }
+    catch (ArgumentException error)
+    {
+        throw new InvalidDataException($"'{logPath}' has an invalid source path: {error.Message}", error);
+    }
 }
 
 static Dictionary<BaselineKey, int> ReadBaseline(string path)

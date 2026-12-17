@@ -35,7 +35,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
     public const string ResolvedEntriesPropertyName = "ResolvedEntries";
     public const string ErrorsPropertyName = "Errors";
 
-    // Set by src/Directory.Build.targets in report mode and passed to analyzers as a CompilerVisibleProperty.
+    // Set by src/AspireHardcodedTextReport.targets and passed to analyzers as a CompilerVisibleProperty.
     private const string ReportDirectoryOption = "build_property.AspireHardcodedTextReportDir";
 
     // One per compilation in report mode, so eng/scripts/report-hardcoded-text.cs can tell which files were
@@ -74,13 +74,23 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
                 errors?.Enqueue(HardcodedTextSinkCatalog.FileName + " " + error);
             }
 
+            if (catalog.IsEmpty && catalog.Errors.Count == 0)
+            {
+                errors?.Enqueue(HardcodedTextSinkCatalog.FileName + " is missing or contains no sinks.");
+            }
+
             if (!catalog.IsEmpty)
             {
                 compilationContext.RegisterOperationAction(c => Guard(c.Operation, errors, () => AnalyzeArgument(c, catalog)), OperationKind.Argument);
                 // `Description ??= "..."` and `Description += "..."` put text on the property too.
                 compilationContext.RegisterOperationAction(
                     c => Guard(c.Operation, errors, () => AnalyzeAssignment(c, catalog)),
-                    OperationKind.SimpleAssignment, OperationKind.CompoundAssignment, OperationKind.CoalesceAssignment);
+                    OperationKind.SimpleAssignment, OperationKind.CompoundAssignment, OperationKind.CoalesceAssignment, OperationKind.DeconstructionAssignment);
+
+                if (catalog.HasReturnSinks)
+                {
+                    compilationContext.RegisterOperationAction(c => Guard(c.Operation, errors, () => AnalyzeReturn(c, catalog)), OperationKind.Return);
+                }
             }
 
             if (errors is null)
@@ -91,7 +101,10 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             // Syntax tree actions skip generated code the same way operation actions do, so this is exactly the
             // set of files whose text was checked.
             var files = new ConcurrentQueue<string>();
-            compilationContext.RegisterSyntaxTreeAction(c => files.Enqueue(c.Tree.FilePath));
+            if (!catalog.IsEmpty)
+            {
+                compilationContext.RegisterSyntaxTreeAction(c => files.Enqueue(c.Tree.FilePath));
+            }
 
             compilationContext.RegisterCompilationEndAction(c =>
             {
@@ -145,7 +158,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var sink = catalog.GetSink(argument.Parameter);
+        var sink = GetArgumentSink(argument, catalog);
         if (sink is not null)
         {
             Report(context, catalog, argument.Value, sink, RendersMarkup(sink, argument.Parent));
@@ -155,11 +168,6 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeAssignment(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog)
     {
         var assignment = (IAssignmentOperation)context.Operation;
-        if (assignment.Target is not IPropertyReferenceOperation propertyReference)
-        {
-            return;
-        }
-
         // Only `+=` on a string adds its operand to the text. Other compound operators, like a user-defined `-=`
         // that removes a substring, don't show the operand to anyone.
         if (assignment is ICompoundAssignmentOperation compound &&
@@ -168,11 +176,61 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var sink = catalog.GetSink(propertyReference.Property);
-        if (sink is not null)
+        AnalyzeTarget(assignment.Target, assignment.Value);
+
+        void AnalyzeTarget(IOperation target, IOperation value)
         {
-            Report(context, catalog, assignment.Value, sink, sink.AlwaysRendersMarkup);
+            if (target is ITupleOperation targets && HardcodedTextDetector.Unwrap(value) is ITupleOperation values &&
+                targets.Elements.Length == values.Elements.Length)
+            {
+                for (var i = 0; i < targets.Elements.Length; i++)
+                {
+                    AnalyzeTarget(targets.Elements[i], values.Elements[i]);
+                }
+            }
+            else if (target is IPropertyReferenceOperation propertyReference &&
+                catalog.GetSink(propertyReference.Property, propertyReference.Instance?.Type) is { } sink)
+            {
+                Report(context, catalog, value, sink, sink.AlwaysRendersMarkup);
+            }
         }
+    }
+
+    private static HardcodedTextSink? GetArgumentSink(IArgumentOperation argument, HardcodedTextSinkCatalog catalog) =>
+        argument.Parameter is { } parameter
+            ? catalog.GetSink(parameter, (argument.Parent as IInvocationOperation)?.Instance?.Type)
+            : null;
+
+    private static void AnalyzeReturn(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog)
+    {
+        if (context.ContainingSymbol is not IMethodSymbol method || catalog.GetReturnSink(method) is not { } sink ||
+            context.Operation is not IReturnOperation { ReturnedValue: { } value } returnOperation)
+        {
+            return;
+        }
+
+        IOperation root = returnOperation;
+        while (root.Parent is { } parent)
+        {
+            if (parent is IAnonymousFunctionOperation or ILocalFunctionOperation)
+            {
+                return;
+            }
+
+            root = parent;
+        }
+
+        Report(context, catalog, value, sink, sink.AlwaysRendersMarkup, ResolveLocal);
+
+        // Factories like CreateMessage return $"{failure} {advice}" from two initialized locals. Only follow a
+        // local used once in this method, so reassigned locals and their stale initial values aren't reported.
+        IOperation? ResolveLocal(ILocalSymbol local) =>
+            local.RefKind == RefKind.None &&
+            root.Descendants().OfType<ILocalReferenceOperation>()
+                .Where(reference => SymbolEqualityComparer.Default.Equals(reference.Local, local)).Take(2).Count() == 1
+                ? root.Descendants().OfType<IVariableDeclaratorOperation>()
+                    .FirstOrDefault(declaration => SymbolEqualityComparer.Default.Equals(declaration.Symbol, local))?.Initializer?.Value
+                : null;
     }
 
     // A wrapper built inline, like the TableColumn in table.AddColumns(new TableColumn("Name")), is walked for the
@@ -184,7 +242,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         // root when the text is the value itself and find the outer sink's own argument.
         for (var current = found; current is not null && current != root; current = current.Parent)
         {
-            if (current is IArgumentOperation { Parameter: { } parameter } && catalog.GetSink(parameter) is not null)
+            if (current is IArgumentOperation argument && GetArgumentSink(argument, catalog) is not null)
             {
                 return true;
             }
@@ -227,14 +285,15 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static void Report(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog, IOperation value, HardcodedTextSink sink, bool rendersMarkup)
+    private static void Report(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog, IOperation value, HardcodedTextSink sink, bool rendersMarkup,
+        Func<ILocalSymbol, IOperation?>? resolveLocal = null)
     {
         if (catalog.IsExcludedFile(value.Syntax.SyntaxTree.FilePath))
         {
             return;
         }
 
-        foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, rendersMarkup))
+        foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, rendersMarkup, resolveLocal))
         {
             if (catalog.IsExcludedText(text) || IsReportedByNestedSink(operation, value, catalog))
             {

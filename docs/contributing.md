@@ -233,7 +233,7 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 Two report-only checks find English that people see but that hasn't moved to a resource yet: the [C# report](#report-hardcoded-c-text) and the [Dashboard Razor report](#report-hardcoded-dashboard-text). Both print one candidate per line as `path:line:col: kind: "text"`, followed by a line like `N candidate(s) in M of T C# file(s).`, or `Razor file(s)` for the Dashboard report. Findings never change the exit code or fail the build or CI. Both exit with code `2` only when the report can't run or is incomplete. CI runs both in the `Build packages` job and adds the results to the job summary.
 
-The checks only see text passed straight to a known API. Reviewers cover the rest with the localization rules in the [CLI](../.github/instructions/cli.instructions.md), [Dashboard](../.github/instructions/dashboard.instructions.md) and [hosting](../.github/instructions/hosting-core.instructions.md) review instructions, which list the text that must come from a resource and the text that's exempt, like logs, IDs, machine output and resource state values.
+The checks cover known user-facing APIs and Razor markup, not every path text can take to the UI. Reviewers cover the rest with the localization rules in the [CLI](../.github/instructions/cli.instructions.md), [Dashboard](../.github/instructions/dashboard.instructions.md) and [hosting](../.github/instructions/hosting-core.instructions.md) review instructions, which list the text that must come from a resource and the text that's exempt, like logs, IDs, machine output and resource state values.
 
 ##### Report hardcoded C# text
 
@@ -243,7 +243,7 @@ The analyzer is in `src/Aspire.Localization.Analyzers`. It's report-only: an `In
 
 ```bash
 rm -rf artifacts/hardcoded-text
-./build.sh --build /p:SkipNativeBuild=true /p:AspireHardcodedTextReportDir=$PWD/artifacts/hardcoded-text
+./build.sh --restore --build /p:SkipNativeBuild=true /p:AspireHardcodedTextReportDir="$PWD/artifacts/hardcoded-text"
 dotnet run eng/scripts/report-hardcoded-text.cs -- --baseline src/HardcodedTextBaseline.json
 ```
 
@@ -260,13 +260,15 @@ Findings don't change the exit code. It's `2` when the report can't run or would
 
 - the directory has no SARIF logs, or a log has no `ASPIRELOC002` status (an older analyzer or an interrupted build)
 - the baseline is missing, isn't valid JSON, or lists the same entry twice or a count below 1
-- the sink list has a line that can't be parsed, or an entry that matches no API in any built project, usually after a rename
+- the sink list is missing, empty, unreadable, has a line that can't be parsed, or has an entry that matches no API in any built project
 - the analyzer threw an exception, which report mode records in the status instead of failing the build
 - `--write-baseline` would drop entries for a file that still exists but wasn't analyzed, like a project that didn't build
 
-`ASPIRELOC002` is an `Info` status that each project reports once in report mode, with the files it analyzed and the sink entries it found. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.
+`ASPIRELOC002` is an `Info` status that each project reports once in report mode, with the files it analyzed and the sink entries it found. A malformed source path in SARIF also makes the report incomplete. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.
 
 Only the APIs listed in [`src/HardcodedTextSinks.txt`](../src/HardcodedTextSinks.txt) are checked: resource command text and results, resource URL labels, health check descriptions, AppHost interaction prompts, publish and deploy step text, Aspire CLI `IInteractionService` output and prompts, direct Spectre.Console markup, table columns and titles, dashboard labels built in C#, and `System.CommandLine` descriptions and parse errors. IDs, machine output and logs aren't listed, so plain `Console.Write*` and Spectre `Write*` calls aren't checked. The analyzer checks literals, constants, interpolated strings, concatenation, `?:`, `??`, `switch` expressions, arrays, `string.Concat`/`Join` and the format string of `string.Format`. It reports each branch on its own. Text needs a word of two or more letters. Numbered holes like `{0}` are ignored, and so are Spectre markup tags for APIs that render markup. Values from resources, variables, method calls and `nameof` aren't reported. Add an API when Aspire code passes it text that people read as written, even if every call today already uses a resource, so new hardcoded text is caught. To check another API, add a line like `Namespace.Type.Method(parameter)`, `Namespace.Type..ctor(parameter)` or `Namespace.Type.Property`. Append `; markup` if the text is always rendered as Spectre markup, or `; markup=allowMarkup` if that depends on the call's `allowMarkup` argument. To skip findings that aren't text to translate, add `!file <path>`, `!text <text>` or `!text-prefix <text>` with a `#` comment on the line above explaining why. Comments are whole lines only, so `!text C#` keeps its `#`. For example, the list skips the hidden `aspire render` smoke-test command, `[[DEBUG]]` pipeline traces and literal shell commands.
+
+Use `Namespace.Type.Method; return` for a known string factory whose result is shown to users indirectly. The analyzer checks its return expression and the initializers of locals used only there. It doesn't trace general calls or exception messages.
 
 ##### Report hardcoded Dashboard text
 

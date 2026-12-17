@@ -333,6 +333,29 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("# No sinks configured.")]
+    public async Task ReportModeMarksMissingOrEmptyCatalogAsIncomplete(string? catalog)
+    {
+        var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
+            Sample.Ui.Show("Resource saved.");
+            """ + "\n" + TestApis,
+            [new DiagnosticResult(HardcodedTextAnalyzer.s_reportStatus).WithArguments(0, 1)],
+            includeAspireHostingReference: false,
+            isAspirePolyglotCompatible: null);
+        test.TestState.AnalyzerConfigFiles.Add(("/.globalconfig", """
+            is_global = true
+            build_property.AspireHardcodedTextReportDir = reports
+            """));
+        if (catalog is not null)
+        {
+            test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, catalog));
+        }
+
+        await test.RunAsync();
+    }
+
     [Fact]
     public async Task RepositorySinkListReportsHostingCommands()
     {
@@ -382,6 +405,111 @@ public class HardcodedTextAnalyzerTests
             ]);
 
         test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, File.ReadAllText(GetRepositorySinkFilePath())));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task ReportsHardcodedTextInCollectionSpread()
+    {
+        var test = CreateTest("""
+            using Sample;
+
+            Ui.Columns([args[0], .. new[] { {|#0:"Spread column"|} }]);
+            """,
+            Expected(0, "Spread column", "Ui.Columns(columns)"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task ReportsOnlySinkTargetsInNestedDeconstruction()
+    {
+        var test = CreateTest("""
+            using Sample;
+
+            var options = new Options();
+            (options.Name, (options.Description, _)) = ("Internal name", ({|#0:"Visible description"|}, 42));
+            """,
+            Expected(0, "Visible description", "Options.Description"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task UsesReceiverTypeToResolveInheritedInterfaceSinks()
+    {
+        var test = CreateTest("""
+            using Sample;
+
+            var writer = new ChildWriter();
+            ((ParentWriter)writer).Write("Not a configured sink");
+            writer.Write({|#0:"Visible text"|});
+            new ParentWriter().Write("Not a configured sink either");
+
+            class ParentWriter
+            {
+                public void Write(string message) { }
+            }
+
+            class ChildWriter : ParentWriter, IConsole { }
+            """,
+            Expected(0, "Visible text", "IConsole.Write(text)"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task IgnoresMarkupAttributeHolesButReportsVisibleHoles()
+    {
+        var test = CreateTest("""
+            using Sample;
+
+            var useFirst = args.Length > 0;
+            Ui.Markup($"[link={(useFirst ? "https://example.com/first" : "https://example.com/second")}]{(useFirst ? {|#0:"First page"|} : {|#1:"Second page"|})}[/]");
+            Ui.Markup($"[[{(useFirst ? {|#2:"First choice"|} : {|#3:"Second choice"|})}]]");
+            """,
+            Expected(0, "First page", "Ui.Markup(markup)"),
+            Expected(1, "Second page", "Ui.Markup(markup)"),
+            Expected(2, "First choice", "Ui.Markup(markup)"),
+            Expected(3, "Second choice", "Ui.Markup(markup)"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task ReportsOnlyReturnedTextFromConfiguredMessageFactory()
+    {
+        var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
+            _ = Sample.Messages.Create(args.Length);
+            _ = Sample.Messages.Other();
+
+            namespace Sample
+            {
+                public static class Messages
+                {
+                    public static string Create(int reason)
+                    {
+                        var detail = reason switch
+                        {
+                            0 => {|#0:"Try again."|},
+                            _ => {|#1:"Contact support."|}
+                        };
+                        var overwritten = "Never displayed.";
+                        overwritten = Other();
+                        return $"{detail} {overwritten}";
+                    }
+
+                    public static string Other() => "Not a configured factory.";
+                }
+            }
+            """,
+            [
+                Expected(0, "Try again.", "Messages.Create return"),
+                Expected(1, "Contact support.", "Messages.Create return"),
+            ],
+            includeAspireHostingReference: false);
+        test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, "Sample.Messages.Create; return"));
 
         await test.RunAsync();
     }

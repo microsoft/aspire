@@ -38,6 +38,7 @@ internal sealed class HardcodedTextSinkCatalog
 
     private const string MarkupOption = "markup";
     private const string MarkupParameterOptionPrefix = "markup=";
+    private const string ReturnOption = "return";
 
     // Types are matched by their namespace-qualified name without generic arguments, for example
     // "Aspire.Hosting.ResourceBuilderExtensions" or "Aspire.Hosting.ApplicationModel.IResourceBuilder".
@@ -51,6 +52,7 @@ internal sealed class HardcodedTextSinkCatalog
     // Key: "<type>|<member>".
     private readonly Dictionary<string, Entry> _entries;
     private readonly HashSet<string> _memberNames;
+    private readonly HashSet<string> _returnMemberNames = new(StringComparer.Ordinal);
 
     // Sink lookups repeat for every call site of the same API, so cache the answer per symbol.
     private readonly ConcurrentDictionary<ISymbol, HardcodedTextSink> _cache = new(SymbolEqualityComparer.Default);
@@ -63,13 +65,20 @@ internal sealed class HardcodedTextSinkCatalog
         _exclusions = exclusions;
         Errors = errors;
         _memberNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var key in entries.Keys)
+        foreach (var entry in entries)
         {
-            _memberNames.Add(key.Substring(key.IndexOf('|') + 1));
+            var name = entry.Key.Substring(entry.Key.IndexOf('|') + 1);
+            _memberNames.Add(name);
+            if (entry.Value.ReturnsText)
+            {
+                _returnMemberNames.Add(name);
+            }
         }
     }
 
     public bool IsEmpty => _entries.Count == 0;
+
+    public bool HasReturnSinks => _returnMemberNames.Count > 0;
 
     /// <summary>
     /// Lines that couldn't be parsed, such as "line 12: unknown option 'markdown'". They're reported by the
@@ -104,6 +113,20 @@ internal sealed class HardcodedTextSinkCatalog
             }
 
             var members = type.GetMembers(memberName);
+            if (entry.Value.ReturnsText)
+            {
+                if (members.OfType<IMethodSymbol>().Any(IsStringFactory))
+                {
+                    resolved.AddRange(GetEntryNames(entry.Key, entry.Value));
+                }
+                else
+                {
+                    errors.Add($"{typeName} has no method '{memberName}' returning a string.");
+                }
+
+                continue;
+            }
+
             if (entry.Value.Parameters is null)
             {
                 if (members.OfType<IPropertySymbol>().Any())
@@ -151,7 +174,9 @@ internal sealed class HardcodedTextSinkCatalog
     }
 
     private static IEnumerable<string> GetEntryNames(string key, Entry entry) =>
-        entry.Parameters is null ? [GetEntryName(key, parameter: null)] : entry.Parameters.Select(parameter => GetEntryName(key, parameter));
+        entry.ReturnsText ? [GetEntryName(key, parameter: null) + " return"] :
+        entry.Parameters is null ? [GetEntryName(key, parameter: null)] :
+        entry.Parameters.Select(parameter => GetEntryName(key, parameter));
 
     private static string GetEntryName(string key, string? parameter)
     {
@@ -192,6 +217,10 @@ internal sealed class HardcodedTextSinkCatalog
             if (text is not null)
             {
                 Parse(text, entries, exclusions, errors);
+            }
+            else
+            {
+                errors.Add($"could not read '{file.Path}'.");
             }
         }
 
@@ -258,6 +287,7 @@ internal sealed class HardcodedTextSinkCatalog
     //   Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)  several parameters
     //   Aspire.Hosting.ApplicationModel.ResourceCommandAnnotation..ctor(displayName) constructor parameter
     //   Aspire.Hosting.ApplicationModel.CommandOptions.Description                  property assignment
+    //   Aspire.Cli.Bundles.BundleExtractionException.CreateMessage; return          method return value
     //   Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup  always renders Spectre markup
     //   Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup=allowMarkup
     //                                                     renders markup when the call passes allowMarkup: true
@@ -292,6 +322,7 @@ internal sealed class HardcodedTextSinkCatalog
             }
 
             var alwaysRendersMarkup = false;
+            var returnsText = false;
             string? markupParameter = null;
             var optionsIndex = line.IndexOf(';');
             if (optionsIndex >= 0)
@@ -302,6 +333,10 @@ internal sealed class HardcodedTextSinkCatalog
                     if (string.Equals(option, MarkupOption, StringComparison.Ordinal))
                     {
                         alwaysRendersMarkup = true;
+                    }
+                    else if (string.Equals(option, ReturnOption, StringComparison.Ordinal))
+                    {
+                        returnsText = true;
                     }
                     else if (option.StartsWith(MarkupParameterOptionPrefix, StringComparison.Ordinal) && option.Length > MarkupParameterOptionPrefix.Length)
                     {
@@ -373,6 +408,12 @@ internal sealed class HardcodedTextSinkCatalog
             }
 
             var key = typeName + "|" + memberName;
+            if (returnsText && (parameters is not null || memberName == ".ctor" || markupParameter is not null))
+            {
+                Error("'return' requires a method name without parameters and cannot use 'markup='");
+                continue;
+            }
+
             if (entries.TryGetValue(key, out var existing) && existing.Parameters is not null && parameters is not null)
             {
                 existing.Parameters.UnionWith(parameters);
@@ -381,7 +422,7 @@ internal sealed class HardcodedTextSinkCatalog
             }
             else
             {
-                entries[key] = new Entry(parameters, alwaysRendersMarkup, markupParameter);
+                entries[key] = new Entry(parameters, alwaysRendersMarkup, markupParameter, returnsText);
             }
         }
     }
@@ -389,7 +430,7 @@ internal sealed class HardcodedTextSinkCatalog
     /// <summary>
     /// Returns the sink when the parameter belongs to a configured member.
     /// </summary>
-    public HardcodedTextSink? GetSink(IParameterSymbol parameter)
+    public HardcodedTextSink? GetSink(IParameterSymbol parameter, ITypeSymbol? receiverType)
     {
         if (parameter.ContainingSymbol is not IMethodSymbol method || !_memberNames.Contains(method.Name))
         {
@@ -397,13 +438,15 @@ internal sealed class HardcodedTextSinkCatalog
         }
 
         var result = _cache.GetOrAdd(parameter.OriginalDefinition, _ => FindParameterSink(method, parameter.Ordinal) ?? s_notASink);
-        return ReferenceEquals(result, s_notASink) ? null : result;
+        return ReferenceEquals(result, s_notASink)
+            ? FindReceiverInterfaces(method, receiverType) is { } receiver ? FindParameterSink(method, parameter.Ordinal, receiver) : null
+            : result;
     }
 
     /// <summary>
     /// Returns the sink when the property is a configured member.
     /// </summary>
-    public HardcodedTextSink? GetSink(IPropertySymbol property)
+    public HardcodedTextSink? GetSink(IPropertySymbol property, ITypeSymbol? receiverType)
     {
         if (!_memberNames.Contains(property.Name))
         {
@@ -411,14 +454,32 @@ internal sealed class HardcodedTextSinkCatalog
         }
 
         var result = _cache.GetOrAdd(property.OriginalDefinition, _ => FindPropertySink(property) ?? s_notASink);
-        return ReferenceEquals(result, s_notASink) ? null : result;
+        return ReferenceEquals(result, s_notASink)
+            ? FindReceiverInterfaces(property, receiverType) is { } receiver ? FindPropertySink(property, receiver) : null
+            : result;
     }
 
-    private HardcodedTextSink? FindParameterSink(IMethodSymbol method, int ordinal)
+    /// <summary>
+    /// Returns the sink for an explicitly configured method's return value.
+    /// </summary>
+    public HardcodedTextSink? GetReturnSink(IMethodSymbol method) =>
+        _returnMemberNames.Contains(method.Name) && IsStringFactory(method) &&
+        _entries.TryGetValue(GetKey(method), out var entry) && entry.ReturnsText
+            ? new HardcodedTextSink(method.ContainingType.Name + "." + method.Name + " return", entry.AlwaysRendersMarkup, markupParameterOrdinal: -1)
+            : null;
+
+    private static bool IsStringFactory(IMethodSymbol method) =>
+        method.MethodKind == MethodKind.Ordinary && method.ReturnType.SpecialType == SpecialType.System_String;
+
+    private static INamedTypeSymbol? FindReceiverInterfaces(ISymbol member, ITypeSymbol? receiverType) =>
+        receiverType is INamedTypeSymbol { AllInterfaces.IsEmpty: false } receiver &&
+        !SymbolEqualityComparer.Default.Equals(receiver, member.ContainingType) ? receiver : null;
+
+    private HardcodedTextSink? FindParameterSink(IMethodSymbol method, int ordinal, INamedTypeSymbol? receiver = null)
     {
         // Implementations and overrides inherit the user-facing contract of the configured member even when they
         // rename the parameter, so match the configured member's parameter at the same position.
-        foreach (var candidate in GetCandidates(method))
+        foreach (var candidate in GetCandidates(method, receiver))
         {
             if (!_entries.TryGetValue(GetKey(candidate), out var entry) || entry.Parameters is null || ordinal >= candidate.Parameters.Length)
             {
@@ -437,11 +498,11 @@ internal sealed class HardcodedTextSinkCatalog
         return null;
     }
 
-    private HardcodedTextSink? FindPropertySink(IPropertySymbol property)
+    private HardcodedTextSink? FindPropertySink(IPropertySymbol property, INamedTypeSymbol? receiver = null)
     {
-        foreach (var candidate in GetCandidates(property))
+        foreach (var candidate in GetCandidates(property, receiver))
         {
-            if (_entries.TryGetValue(GetKey(candidate), out var entry) && entry.Parameters is null)
+            if (_entries.TryGetValue(GetKey(candidate), out var entry) && entry.Parameters is null && !entry.ReturnsText)
             {
                 return new HardcodedTextSink(candidate.ContainingType.Name + "." + candidate.Name, entry.AlwaysRendersMarkup, markupParameterOrdinal: -1);
             }
@@ -450,7 +511,7 @@ internal sealed class HardcodedTextSinkCatalog
         return null;
     }
 
-    private static IEnumerable<IMethodSymbol> GetCandidates(IMethodSymbol method)
+    private static IEnumerable<IMethodSymbol> GetCandidates(IMethodSymbol method, INamedTypeSymbol? receiver)
     {
         // Extension methods called with instance syntax arrive in reduced form; the catalog names the declaration.
         method = (method.ReducedFrom ?? method).OriginalDefinition;
@@ -463,10 +524,10 @@ internal sealed class HardcodedTextSinkCatalog
 
         // An override inherits the interface mapping of the base method it overrides, so check the interfaces
         // implemented by every method in the chain, not only the most derived one.
-        return chain.Concat(chain.SelectMany(GetImplementedInterfaceMembers));
+        return GetCandidates(chain, receiver);
     }
 
-    private static IEnumerable<IPropertySymbol> GetCandidates(IPropertySymbol property)
+    private static IEnumerable<IPropertySymbol> GetCandidates(IPropertySymbol property, INamedTypeSymbol? receiver)
     {
         property = property.OriginalDefinition;
 
@@ -476,12 +537,16 @@ internal sealed class HardcodedTextSinkCatalog
             chain.Add(current);
         }
 
-        return chain.Concat(chain.SelectMany(GetImplementedInterfaceMembers));
+        return GetCandidates(chain, receiver);
     }
 
-    private static IEnumerable<T> GetImplementedInterfaceMembers<T>(T member) where T : class, ISymbol
+    private static IEnumerable<T> GetCandidates<T>(List<T> chain, INamedTypeSymbol? receiver) where T : class, ISymbol =>
+        receiver is null
+            ? chain.Concat(chain.SelectMany(member => GetImplementedInterfaceMembers(member, member.ContainingType)))
+            : chain.SelectMany(member => GetImplementedInterfaceMembers(member, receiver));
+
+    private static IEnumerable<T> GetImplementedInterfaceMembers<T>(T member, INamedTypeSymbol? containingType) where T : class, ISymbol
     {
-        var containingType = member.ContainingType;
         if (containingType is null || containingType.TypeKind == TypeKind.Interface)
         {
             yield break;
@@ -544,7 +609,7 @@ internal sealed class HardcodedTextSinkCatalog
         }
     }
 
-    private sealed class Entry(HashSet<string>? parameters, bool alwaysRendersMarkup, string? markupParameter)
+    private sealed class Entry(HashSet<string>? parameters, bool alwaysRendersMarkup, string? markupParameter, bool returnsText)
     {
         // Parameter names for methods and constructors, or null for properties.
         public HashSet<string>? Parameters { get; } = parameters;
@@ -552,5 +617,7 @@ internal sealed class HardcodedTextSinkCatalog
         public bool AlwaysRendersMarkup { get; set; } = alwaysRendersMarkup;
 
         public string? MarkupParameter { get; set; } = markupParameter;
+
+        public bool ReturnsText { get; } = returnsText;
     }
 }

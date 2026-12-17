@@ -41,10 +41,11 @@ internal static class HardcodedTextDetector
     /// Returns each piece of hardcoded text in the value and the operation to report it on. Non-constant parts of
     /// an interpolated or concatenated string are shown as <c>{0}</c>, <c>{1}</c> and so on.
     /// </summary>
-    public static List<(IOperation Operation, string Text)> FindHardcodedText(IOperation operation, bool rendersMarkup)
+    public static List<(IOperation Operation, string Text)> FindHardcodedText(IOperation operation, bool rendersMarkup,
+        Func<ILocalSymbol, IOperation?>? resolveLocal)
     {
         var results = new List<(IOperation, string)>();
-        Collect(operation, rendersMarkup, results);
+        Collect(operation, rendersMarkup, results, resolveLocal);
         return results;
     }
 
@@ -65,7 +66,8 @@ internal static class HardcodedTextDetector
         return s_word.IsMatch(stripped);
     }
 
-    private static void Collect(IOperation operation, bool rendersMarkup, List<(IOperation, string)> results)
+    private static void Collect(IOperation operation, bool rendersMarkup, List<(IOperation, string)> results,
+        Func<ILocalSymbol, IOperation?>? resolveLocal)
     {
         var unwrapped = Unwrap(operation);
 
@@ -80,11 +82,11 @@ internal static class HardcodedTextDetector
                     IInterpolatedStringTextOperation text => text.Text,
                     IInterpolationOperation hole => hole.Expression,
                     _ => part
-                }), rendersMarkup, results);
+                }), rendersMarkup, results, resolveLocal);
                 return;
 
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } binary when binary.Type?.SpecialType == SpecialType.System_String:
-                CollectTemplate(operation, FlattenConcatenation(binary), rendersMarkup, results);
+                CollectTemplate(operation, FlattenConcatenation(binary), rendersMarkup, results, resolveLocal);
                 return;
 
             // Checked after the composed shapes above: the compiler folds nameof(Ui) + "." into the constant "Ui.",
@@ -98,42 +100,47 @@ internal static class HardcodedTextDetector
                 return;
 
             case IConditionalOperation conditional:
-                Collect(conditional.WhenTrue, rendersMarkup, results);
+                CollectPart(conditional.WhenTrue);
                 if (conditional.WhenFalse is { } whenFalse)
                 {
-                    Collect(whenFalse, rendersMarkup, results);
+                    CollectPart(whenFalse);
                 }
 
                 return;
 
             case ICoalesceOperation coalesce:
-                Collect(coalesce.Value, rendersMarkup, results);
-                Collect(coalesce.WhenNull, rendersMarkup, results);
+                CollectPart(coalesce.Value);
+                CollectPart(coalesce.WhenNull);
                 return;
 
             case ISwitchExpressionOperation switchExpression:
                 foreach (var arm in switchExpression.Arms)
                 {
-                    Collect(arm.Value, rendersMarkup, results);
+                    CollectPart(arm.Value);
                 }
 
+                return;
+
+            case ILocalReferenceOperation local when resolveLocal?.Invoke(local.Local) is { } initializer:
+                // Follow locals used directly by the return expression, not locals inside their initializers.
+                Collect(initializer, rendersMarkup, results, resolveLocal: null);
                 return;
 
             // Arrays and collection expressions passed to string.Join or Concat, such as new[] { "First", "Second" }.
             case IArrayCreationOperation { Initializer: { } initializer }:
                 foreach (var element in initializer.ElementValues)
                 {
-                    Collect(element, rendersMarkup, results);
+                    CollectPart(element);
                 }
 
                 return;
 
-            // OperationKind.CollectionExpression is newer than the Roslyn version this analyzer builds against, so
-            // match it by name. Its children are the element values.
-            case { Kind: var kind } when kind.ToString() == "CollectionExpression":
+            // Collection expressions and their spread elements are newer than the Roslyn version this
+            // analyzer builds against, so match their operation kinds by name. A spread's child is its operand.
+            case { Kind: var kind } when kind.ToString() is "CollectionExpression" or "Spread":
                 foreach (var element in unwrapped.ChildOperations)
                 {
-                    Collect(element, rendersMarkup, results);
+                    CollectPart(element);
                 }
 
                 return;
@@ -146,7 +153,7 @@ internal static class HardcodedTextDetector
                 {
                     if (argument.ArgumentKind == ArgumentKind.Explicit && argument.Parameter?.Type.SpecialType == SpecialType.System_String)
                     {
-                        Collect(argument.Value, rendersMarkup, results);
+                        CollectPart(argument.Value);
                     }
                 }
 
@@ -161,7 +168,7 @@ internal static class HardcodedTextDetector
                 {
                     if (argument.Parameter?.Name == "format")
                     {
-                        Collect(argument.Value, rendersMarkup, results);
+                        CollectPart(argument.Value);
                     }
                 }
 
@@ -174,29 +181,32 @@ internal static class HardcodedTextDetector
                 {
                     if (argument.ArgumentKind == ArgumentKind.Explicit)
                     {
-                        Collect(argument.Value, rendersMarkup, results);
+                        CollectPart(argument.Value);
                     }
                     else if (argument.ArgumentKind != ArgumentKind.DefaultValue)
                     {
                         // string.Join(" ", "First", "Second") passes the trailing values through a compiler-created
                         // params array or, for `params ReadOnlySpan<string>` overloads, a collection expression.
                         // Both are handled above.
-                        Collect(argument.Value, rendersMarkup, results);
+                        CollectPart(argument.Value);
                     }
                 }
 
                 return;
         }
+
+        void CollectPart(IOperation part) => Collect(part, rendersMarkup, results, resolveLocal);
     }
 
     // Builds a template from literal pieces and placeholder holes, for example
     //   $"Failed to start {name}." -> "Failed to start {0}."
     // so the reported text is stable across call sites that only differ by their arguments. Holes are checked too,
     // since they can hold more hardcoded text, such as $"{name}: {(ok ? "Started" : "Failed")}".
-    private static void CollectTemplate(IOperation operation, IEnumerable<IOperation> parts, bool rendersMarkup, List<(IOperation, string)> results)
+    private static void CollectTemplate(IOperation operation, IEnumerable<IOperation> parts, bool rendersMarkup,
+        List<(IOperation, string)> results, Func<ILocalSymbol, IOperation?>? resolveLocal)
     {
         var builder = new StringBuilder();
-        var holes = new List<IOperation>();
+        var holes = new List<(IOperation Operation, int Start, int End)>();
 
         foreach (var part in parts)
         {
@@ -209,9 +219,27 @@ internal static class HardcodedTextDetector
             results.Add((operation, template));
         }
 
-        foreach (var hole in holes)
+        // Keep the bracket escapes the same length so markup spans still line up with the placeholder offsets.
+        var tags = rendersMarkup && holes.Count > 0
+            ? s_markupTag.Matches(template.Replace("[[", "((").Replace("]]", "))"))
+            : null;
+        var tagIndex = 0;
+        foreach (var (hole, start, end) in holes)
         {
-            Collect(hole, rendersMarkup, results);
+            if (tags is not null)
+            {
+                while (tagIndex < tags.Count && tags[tagIndex].Index + tags[tagIndex].Length <= start)
+                {
+                    tagIndex++;
+                }
+
+                if (tagIndex < tags.Count && start >= tags[tagIndex].Index && end <= tags[tagIndex].Index + tags[tagIndex].Length)
+                {
+                    continue;
+                }
+            }
+
+            Collect(hole, rendersMarkup, results, resolveLocal);
         }
 
         void Append(IOperation part)
@@ -238,8 +266,9 @@ internal static class HardcodedTextDetector
                     break;
 
                 default:
+                    var start = builder.Length;
                     builder.Append('{').Append(holes.Count).Append('}');
-                    holes.Add(part);
+                    holes.Add((part, start, builder.Length));
                     break;
             }
         }
@@ -270,7 +299,7 @@ internal static class HardcodedTextDetector
         }
     }
 
-    private static IOperation Unwrap(IOperation operation)
+    internal static IOperation Unwrap(IOperation operation)
     {
         while (true)
         {

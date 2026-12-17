@@ -236,6 +236,29 @@ public sealed class ReportHardcodedTextTests : IDisposable
         Assert.Equal(original, File.ReadAllText(baselinePath));
     }
 
+    [Theory]
+    [InlineData("file:///src/bad%00.cs")]
+    [InlineData("https://example.com/src/X.cs")]
+    public async Task InvalidFindingUriFailsWithoutOverwritingBaseline(string uri)
+    {
+        const string logName = "App.net10.0.sarif";
+        WriteSarif(logName, ("src/App/X.cs", 10, "Hello"));
+        var path = Path.Combine(_sarifDirectory, logName);
+        var log = JsonNode.Parse(File.ReadAllText(path))!;
+        log["runs"]![0]!["results"]![1]!["locations"]![0]!["physicalLocation"]!["artifactLocation"]!["uri"] = uri;
+        File.WriteAllText(path, log.ToJsonString());
+
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", 1));
+        var original = File.ReadAllText(baselinePath);
+
+        var result = await RunToolAsync(_sarifDirectory, "--write-baseline", baselinePath);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(logName, result.StandardError, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllText(baselinePath));
+    }
+
     [Fact]
     public async Task CrlfTextMatchesLfBaseline()
     {
