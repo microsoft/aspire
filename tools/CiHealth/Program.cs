@@ -137,9 +137,13 @@ internal static class Program
         Console.WriteLine(JsonSerializer.Serialize(new { head = commit }));
     }
 
-    private static void RequireConfiguredLanes(SeedConfig config, JsonObject snapshot)
+    internal static void RequireConfiguredLanes(SeedConfig config, JsonObject snapshot)
     {
         var lanes = snapshot["state"]!["identity"]!["lanes"]!.AsArray();
+        if (lanes.Any(lane => lane!["provider"]!.GetValue<string>() != "github-actions"))
+        {
+            throw new InvalidDataException("Public CI seed publication supports only GitHub Actions populations.");
+        }
         var required = config.Sources.SelectMany(source => source.Branches.Where(branch => branch != SeedConfig.ReleaseSelector).Select(source.ForBranch));
         if (!JsonNode.DeepEquals(snapshot["identity"], config.Identity()) ||
             required.Any(lane => !lanes.Any(node => JsonNode.DeepEquals(node, lane.ToIdentity()))))

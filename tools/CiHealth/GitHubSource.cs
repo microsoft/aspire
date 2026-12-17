@@ -12,15 +12,14 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
 {
     private const string Actions = "repos/" + SeedConfig.Repository + "/actions";
 
-    public async Task<IReadOnlyList<Population>> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff,
+    public async Task<LaneDiscovery> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff,
         JsonObject? prior, CancellationToken cancellationToken)
     {
         var end = DateOnly.FromDateTime(cutoff.UtcDateTime);
         var retainedStart = end.AddDays(1 - config.EffectiveRetention);
         var state = prior?["state"];
         var priorLanes = (state?["identity"]?["lanes"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? [];
-        var covered = (state?["complete_dates"] as JsonArray)?.Select(node => node!.GetValue<string>())
-            .ToHashSet(StringComparer.Ordinal) ?? [];
+        var discoveredDates = new JsonObject();
         var retainedLanes = (state?["records"] as JsonArray)?.OfType<JsonObject>()
             .Where(row => RefreshPlan.RunDay(row) >= retainedStart)
             .Select(row => row["lane_id"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
@@ -34,23 +33,35 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
             var branches = source.Branches.Where(SeedConfig.IsRelease).ToHashSet(StringComparer.Ordinal);
             if (source.Branches.Contains(SeedConfig.ReleaseSelector))
             {
+                // Known lane dates cannot prove that a previously unseen branch was absent.
+                // A lane rename or diagnostics change still proves the branch exists;
+                // the refresh plan separately decides whether to reuse that lane's rows.
                 var knownReleases = priorLanes.Where(previous =>
                     previous["branch"]?.GetValue<string>() is { } branch && SeedConfig.IsRelease(branch) &&
-                    JsonNode.DeepEquals(previous, source.ForBranch(branch).ToIdentity())).ToArray();
-                // Search older dates that the previous snapshot did not cover.
-                // A source without prior release lanes may have just added the wildcard.
+                    previous["source_id"]?.GetValue<string>() == SeedConfig.GitHubSourceId &&
+                    previous["workflow"]?.GetValue<string>() == source.Workflow &&
+                    previous["event"]?.GetValue<string>() == source.Event);
+                var key = $"{SeedConfig.GitHubSourceId}:{source.Workflow}:{source.Event}:{SeedConfig.ReleaseSelector}";
                 var start = retainedStart;
                 var recent = end.AddDays(1 - SeedConfig.GraphHistoryDays);
-                if (knownReleases.Length != 0)
+                if (state?["release_discovery"]?[key] is JsonObject coverage &&
+                    DateOnly.ParseExact(coverage["start"]!.GetValue<string>(), "yyyy-MM-dd", CultureInfo.InvariantCulture) <= retainedStart)
                 {
-                    while (start < recent && covered.Contains(SeedConfig.FormatDate(start)))
+                    var through = DateOnly.ParseExact(coverage["through"]!.GetValue<string>(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    if (through >= retainedStart)
                     {
-                        start = start.AddDays(1);
+                        // The last day of the previous snapshot may have been partial.
+                        start = through < recent ? through : recent;
                     }
                 }
                 var runs = await ReadRangeAsync(source.Workflow, source.Event, null,
                     start, end, cutoff, cancellationToken).ConfigureAwait(false);
                 branches.UnionWith(runs.Select(run => run["head_branch"]?.GetValue<string>()).OfType<string>().Where(SeedConfig.IsRelease));
+                discoveredDates[key] = new JsonObject
+                {
+                    ["start"] = SeedConfig.FormatDate(retainedStart),
+                    ["through"] = SeedConfig.FormatDate(end),
+                };
                 if (retainedLanes is not null)
                 {
                     foreach (var previous in knownReleases)
@@ -69,7 +80,7 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
         {
             throw new InvalidDataException("Discovered CI health lane identities or populations overlap.");
         }
-        return lanes;
+        return new LaneDiscovery(lanes, discoveredDates);
     }
 
     public async Task<IReadOnlyList<JsonObject>> CollectLaneAsync(LaneRefresh work, DateTimeOffset cutoff, CancellationToken cancellationToken)
@@ -115,7 +126,10 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
         }
         return new JsonObject
         {
-            ["id"] = id, ["identity"] = FormattableString.Invariant($"github:{id}"), ["source"] = "github",
+            ["id"] = id, ["identity"] = FormattableString.Invariant($"{SeedConfig.GitHubSourceId}:{id}"),
+            ["source"] = "github-actions", ["source_id"] = SeedConfig.GitHubSourceId,
+            ["url"] = FormattableString.Invariant($"https://github.com/{SeedConfig.Repository}/actions/runs/{id}"),
+            ["raw_result"] = run["conclusion"]?.DeepClone(), ["raw_reason"] = lane.Event,
             ["lane_id"] = lane.Id, ["workflow"] = lane.Workflow, ["event"] = lane.Event,
             ["branch"] = run["head_branch"]?.DeepClone(), ["created_at"] = run["created_at"]!.DeepClone(),
             ["latest_attempt"] = latest, ["final_status"] = run["status"]?.DeepClone(), ["final_conclusion"] = run["conclusion"]?.DeepClone(),

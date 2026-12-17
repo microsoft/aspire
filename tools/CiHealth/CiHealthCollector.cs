@@ -12,8 +12,8 @@ internal static class CiHealthCollector
     {
         cancellationToken.ThrowIfCancellationRequested();
         reportStage("discover-github-lanes");
-        var lanes = await provider.DiscoverLanesAsync(config, cutoff, prior, cancellationToken).ConfigureAwait(false);
-        var plan = new RefreshPlan(config, lanes, prior, cutoff, provider.ShouldRetryEvidence);
+        var discovery = await provider.DiscoverLanesAsync(config, cutoff, prior, cancellationToken).ConfigureAwait(false);
+        var plan = new RefreshPlan(config, discovery.Lanes, prior, cutoff, provider.ShouldRetryEvidence);
         var delivery = new List<JsonObject>();
         var evidence = new JsonObject();
         foreach (var lane in plan.Lanes)
@@ -47,6 +47,6 @@ internal static class CiHealthCollector
         var pullRequests = plan.MergeLane(plan.PullRequests,
             await provider.CollectLaneAsync(plan.PullRequests, cutoff, cancellationToken).ConfigureAwait(false));
         cancellationToken.ThrowIfCancellationRequested();
-        return plan.Build(delivery, pullRequests, evidence);
+        return plan.Build(delivery, pullRequests, evidence, discovery.ReleaseCoverage);
     }
 }

@@ -39,6 +39,39 @@ public class RefreshPlanTests
     }
 
     [Fact]
+    public void RechecksThePreviousCutoffDayEvenAfterItLeavesTheOverlapWindow()
+    {
+        var prior = Load();
+        var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []);
+        var plan = new RefreshPlan(config, FixtureLanes(prior), prior, s_now.AddDays(35), GitHubSource.ShouldRetryEvidence);
+
+        Assert.All(plan.Lanes.Append(plan.PullRequests), lane =>
+        {
+            Assert.Contains(new DateOnly(2026, 12, 14), lane.Days);
+            Assert.DoesNotContain(new DateOnly(2026, 12, 13), lane.Days);
+        });
+    }
+
+    [Fact]
+    public async Task OneLaneFillsItsCoverageGapWithoutRestampingOtherLanes()
+    {
+        const string missingDate = "2026-10-01";
+        var prior = Load();
+        var lanes = FixtureLanes(prior);
+        var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []);
+        var coverage = prior["state"]!["coverage"]!;
+        coverage[lanes[1].Id]!["date_observed_at"]!.AsObject().Remove(missingDate);
+
+        var result = await CiHealthCollector.CollectAsync(config, new EmptyProvider(lanes, Fail: false), prior, s_now,
+            _ => { }, TestContext.Current.CancellationToken);
+
+        var refreshed = result["state"]!["coverage"]!;
+        Assert.Equal("2026-12-14T17:00:00Z", refreshed[lanes[1].Id]!["date_observed_at"]![missingDate]!.GetValue<string>());
+        Assert.Equal("2026-12-14T14:00:00Z", refreshed[lanes[0].Id]!["date_observed_at"]![missingDate]!.GetValue<string>());
+        Assert.Equal("2026-12-14T14:00:00Z", refreshed[config.PullRequests.Id]!["date_observed_at"]![missingDate]!.GetValue<string>());
+    }
+
+    [Fact]
     public void ExistingSeedCannotSilentlyRebuildEveryPopulation()
     {
         var prior = Load();
@@ -57,7 +90,7 @@ public class RefreshPlanTests
         foreach (var field in new[] { "created_at", "initial_started_at", "initial_completed_at" })
         {
             run[field] = "2026-12-14T01:00:00Z";
-            state["evidence"]!["attempts"]!["github:9007199254740993:1"]![field] = run[field]!.DeepClone();
+            state["evidence"]!["attempts"]![RefreshPlan.EvidenceKey(run.AsObject())]![field] = run[field]!.DeepClone();
         }
         var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []);
         var plan = new RefreshPlan(config, FixtureLanes(prior), prior, s_now, GitHubSource.ShouldRetryEvidence);
@@ -81,7 +114,10 @@ public class RefreshPlanTests
 
         Assert.DoesNotContain(day, new RefreshPlan(config, lanes, prior, s_now, GitHubSource.ShouldRetryEvidence).Lanes[0].Days);
         attempt["incomplete_reasons"] = new JsonArray("malformed_archive");
-        Assert.Contains(day, new RefreshPlan(config, lanes, prior, s_now, GitHubSource.ShouldRetryEvidence).Lanes[0].Days);
+        var retry = new RefreshPlan(config, lanes, prior, s_now, GitHubSource.ShouldRetryEvidence);
+        Assert.Contains(day, retry.Lanes[0].Days);
+        Assert.DoesNotContain(day, retry.Lanes[1].Days);
+        Assert.DoesNotContain(day, retry.PullRequests.Days);
         attempt["retry_count"] = 3;
         Assert.DoesNotContain(day, new RefreshPlan(config, lanes, prior, s_now, GitHubSource.ShouldRetryEvidence).Lanes[0].Days);
     }
@@ -100,7 +136,8 @@ public class RefreshPlanTests
         Assert.True(JsonNode.DeepEquals(row, Assert.Single(result["state"]!["records"]!.AsArray())));
         Assert.True(JsonNode.DeepEquals(prior["state"]!["evidence"]!["attempts"]![key],
             result["state"]!["evidence"]!["attempts"]![key]));
-        Assert.Contains("2026-12-14", result["state"]!["complete_dates"]!.AsArray().Select(day => day!.GetValue<string>()));
+        Assert.Equal(s_now, DateTimeOffset.Parse(result["state"]!["coverage"]![lanes[0].Id]!["date_observed_at"]!
+            ["2026-12-14"]!.GetValue<string>()));
 
         await Assert.ThrowsAsync<IOException>(() =>
             CiHealthCollector.CollectAsync(config, new EmptyProvider(lanes, Fail: true), prior, s_now, _ => { }, token));
@@ -108,8 +145,8 @@ public class RefreshPlanTests
 
     private sealed record EmptyProvider(IReadOnlyList<Population> Lanes, bool Fail) : ICiHealthProvider
     {
-        public Task<IReadOnlyList<Population>> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff, JsonObject? prior,
-            CancellationToken cancellationToken) => Task.FromResult(Lanes);
+        public Task<LaneDiscovery> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff, JsonObject? prior,
+            CancellationToken cancellationToken) => Task.FromResult(new LaneDiscovery(Lanes, new JsonObject()));
 
         public Task<IReadOnlyList<JsonObject>> CollectLaneAsync(LaneRefresh work, DateTimeOffset cutoff, CancellationToken cancellationToken) =>
             Fail ? Task.FromException<IReadOnlyList<JsonObject>>(new IOException("One day was not observed.")) :
@@ -121,7 +158,7 @@ public class RefreshPlanTests
             CancellationToken cancellationToken) => throw new InvalidOperationException("Untouched evidence should not be fetched.");
     }
 
-    private static JsonObject Load() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "python-seed.json")))!.AsObject();
+    private static JsonObject Load() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "github-seed-v3.json")))!.AsObject();
 
     private static Population[] FixtureLanes(JsonObject prior) =>
         prior["state"]!["identity"]!["lanes"]!.AsArray().Select(lane => new Population(

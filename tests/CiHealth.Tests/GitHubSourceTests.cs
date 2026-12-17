@@ -35,17 +35,25 @@ public class GitHubSourceTests
             },
         };
 
-        Assert.Equal(release, Assert.Single(await source.DiscoverLanesAsync(config, cutoff, null, token)));
-        Assert.Equal(release, Assert.Single(await source.DiscoverLanesAsync(config, cutoff, prior, token)));
+        var bootstrap = await source.DiscoverLanesAsync(config, cutoff, null, token);
+        Assert.Equal(release, Assert.Single(bootstrap.Lanes));
+        prior["state"]!["release_discovery"] = bootstrap.ReleaseCoverage;
+        Assert.Equal(release, Assert.Single((await source.DiscoverLanesAsync(config, cutoff, prior, token)).Lanes));
+        var renamed = workflow with { Id = "renamed-ci" };
+        Assert.Equal(renamed.ForBranch("release/17.0"), Assert.Single((await source.DiscoverLanesAsync(
+            config with { Sources = [renamed] }, cutoff, prior, token)).Lanes));
         // The old date is absent from coverage and this release was not in the previous seed.
+        prior["state"]!["release_discovery"] = new JsonObject();
         prior["state"]!["identity"]!["lanes"] = new JsonArray(workflow.ForBranch("release/16.0").ToIdentity());
-        Assert.Equal(release, Assert.Single(await source.DiscoverLanesAsync(config, cutoff, prior, token)));
+        Assert.Equal(release, Assert.Single((await source.DiscoverLanesAsync(config, cutoff, prior, token)).Lanes));
         prior["state"]!["identity"]!["lanes"] = new JsonArray(release.ToIdentity());
-        Assert.Empty(await source.DiscoverLanesAsync(config, cutoff.AddDays(20), prior, token));
+        Assert.Empty((await source.DiscoverLanesAsync(config, cutoff.AddDays(20), prior, token)).Lanes);
         var literal = workflow with { Branches = ["main"] };
-        Assert.Equal(literal.ForBranch("main"),
-            Assert.Single(await source.DiscoverLanesAsync(config with { Sources = [literal] }, cutoff, prior, token)));
-        Assert.Equal(4, quota.ApiRequests);
+        var withoutSelector = await source.DiscoverLanesAsync(config with { Sources = [literal] }, cutoff, prior, token);
+        Assert.Equal(literal.ForBranch("main"), Assert.Single(withoutSelector.Lanes));
+        Assert.Empty(withoutSelector.ReleaseCoverage);
+        Assert.Equal(5, quota.ApiRequests);
+        Assert.Equal(["2026-09-16", "2026-11-24", "2026-11-24", "2026-09-16", "2026-10-06"], responses.QueryStarts);
     }
 
     [Fact]
@@ -104,9 +112,14 @@ public class GitHubSourceTests
 
     private sealed class QuietReleaseResponses : HttpMessageHandler
     {
+        public List<string> QueryStarts { get; } = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var includesQuietRun = request.RequestUri!.Query.Contains("created=2026-09-16", StringComparison.Ordinal);
+            var query = request.RequestUri!.Query;
+            var start = query.IndexOf("created=", StringComparison.Ordinal) + "created=".Length;
+            QueryStarts.Add(query.Substring(start, 10));
+            var includesQuietRun = QueryStarts[^1] == "2026-09-16";
             var payload = includesQuietRun
                 ? """{"total_count":1,"workflow_runs":[{"id":1,"event":"push","head_branch":"release/17.0","created_at":"2026-10-01T00:00:00Z"}]}"""
                 : """{"total_count":0,"workflow_runs":[]}""";

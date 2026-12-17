@@ -38,16 +38,37 @@ internal static class SeedCodec
         }
 
         var envelope = ParseObject(json);
-        var claimedDigest = envelope["sha256"]?.GetValueKind() == JsonValueKind.String
-            ? envelope["sha256"]!.GetValue<string>()
-            : null;
-        var digest = Digest(envelope);
-        if (!string.Equals(claimedDigest, digest, StringComparison.Ordinal))
+        ValidateEncoding(envelope, json.GetBuffer().AsSpan(0, (int)json.Length));
+        if (JsonNode.DeepEquals(envelope["schema_version"], JsonValue.Create(2)) &&
+            envelope["state"] is JsonObject state && JsonNode.DeepEquals(state["schema_version"], JsonValue.Create(5)) &&
+            envelope["identity"] is JsonObject identity && JsonNode.DeepEquals(identity["repository"], JsonValue.Create(repository)))
         {
-            throw new InvalidDataException("Seed checksum mismatch.");
+            throw new InvalidDataException("This CI health seed uses a retired schema. Dispatch the default-branch CI health workflow with rebuild enabled. Archive the current seed ref and gzip first if historical retention matters.");
         }
         SeedValidation.Validate(envelope, repository, now);
         return envelope;
+    }
+
+    private static void ValidateEncoding(JsonObject envelope, ReadOnlySpan<byte> json)
+    {
+        try
+        {
+            var claimedDigest = envelope["sha256"]?.GetValueKind() == JsonValueKind.String
+                ? envelope["sha256"]!.GetValue<string>()
+                : null;
+            if (!string.Equals(claimedDigest, Digest(envelope), StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Seed checksum mismatch.");
+            }
+            if (json.IsEmpty || json[^1] != (byte)'\n' || !json[..^1].SequenceEqual(Canonicalize(envelope)))
+            {
+                throw new InvalidDataException("Seed must contain canonical JSON with a final LF.");
+            }
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+        {
+            throw new InvalidDataException("Invalid seed JSON.", error);
+        }
     }
 
     public static void Write(Stream stream, string repository, DateTimeOffset now, JsonObject envelope)

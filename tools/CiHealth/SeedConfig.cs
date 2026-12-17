@@ -15,12 +15,12 @@ internal sealed record Population(string Id, string Workflow, string Event, stri
         ? new JsonObject
         {
             ["id"] = Id, ["workflow"] = Workflow, ["event"] = Event,
-            ["provider"] = "github-actions", ["attempt_one_population"] = true,
+            ["provider"] = "github-actions", ["source_id"] = SeedConfig.GitHubSourceId, ["attempt_one_population"] = true,
         }
         : new JsonObject
         {
             ["id"] = Id, ["workflow"] = Workflow, ["event"] = Event, ["branch"] = Branch, ["diagnostics"] = Diagnostics,
-            ["provider"] = "github-actions", ["definition_id"] = null, ["definition_name"] = null,
+            ["provider"] = "github-actions", ["source_id"] = SeedConfig.GitHubSourceId, ["definition_id"] = null, ["definition_name"] = null,
             ["eligible_reasons"] = new JsonArray(), ["organization"] = null, ["project"] = null,
         };
 }
@@ -40,6 +40,7 @@ internal sealed record WorkflowSource(string Id, string Workflow, string Event, 
 internal sealed record SeedConfig(int HistoryRetentionDays, Population PullRequests, IReadOnlyList<WorkflowSource> Sources)
 {
     public const string Repository = "microsoft/aspire";
+    public const string GitHubSourceId = "github:" + Repository;
     private const int RollingWindowDays = 7;
     public const int GraphHistoryDays = 21;
     public const string ReleaseSelector = "release/*";

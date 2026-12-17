@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using Aspire.TestTools;
 using Xunit;
 
@@ -84,20 +85,22 @@ public class SeedStoreTests
             var store = new SeedStore(remote, githubCredentials: false);
             Assert.Equal("", await store.LookupAsync(cancellation));
             var seed = Path.Combine(scratch.FullName, SeedStore.FileName);
-            var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "python-seed.json");
+            var fixture = SeedCodecTests.Fixture("github-seed-v3.json");
             using (var file = File.Create(seed))
             using (var gzip = new GZipStream(file, CompressionMode.Compress))
             {
                 gzip.Write(File.ReadAllBytes(fixture));
             }
             var now = DateTimeOffset.Parse("2026-12-14T17:00:00Z");
-            var first = await store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation);
+            var config = SeedConfig.Read(SeedCodecTests.Fixture("producer-config.json"));
+            var first = await store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation,
+                snapshot => Program.RequireConfiguredLanes(config, snapshot));
             Assert.Equal(first, await store.LookupAsync(cancellation));
             Assert.Equal(first, await Inspect("--git-dir", remote, "rev-list", "--parents", SeedStore.Ref));
             Assert.Equal(SeedStore.FileName, await Inspect("--git-dir", remote, "ls-tree", "--name-only", SeedStore.Ref));
 
             // Different snapshot bytes guarantee the second write is not a no-op.
-            System.Text.Json.Nodes.JsonObject envelope;
+            JsonObject envelope;
             using (var file = File.OpenRead(seed))
             {
                 envelope = SeedCodec.Read(file, "microsoft/aspire", now);
@@ -123,6 +126,52 @@ public class SeedStoreTests
             var error = await Assert.ThrowsAsync<SeedGitException>(() =>
                 disconnected.PublishAsync(seed, "", "microsoft/aspire", now, cancellation));
             Assert.Matches("Push outcome unknown for CI seed commit [a-f0-9]{40} on refs/heads/memory/ci-health", error.Message);
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PublicPublicationRejectsAnAzureLaneEvenWithAllConfiguredGitHubLanes(bool hasAzureRows)
+    {
+        var scratch = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"seed-publish-{Guid.NewGuid():N}"));
+        try
+        {
+            var remote = Path.Combine(scratch.FullName, "destination.git");
+            var cancellation = TestContext.Current.CancellationToken;
+            Assert.Equal(0, (await SeedStore.RunGitAsync(scratch.FullName, ["init", "--bare", remote], cancellation)).ExitCode);
+            var store = new SeedStore(remote, githubCredentials: false);
+            var config = SeedConfig.Read(SeedCodecTests.Fixture("producer-config.json"));
+            var now = DateTimeOffset.Parse("2026-12-14T17:00:00Z");
+            using var fixture = SeedCodecTests.Compress(File.ReadAllBytes(SeedCodecTests.Fixture("mixed-seed-v3.json")));
+            var envelope = SeedCodec.Read(fixture, "microsoft/aspire", now);
+            if (!hasAzureRows)
+            {
+                var records = envelope["state"]!["records"]!.AsArray();
+                foreach (var record in records.Where(node => node!["source"]!.GetValue<string>() == "azure-devops").ToArray())
+                {
+                    records.Remove(record);
+                }
+                var attempts = envelope["state"]!["evidence"]!["attempts"]!.AsObject();
+                foreach (var key in attempts.Select(attempt => attempt.Key).Where(key => key.StartsWith("azure:", StringComparison.Ordinal)).ToArray())
+                {
+                    attempts.Remove(key);
+                }
+            }
+            var seed = Path.Combine(scratch.FullName, SeedStore.FileName);
+            using (var file = File.Create(seed))
+            {
+                SeedCodec.Write(file, "microsoft/aspire", now, envelope);
+            }
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation, snapshot => Program.RequireConfiguredLanes(config, snapshot)));
+            Assert.Equal("Public CI seed publication supports only GitHub Actions populations.", error.Message);
+            Assert.Equal("", await store.LookupAsync(cancellation));
         }
         finally
         {

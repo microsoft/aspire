@@ -5,9 +5,11 @@ using System.Text.Json.Nodes;
 
 namespace CiHealth;
 
+internal sealed record LaneDiscovery(IReadOnlyList<Population> Lanes, JsonObject ReleaseCoverage);
+
 internal interface ICiHealthProvider
 {
-    Task<IReadOnlyList<Population>> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff, JsonObject? prior,
+    Task<LaneDiscovery> DiscoverLanesAsync(SeedConfig config, DateTimeOffset cutoff, JsonObject? prior,
         CancellationToken cancellationToken);
 
     // An empty result means every requested day was observed and had no runs.

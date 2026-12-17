@@ -6,7 +6,10 @@ using System.Text.Json.Nodes;
 
 namespace CiHealth;
 
-internal sealed record LaneRefresh(Population Lane, bool Reuse, HashSet<DateOnly> Days);
+internal sealed record LaneRefresh(Population Lane, bool Reuse, HashSet<DateOnly> Days)
+{
+    public DateOnly? LastFullReconciliation { get; init; }
+}
 
 internal sealed class RefreshPlan
 {
@@ -17,7 +20,6 @@ internal sealed class RefreshPlan
     private readonly SeedConfig _config;
     private readonly JsonObject? _prior;
     private readonly DateOnly[] _retained;
-    private readonly DateOnly _lastFull;
     private readonly string _cutoffText;
 
     public IReadOnlyList<LaneRefresh> Lanes { get; }
@@ -35,22 +37,15 @@ internal sealed class RefreshPlan
         var today = DateOnly.FromDateTime(cutoff.UtcDateTime);
         _retained = [.. Enumerable.Range(1 - config.EffectiveRetention, config.EffectiveRetention).Select(today.AddDays)];
         var recheck = _retained.Skip(1).TakeLast(RecheckDays).ToHashSet();
-        var priorFull = _prior is null ? today : Date(_prior["last_full_reconciliation"]!);
         var priorIdentity = _prior?["identity"];
         var oldLanes = priorIdentity?["lanes"]?.AsArray().ToDictionary(row => row!["id"]!.GetValue<string>(), StringComparer.Ordinal);
-        var fresh = _retained.TakeLast(OverlapDays).ToHashSet();
-        fresh.UnionWith(Rows("records").Concat(Rows("pr_ci_records")).Where(row =>
+        var retryDays = Rows("records").Concat(Rows("pr_ci_records")).Where(row =>
             Text(row, "final_status") != "completed" ||
             (row["source_refresh"] is null && PriorEvidence[EvidenceKey(row)] is JsonObject item && shouldRetryEvidence(row, item, cutoff)))
-            .Select(RunDay).Where(_retained.Contains));
-        if (today.DayNumber - priorFull.DayNumber >= RecheckIntervalDays)
-        {
-            fresh.UnionWith(recheck);
-        }
+            .ToLookup(row => Text(row, "lane_id"), RunDay, StringComparer.Ordinal);
 
-        var deliveryCovered = Coverage("complete_dates");
-        Lanes = lanes.Select(lane => Plan(lane, oldLanes?.GetValueOrDefault(lane.Id), deliveryCovered)).ToArray();
-        PullRequests = Plan(config.PullRequests, priorIdentity?["pr_ci"], Coverage("pr_ci_complete_dates"));
+        Lanes = lanes.Select(lane => Plan(lane, oldLanes?.GetValueOrDefault(lane.Id))).ToArray();
+        PullRequests = Plan(config.PullRequests, priorIdentity?["pr_ci"]);
 
         // Missing/corrupt prior state must not become an implicit cold rebuild.
         // A new lane can backfill, but a refresh that would rebuild every
@@ -60,12 +55,25 @@ internal sealed class RefreshPlan
         {
             throw new InvalidDataException("Every population would require a full rebuild; use manual rebuild.");
         }
-        _lastFull = populations.All(lane => lane.Days.IsSupersetOf(recheck)) ? today : priorFull;
-
-        LaneRefresh Plan(Population lane, JsonNode? oldIdentity, HashSet<DateOnly> coverage)
+        LaneRefresh Plan(Population lane, JsonNode? oldIdentity)
         {
             var reuse = JsonNode.DeepEquals(oldIdentity, lane.ToIdentity());
-            return new LaneRefresh(lane, reuse, (reuse ? _retained.Where(day => fresh.Contains(day) || !coverage.Contains(day)) : _retained).ToHashSet());
+            if (!reuse)
+            {
+                return new LaneRefresh(lane, false, _retained.ToHashSet()) { LastFullReconciliation = today };
+            }
+
+            var coverage = PriorCoverage(lane.Id);
+            var priorFull = coverage?["last_full_reconciliation"] is { } last ? Date(last) : (DateOnly?)null;
+            var fresh = _retained.TakeLast(OverlapDays).ToHashSet();
+            fresh.UnionWith(retryDays[lane.Id]);
+            if (priorFull is null || today.DayNumber - priorFull.Value.DayNumber >= RecheckIntervalDays)
+            {
+                fresh.UnionWith(recheck);
+            }
+            var observations = coverage?["date_observed_at"];
+            var days = _retained.Where(day => fresh.Contains(day) || !CoversWholeDay(observations, day)).ToHashSet();
+            return new LaneRefresh(lane, true, days) { LastFullReconciliation = days.IsSupersetOf(recheck) ? today : priorFull };
         }
     }
 
@@ -98,13 +106,13 @@ internal sealed class RefreshPlan
                     }
                     else
                     {
-                        var lastVerified = _prior!["last_full_reconciliation"]!;
+                        var lastVerified = PriorCoverage(lane.Lane.Id)?["last_full_reconciliation"];
                         carried["source_refresh"] = new JsonObject
                         {
                             ["status"] = "carried_forward_unverified",
                             ["first_missing_at"] = _cutoffText,
                             ["last_missing_at"] = _cutoffText,
-                            ["last_verified_full_refresh"] = Date(lastVerified) >= day ? lastVerified.DeepClone() : null,
+                            ["last_verified_full_refresh"] = lastVerified is not null && Date(lastVerified) >= day ? lastVerified.DeepClone() : null,
                         };
                     }
                     merged.Add(carried);
@@ -114,36 +122,43 @@ internal sealed class RefreshPlan
         return merged;
     }
 
-    public JsonObject Build(IReadOnlyList<JsonObject> delivery, IReadOnlyList<JsonObject> prs, JsonObject evidence)
+    public JsonObject Build(IReadOnlyList<JsonObject> delivery, IReadOnlyList<JsonObject> prs, JsonObject evidence, JsonObject releaseDiscovery)
     {
         var source = _config.SourceIdentity();
         source["lanes"] = new JsonArray(Lanes.Select(lane => (JsonNode)lane.Lane.ToIdentity()).ToArray());
-        var dates = new JsonObject();
-        foreach (var date in _retained)
+        var coverage = new JsonObject();
+        foreach (var lane in Lanes.Append(PullRequests))
         {
-            var key = SeedConfig.FormatDate(date);
-            dates[key] = PullRequests.Days.Contains(date) && Lanes.All(lane => lane.Days.Contains(date))
-                ? JsonValue.Create(_cutoffText) : _prior?["date_observed_at"]?[key]?.DeepClone();
+            var dates = new JsonObject();
+            var priorDates = lane.Reuse ? PriorCoverage(lane.Lane.Id)?["date_observed_at"] : null;
+            foreach (var date in _retained)
+            {
+                var key = SeedConfig.FormatDate(date);
+                dates[key] = lane.Days.Contains(date) ? JsonValue.Create(_cutoffText) : priorDates![key]!.DeepClone();
+            }
+            coverage.Add(lane.Lane.Id, new JsonObject
+            {
+                ["date_observed_at"] = dates,
+                ["last_full_reconciliation"] = lane.LastFullReconciliation is { } full ? SeedConfig.FormatDate(full) : null,
+            });
         }
         return new JsonObject
         {
-            ["schema_version"] = 2,
+            ["schema_version"] = SeedValidation.EnvelopeVersion,
             ["collected_at"] = _cutoffText,
             ["identity"] = _config.Identity(),
             ["state"] = new JsonObject
             {
-                ["schema_version"] = 5, ["identity"] = source,
-                ["last_full_reconciliation"] = SeedConfig.FormatDate(_lastFull), ["date_observed_at"] = dates,
-                ["complete_dates"] = DateArray(), ["pr_ci_complete_dates"] = DateArray(),
+                ["schema_version"] = SeedValidation.StateVersion, ["identity"] = source,
+                ["coverage"] = coverage, ["release_discovery"] = releaseDiscovery.DeepClone(),
                 ["records"] = Sorted(delivery), ["pr_ci_records"] = Sorted(prs),
                 ["evidence"] = new JsonObject
                 {
-                    ["schema_version"] = 2, ["parser_version"] = 3, ["selection_policy_version"] = 2, ["attempts"] = evidence,
+                    ["schema_version"] = SeedValidation.EvidenceVersion, ["parser_version"] = 3, ["selection_policy_version"] = 2, ["attempts"] = evidence,
                 },
             },
         };
 
-        JsonArray DateArray() => new(_retained.Select(day => (JsonNode?)JsonValue.Create(SeedConfig.FormatDate(day))).ToArray());
         static JsonArray Sorted(IReadOnlyList<JsonObject> records) => new(records
             .OrderBy(row => Text(row, "created_at"), StringComparer.Ordinal)
             .ThenBy(row => row["id"]!.ToJsonString(), StringComparer.Ordinal)
@@ -152,8 +167,18 @@ internal sealed class RefreshPlan
 
     internal static string EvidenceKey(JsonObject row) => $"{Text(row, "identity")}:{row["initial_attempt"]?.ToJsonString()}";
     internal static DateOnly RunDay(JsonObject row) => DateOnly.ParseExact(Text(row, "created_at")[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static bool CoversWholeDay(JsonNode? observations, DateOnly day)
+    {
+        // A refresh only sees the current UTC day up to its cutoff. If
+        // refreshes paused, that partial day can be outside the usual overlap.
+        var observed = observations?[SeedConfig.FormatDate(day)]?.GetValue<string>();
+        return observed is not null &&
+            DateOnly.ParseExact(observed.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture) > day;
+    }
+
     private static DateOnly Date(JsonNode value) => DateOnly.ParseExact(value.GetValue<string>(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
     private IEnumerable<JsonObject> Rows(string key) => _prior?[key]?.AsArray().OfType<JsonObject>() ?? [];
-    private HashSet<DateOnly> Coverage(string key) => _prior?[key]?.AsArray().Select(node => Date(node!)).ToHashSet() ?? [];
+    private JsonNode? PriorCoverage(string lane) => _prior?["coverage"]?[lane];
     private static string Text(JsonObject row, string name) => row[name]!.GetValue<string>();
 }

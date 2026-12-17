@@ -276,6 +276,9 @@ recheck window would otherwise span the entire retention period.
 An unreadable or unsupported snapshot stops the refresh;
 the scheduled job will not rebuild all history on an existing branch.
 To rebuild deliberately, enable **rebuild** when running the workflow manually.
+Before rebuilding an older snapshot, archive the previous commit and gzip if
+you need that history. Refetching cannot recover deleted runs or expired test
+artifacts.
 Regular runs have a 150-minute collection budget and may wait up to two
 minutes total for GitHub REST quota resets, within each command's remaining
 time. This includes secondary throttling when GitHub sends `Retry-After`.
@@ -308,26 +311,25 @@ Alternatively, a `provider: azure-devops` source can save `organization` and
 `project` alongside a numeric `build_id` or `definition_id`. These inputs are
 validated, but Azure collection stops before credential lookup or network I/O.
 
-#### Snapshot compatibility and Azure Pipelines
+#### Snapshot format and Azure Pipelines
 
-The public seed is still envelope v2, state v5. Although lanes have a
-`provider` and rows have a `source`, the C# validator and Python reader only
-accept GitHub lanes in this seed. The Python canvas collects Azure DevOps
-locally through a separate path. Its Azure rows already use numeric build IDs,
-queue time, normalized branches, and a raw result and trigger reason.
+The seed uses envelope v3, state v6, and evidence cache v3. A regular refresh
+does not reuse envelope v2/state v5; use the default-branch workflow's manual
+**rebuild** option for the cutover. The canvas reader must support v3 before
+switching to the rebuilt snapshot.
 
-| Area | What a future mixed-provider snapshot must account for |
+| Area | Snapshot contract |
 |---|---|
-| Identity | Scope Azure build keys by organization and project; definition ID identifies the pipeline, not the build. Numeric IDs already fit. Normalize the existing local `dnceng/internal` identity before deduplication and don't key lanes by definition display name. |
-| Outcome | Preserve the raw result and trigger reason. For eligible completed builds, `succeeded` and `partiallySucceeded` are green, `failed` is red, and `canceled` is not counted. Normalize `refs/heads/` consistently and retain builds by UTC queue date. |
-| Attempts and evidence | GitHub uses run attempts, attempt windows, a bot rerun marker, and artifact digests. Azure retries may belong to a stage or job timeline record, not a new build. Use test runs/results and their attachments for evidence rather than treating a timeline retry as a build rerun. |
-| Coverage | Record observed dates and freshness per lane before mixing providers. A successful empty lane is covered; an incomplete query is not. Existing coverage applies only to the compatible GitHub lanes in the old seed. |
+| Identity | Each lane has a provider and source ID: `github:<repo>` or `azure:<org>/<project>/<definition-id>`. A record uses that source ID plus its numeric run or build ID and a canonical provider URL. |
+| Outcome | Records preserve the raw result and trigger reason alongside the normalized outcome. For eligible completed Azure builds, `succeeded` and `partiallySucceeded` are green, `failed` is red, and `canceled` is not counted. Azure builds use the UTC queue date and the branch without `refs/heads/`. |
+| Attempts and evidence | GitHub uses run attempts and artifact digests. Azure stage and job retries use timeline and record IDs within one logical build, including builds that recovered. Azure test evidence uses a result-set digest rather than a ZIP digest. |
+| Coverage | Each lane, including PR CI, tracks its own observed dates and reconciliation date. Successful empty reads count; incomplete queries do not. Wildcard release discovery has separate coverage so a known lane cannot hide an undiscovered branch. |
 
 `ICiHealthProvider` isolates discovery, complete per-lane reads, and evidence
-policy from refresh orchestration. Before enabling an Azure writer, update the
-reader and parity fixtures to handle both formats, and confirm the destination
-is authorized for the pipeline's data. Authenticated read access does not make
-pipeline metadata public.
+policy from refresh orchestration. Mixed-provider fixtures exercise the new
+format, but the public publisher rejects Azure lanes. Before enabling an Azure
+writer, confirm the destination is authorized for the pipeline's data.
+Authenticated read access does not make pipeline metadata public.
 
 Normal PR CI runs the C# tests. To run the same suite locally:
 
