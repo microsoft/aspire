@@ -68,6 +68,33 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Equal("Other.Failure", Assert.Single(evidence.TestEvidence.Failures).Name);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [RequiresTools(["git"])]
+    public async Task MissingReportsBlockAnalysisWhenTheExecutionInventoryIsIncompleteOrHasAnExtraFailure(bool extraTestFailure)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
+        var steps = job["steps"]!.AsArray();
+        if (extraTestFailure)
+        {
+            steps[0]!["name"] = "Run tests (Linux ARM64)";
+        }
+        else
+        {
+            steps.RemoveAt(3);
+        }
+
+        var result = await RunCollectionAsync("pre-test-missing", useWorkflowAdapter: true, testJob: job);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("analysis_ready=false", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        var evidence = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal(AnalyzeCiFailure.EvidenceState.Unavailable, evidence.TestEvidence.State);
+        Assert.Equal("Other.Failure", Assert.Single(evidence.TestEvidence.Failures).Name);
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()

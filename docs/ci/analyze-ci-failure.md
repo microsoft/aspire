@@ -165,7 +165,8 @@ positively confirms pre-test failure. All four execution steps from
 at least one failed step before the first execution step. A later log upload
 failure does not invalidate that proof. All step statuses, conclusions and source
 numbers must be known and consistent. Unknown or absent metadata, renamed or
-missing execution steps, tests that started or completed, cancellation, timeout,
+missing execution steps, non-skipped steps matching the test-execution naming
+pattern (including additional steps), cancellation, timeout,
 runner interruption and mixed execution remain conservative: TRX is required.
 `artifact-plan` diagnostics expose `results_required` independently of the
 producer identity. Current-attempt filtering and run/SHA validation still apply

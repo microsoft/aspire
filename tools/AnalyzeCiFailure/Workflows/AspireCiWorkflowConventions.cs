@@ -98,7 +98,8 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
             "Run tests (Linux/macOS)" or "Run tests (Windows)" or
             "Run nuget dependent tests (Linux/macOS)" or "Run nuget dependent tests (Windows)").ToArray();
         if (tests.Length != 4 || tests.Select(step => Text(Field(step, "name"))).Distinct().Count() != 4 ||
-            tests.Any(step => Text(Field(step, "conclusion")) != "skipped") ||
+            steps.Any(step => Text(Field(step, "conclusion")) != "skipped" &&
+                TestExecutionStepNameRegex().IsMatch(Text(Field(step, "name")) ?? "")) ||
             steps.Select(step => Field(step, "number")!.GetValue<int>()).Distinct().Count() != steps.Count)
         {
             return false;
@@ -113,6 +114,9 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
 
     [GeneratedRegex(@"^Tests / (No-package tests|Package tests - (Linux|Windows|macOS)|CLI archive tests)( \(| / )")]
     private static partial Regex RequiredTestJobNameRegex();
+
+    [GeneratedRegex(@"^Run (nuget dependent )?tests \(")]
+    private static partial Regex TestExecutionStepNameRegex();
 
     [GeneratedRegex(@"^(Fail if|Check ).*(depend|failed)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AggregationStepNameRegex();
