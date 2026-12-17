@@ -55,6 +55,7 @@ import {
 import { type AppHostOperationTarget } from '../utils/appHostOperationTarget';
 import { extensionLogOutputChannel } from '../utils/logging';
 import { directLink } from '../loc/strings';
+import { readPackageNlsMessages } from './testHelpers';
 import {
     addCandidate,
     appHostProjectContents,
@@ -5177,7 +5178,7 @@ suite('Editor assistance AppHost services', () => {
                 activationEvents?: string[];
                 contributes: { languageModelTools?: Array<Record<string, any>> };
             };
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+            const packageNls = readPackageNlsMessages(extensionRoot);
             const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
             const tool = (manifest.contributes.languageModelTools ?? [])
                 .find(candidate => candidate.name === aspireHotReloadStatusToolName);

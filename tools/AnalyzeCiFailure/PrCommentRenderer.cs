@@ -14,34 +14,45 @@ internal sealed record PrCommentDetails
 {
     internal string? Summary { get; init; }
     internal IReadOnlyDictionary<long, string> ErrorExcerpts { get; init; } = ImmutableDictionary<long, string>.Empty;
-    internal IReadOnlyDictionary<string, string> CauseIssueUrls { get; init; } = ImmutableDictionary<string, string>.Empty;
-    internal IReadOnlyDictionary<string, CauseOccurrences> CauseOccurrences { get; init; } = ImmutableDictionary<string, CauseOccurrences>.Empty;
+    internal IReadOnlyDictionary<string, TrackedCauseDetails> TrackedCauses { get; init; } = ImmutableDictionary<string, TrackedCauseDetails>.Empty;
     /// <summary>Single-line explanation of why the build was not retried automatically.</summary>
     /// <remarks>
     /// Only code-issue reports show it. The other final reports are posted after the retry budget is spent or for
     /// failures that need review, and their heading and summary already say what happened.
     /// </remarks>
     internal string Outcome { get; init; } = "";
+    /// <summary>Whether every cause of a failed test observation reuses a tracked cause from the catalogue.</summary>
+    internal bool AllTestFailureCausesTracked { get; init; }
 
-    internal static PrCommentDetails From(ValidatedAnalysis analysis, string outcome) => new()
+    internal static PrCommentDetails From(ValidatedAnalysis analysis, string outcome)
     {
-        Summary = analysis.Summary,
-        ErrorExcerpts = analysis.ErrorExcerpts,
-        CauseIssueUrls = analysis.CauseIssueUrls,
-        CauseOccurrences = analysis.CauseOccurrences,
-        Outcome = outcome,
-    };
+        // Infrastructure causes cover test observations through their jobs, not through test references.
+        var infrastructureTestJobs = analysis.Report.Tests
+            .Where(test => test.Classification == TestClassification.TransientInfrastructure)
+            .Select(test => test.NormalizedJobId)
+            .ToHashSet();
+        var testFailureCauses = analysis.Causes.Where(cause => cause.Type == CauseType.FlakyTest ||
+            cause.Type == CauseType.InfrastructureFailure && cause.JobIds.Any(jobId => infrastructureTestJobs.Contains(jobId))).ToArray();
+        return new()
+        {
+            Summary = analysis.Summary,
+            ErrorExcerpts = analysis.ErrorExcerpts,
+            TrackedCauses = analysis.TrackedCauses,
+            Outcome = outcome,
+            AllTestFailureCausesTracked = testFailureCauses.Length > 0 && testFailureCauses.All(cause => cause.IsExistingProposal),
+        };
+    }
 }
 
 /// <summary>Renders validated failure decisions as pull-request retry and final-report comments.</summary>
 /// <remarks>
 /// Rendered bodies exclude the marker and history lines, which <see cref="PullRequestEffects"/> adds. Agent-authored
-/// prose (summaries and reasons) is rendered with <see cref="MarkdownFormatting.PlainText"/> so it cannot add links,
-/// mention users, or reference issues. Names from the run, such as jobs and tests, are rendered as code spans.
+/// prose (summaries and reasons) is rendered with <see cref="MarkdownFormatting.PlainText"/>, which preserves inline
+/// code but prevents links, mentions, and issue references. Names from the run, such as jobs and tests, are rendered as code spans.
 /// <para>
-/// The heading, summary, outcome, and run links stay visible. Error messages, failed jobs, failed tests, and tracked
-/// causes are placed in <c>&lt;details&gt;</c> sections nested in one collapsed "Failure details" block so a comment
-/// stays short on the PR timeline.
+/// The heading, summary, cause issue numbers, outcome, and run links stay visible. Error messages, failed jobs,
+/// failed tests, and tracked causes are placed in <c>&lt;details&gt;</c> sections nested in one collapsed
+/// "Failure details" block so a comment stays short on the PR timeline.
 /// </para>
 /// </remarks>
 internal static class PrCommentRenderer
@@ -52,8 +63,7 @@ internal static class PrCommentRenderer
     // entries show the failure and the failed run link covers the rest. Also caps occurrence rows per cause.
     private const int MaximumListedItems = 10;
     private const int MaximumStackFrames = 5;
-    // Longest issue URL for the longest permitted owner/repository names and a maximum issue number.
-    private static readonly string StandInCauseIssueUrl = $"https://github.com/{new string('o', 39)}/{new string('r', 100)}/issues/{int.MaxValue}";
+    private static readonly string StandInCauseIssueUrlPrefix = $"https://github.com/{new string('o', 39)}/{new string('r', 100)}/issues/";
 
     /// <summary>Detail tiers tried in order until the comment fits the comment budget.</summary>
     private enum DetailLevel
@@ -66,15 +76,26 @@ internal static class PrCommentRenderer
 
     /// <summary>Renders the smallest final report. Validation requires it to fit so publication always has a report to post.</summary>
     /// <remarks>
-    /// Validation runs before tracking-issue links and occurrences are resolved, so every cause is treated as linked.
+    /// Validation runs before tracking-issue links and occurrences are resolved, so every cause is given a distinct
+    /// maximum-length issue number and the listed issues get titles made of characters that need the most Markdown escaping.
     /// Lists can be shed to a single "Showing N of M" line, so these details only affect reports that fit with every
-    /// entry listed.
+    /// entry listed. A flaky-test report uses the longer wording and cause label for a partial match.
     /// </remarks>
     internal static string RenderMinimalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl)
-        => RenderFinal(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails
+    {
+        var title = new string('#', AnalysisPublicationQueries.MaximumIssueTitleLength);
+        return RenderFinal(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails
         {
-            CauseIssueUrls = analysis.Causes.Distinct(StringComparer.Ordinal).ToImmutableDictionary(cause => cause, _ => StandInCauseIssueUrl, StringComparer.Ordinal),
+            TrackedCauses = analysis.Causes.Distinct(StringComparer.Ordinal)
+                .Select((cause, index) => (Cause: cause, Number: long.MaxValue - index, Index: index))
+                .ToImmutableDictionary(item => item.Cause,
+                    item => new TrackedCauseDetails(
+                        new CauseIssueReference(StandInCauseIssueUrlPrefix + item.Number.ToString(CultureInfo.InvariantCulture),
+                            item.Index < MaximumListedItems ? title : null),
+                        null),
+                    StringComparer.Ordinal),
         }, DetailLevel.Compact);
+    }
 
     /// <summary>Renders the most detailed final report that fits the comment budget.</summary>
     internal static string RenderFinalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, PrCommentDetails details)
@@ -89,9 +110,11 @@ internal static class PrCommentRenderer
         var jobs = Sanitize(collectedJobs);
         var description = details.Summary is { } text
             ? "**Summary**: " + MarkdownFormatting.PlainText(text)
-            : analysis.Verdict == AnalysisVerdict.FlakyTest
-                ? "The failures appear to be caused by flaky tests."
-                : "The failures appear to be caused by transient infrastructure issues.";
+            : analysis.Verdict switch
+            {
+                AnalysisVerdict.FlakyTest => DescribeTestFailureCauseMatches(details.AllTestFailureCausesTracked),
+                _ => "The failures appear to be caused by transient infrastructure issues.",
+            };
         return RenderFitting(level => RenderReport(
             analysis,
             jobs,
@@ -101,11 +124,40 @@ internal static class PrCommentRenderer
             "CommentRetry",
             ("RETRY_NUMBER", retryNumber.ToString(CultureInfo.InvariantCulture)),
             ("MAX_RETRIES", CiRetryPolicy.MaxPullRequestRetries.ToString(CultureInfo.InvariantCulture)),
-            ("SUMMARY", description)));
+            ("SUMMARY", description + RenderCauseSection(analysis, details, "\\\n"))));
     }
 
     internal static string RenderAnalysisUnavailable(string outcome)
         => MarkdownTemplate.Render("CommentAnalysisUnavailable", ("OUTCOME", outcome)) + "\n";
+
+    private static string DescribeTestFailureCauseMatches(bool allTracked) => allTracked
+        ? "All suspected test failure causes match previously tracked causes."
+        : "At least one suspected test failure cause did not match a tracked cause.";
+
+    internal static IEnumerable<CauseIssueReference> ListedCauseIssues(AnalysisReport analysis, IReadOnlyDictionary<string, TrackedCauseDetails> trackedCauses)
+        => analysis.Causes
+            .Select(cause => trackedCauses.GetValueOrDefault(cause)?.Issue)
+            .OfType<CauseIssueReference>()
+            .DistinctBy(issue => issue.Url, StringComparer.Ordinal)
+            .Take(MaximumListedItems);
+
+    private static string RenderCauseSection(AnalysisReport analysis, PrCommentDetails details, string separator)
+    {
+        var references = string.Join(", ", ListedCauseIssues(analysis, details.TrackedCauses).Select(RenderCauseIssueLink));
+        var label = analysis.Verdict == AnalysisVerdict.FlakyTest && !details.AllTestFailureCausesTracked
+            ? "**Partial cause:** "
+            : "**Cause:** ";
+        return references.Length == 0 ? "" : separator + label + references;
+    }
+
+    private static string RenderCauseIssueLink(CauseIssueReference issue)
+    {
+        var number = "#" + issue.Number;
+        var label = issue.Title is { } title
+            ? $"{MarkdownFormatting.PlainText(title)} ({number})"
+            : number;
+        return $"[{label}]({issue.Url})";
+    }
 
     private static string RenderFitting(Func<DetailLevel, string> render)
     {
@@ -115,14 +167,18 @@ internal static class PrCommentRenderer
 
     private static string RenderFinal(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl, PrCommentDetails details, DetailLevel level)
     {
+        var summarySection = details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.PlainText(summary) : "";
+        var causeSection = RenderCauseSection(analysis, details, summarySection.Length == 0 ? "\n\n" : "\\\n");
         (string Name, string Value)[] values =
         [
-            ("SUMMARY_SECTION", details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.PlainText(summary) : ""),
+            ("SUMMARY_SECTION", summarySection + causeSection),
         ];
         return analysis.Verdict switch
         {
-            AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", [.. values, ("RUN_URL", runUrl)]),
-            AnalysisVerdict.FlakyTest => RenderReport(analysis, jobs, runUrl, details, level, "CommentFlakyTests", [.. values, ("RUN_URL", runUrl)]),
+            AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", values),
+            AnalysisVerdict.FlakyTest => RenderReport(
+                analysis, jobs, runUrl, details, level, "CommentTestFailures",
+                [.. values, ("CAUSE_MATCH_SUMMARY", DescribeTestFailureCauseMatches(details.AllTestFailureCausesTracked))]),
             AnalysisVerdict.CodeIssue => RenderReport(analysis, jobs, runUrl, details, level, "CommentCodeIssue", [.. values, ("OUTCOME", details.Outcome)]),
             _ => RenderReport(analysis, jobs, runUrl, details, level, "CommentMixedFailures", values),
         };
@@ -269,7 +325,7 @@ internal static class PrCommentRenderer
     /// Entries arrive ordered by group, and <paramref name="count"/> counts entries rather than groups so the
     /// "Showing N of M" line matches the section's count:
     /// <code>
-    /// - **Flaky**: The test timed out waiting for the resource to become healthy.
+    /// - **Test failure**: The test timed out waiting for the resource to become healthy.
     ///   - [`Tests / Hosting (ubuntu)`](…/job/1) · failed step `Run tests`
     ///   - [`Tests / Hosting (windows)`](…/job/2) · failed step `Run tests`
     /// - **Caused by this PR**: The project does not compile.
@@ -320,7 +376,7 @@ internal static class PrCommentRenderer
     private static string ClassificationLabel(JobClassification? classification) => classification switch
     {
         JobClassification.TransientInfrastructure => "Transient",
-        JobClassification.FlakyTest => "Flaky",
+        JobClassification.FlakyTest => "Test failure",
         JobClassification.CodeIssue => "Caused by this PR",
         JobClassification.MainRepositoryBreakage => "Broken on main",
         _ => "Unclassified",
@@ -328,7 +384,7 @@ internal static class PrCommentRenderer
 
     private static string ClassificationLabel(TestClassification? classification) => classification switch
     {
-        TestClassification.Flaky => "Flaky",
+        TestClassification.Flaky => "Test failure",
         TestClassification.CodeIssue => "Caused by this PR",
         TestClassification.TransientInfrastructure => "Transient",
         _ => "Unclassified",
@@ -442,13 +498,14 @@ internal static class PrCommentRenderer
     /// <remarks>Rows use the same table as the cause's tracking issue so the two read alike.</remarks>
     private static string[] RenderOccurrences(AnalysisReport analysis, PrCommentDetails details)
         => analysis.Causes.Distinct(StringComparer.Ordinal)
-            .Where(cause => details.CauseIssueUrls.ContainsKey(cause) || details.CauseOccurrences.ContainsKey(cause))
+            .Where(details.TrackedCauses.ContainsKey)
             .Select(cause =>
             {
-                var name = details.CauseIssueUrls.TryGetValue(cause, out var url)
-                    ? $"[{MarkdownFormatting.CodeSpan(cause)}]({url})"
+                var tracked = details.TrackedCauses[cause];
+                var name = tracked.Issue is { } issue
+                    ? RenderCauseIssueLink(issue)
                     : MarkdownFormatting.CodeSpan(cause);
-                if (!details.CauseOccurrences.TryGetValue(cause, out var occurrences) || occurrences.Recent.IsDefaultOrEmpty)
+                if (tracked.Occurrences is not { } occurrences || occurrences.Recent.IsDefaultOrEmpty)
                 {
                     return name;
                 }

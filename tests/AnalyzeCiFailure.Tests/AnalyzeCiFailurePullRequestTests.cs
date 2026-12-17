@@ -13,7 +13,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks pull-request retry decisions, live-state guards, comment upserts, and the unpublished-analysis fallback.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData("PullRequest", "TransientInfrastructure", 1, true)]
@@ -26,7 +26,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("PullRequest", "CodeIssue", 3, false)]
     [InlineData("PullRequest", "Mixed", 1, false)]
     [InlineData("Main", "TransientInfrastructure", 1, true)]
-    [InlineData("Main", "TransientInfrastructure", 2, false)]
+    [InlineData("Main", "TransientInfrastructure", 2, true)]
+    [InlineData("Main", "TransientInfrastructure", 3, false)]
     [InlineData("Main", "FlakyTest", 1, false)]
     [InlineData("Main", "MainRepositoryBreakage", 1, false)]
     [InlineData("Main", "Mixed", 1, false)]
@@ -87,7 +88,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
         else
         {
-            Assert.Contains(expected, reason, StringComparison.Ordinal);
+            Assert.NotNull(reason);
+            Assert.Contains(expected, reason.Description, StringComparison.Ordinal);
+            Assert.Equal(scenario == "advanced", reason.Superseded);
         }
     }
 
@@ -103,7 +106,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     {
         var github = CreateMainGitHub(scenario);
 
-        var reason = await github.CreateMainEffects().GetStaleReasonAsync(MainRun);
+        var reason = await github.CreateMainEffects().GetStaleReasonAsync(MainRun, checkRetryEligibility: true);
 
         if (expected is null)
         {
@@ -111,29 +114,37 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
         else
         {
-            Assert.Contains(expected, reason, StringComparison.Ordinal);
+            Assert.NotNull(reason);
+            Assert.Contains(expected, reason.Reason.Description, StringComparison.Ordinal);
+            Assert.Equal(scenario == "advanced", reason.Reason.Superseded);
+            Assert.Equal(scenario == "main-moved", reason.RecordCauses);
         }
     }
 
     [Theory]
-    [InlineData("TransientInfrastructure", 1, "fresh", true, "retried failed jobs (retry 1 of 1)")]
-    [InlineData("TransientInfrastructure", 2, "fresh", false, "not retried:")]
-    [InlineData("FlakyTest", 1, "fresh", false, "not retried:")]
-    [InlineData("Mixed", 1, "fresh", false, "not retried:")]
-    [InlineData("TransientInfrastructure", 1, "main-moved", false, "retry skipped: main moved from A to B")]
+    [InlineData("TransientInfrastructure", 1, "fresh", true, false, "retried failed jobs (retry 1 of 2)")]
+    [InlineData("TransientInfrastructure", 2, "fresh", true, false, "retried failed jobs (retry 2 of 2)")]
+    [InlineData("TransientInfrastructure", 3, "fresh", false, true, "not retried:")]
+    [InlineData("FlakyTest", 1, "fresh", false, true, "not retried:")]
+    [InlineData("Mixed", 1, "fresh", false, true, "not retried:")]
+    [InlineData("TransientInfrastructure", 1, "main-moved", false, true, "retry skipped: main moved from A to B")]
+    [InlineData("TransientInfrastructure", 1, "advanced", false, false, "retry skipped: run attempt advanced from 1 to 2")]
     public async Task MainBranchRetriesOnlyFreshTransientInfrastructureFailures(
-        string verdict, int attempt, string scenario, bool rerun, string decision)
+        string verdict, int attempt, string scenario, bool rerun, bool recordCauses, string decision)
     {
         var github = CreateMainGitHub(scenario, attempt);
 
         var result = await github.CreateMainEffects().RetryAsync(
             MainRun with { Attempt = attempt }, Enum.Parse<AnalysisVerdict>(verdict), CancellationToken.None);
 
-        Assert.StartsWith(decision, result, StringComparison.Ordinal);
+        Assert.Equal(rerun, result.Retried);
+        Assert.Equal(scenario == "advanced", result.Superseded);
+        Assert.Equal(recordCauses, result.RecordCauses);
+        Assert.StartsWith(decision, result.Description, StringComparison.Ordinal);
         Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
-        if (!rerun && result.StartsWith("not retried", StringComparison.Ordinal))
+        if (!rerun && result.Description.StartsWith("not retried", StringComparison.Ordinal))
         {
-            Assert.Empty(github.Requests);
+            Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], github.Requests);
         }
     }
 
@@ -468,7 +479,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             () => PullRequestFallback.RunAsync("microsoft/aspire", failingApi, name => environment.GetValueOrDefault(name), CancellationToken.None));
 
         Assert.Equal(0, closedExit);
-        Assert.Equal(["GET /repos/microsoft/aspire/issues/42/comments", "GET /repos/microsoft/aspire/pulls/42"], closed.Requests);
+        Assert.Equal(
+            ["GET /repos/microsoft/aspire/issues/42/comments", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123"],
+            closed.Requests);
         Assert.Equal("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", failing.Requests[^1]);
         Assert.Null(failing.CommentBody);
     }

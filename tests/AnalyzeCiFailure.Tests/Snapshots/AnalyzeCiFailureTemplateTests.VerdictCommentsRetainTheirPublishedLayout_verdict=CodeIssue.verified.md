@@ -2,7 +2,8 @@
 
 The CI build failed due to issue(s) caused by changes in this PR.
 
-**Summary**: Tests failed after a classified failure\.
+**Summary**: Tests failed after a classified failure\.\
+**Cause:** [Sample cause (#456)](https://github.com/microsoft/aspire/issues/456)
 
 **Not retried automatically**: retry limit reached. Please fix the issue and push an updated commit.
 
@@ -38,7 +39,7 @@ The CI build failed due to issue(s) caused by changes in this PR.
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Classified test failure
+- **Test failure**: Classified test failure
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -46,7 +47,7 @@ The CI build failed due to issue(s) caused by changes in this PR.
 <details>
 <summary>Tracked cause (1)</summary>
 
-[` sample-cause `](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
+[Sample cause (#456)](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
 
 | Date | Build | Job | Context |
 |------|-------|-----|----|

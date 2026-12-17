@@ -106,6 +106,8 @@ jobs:
             workflow check-completion
   collect-data:
     runs-on: ubuntu-latest
+    # The run_attempt limit is CiRetryPolicy.MaxMainRetries + 1, so the final main attempt, which
+    # isn't retried, is still analyzed and records its causes.
     if: >-
       github.repository == 'microsoft/aspire'
       && (
@@ -246,10 +248,12 @@ safe-outputs:
     publish-data:
       name: "Publish analysis data and retry or report the run"
       description: |
-        For main-branch runs, publishes the CI failure analysis to the memory branch, updates cause
-        issues, and then retries the failed jobs once when every failure is transient infrastructure.
+        For main-branch runs, first retries the failed jobs (up to twice) when every failure is transient
+        infrastructure. When the run is not retried, publishes the CI failure analysis to the memory
+        branch and updates cause issues.
         For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
+        Records the outcome as a successful "Analyze CI failure" check run on the analyzed commit.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest
@@ -257,6 +261,7 @@ safe-outputs:
       if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
       permissions:
         actions: write
+        checks: write
         contents: write
         issues: write
         pull-requests: write
@@ -300,11 +305,26 @@ safe-outputs:
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
+        # GitHub files a check run created with GITHUB_TOKEN under an arbitrary GitHub Actions workflow on the commit
+        # and ignores its details_url. An app token gives the check run aspire-repo-bot's own check suite and keeps the
+        # link to this run. The analyzer falls back to GITHUB_TOKEN when no token is minted, such as on forks.
+        # https://github.com/orgs/community/discussions/24616
+        - name: Mint check run token
+          id: checks-token
+          continue-on-error: true
+          uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+          with:
+            client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+            private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+            owner: microsoft
+            repositories: aspire
+            permission-checks: write
         - name: Publish analysis history and issues, retry the run, or comment on the PR
           id: publish
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
             EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
+            CI_ANALYSIS_CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           # Shared validation runs in this process before any publication.
           run: |
             dotnet run \
@@ -407,7 +427,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 {
   "schema_version": 1,
   "run": {"repository": "microsoft/aspire", "id": "12345", "attempt": 1},
-  "summary": "DebuggerTests.AttachesToProcess timed out waiting for the debug adapter",
+  "summary": "`DebuggerTests.AttachesToProcess` timed out waiting for the debug adapter",
   "jobs": [
     {
       "job_id": "67890",
@@ -439,7 +459,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 - Include every trusted job and structured test ref exactly once, with no omissions, additions or duplicates. Multiple executions stay separate even when names and diagnostics agree.
 - Test classifications are `flaky`, `code-issue` or `transient-infra`; job classifications follow the rules above. Preserve infrastructure-caused fixture failures as test observations rather than omitting them or labelling them flaky. Each infrastructure test must belong to an infrastructure job covered by an infrastructure cause; that job-level cause covers its observations without test refs. Reasons are single-line, at most 500 characters.
 - Do not repeat names, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
-- Optionally set `summary` to one plain-text line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments; do not include mentions, links or markup.
+- Optionally set `summary` to one line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments, and in the analysis check run and step summary for both pull-request and main runs. Use inline backticks for types, members, test names, and other code identifiers when useful. Do not use any other Markdown, HTML, links, or mentions. In PR summaries, describe the observed failure without calling the test flaky or assuming the failure is unrelated to the PR.
 - Optionally set a job's `error_excerpt` to the key error lines for that job, at most 500 characters, copied verbatim from that job's log or annotations. Excerpts whose lines do not appear in the collected evidence are dropped, so never paraphrase or combine text from different sources.
 - Include every distinct supported mechanism in `causes`, even above ten. For main runs the publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten; pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 
@@ -474,6 +494,6 @@ Do not merge distinct mechanisms or omit observations to reduce issue count. A s
 
 ## Request effects
 
-Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments, and the application retries a main run once only for a `transient-infra` verdict. Main issue titles and public diagnostics derive from trusted context, not agent attribution. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
+Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments, and the application retries a main run up to twice only for a `transient-infra` verdict, recording history and cause issues only once the run is not retried. Main cause issue titles and bodies derive from trusted context, not agent attribution; only `summary` also appears in the main check run and step summary. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
 
 Do not call GitHub MCP/API tools, post comments, or request reruns directly. All needed evidence is already prepared; deterministic validation, history, issue updates, retries, and PR comments belong to the application.

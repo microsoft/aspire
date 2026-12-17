@@ -1,8 +1,9 @@
-﻿⚠️ **CI Failure Analysis: Possible Flaky Test(s)**
+﻿⚠️ **CI Failure Analysis: Test Failures**
 
-The CI build failed due to test failure(s) that appear unrelated to the PR changes. These may be flaky tests.
+All suspected test failure causes match previously tracked causes.
 
-**Summary**: Tests failed after a classified failure\.
+**Summary**: Tests failed after a classified failure\.\
+**Cause:** [Sample cause (#456)](https://github.com/microsoft/aspire/issues/456)
 
 <details>
 <summary><b>Failure details</b></summary>
@@ -28,7 +29,7 @@ The CI build failed due to test failure(s) that appear unrelated to the PR chang
 <details>
 <summary>Failed job (1)</summary>
 
-- **Flaky**: Classified failure
+- **Test failure**: Classified failure
   - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -36,7 +37,7 @@ The CI build failed due to test failure(s) that appear unrelated to the PR chang
 <details>
 <summary>Failed test (1)</summary>
 
-- **Flaky**: Classified test failure
+- **Test failure**: Classified test failure
   - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
@@ -44,7 +45,7 @@ The CI build failed due to test failure(s) that appear unrelated to the PR chang
 <details>
 <summary>Tracked cause (1)</summary>
 
-[` sample-cause `](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
+[Sample cause (#456)](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
 
 | Date | Build | Job | Context |
 |------|-------|-----|----|
@@ -56,9 +57,4 @@ The CI build failed due to test failure(s) that appear unrelated to the PR chang
 🤖 *This analysis is AI-generated and may be inaccurate.*
 
 </details>
-
-**Suggested actions:**
-- Search [existing issues](https://github.com/microsoft/aspire/issues?q=is%3Aissue+label%3Atest-failure) to see if this test is already known to be flaky
-
-You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
 
