@@ -808,6 +808,7 @@ internal sealed class PythonModuleBuilder
             sequence: bool | None = None
             copy_collections: bool = False
             dto_type: type | None = None
+            item_type: typing.Any = None
 
 
         _get_dto_field_types = _cache(typing.get_type_hints)
@@ -1200,10 +1201,12 @@ internal sealed class PythonModuleBuilder
             def _marshal_transport_value(self, value: typing.Any, *, copy_collections: bool = False) -> typing.Any:
                 sequence = None
                 dto_type = None
+                item_type = None
                 if isinstance(value, _TransportArgument):
                     sequence = value.sequence
                     copy_collections = copy_collections or value.copy_collections
                     dto_type = value.dto_type
+                    item_type = value.item_type
                     value = value.value
                     if dto_type is not None and isinstance(value, collections.abc.Mapping):
                         sequence = False
@@ -1224,13 +1227,16 @@ internal sealed class PythonModuleBuilder
                     field_types = _get_dto_field_types(dto_type) if dto_type is not None else {}
                     return {
                         key: self._marshal_transport_value(
-                            _as_dto_field_argument(nested_value, field_types.get(key)),
+                            _as_dto_field_argument(nested_value, field_types.get(key, item_type)),
                             copy_collections=copy_collections,
                         )
                         for key, nested_value in value.items()
                     }
                 if sequence is True or _is_sequence(value):
-                    return [self._marshal_transport_value(item, copy_collections=copy_collections) for item in value]
+                    return [
+                        self._marshal_transport_value(_as_dto_field_argument(item, item_type), copy_collections=copy_collections)
+                        for item in value
+                    ]
                 return value
 
             def _marshal_collection_item(self, value: typing.Any) -> typing.Any:
@@ -1812,10 +1818,10 @@ internal sealed class PythonModuleBuilder
 
         def _as_dto_field_argument(value: typing.Any, field_type: typing.Any) -> typing.Any:
             origin = typing.get_origin(field_type)
-            if origin is collections.abc.Sequence:
-                return _as_collection_argument(value, sequence=True)
-            if origin is collections.abc.Mapping:
-                return _as_collection_argument(value, sequence=False)
+            if origin is collections.abc.Sequence and _is_sequence(value):
+                return _TransportArgument(value, sequence=True, item_type=typing.get_args(field_type)[0])
+            if origin is collections.abc.Mapping and isinstance(value, collections.abc.Mapping):
+                return _TransportArgument(value, sequence=False, item_type=typing.get_args(field_type)[1])
             if typing.is_typeddict(field_type):
                 return _TransportArgument(value, dto_type=field_type)
             return value
@@ -1911,9 +1917,11 @@ internal sealed class PythonModuleBuilder
                 return self._handle
 
             def __enter__(self) -> DistributedApplicationBuilder:
+                # The builder wrapper can be generated without the hosting DTO exports.
+                dto_type = globals().get("CreateBuilderOptions")
                 self._handle = self._client.invoke_capability(
                     'Aspire.Hosting/createBuilder',
-                    {'argsOrOptions': _TransportArgument(self._options, copy_collections=True, dto_type=CreateBuilderOptions)}
+                    {'argsOrOptions': _TransportArgument(self._options, copy_collections=True, dto_type=dto_type)}
                 )
                 return self
 
