@@ -112,9 +112,34 @@ jobs:
           mkdir -p "${{ github.workspace }}/artifacts/bundle"
           tar -xzf "$archive" -C "${{ github.workspace }}/artifacts/bundle"
 
+      # BuildKit's `type=gha` cache backend reads these runtime values from the
+      # environment, but GitHub only exposes them to actions, not `run` steps.
+      # This mirrors build-cli-e2e-image.yml instead of adding another pinned action.
+      - name: Export GitHub Actions cache runtime
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RUNTIME_URL', 'ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL']) {
+              const value = process.env[name];
+              if (value) {
+                core.setSecret(value);
+                core.exportVariable(name, value);
+              }
+            }
+
+      # Cache only the toolchain image layers (Go, apt packages and validation scripts).
+      # The CLI bundle and NuGet packages built for this run are mounted from the
+      # workspace at `docker run` time, so they are never part of the cached image.
+      # A cache miss or export failure falls back to a normal build.
       - name: Build Go validation image
         run: |
-          docker build \
+          set -euo pipefail
+
+          docker buildx create --name polyglot-go-builder --use
+          docker buildx build \
+            --load \
+            --cache-from "type=gha,scope=polyglot-validation-go" \
+            --cache-to "type=gha,scope=polyglot-validation-go,mode=max,ignore-error=true" \
             -f .github/workflows/polyglot-validation/Dockerfile.golang \
             -t polyglot-go \
             .github/workflows/polyglot-validation/
