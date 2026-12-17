@@ -796,7 +796,24 @@ jobs:
         run: |
           node -e "const fs = require('fs'); const allow = 'pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm'; const bad = fs.readFileSync('yarn.lock', 'utf8').split(/\r?\n/).filter(l => /^\s*resolved\s+\x22/.test(l)).filter(l => !l.includes(allow)); if (bad.length) { throw new Error('extension/yarn.lock contains resolved entries outside the internal dotnet-public-npm feed. Regenerate it through the internal feed before restoring. First offender -> ' + bad[0]); }"
       - name: Validate seeded cache via yarn install
-        run: corepack yarn install --frozen-lockfile --non-interactive
+        run: |
+          # Yarn 1 does not retry feed HTTP 429 responses.
+          for attempt in 1 2 3; do
+            if corepack yarn install --frozen-lockfile --non-interactive; then
+              exit 0
+            else
+              exitCode=$?
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::corepack yarn install failed after $attempt attempts."
+              exit "$exitCode"
+            fi
+
+            delay=$((attempt * 30))
+            echo "corepack yarn install failed with exit code $exitCode. Retrying in ${delay}s (attempt $((attempt + 1)) of 3)."
+            sleep "$delay"
+          done
 
   extension_e2e_tests:
     name: Run VS Code extension E2E tests

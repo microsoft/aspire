@@ -52,6 +52,36 @@
         <target state="translated">Aspire CLI sürümü {0}</target>
         <note>{0} is the current Aspire CLI version.</note>
       </trans-unit>
+      <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
+        <source>Could not run npm while resolving {0}.</source>
+        <target state="translated">{0} çözümlenirken NPM çalıştırılamadı.</target>
+        <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmExitedDetailsFormat">
+        <source>npm exited with code {0} while resolving {1}.</source>
+        <target state="translated">{1} çözümlenirken {0} koduyla NPM'den çıkıldı.</target>
+        <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
+        <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
+        <target state="translated">NPM, {0} çözümlenirken tamamlanmamış veya aşırı büyük boyutlu çıkış döndürdü (sınır: {1} karakter).</target>
+        <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
+        <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
+        <target state="translated">npm {0} çözümlenirken geçersiz bir sürüm döndürdü; Bir sürüm satırı bekleniyordu ancak {1} alındı.</target>
+        <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmNotFoundDetails">
+        <source>npm is not installed or not found in PATH.</source>
+        <target state="translated">NPM yüklü değil veya PATH'te bulunamadı.</target>
+        <note>PATH is the environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
+        <source>Timed out after {0} seconds while resolving {1} through npm.</source>
+        <target state="translated">NPM üzerinden {1} çözümlenirken {0} saniye sonra zaman aşımına uğradı.</target>
+        <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
+      </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">
         <source>Run '{0}' to update Aspire CLI.</source>
         <target state="translated">Aspire CLI'yi güncelleştirmek için '{0}' komutunu çalıştırın.</target>

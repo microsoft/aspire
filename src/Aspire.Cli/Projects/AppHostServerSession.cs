@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Projects;
@@ -17,14 +17,14 @@ namespace Aspire.Cli.Projects;
 /// returns the task that completes with the process exit code.
 /// </summary>
 /// <remarks>
-/// The session drives the child entirely through the <see cref="IProcessExecution"/> returned by
+/// The session drives the child entirely through the <see cref="IChildProcess"/> returned by
 /// <see cref="IAppHostServerProject.RunAsync"/>. Termination is requested either by cancelling the
 /// <c>stopRequested</c> token passed to the constructor, or by calling <see cref="DisposeAsync"/>.
 /// Both routes cancel the same internal linked CTS, which the drive loop passes to
 /// <see cref="Aspire.Shared.IChildProcess.WaitForExitAsync(CancellationToken)"/>; the execution runs the
 /// shared shutdown ladder (graceful signal → bounded wait → tree-kill, or force-kill fallback)
 /// from inside that call. The session itself never spawns or kills — there is exactly one shutdown
-/// driver, and it lives in <see cref="ProcessExecution"/>.
+/// driver, and it lives in <see cref="Aspire.Shared.ChildProcess"/>.
 /// </remarks>
 internal sealed class AppHostServerSession : IAppHostServerSession
 {
@@ -50,7 +50,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
     private bool _startInvoked;
     private bool _disposed;
 
-    private IProcessExecution? _execution;
+    private IChildProcess? _execution;
     private Task? _runTask;
     private string? _socketPath;
     private OutputCollector? _output;
@@ -273,7 +273,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
     // ladder cleanly exited the process — so we read the (now-exited or killed) exit code and trip
     // the completion with it. This preserves the "WaitForExitAsync always completes with an int, never
     // surfaces OCE" contract that GuestAppHostProject and the codegen path depend on.
-    private static async Task DriveAsync(IProcessExecution execution, TaskCompletionSource<int> completion, CancellationToken stopToken)
+    private static async Task DriveAsync(IChildProcess execution, TaskCompletionSource<int> completion, CancellationToken stopToken)
     {
         try
         {

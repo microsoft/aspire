@@ -508,9 +508,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">Los parámetros no generan registros de consola. Seleccione esta opción para ver la información general de este parámetro.</target>
-        <note />
+        <source>Parameters do not produce console logs.</source>
+        <target state="translated">Los parámetros no generan registros de consola.</target>
+        <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>

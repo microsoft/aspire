@@ -357,7 +357,7 @@ internal sealed class RunCommand : BaseCommand
             // If in isolated mode and a running instance was stopped, warn the user
             if (isolated && runningInstanceResult == RunningInstanceResult.InstanceStopped)
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, RunCommandStrings.IsolatedModeRunningInstanceWarning);
+                InteractionService.DisplayWarning(RunCommandStrings.IsolatedModeRunningInstanceWarning);
             }
 
             // The completion sources are the contract between RunCommand and IAppHostProject
@@ -497,7 +497,7 @@ internal sealed class RunCommand : BaseCommand
 
                 if (dashboardUrls.DashboardHealthy is false)
                 {
-                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, RunCommandStrings.DashboardFailedToStart);
+                    InteractionService.DisplayWarning(RunCommandStrings.DashboardFailedToStart);
                 }
 
                 // Display the UX
@@ -608,40 +608,45 @@ internal sealed class RunCommand : BaseCommand
 
                     async Task ProcessResourceStatesAsync(Action<string, string> endpointWriter)
                     {
-                        var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
-                        await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
+                        try
                         {
-                            ProcessResourceState(resourceState, endpointWriter);
-                        }
-                    }
-
-                    try
-                    {
-                        if (_hostEnvironment.SupportsInteractiveOutput)
-                        {
-                            await InteractionService.DisplayLiveAsync(
-                                BuildLiveRenderable(),
-                                updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
-                                {
-                                    discoveredEndpoints.Add((resource, endpoint));
-                                    updateTarget(BuildLiveRenderable());
-                                }));
-                        }
-                        else
-                        {
-                            AppendCtrlCMessage(longestLocalizedLengthWithColon);
-
-                            var isFirstEndpoint = true;
-                            await ProcessResourceStatesAsync((resource, endpoint) =>
+                            var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
+                            await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
                             {
-                                InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
-                                isFirstEndpoint = false;
-                            });
+                                ProcessResourceState(resourceState, endpointWriter);
+                            }
+                        }
+                        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+                        {
+                            // The AppHost closed the backchannel. Either the user cancelled, or the AppHost stopped
+                            // without the CLI asking it to: on Unix `aspire stop` signals the AppHost process
+                            // directly, and the AppHost can also exit on its own. Neither is a CLI failure, so
+                            // handle it like the non-remote path and let the lifetime block below report the
+                            // AppHost's exit code instead of an unexpected error.
+                            _logger.LogDebug(ex, "AppHost backchannel closed while watching resource states.");
                         }
                     }
-                    catch (ConnectionLostException) when (cancellationToken.IsCancellationRequested)
+
+                    if (_hostEnvironment.SupportsInteractiveOutput)
                     {
-                        // Orderly shutdown
+                        await InteractionService.DisplayLiveAsync(
+                            BuildLiveRenderable(),
+                            updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
+                            {
+                                discoveredEndpoints.Add((resource, endpoint));
+                                updateTarget(BuildLiveRenderable());
+                            }));
+                    }
+                    else
+                    {
+                        AppendCtrlCMessage(longestLocalizedLengthWithColon);
+
+                        var isFirstEndpoint = true;
+                        await ProcessResourceStatesAsync((resource, endpoint) =>
+                        {
+                            InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
+                            isFirstEndpoint = false;
+                        });
                     }
                 }
 
@@ -656,7 +661,7 @@ internal sealed class RunCommand : BaseCommand
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Failed to capture logs from AppHost");
-                        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, "No longer receiving logs from AppHost.");
+                        InteractionService.DisplayWarning("No longer receiving logs from AppHost.");
                     }
                     finally
                     {
@@ -715,6 +720,15 @@ internal sealed class RunCommand : BaseCommand
             // Internal failures `return X` directly from GuestAppHostProject.RunAsync rather
             // than flowing through this catch.
             return CommandResult.Cancelled(CliExitCodes.Success);
+        }
+        catch (OperationCanceledException ex) when (
+            launcherMonitor is { LauncherExited: true } &&
+            runCts is { IsCancellationRequested: true } && ex.CancellationToken == runCts.Token)
+        {
+            // The foreground launcher disappeared before readiness. Startup still failed, but
+            // the monitor deliberately canceled the AppHost wait and already logged why.
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "canceled");
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost);
         }
         catch (ProjectLocatorException ex)
         {
@@ -1196,10 +1210,7 @@ internal sealed class RunCommand : BaseCommand
 
         grid.Columns[0].Width = longestLabelLength;
 
-        // In the extension's debug console, right-aligned labels and the surrounding padding
-        // render as visible left indentation, and the empty separator rows show up as blank
-        // lines that just push real content further down. Use a flush, single-spaced layout
-        // for the extension and keep the spaced-out look only for direct terminal output.
+        // The extension's debug console displays indentation literally, so keep its labels flush.
         IRenderable LabelMarkup(string label)
         {
             var markup = new Markup($"[bold green]{label}[/]:");
@@ -1208,10 +1219,6 @@ internal sealed class RunCommand : BaseCommand
 
         // AppHost row
         grid.AddRow(LabelMarkup(appHostLabel), new Text(appHostRelativePath));
-        if (!isExtensionHost)
-        {
-            grid.AddRow(Text.Empty, Text.Empty);
-        }
 
         if (!isExtensionHost)
         {
@@ -1234,7 +1241,6 @@ internal sealed class RunCommand : BaseCommand
                     LabelMarkup(dashboardLabel),
                     new Markup("[dim]N/A[/]"));
             }
-            grid.AddRow(Text.Empty, Text.Empty);
         }
 
         // Logs row
@@ -1243,10 +1249,6 @@ internal sealed class RunCommand : BaseCommand
         // PID row (if provided)
         if (pid.HasValue)
         {
-            if (!isExtensionHost)
-            {
-                grid.AddRow(Text.Empty, Text.Empty);
-            }
             grid.AddRow(LabelMarkup(pidLabel), new Text(pid.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
@@ -1342,7 +1344,7 @@ internal sealed class RunCommand : BaseCommand
                         if (extensionInteractionService is null &&
                             string.Equals(entry.EventName, BackchannelLogEventNames.DashboardStoppedUnexpectedly, StringComparison.Ordinal))
                         {
-                            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, entry.Message);
+                            interactionService.DisplayWarning(entry.Message);
                         }
 
                         // Preserve the previous RPC volume. Trace and Debug still arrive through the

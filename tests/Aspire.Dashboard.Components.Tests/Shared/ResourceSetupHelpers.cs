@@ -29,7 +29,7 @@ internal static class ResourceSetupHelpers
 {
     public static async Task ToggleHiddenResourcesAsync(IRenderedComponent<ResourcesLayout> component, bool show)
     {
-        if (component.FindAll(".resource-filter").Count == 0)
+        if (component.FindAll(".filter-popover-content").Count == 0)
         {
             await component.Find("#resourcePaneFilterButton").ClickAsync(new MouseEventArgs());
         }

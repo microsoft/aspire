@@ -229,6 +229,71 @@ until `OnInitialized`.
 
 The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
 
+#### Translator notes
+
+Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.
+
+Use a `<comment>` on the English `.resx` entry:
+
+```xml
+<data name="StartResource" xml:space="preserve">
+  <value>Start</value>
+  <comment>Button in a Dashboard Resources row. "Start" is an action, not a status.</comment>
+</data>
+<data name="FollowLogsHint" xml:space="preserve">
+  <value>To follow logs for {0}, run {1}.</value>
+  <comment>CLI hint after a resource starts. {0} is the resource name (for example, api). {1} is the runnable command (for example, aspire logs api --follow); keep it unchanged.</comment>
+</data>
+```
+
+If a value contains markup or formatting, such as Markdown, Spectre.Console markup, or HTML, say so in the note and identify the syntax that must stay unchanged. Keep commands, flags, fixed URLs, and other text that must not be translated out of the `.resx` value. Leave them out of the message if they aren't needed. Otherwise, pass them from code as numbered placeholders, as `{1}` does in `FollowLogsHint` above, so translators can move them within the sentence.
+
+Every build of a project under `src/` checks translator notes, locally and in CI. A neutral `.resx` string (one with a matching `*.Designer.cs`) under `src/` needs a non-empty `<comment>` that mentions each `{N}` placeholder; otherwise `dotnet build` reports `RESXNOTE001` in the build output and the IDE error list, at the entry. The check verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
+
+Strings that had no usable note when the check was added are exempt through [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt). Each entry is a resource key and a hash of its English value. The file path in each entry is informational, so moving or renaming a `.resx` file keeps its exemptions. A string is exempt whenever its key and exact English value match any entry, in any file. That means:
+
+- A new string, or a changed English value, needs a note unless the new key and value happen to match another entry.
+- Reverting a value to its baselined text, or re-adding a deleted string with its original key and text, makes it exempt again.
+- Note-only edits never fail the check, as long as the note still mentions each placeholder.
+
+Don't add entries; add a note instead. Stale entries are ignored, so you don't need to remove an entry when you add a note to that string, but you can. [#23227](https://github.com/microsoft/aspire/issues/23227) tracks adding notes to the remaining strings and removing the baseline.
+
+For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
+
+```json
+{
+  "command.restore": {
+    "message": "Restore packages",
+    "comment": ["Command Palette action that restores the AppHost's dependencies."]
+  }
+}
+```
+
+Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
+
+For extension runtime text in `extension/src/loc/strings.ts`, put the note on the call with the object form of `vscode.l10n.t`:
+
+```ts
+export const runProject = (projectName: string) => vscode.l10n.t({
+    message: 'Run {0}',
+    args: [projectName],
+    comment: 'AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost).',
+});
+```
+
+Keep the comment on one line; the note check enforces this. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment. Line breaks in a note are dropped when the translation is imported, so a comment string with a line break in it never matches its translation. Because the comment is part of the key, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
+
+PR CI checks new and changed VS Code strings for translator notes. A new `vscode.l10n.t` call, or one whose English message changed, needs a one-line `comment` that mentions every `{0}` or `{name}` placeholder, as in the example above.
+
+New or changed `extension/package.nls.json` entries need a non-empty `comment` array that mentions every `{0}` placeholder, for example `"command.restart": { "message": "Restart", "comment": ["Command Palette action."] }`. Keys used by top-level manifest fields such as `extension.description` must stay plain strings, so the check lists them without requiring a note and fails if one is converted to the object form. Formatting, key order, moved calls, and switching unchanged text to the object form don't count as changes. Editing or removing a note does, so the edited note still has to be there and mention every placeholder. From the repository root, after `yarn install` in `extension/`, run it against the merge base with your PR's target branch:
+
+```bash
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$target" HEAD)"
+```
+
+It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
+
 ### Integrations
 
 Please check the [Aspire integrations contribution guidelines](/src/Components/README.md) if you intend to make contributions to a new or existing Aspire integration.
@@ -262,7 +327,7 @@ yarn install --frozen-lockfile --non-interactive
 yarn compile
 ```
 
-Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, keep the strings localized in both `extension/package.nls.json` and `extension/src/loc/strings.ts`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
+Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, put manifest strings in `extension/package.nls.json` and runtime strings in `extension/src/loc/strings.ts`, then run `yarn run localize`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
 
 ## Trying your changes locally
 

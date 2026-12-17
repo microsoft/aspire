@@ -101,17 +101,17 @@ internal sealed class CertificateService(
                 }
                 else
                 {
-                    interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificateGenerationFailed, generateResult));
+                    interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificateGenerationFailed, generateResult));
                 }
             }
 
             if (preCheck.IsPartiallyTrusted)
             {
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, ErrorStrings.CertificatesPartiallyTrustedNonInteractive);
+                interactionService.DisplayWarning(ErrorStrings.CertificatesPartiallyTrustedNonInteractive);
             }
             else if (!preCheck.IsFullyTrusted)
             {
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, ErrorStrings.CertificatesNotTrustedNonInteractive);
+                interactionService.DisplayWarning(ErrorStrings.CertificatesNotTrustedNonInteractive);
             }
 
             if (preCheck.IsPartiallyTrusted && isLinux)
@@ -136,11 +136,11 @@ internal sealed class CertificateService(
 
         if (trustResultCode == EnsureCertificateResult.UserCancelledTrustStep)
         {
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, CertificatesCommandStrings.TrustCancelled);
+            interactionService.DisplayWarning(CertificatesCommandStrings.TrustCancelled);
         }
         else if (!CertificateHelpers.IsSuccessfulTrustResult(trustResultCode))
         {
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesMayNotBeFullyTrusted, trustResultCode));
+            interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.CertificatesMayNotBeFullyTrusted, trustResultCode));
         }
 
         var postTrustCheck = certificateToolRunner.CheckHttpCertificate(cancellationToken);

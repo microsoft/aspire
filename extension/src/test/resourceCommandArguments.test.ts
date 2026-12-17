@@ -248,6 +248,46 @@ suite('ResourceCommandArguments', () => {
         }
     });
 
+    test('focuses only the typed custom value, not an option whose value reads like its description', async () => {
+        type Item = vscode.QuickPickItem & { value: string };
+        let changeValue: (value: string) => void = () => { };
+        let accept: () => void = () => { };
+        const state = { value: '', items: [] as Item[], activeItems: [] as Item[], selectedItems: [] as Item[] };
+        const quickPick = Object.assign(state, {
+            ...createLoadingQuickPick(),
+            onDidChangeValue: (handler: (value: string) => void) => { changeValue = handler; return { dispose() { } }; },
+            onDidAccept: (handler: () => void) => { accept = handler; return { dispose() { } }; },
+            onDidHide: () => ({ dispose() { } }),
+            show: sinon.spy((): void => {
+                // An option's raw value is shown as its description, the same field the custom-value row
+                // uses for "Custom value". Typing a label that matches an option adds no custom row.
+                state.value = 'Production';
+                changeValue('Production');
+                assert.deepStrictEqual(state.activeItems, []);
+                state.value = 'Staging';
+                changeValue('Staging');
+                assert.deepStrictEqual(state.activeItems.map((item: Item) => item.value), ['Staging']);
+                state.selectedItems = [state.activeItems[0]];
+                accept();
+            }),
+        });
+        const createQuickPickStub = sinon.stub(vscode.window, 'createQuickPick').returns(quickPick as unknown as vscode.QuickPick<vscode.QuickPickItem>);
+
+        try {
+            const result = await collectResourceCommandArguments('deploy', {
+                description: null,
+                argumentInputs: [
+                    makeInput({ name: 'environment', inputType: 'Choice', allowCustomChoice: true, options: { 'Custom value': 'Production Archive', production: 'Production' } }),
+                ],
+            });
+
+            assert.deepStrictEqual(result?.args, ['--', '--environment=Staging']);
+        }
+        finally {
+            createQuickPickStub.restore();
+        }
+    });
+
     test('loads dynamic arguments before prompting', async () => {
         const warningStub = sinon.stub(vscode.window, 'showWarningMessage').resolves(undefined);
         const quickPick = createLoadingQuickPick();

@@ -411,7 +411,7 @@ internal sealed class AgentInitCommand : BaseCommand
                     aspireSkillsRegistered: false,
                     cancellationToken))
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                InteractionService.DisplayWarning(AgentCommandStrings.ConfigurationCompletedWithErrors);
                 return new(CliExitCodes.InvalidCommand, [], []);
             }
 
@@ -551,7 +551,7 @@ internal sealed class AgentInitCommand : BaseCommand
                 AspireSkillsPluginState.Inactive.Instance, cancellationToken);
             if (!await WriteAgentInstructionsForScopeAsync(aspireSkillsRegistered: false))
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                InteractionService.DisplayWarning(AgentCommandStrings.ConfigurationCompletedWithErrors);
                 return new(CliExitCodes.InvalidCommand, selectedClients, []);
             }
 
@@ -674,7 +674,7 @@ internal sealed class AgentInitCommand : BaseCommand
                         InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, AgentCommandStrings.InitCommand_InstalledPlaywrightCli);
                         break;
                     case PlaywrightInstallStatus.InstalledWithWarnings:
-                        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, message!);
+                        InteractionService.DisplayWarning(message!);
                         break;
                     case PlaywrightInstallStatus.Failed:
                         InteractionService.DisplayError(message!);
@@ -797,7 +797,7 @@ internal sealed class AgentInitCommand : BaseCommand
 
         if (hasErrors)
         {
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+            InteractionService.DisplayWarning(AgentCommandStrings.ConfigurationCompletedWithErrors);
         }
         else
         {
@@ -1350,7 +1350,7 @@ internal sealed class AgentInitCommand : BaseCommand
     }
 
     private void DisplaySkillCopiesToDelete(IReadOnlyList<string> skillDirectories, DirectoryInfo workspaceRoot)
-        => InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Join(Environment.NewLine,
+        => InteractionService.DisplayWarning(string.Join(Environment.NewLine,
         [
             $"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound.EscapeMarkup()}[/]",
             .. FormatSkillCopyFolders(skillDirectories, workspaceRoot)

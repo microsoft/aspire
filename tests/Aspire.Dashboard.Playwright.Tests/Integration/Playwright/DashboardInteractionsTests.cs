@@ -6,6 +6,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.TestUtilities;
 using Aspire.Tests.Shared.DashboardModel;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Playwright;
 using Xunit;
@@ -19,6 +20,66 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
     public DashboardInteractionsTests(InteractionsDashboardServerFixture dashboardServerFixture)
         : base(dashboardServerFixture)
     {
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task ParameterValueVisualizer_OpensWithKeyboardOrTouch(bool inGrid, bool hasTouch)
+    {
+        var baseUrl = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress();
+        await using var context = await PlaywrightFixture.CreateContextAsync(new()
+        {
+            BaseURL = baseUrl,
+            IgnoreHTTPSErrors = true,
+            HasTouch = hasTouch,
+            ViewportSize = new() { Width = hasTouch ? 390 : 1440, Height = 900 }
+        });
+        if (inGrid)
+        {
+            await context.AddCookiesAsync([new Cookie { Name = "Aspire_Dashboard_Experience", Value = "legacy", Url = baseUrl }]);
+        }
+
+        var page = await context.NewPageAsync();
+        ILocator value;
+        if (inGrid)
+        {
+            await page.GotoAsync("/legacy/resources");
+            await page.GetByRole(AriaRole.Tab, new() { Name = Resources.Layout.NavMenuParametersTab, Exact = true }).ClickAsync();
+            value = page.Locator("td").Filter(new() { HasText = "example-value" });
+        }
+        else
+        {
+            await page.GotoAsync("/resources/connection-string");
+            value = page.Locator(".parameter-value-display");
+        }
+
+        var button = value.GetByRole(AriaRole.Button, new() { Name = Resources.Dialogs.OpenInTextVisualizer });
+        await Assertions.Expect(button).ToBeAttachedAsync();
+        await button.ScrollIntoViewIfNeededAsync();
+
+        Assert.Equal(hasTouch, await page.EvaluateAsync<bool>("matchMedia('(hover: none)').matches"));
+        Assert.Equal(hasTouch, await button.EvaluateAsync<bool>("button => button.checkVisibility({ opacityProperty: true })"));
+        Assert.Equal(hasTouch, await button.EvaluateAsync<bool>("""
+            button => {
+                const { x, y, width, height } = button.getBoundingClientRect();
+                const target = button.getRootNode().elementFromPoint(x + width / 2, y + height / 2);
+                return button.contains(target);
+            }
+            """));
+        if (hasTouch)
+        {
+            await button.TapAsync();
+        }
+        else
+        {
+            await button.PressAsync("Enter");
+        }
+
+        await Assertions.Expect(page.GetByRole(AriaRole.Dialog)).ToBeVisibleAsync();
     }
 
     [Theory]
@@ -1073,7 +1134,11 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
             ModelTestHelpers.CreateResource(
                 resourceName: "connection-string",
                 resourceType: KnownResourceTypes.Parameter,
-                state: KnownResourceState.Running),
+                state: KnownResourceState.Running,
+                properties: new Dictionary<string, ResourcePropertyViewModel>
+                {
+                    [KnownProperties.Parameter.Value] = new(KnownProperties.Parameter.Value, Value.ForString("example-value"), false, null, 0, null, false)
+                }),
         ];
     }
 }

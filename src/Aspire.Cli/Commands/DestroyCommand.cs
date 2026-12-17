@@ -21,8 +21,8 @@ internal sealed class DestroyCommand : PipelineCommandBase
     private readonly Option<bool> _yesOption;
 
     public DestroyCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DestroyCommand> logger, IAnsiConsole ansiConsole,
-        TimeProvider timeProvider, CommonCommandServices services)
-        : base("destroy", DestroyCommandStrings.Description, runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, timeProvider, services)
+        CommonCommandServices services)
+        : base("destroy", DestroyCommandStrings.Description, runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, services)
     {
         TreatUnmatchedTokensAsErrors = true;
         Options.Add(s_listStepsFormatOption);

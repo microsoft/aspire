@@ -7,7 +7,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Builds and runs the analyzer from a real sparse checkout isolated from hostile parent imports.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
     [Fact]
     [RequiresTools(["git", "dotnet"])]

@@ -822,9 +822,29 @@ Prefix a path with `firefox=` or `chromium=` to apply the trust settings expecte
 
 The `certificates.nssDbPaths` setting takes precedence over the upstream `DOTNET_DEV_CERTS_NSSDB_PATHS` environment variable. When the Aspire setting has no value, the CLI preserves the upstream behavior.
 
-## Diagnostic log privacy
+## Diagnostic log policy
 
 On Unix, CLI diagnostic log files use owner-only read/write permissions (`0600`), including when an existing log file is reused. The dedicated Aspire logs directory uses owner-only access (`0700`), repairing permissions if it already exists. Newly created custom log directories also use `0700`; existing custom parent directories and Windows file permission behavior are unchanged.
+
+The dedicated Aspire logs directory is `logs` under the Aspire home directory. For script, local-hive, and PR installations, that is the installation prefix, even when `ASPIRE_HOME` is set. Otherwise it is `ASPIRE_HOME` when set, or `~/.aspire`. Automatic logs use the names `cli_<yyyyMMddTHHmmss>_<8 hex>.log` and `cli_<yyyyMMddTHHmmssfff>_detach-child_<32 hex>.log`. Retention keeps about 1,000 eligible automatic logs. When a writer closes a retained log, Aspire creates a matching completion marker under `cli/log-retention/completed` in the same Aspire home. Marked logs are immediately eligible. For unmarked logs, including legacy and crash logs, both the last-write time and any valid timestamp in the generated filename must be at least a week old. This protects a recent log if its last-write time is backdated. The one-week cutoff is a heuristic that avoids relying on process IDs, but a quiet detached session could still be active after a week without writes.
+
+Commands whose automatic logs are retained by policy run a cancellable background sweep. One-shot commands that may discard their log skip startup pruning. If no startup sweep ran and Aspire retains an automatic log or couldn't open it, Aspire runs a final sweep after closing any writer and attempting to mark the retained log complete. The final sweep has a one-second budget for starting new filesystem work; in-flight work finishes before exit. Successfully discarded one-shot logs do not trigger cleanup.
+
+A sweep examines at most 50,000 automatic logs and 50,000 completion markers, and stops early once it finds enough eligible logs to keep 1,000 and delete up to 10,000, so its cost stays bounded in very large directories. A log whose marker isn't examined is treated as unmarked for that sweep. Markers whose logs were deleted elsewhere are removed only by a sweep that examines every log. Generated names start with a UTC timestamp, so on filesystems that list files in name order, such as NTFS, the oldest logs are found and deleted first. On other filesystems, a sweep can delete a log while an older one remains, but a log is only deleted when at least 1,000 newer eligible logs were found. A sweep that runs out of time during the scan makes no deletions, and a batch of undeletable oldest logs can prevent progress. Concurrent sweeps use `cli/log-retention/prune.lock`; when another sweep holds the lock, cleanup is skipped. `aspire cache clear` performs its own cleanup, preserving the lock file and markers for logs it could not delete, as well as unrelated files in the marker directory. It also clears the unreachable AppHost socket markers under `cli/log-retention`, so the next run that reports such a socket keeps its log.
+
+Custom `--log-file` targets are not subject to automatic pruning. Neither the supplied path nor its resolved location may be at or under the Aspire home's `logs` or `cli` directories. On Windows, use a regular filesystem path, such as a drive or UNC path. Aspire opens a custom target only after successfully binding and validating that option. If a filename starts with a dash, use an inline value on the command line (such as `--log-file=--nologo`) or qualify the path (such as `--log-file ./--nologo`). Configuration and parse failures, including rejected custom log paths, use an automatic log instead. For a detached child, that log uses the parent's validated generated path.
+
+Automatic logs are kept by default. The CLI decides whether to delete a log after the command and its teardown complete successfully. Only one-shot queries opt in: `aspire ps`, `aspire describe`, `aspire ls`, `aspire --version`, and the tooling commands `aspire config info` and `aspire extension get-apphosts`. The log is kept when the command:
+
+* fails, is cancelled, or has a parse error, including unrecognized arguments
+* logs a warning, an error, or an exception
+* shows a warning or an error, including during startup
+* stops an orphaned AppHost
+* removes a stale socket left by an older AppHost version, or is the first run whose removal attempt fails
+* is the first run that cannot connect to an AppHost that may still be running (best-effort: runs that report the same AppHost at the same moment can each keep their log, and every such run keeps its log when the CLI can't record the report under the logs directory)
+* runs in `--follow` mode
+* fails while shutting down
+* is run with `--debug`, `--log-level`, `--log-file`, or `--capture-profile`
 
 Diagnostic logs can contain sensitive data, including dashboard login URLs captured from AppHost output. Review logs before sharing them.
 

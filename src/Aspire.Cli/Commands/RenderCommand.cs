@@ -573,7 +573,6 @@ internal sealed class RenderCommand : BaseCommand
         _serviceProvider.GetRequiredService<AspireSecretsStoreResolver>(),
         _serviceProvider.GetRequiredService<ILogger<RenderCommand>>(),
         _ansiConsole,
-        _serviceProvider.GetRequiredService<TimeProvider>(),
         _serviceProvider.GetRequiredService<CommonCommandServices>());
 
     private async Task<int> RenderDebugActivitiesAsync(CancellationToken cancellationToken)
@@ -824,9 +823,8 @@ internal sealed class RenderCommand : BaseCommand
         AspireSecretsStoreResolver aspireSecretsStoreResolver,
         ILogger logger,
         IAnsiConsole ansiConsole,
-        TimeProvider timeProvider,
         CommonCommandServices services)
-        : PipelineCommandBase("test-render", "Test rendering", runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, timeProvider, services)
+        : PipelineCommandBase("test-render", "Test rendering", runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, services)
     {
         protected override string OperationCompletedPrefix => "Publish";
         protected override string OperationFailedPrefix => "Publish failed";
