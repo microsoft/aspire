@@ -1,10 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Templating;
-using Aspire.TestUtilities;
 using Microsoft.DotNet.RemoteExecutor;
 
 namespace Aspire.Cli.Tests.Templating;
@@ -141,17 +141,25 @@ public class TemplateSourceConfigurationTests(ITestOutputHelper outputHelper)
         Assert.Throws<TemplateSourceConfigurationException>(() => TemplateSourceConfiguration.ValidateName(name));
 
     [Fact]
-    [UseCulture("fr-FR")]
     public void ValidateEditKeyReportsCompleteDeleteCommandForStringSource()
     {
         var settings = JsonNode.Parse("""{"templateSources":{"team":"https://example.test/templates"}}""")!.AsObject();
 
-        var exception = Assert.Throws<TemplateSourceConfigurationException>(() =>
-            TemplateSourceConfiguration.ValidateEditKey(settings, "templateSources.team.repository"));
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+            var exception = Assert.Throws<TemplateSourceConfigurationException>(() =>
+                TemplateSourceConfiguration.ValidateEditKey(settings, "templateSources.team.repository"));
 
-        const string deleteCommand = "aspire config delete templateSources.team --global";
-        var commandStart = exception.Message.IndexOf("aspire config delete", StringComparison.Ordinal);
-        Assert.True(commandStart >= 0);
-        Assert.StartsWith(deleteCommand, exception.Message[commandStart..], StringComparison.Ordinal);
+            const string deleteCommand = "aspire config delete templateSources.team --global";
+            var commandStart = exception.Message.IndexOf("aspire config delete", StringComparison.Ordinal);
+            Assert.True(commandStart >= 0);
+            Assert.StartsWith(deleteCommand, exception.Message[commandStart..], StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
     }
 }
