@@ -27,6 +27,16 @@
         <target state="translated">프로젝트를 분석하는 중...</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSdkNotFoundFormat">
+        <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
+        <target state="translated">채널 '{0}'에서 사용할 수 있는 Aspire.AppHost.Sdk 버전을 찾지 못했습니다. 선택한 채널과 이 AppHost의 NuGet 소스 및 패키지 소스 매핑을 확인하세요.</target>
+        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+      </trans-unit>
+      <trans-unit id="AppHostSdkSearchIncompleteFormat">
+        <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
+        <target state="translated">채널 '{0}'에서 Aspire.AppHost.Sdk 검색을 완료하지 못했습니다. AppHost의 NuGet 소스와 자격 증명을 확인한 후 'aspire update'를 다시 시도하세요.</target>
+        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
+      </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
         <target state="translated">NuGet.config에 이러한 변경 내용을 적용하시겠습니까?</target>
@@ -74,12 +84,12 @@
       </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
+        <target state="translated">{1} 채널에서 '{0}' Aspire CLI 파일의 다운로드가 완료되기 전에 중단되었습니다. 설치된 CLI가 변경되지 않았습니다. 네트워크 연결을 확인하고 '{2}' 다시 시도하세요.</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CliDownloadTimedOutFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
+        <target state="translated">{1} 채널에서 '{0}' Aspire CLI 파일의 다운로드 시간이 {2}초 후에 초과되었습니다. 설치된 CLI가 변경되지 않았습니다. 네트워크 연결을 확인하고 '{3}' 다시 시도하세요.</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
@@ -291,7 +301,7 @@
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <target state="translated">채널 '{1}'에서 도구 매니페스트 '{0}'에 사용할 수 있는 Aspire.Cli 버전을 찾지 못했습니다. 채널의 패키지 소스에 연결할 수 있고 Aspire.Cli가 포함되어 있는지 확인하세요. 매니페스트는 변경되지 않았습니다.</target>
         <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">

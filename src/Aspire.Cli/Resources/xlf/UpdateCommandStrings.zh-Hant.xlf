@@ -27,6 +27,16 @@
         <target state="translated">正在分析專案...</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSdkNotFoundFormat">
+        <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
+        <target state="translated">在通道 '{0}' 中找不到適用的 Aspire.AppHost.Sdk 版本。請檢查選取的通道，以及此 AppHost 的 NuGet 來源和套件來源對應。</target>
+        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+      </trans-unit>
+      <trans-unit id="AppHostSdkSearchIncompleteFormat">
+        <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
+        <target state="translated">搜尋通道 '{0}' 中的 Aspire.AppHost.Sdk 時未完成。請檢查 AppHost 的 NuGet 來源和認證，然後重試 'aspire update'。</target>
+        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
+      </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
         <target state="translated">是否將這些變更套用至 NuGet.config?</target>
@@ -74,12 +84,12 @@
       </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
+        <target state="translated">下載 Aspire CLI 檔案 '{0}' (來源為 {1} 通道) 時，在完成前中斷。未變更已安裝的 CLI。請檢查您的網路連線，然後重試 '{2}'。</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CliDownloadTimedOutFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
+        <target state="translated">下載 Aspire CLI 檔案 '{0}' (來源為 {1} 通道) 時，在 {2} 秒後逾時。未變更已安裝的 CLI。請檢查您的網路連線，然後重試 '{3}'。</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
@@ -291,7 +301,7 @@
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <target state="translated">找不到工具資訊清單 '{0}' 在 '{1}' 通道中適用的 Aspire.Cli 版本。請確認該通道的套件來源可連線，且其中包含 Aspire.Cli。未變更資訊清單。</target>
         <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">

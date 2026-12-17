@@ -1,0 +1,92 @@
+﻿{
+  "occurrence": {
+    "run_id": 123,
+    "run_url": "https://github.com/microsoft/aspire/actions/runs/123",
+    "job": "Tests",
+    "observed_at": "2026-10-21T01:00:00Z",
+    "pr_number": 0,
+    "tests": [
+      {
+        "name": "Tests.Method(token:[REDACTED]",
+        "job_id": 123,
+        "job": "Tests",
+        "error": "Trusted debugger timeout",
+        "stack_trace": "",
+        "standard_output": "",
+        "standard_error": "",
+        "result_file": "results.trx",
+        "result_format": "trx"
+      },
+      {
+        "name": "Tests.Other",
+        "job_id": 123,
+        "job": "Tests",
+        "error": "Trusted debugger timeout",
+        "stack_trace": "",
+        "standard_output": "",
+        "standard_error": "",
+        "result_file": "results.trx",
+        "result_format": "trx"
+      }
+    ]
+  },
+  "run_summary": {
+    "run_id": 123,
+    "run_attempt": 1,
+    "run_url": "https://github.com/microsoft/aspire/actions/runs/123",
+    "run_scope": "main",
+    "analyzed_at": "2026-08-31T12:00:00Z",
+    "verdict": "flaky-test",
+    "pr": null,
+    "triggering_merge_pr": null,
+    "main_context": {
+      "last_successful_main_sha": null,
+      "failed_sha": "",
+      "candidate_merge_history_state": "unavailable",
+      "candidate_merges": null
+    },
+    "failed_jobs": [
+      {
+        "name": "Tests",
+        "id": 123,
+        "conclusion": null,
+        "url": "",
+        "classification": "flaky-test",
+        "reason": "",
+        "failed_steps": []
+      }
+    ],
+    "failed_tests": [
+      {
+        "name": "Tests.Method(token:[REDACTED]",
+        "job": "Tests",
+        "error": "Trusted debugger timeout",
+        "stack_trace": "",
+        "standard_output": "",
+        "standard_error": "",
+        "classification": "flaky",
+        "reason": "Timeout",
+        "job_id": 123,
+        "result_file": "results.trx",
+        "result_format": "trx"
+      },
+      {
+        "name": "Tests.Other",
+        "job": "Tests",
+        "error": "Trusted debugger timeout",
+        "stack_trace": "",
+        "standard_output": "",
+        "standard_error": "",
+        "classification": "flaky",
+        "reason": "Timeout",
+        "job_id": 123,
+        "result_file": "results.trx",
+        "result_format": "trx"
+      }
+    ],
+    "causes": [
+      "debugger-timeout"
+    ]
+  },
+  "comment": "⚠️ **CI Failure Analysis: Test Failures**\n\nAt least one suspected test failure cause did not match a tracked cause.\n\n<details>\n<summary><b>Failure details</b></summary>\n\n<details open>\n<summary>Error message (1)</summary>\n\n- ` Tests.Method(token:[REDACTED] ` and 1 other:\n\n      Trusted debugger timeout\n\n</details>\n\n<details>\n<summary>Failed job (1)</summary>\n\n- **Test failure**\n  - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)\n\n</details>\n\n<details>\n<summary>Failed tests (2)</summary>\n\n- **Test failure**: Timeout\n  - ` Tests.Method(token:[REDACTED] ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)\n  - ` Tests.Other ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)\n\n</details>\n\n\uD83E\uDD16 *This analysis is AI-generated and may be inaccurate.*\n\n</details>\n\n"
+}

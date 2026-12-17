@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForSelectedResource">
         <source>No logs for the selected resource</source>
-        <target state="new">No logs for the selected resource</target>
+        <target state="translated">No hay registros para el recurso seleccionado</target>
         <note>Empty-state message on the Console logs page when one resource is selected and it has no console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForSelectedResources">
         <source>No logs for the selected resources</source>
-        <target state="new">No logs for the selected resources</target>
+        <target state="translated">No hay registros para los recursos seleccionados</target>
         <note>Empty-state message on the Console logs page when multiple resources are selected and none of them have console log output.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">

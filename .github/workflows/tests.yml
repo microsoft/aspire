@@ -50,7 +50,6 @@ jobs:
       run_nix_package: ${{ fromJSON(steps.select_tests.outputs.selection).run_nix_package }}
       run_cli_starter_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_cli_starter_validation }}
       run_native_dashboard_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_native_dashboard_validation }}
-      run_resx_translator_notes: ${{ fromJSON(steps.select_tests.outputs.selection).run_resx_translator_notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # This job runs PR-authored code; don't leave the checkout's GITHUB_TOKEN persisted in
@@ -258,6 +257,92 @@ jobs:
     uses: ./.github/workflows/build-packages.yml
     with:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
+
+  hardcoded_text_report:
+    name: Hardcoded text report (advisory)
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    runs-on: 8-core-ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Keep the report-mode build off the package producer and required test result.
+      - name: Compile C# for the hardcoded text report
+        id: compile_report
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          ./build.sh -restore -build -ci \
+            -p:InstallBrowsersForPlaywright=false \
+            -p:SkipTestProjects=true \
+            -p:SkipBundleDeps=true \
+            -p:SkipNativeBuild=true \
+            -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text"
+
+      - name: Report hardcoded C# text
+        continue-on-error: true
+        shell: bash
+        env:
+          COMPILE_OUTCOME: ${{ steps.compile_report.outcome }}
+        run: |
+          if [ "$COMPILE_OUTCOME" != "success" ]; then
+            echo "C# hardcoded text scan incomplete: the report-mode build did not finish successfully." >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+
+          status=0
+          ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
+            --require-build-inventory \
+            --baseline src/HardcodedTextBaseline.json \
+            --fail-on-new \
+            --write-baseline artifacts/hardcoded-text/HardcodedTextBaseline.json \
+            --summary artifacts/hardcoded-text/summary.md || status=$?
+          if [ -f artifacts/hardcoded-text/summary.md ]; then
+            cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "C# hardcoded text report exited $status. See the summary above and this step's log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Report hardcoded Dashboard text
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/hardcoded-text
+          status=0
+          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs -- \
+            --baseline src/DashboardHardcodedTextBaseline.json \
+            --fail-on-new \
+            --write-baseline artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json \
+            2>&1 | tee artifacts/hardcoded-text/dashboard.txt || status=$?
+          {
+            echo "### Hardcoded Dashboard text"
+            echo
+            if [ "$status" -eq 0 ]; then
+              tail -n 1 artifacts/hardcoded-text/dashboard.txt
+            else
+              echo "Dashboard hardcoded text report exited $status. See this step's log for findings or an incomplete scan."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload hardcoded text report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardcoded-text-report
+          path: |
+            artifacts/hardcoded-text/HardcodedTextBaseline.json
+            artifacts/hardcoded-text/DashboardHardcodedTextBaseline.json
+            artifacts/hardcoded-text/summary.md
+            artifacts/hardcoded-text/dashboard.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
   build_cli_archive_linux:
     name: Build native CLI archive (Linux)
@@ -845,29 +930,6 @@ jobs:
     if: ${{ needs.setup_for_tests.outputs.run_typescript_api_compat == 'true' }}
     uses: ./.github/workflows/typescript-api-compat.yml
 
-  resx_translator_notes:
-    name: RESX Translator Notes
-    needs: [setup_for_tests]
-    if: ${{ github.event_name == 'pull_request' && needs.setup_for_tests.outputs.run_resx_translator_notes == 'true' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check changed English RESX entries
-        shell: bash
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")
-          merge_base=$(git merge-base "$comparison_base" "$PR_HEAD_SHA")
-          ./dotnet.sh run eng/scripts/check-resx-translator-notes.cs -- --base "$merge_base" --head "$PR_HEAD_SHA"
-
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
@@ -902,7 +964,6 @@ jobs:
       native_dashboard_validation_macos_arm64,
       typescript_sdk_tests,
       typescript_api_compat,
-      resx_translator_notes,
       tests_no_nugets,
       tests_requires_nugets_linux,
       tests_requires_nugets_windows,
@@ -982,7 +1043,6 @@ jobs:
         #   non-selecting PR, or any other workflow event).
         # - native_dashboard_validation_*: these jobs run when the selector routes the change to
         #   job:native-dashboard-validation and are expected to be skipped otherwise.
-        # - resx_translator_notes: this job runs only for PRs selected for job:resx-translator-notes.
         # - extension_e2e_tests: this job only runs when the PR/push changes the VS Code extension,
         #   Aspire CLI, or the extension E2E workflow wiring.
         # - polyglot_validation: this job runs for pull requests and main branch builds; it is
@@ -1014,8 +1074,6 @@ jobs:
                   (needs.setup_for_tests.outputs.run_typescript_sdk == 'true')) ||
                  (needs.typescript_api_compat.result == 'skipped' &&
                   (needs.setup_for_tests.outputs.run_typescript_api_compat == 'true')) ||
-                 (needs.resx_translator_notes.result == 'skipped' &&
-                  needs.setup_for_tests.outputs.run_resx_translator_notes == 'true') ||
                  needs.build_cli_archive_macos_x64.result == 'skipped' ||
                  (needs.prepare_winget_installer_artifacts.result == 'skipped' && (needs.setup_for_tests.outputs.run_winget_installer == 'true')) ||
                  (needs.prepare_homebrew_installer_artifacts.result == 'skipped' && (needs.setup_for_tests.outputs.run_homebrew_installer == 'true')) ||

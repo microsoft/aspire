@@ -555,7 +555,7 @@ internal sealed class UpdateCommand : BaseCommand
                 }
             }
         }
-        catch (RepositoryToolPackageNotFoundException ex)
+        catch (ProjectUpdaterException ex) when (ex is RepositoryToolPackageNotFoundException or AppHostSdkResolutionException)
         {
             var message = Markup.Escape(ex.Message);
             _logger.LogError(ex, "{ErrorMessage}", ex.Message);

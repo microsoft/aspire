@@ -26,6 +26,12 @@
 
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
 
+  <!-- Translator notes are required for neutral RESX files under src/. Importing the check here,
+       instead of comparing each RESX path with $(RepoRoot)src, keeps it working when the checkout
+       is reached through a symlink (for example macOS /tmp -> /private/tmp), where the two paths
+       can be spelled differently. -->
+  <Import Project="$(RepositoryEngineeringDir)ResxTranslatorNotes/ResxTranslatorNotes.targets" />
+
   <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Aspire.Hosting'))
                         and
                         '$(SkipAspireIntegrationAnalyzersReference)' != 'true'">
@@ -34,6 +40,8 @@
                     ReferenceOutputAssembly="false"
                     OutputItemType="Analyzer" />
   </ItemGroup>
+
+  <Import Project="AspireHardcodedTextReport.targets" />
 
   <!-- Polyglot-compatible integration marker (opt-out).
        Every in-repo Aspire.Hosting integration that runs the export analyzer is treated as
