@@ -50,6 +50,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Use ``foo`bar``", "Usa ``foo`baz``", "code spans")]
     [InlineData("Run `aspire init`", "Ejecuta `aspire init2`", "code spans")]
     [InlineData("Run `aspire init`", "Ejecuta `aspire init --help`", "code spans")]
+    [InlineData("Run `aspire init`", "Ejecuta 'aspire init --help'", "code spans")]
+    [InlineData("Run `aspire init`", "Exécutez « aspire init -h »", "code spans")]
     [InlineData("Run \"dotnet run --property 'Version={0}'\"", "Ejecuta \"dotnet run --property 'Versión={0}'\"", "commands")]
     [InlineData("See https://example.test/docs", "Vea https://example.test/docs(new)", "URLs")]
     [InlineData("See <a href=\"{0}\">details</a>.", "Vea </a>detalles<a href=\"{0}\">.", "incorrectly nested")]
@@ -356,6 +358,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("Escaped", "{{name}} and {{{0}}}", "{{nombre}} y {{{0}}}") +
             Unit("SpectreLink", "[link=https://example.test]Docs[/]", "[link=https://example.test]Dokumentacja[/]") +
             Unit("PlainTextQuotes", "Use `-- --{0}{1}` to pass this option.", "Użyj '-- --{0}{1}', aby przekazać tę opcję.") +
+            Unit("RequotedCommand", "Run `aspire init`.", "Exécutez « aspire init ».") +
             Unit("Sentence", "See https://aka.ms/aspire. Then 'aspire ps'.", "Siehe https://aka.ms/aspire. Dann „aspire ps“.") +
             Unit("Styles", "[bold]First[/] [yellow]second[/]", "[yellow]Segundo[/] [bold]primero[/]") +
             Unit("Labels", "[Refresh](command:aspire-vscode.refresh) [redacted]", "[Odśwież](command:aspire-vscode.refresh) [ocenzurowano]") +
@@ -377,7 +380,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 19 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 20 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]

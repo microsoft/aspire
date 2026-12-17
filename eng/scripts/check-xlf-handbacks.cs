@@ -842,16 +842,19 @@ static class Tokens
         ("markup tags", new(@"(?<token></?(?:a|abbr|b|br|code|div|em|i|kbd|li|ol|p|pre|span|strong|sub|sup|u|ul)(?:\s+[\w-]+(?:=(?:""[^""]*""|'[^']*'|[^\s>]+))?)*\s*/?>)", RegexOptions.IgnoreCase)),
     ];
 
+    private const string CommandTrail = @"(?![\w-]|[ \t]+-{1,2}[A-Za-z])";
+
     // Each source match must appear verbatim in the target between the lead and trail boundaries,
     // so a changed literal (--no--all, --allow, aspire ps2, aspire.html, aspire.dev:8443) isn't
     // accepted just because the source text is a substring of it.
     public static readonly (string Kind, Regex Pattern, string Lead, string Trail)[] Verbatim =
     [
         // The content of a code span, which must survive even if the translation swaps backticks
-        // for quotes in plain-text help. A span closes at a backtick run of the same length, so
-        // ``foo`bar`` is one span. A fenced block's language line isn't part of its content.
+        // for quotes in plain-text help. Apply the command boundary to that fallback so
+        // `aspire init` doesn't match 'aspire init --help'. A span closes at a backtick run of
+        // the same length, so ``foo`bar`` is one span. A fence's language line isn't content.
         // https://spec.commonmark.org/0.31.2/#code-spans
-        ("code spans", new(@"(?<!`)(?<t>`+)(?!`)(?:[A-Za-z]*\n(?=[\s\S]*?\n\k<t>))?(?<token>(?:(?!\k<t>)[\s\S])+?)(?<!`)\k<t>(?!`)"), "(?<![A-Za-z0-9_-])", "(?![A-Za-z0-9_-])"),
+        ("code spans", new(@"(?<!`)(?<t>`+)(?!`)(?:[A-Za-z]*\n(?=[\s\S]*?\n\k<t>))?(?<token>(?:(?!\k<t>)[\s\S])+?)(?<!`)\k<t>(?!`)"), "(?<![A-Za-z0-9_-])", CommandTrail),
         ("flags", new(@"(?<![\w-])(?<token>--[A-Za-z][A-Za-z0-9_-]*)"), @"(?<![\w-])", "(?![A-Za-z0-9_-])"),
         // Sentence punctuation can follow a URL, but not when more URL text follows it. An '@'
         // continues it too: in "https://aspire.dev@other.example" the host is other.example.
@@ -860,7 +863,7 @@ static class Tokens
         // use language-specific quotes, so only the command itself is compared.
         // Don't accept the source command as a prefix when a translation adds an option inside
         // localized quotes, for example „aspire update --help“ for 'aspire update'.
-        ("commands", new("""(?<q>['"])(?<token>(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", @"(?![\w-]|[ \t]+-{1,2}[A-Za-z])"),
+        ("commands", new("""(?<q>['"])(?<token>(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", CommandTrail),
     ];
 
     public const string IncompleteLink = " (incomplete link)";
