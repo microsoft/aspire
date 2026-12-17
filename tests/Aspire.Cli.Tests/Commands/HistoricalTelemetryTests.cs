@@ -426,7 +426,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
     [InlineData("logging__loglevel__default", true)]
     [InlineData("Dashboard:Future:Setting", false)]
     [InlineData("Logging:LogLevel:Default", false)]
-    [InlineData("DOTNET_DASHBOARD_FUTURE_SETTING", false)]
+    [InlineData("dotnet_dashboard_unsecured_allow_anonymous", true)]
+    [InlineData("DOTNET_DASHBOARD_CONFIG_FILE_PATH", true)]
     [InlineData("DOTNET_RESOURCE_SERVICE_FUTURE_SETTING", false)]
     [InlineData("DOTNET_ROOT", false)]
     [InlineData("PATH", false)]
@@ -526,6 +527,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
                 [DashboardConfigNames.DashboardOtlpCorsAllowedOriginsKeyName.EnvVarName] = "https://example.com",
                 [DashboardConfigNames.DashboardConfigFilePathName.EnvVarName] = inheritedConfigPath,
                 [DashboardConfigNames.DashboardFileConfigDirectoryName.EnvVarName] = inheritedConfigPath,
+                [DashboardConfigNames.Legacy.DashboardConfigFilePathName.EnvVarName] = inheritedConfigPath,
+                [DashboardConfigNames.Legacy.DashboardUnsecuredAllowAnonymousName.EnvVarName] = "true",
                 [DashboardConfigNames.DashboardApiDisabledName.EnvVarName] = "true",
                 [DashboardConfigNames.DashboardFrontendAuthModeName.EnvVarName] = "Unsecured",
                 ["Logging__Console__LogLevel__Default"] = "None",
@@ -564,6 +567,13 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         {
             Assert.Equal("reader-smoke", session.RunId);
             Assert.Null(session.DisplayUrl);
+            foreach (var apiKey in new[] { null, "incorrect-key" })
+            {
+                using var unauthorizedClient = TelemetryCommandHelpers.CreateApiClient(httpFactory, apiKey);
+                using var unauthorizedResponse = await unauthorizedClient.GetAsync(
+                    session.BaseUrl + "/api/telemetry/runs", TestContext.Current.CancellationToken).DefaultTimeout();
+                Assert.Equal(HttpStatusCode.Unauthorized, unauthorizedResponse.StatusCode);
+            }
             using var client = TelemetryCommandHelpers.CreateApiClient(httpFactory, session.ApiToken, session.RunId);
             var console = await ConsoleLogSnapshotHelper.QueryAsync(client, session.BaseUrl, null, null, 1, false, fromStart: false, CancellationToken.None);
             Assert.Empty(console.Logs);
