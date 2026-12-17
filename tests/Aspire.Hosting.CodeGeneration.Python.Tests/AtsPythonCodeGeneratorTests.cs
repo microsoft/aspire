@@ -585,6 +585,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("hybrid_sequence")]
     [InlineData("hybrid_mapping")]
     [InlineData("collection_of_callable_dtos")]
+    [InlineData("collection_of_dtos_with_remote_lists")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
@@ -613,6 +614,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("hybrid_sequence")]
     [InlineData("hybrid_mapping")]
     [InlineData("collection_of_callable_dtos")]
+    [InlineData("collection_of_dtos_with_remote_lists")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
@@ -765,6 +767,18 @@ public class AtsPythonCodeGeneratorTests
                     "name": "environment",
                     "choices": [{"value": "dev", "label": "Development"}],
                 })], calls
+            elif scenario == "collection_of_dtos_with_remote_lists":
+                tags_handle = aspire_app.Handle(json.loads(registered_list))
+                dto = {"id": "test", "tags": aspire_app.AspireList(tags_handle, client)}
+                client.invoke_capability("Tests/sendNestedOptions", {
+                    "options": aspire_app._as_collection_argument(
+                        [dto], sequence=True, item_type=aspire_app.TestNestedDto,
+                    ),
+                })
+                assert calls == [
+                    ("Aspire.Hosting/List.toArray", {"list": tags_handle.to_json()}),
+                    ("Tests/sendNestedOptions", {"options": [{"id": "test", "tags": items}]}),
+                ], calls
             elif scenario == "binary_values":
                 client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})
                 assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls

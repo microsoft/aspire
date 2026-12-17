@@ -1824,7 +1824,7 @@ internal sealed class PythonModuleBuilder
             if origin is collections.abc.Mapping and isinstance(value, collections.abc.Mapping):
                 return _TransportArgument(value, sequence=False, item_type=typing.get_args(field_type)[1])
             if typing.is_typeddict(field_type):
-                return _TransportArgument(value, dto_type=field_type)
+                return _TransportArgument(value, copy_collections=True, dto_type=field_type)
             return value
 
 
