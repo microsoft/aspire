@@ -2709,13 +2709,16 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     {
         var activities = new List<Activity>();
         using var listener = ActivityListenerHelper.Create(ProfilingTelemetry.ActivitySource, onActivityStopped: activities.Add);
+        using var dataDirectory = new FileSystemService(new ConfigurationBuilder().Build(), new TemporaryStorage()).TempDirectory.CreateTempSubdirectory("dashboard-data");
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false,
             outputHelper,
             $"{KnownAspNetCoreConfigNames.Urls}=http://localhost",
             $"{KnownConfigNames.DashboardOtlpGrpcEndpointUrl}=http://localhost",
             $"{KnownConfigNames.DashboardUnsecuredAllowAnonymous}=true",
-            $"{KnownConfigNames.ProfilingEnabled}=true");
+            $"{KnownConfigNames.ProfilingEnabled}=true",
+            $"{DashboardConfigNames.DashboardRunIdName.EnvVarName}=test-run",
+            $"{DashboardConfigNames.DashboardDataDirectoryName.EnvVarName}={dataDirectory.Path}");
 
         using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(default).DefaultTimeout();
@@ -2733,13 +2736,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
         }).DefaultTimeout();
 
-        var runState = app.Services.GetRequiredService<DashboardRunState>();
-        Assert.True(runState.TryReadPublication(new DashboardLogMessage
-        {
-            Category = DashboardRunHistory.PublicationLogCategory,
-            EventId = DashboardRunHistory.PublicationLogEventId,
-            State = new JsonObject { ["runId"] = "test-run", ["dataDirectory"] = builder.AppHostDirectory }
-        }));
+        app.Services.GetRequiredService<DashboardRunState>().ReserveRun();
 
         var target = new AuxiliaryBackchannelRpcTarget(
             NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,

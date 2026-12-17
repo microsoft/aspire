@@ -22,6 +22,7 @@ internal static class DashboardConfigNames
     public static readonly ConfigName DashboardDataDirectoryName = new("Dashboard:Data:Directory", "ASPIRE_DASHBOARD_DATA_DIRECTORY");
     public static readonly ConfigName DashboardPersistenceModeName = new("Dashboard:Data:PersistenceMode", "ASPIRE_DASHBOARD_PERSISTENCE_MODE");
     public static readonly ConfigName DashboardRunIdName = new("Dashboard:Run:RunId", "DASHBOARD__RUN__RUNID");
+    public static readonly ConfigName DashboardRunReservedByHostName = new("Dashboard:Run:ReservedByHost", "DASHBOARD__RUN__RESERVEDBYHOST");
     public static readonly ConfigName DashboardRunMetadataName = new("Dashboard:Run:Metadata", "DASHBOARD__RUN__METADATA");
     public static readonly ConfigName DashboardAppHostPathName = new("Dashboard:Run:Metadata:appHostPath", "DASHBOARD__RUN__METADATA__appHostPath");
     public static readonly ConfigName DashboardGitCommitName = new("Dashboard:Run:Metadata:gitCommit", "DASHBOARD__RUN__METADATA__gitCommit");

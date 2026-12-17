@@ -33,6 +33,12 @@ public sealed class DashboardOptions
 public sealed class DashboardRunOptions
 {
     public string? RunId { get; set; }
+
+    /// <summary>
+    /// Whether the launching AppHost has reserved <see cref="RunId"/> and holds its run lock. The Dashboard then
+    /// opens the reserved run directory instead of reserving the ID itself.
+    /// </summary>
+    public bool ReservedByHost { get; set; }
     public Dictionary<string, string> Metadata { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 

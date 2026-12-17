@@ -5,9 +5,7 @@ using System.Text.Json;
 using Aspire.Dashboard.Configuration;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using VerifyXunit;
 using Xunit;
@@ -40,6 +38,17 @@ public sealed class DashboardRunHistoryTests(ITestOutputHelper output)
     [InlineData("lpt9")]
     [InlineData("COM10")]
     public void ValidIdsAreAccepted(string id) => DashboardRunHistory.ValidateRunId(id);
+
+    [Fact]
+    public void DashboardOutputDeclaresHostReservedRun()
+    {
+        // AppHosts read the capabilities file next to the Dashboard executable before reserving a run for it.
+        var dashboardDirectory = Path.GetDirectoryName(typeof(DashboardWebApplication).Assembly.Location)!;
+
+        var capabilities = DashboardCapabilities.Read(dashboardDirectory);
+
+        Assert.Contains(DashboardCapabilities.HostReservedRun, capabilities);
+    }
 
     [Fact]
     public void IdLengthAndCaseInsensitiveLockIdentity()
@@ -79,37 +88,6 @@ public sealed class DashboardRunHistoryTests(ITestOutputHelper output)
         var missing = Path.Combine(workspace.Path, "missing");
         Assert.Empty(DashboardRunHistory.ReadRuns(missing, null));
         Assert.False(Directory.Exists(missing));
-    }
-
-    [Fact]
-    public void PublishRun_LogsStructuredIdentityOnceAfterPublishingMetadata()
-    {
-        using var workspace = TemporaryWorkspace.Create(output);
-        var sink = new TestSink();
-        using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(new TestLoggerProvider(sink)));
-        var options = Options.Create(new DashboardOptions { Data = new() { Directory = workspace.Path, PersistenceMode = DashboardPersistenceMode.Run } });
-        options.Value.Run.RunId = "published-run";
-        sink.MessageLogged += log =>
-        {
-            Assert.Equal("published-run", DashboardRunHistory.ReadRun(workspace.Path, "published-run", null)!.RunId);
-        };
-        using var store = new DashboardRunStore(options, loggerFactory.CreateLogger<DashboardRunStore>(), TimeProvider.System, new Aspire.Shared.TemporaryStorage());
-
-        store.PublishRun();
-        store.PublishRun();
-
-        var log = Assert.Single(sink.Writes);
-        Assert.Equal(DashboardRunHistory.PublicationLogCategory, log.LoggerName);
-        Assert.Equal(DashboardRunHistory.PublicationLogEventId, log.EventId.Id);
-        Assert.Equal(nameof(DashboardRunStore.PublishRun), log.EventId.Name);
-        Assert.Equal(LogLevel.Information, log.LogLevel);
-        var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.State);
-        Assert.Equal(new Dictionary<string, object?>
-        {
-            ["runId"] = "published-run",
-            ["dataDirectory"] = workspace.Path,
-            ["{OriginalFormat}"] = "Dashboard run published: {runId}. Data directory: {dataDirectory}."
-        }, state.ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
     [Fact]
@@ -162,6 +140,90 @@ public sealed class DashboardRunHistoryTests(ITestOutputHelper output)
         Assert.Equal(workspace.Path, error.DataDirectory);
         Assert.Empty(Directory.EnumerateDirectories(Path.Combine(workspace.Path, "runs")));
     }
+
+    [Fact]
+    public async Task HostReservedRun_OpensRunLockedByHostAndResumesAfterRestart()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var hostReservation = DashboardRunHistory.ReserveRun(workspace.Path, "reserved");
+        var runDirectory = Path.Combine(workspace.Path, "runs", "reserved");
+        var options = CreateHostReservedOptions(workspace.Path, "reserved");
+        DashboardRunMetadata firstMetadata;
+
+        using (var store = CreateStore(options))
+        {
+            Assert.Equal(runDirectory, store.CurrentWorkingDirectory);
+            using var database = new DashboardSqliteDatabase(store.DatabasePath);
+            await database.InitializeSchemaAsync(cancellationToken: CancellationToken.None);
+            store.PublishRun();
+            firstMetadata = DashboardRunHistory.ReadMetadata(runDirectory)!;
+        }
+
+        Assert.True(Directory.Exists(runDirectory));
+        using var restarted = CreateStore(options);
+        restarted.PublishRun();
+
+        var metadata = DashboardRunHistory.ReadMetadata(runDirectory)!;
+        Assert.Equal("reserved", metadata.RunId);
+        Assert.Equal(firstMetadata.StartedAtUtc, metadata.StartedAtUtc);
+        Assert.Null(metadata.EndedAtUtc);
+        Assert.True(DashboardSqliteDatabase.IsCompatible(restarted.DatabasePath));
+    }
+
+    [Fact]
+    public void HostReservedRun_UnpublishedRunStartsFromEmptyDatabase()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var hostReservation = DashboardRunHistory.ReserveRun(workspace.Path, "reserved");
+        var databasePath = Path.Combine(workspace.Path, "runs", "reserved", DashboardRunStore.DatabaseFileName);
+        File.WriteAllText(databasePath, "partial");
+
+        using var store = CreateStore(CreateHostReservedOptions(workspace.Path, "reserved"));
+
+        Assert.Equal(databasePath, store.DatabasePath);
+        Assert.False(File.Exists(databasePath));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("RESERVED")]
+    public void HostReservedRun_RequiresDirectoryReservedWithExactId(string? reservedDirectoryName)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        if (reservedDirectoryName is not null)
+        {
+            Directory.CreateDirectory(Path.Combine(workspace.Path, "runs", reservedDirectoryName));
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateStore(CreateHostReservedOptions(workspace.Path, "reserved")));
+
+        Assert.Equal($"Dashboard run 'reserved' has not been reserved in '{workspace.Path}'.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(null, DashboardPersistenceMode.Run)]
+    [InlineData("reserved", DashboardPersistenceMode.Resume)]
+    public void HostReservedRun_RequiresRunIdAndRunPersistence(string? runId, DashboardPersistenceMode persistenceMode)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var options = CreateHostReservedOptions(workspace.Path, runId);
+        options.Value.Data.PersistenceMode = persistenceMode;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CreateStore(options));
+
+        Assert.Equal("A Dashboard run reserved by its host requires a run ID and Run persistence.", exception.Message);
+    }
+
+    private static IOptions<DashboardOptions> CreateHostReservedOptions(string dataDirectory, string? runId)
+    {
+        var options = Options.Create(new DashboardOptions { Data = new() { Directory = dataDirectory, PersistenceMode = DashboardPersistenceMode.Run } });
+        options.Value.Run.RunId = runId;
+        options.Value.Run.ReservedByHost = true;
+        return options;
+    }
+
+    private static DashboardRunStore CreateStore(IOptions<DashboardOptions> options) =>
+        new(options, NullLogger<DashboardRunStore>.Instance, TimeProvider.System, new Aspire.Shared.TemporaryStorage());
 
     [Fact]
     public void ResumeRejectsActiveAndMissingRuns()

@@ -31,25 +31,6 @@ internal static class DashboardUrlsHelper
         ILogger logger,
         CancellationToken cancellationToken = default)
     {
-        var runState = serviceProvider.GetService<DashboardRunState>();
-        if (runState?.RequestedRunId is not null)
-        {
-            try
-            {
-                await runState.WaitForPublicationAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (DashboardRunStartupException)
-            {
-                return new DashboardConnectionInfo
-                {
-                    IsHealthy = false,
-                    DataDirectory = runState.ReportedDataDirectory,
-                    RunErrorCode = runState.ErrorCode,
-                    RunErrorMessage = runState.ErrorMessage
-                };
-            }
-        }
-
         // Check whether the dashboard resource is registered at all. If it isn't (e.g. the user
         // called DisableDashboard()), return immediately rather than waiting forever for a resource
         // event that will never arrive.
@@ -61,6 +42,27 @@ internal static class DashboardUrlsHelper
         {
             logger.LogDebug("Dashboard resource is not present in the app model. Returning unavailable state.");
             return DashboardConnectionInfo.Unhealthy;
+        }
+
+        // The run is reserved before the Dashboard starts. A failed reservation stops startup, so report
+        // it instead of waiting for a Dashboard that will never become healthy.
+        var runState = serviceProvider.GetService<DashboardRunState>();
+        if (runState is not null)
+        {
+            try
+            {
+                await runState.WaitForReservationAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DashboardRunStartupException)
+            {
+                return new DashboardConnectionInfo
+                {
+                    IsHealthy = false,
+                    DataDirectory = runState.DataDirectory,
+                    RunErrorCode = runState.ErrorCode,
+                    RunErrorMessage = runState.ErrorMessage
+                };
+            }
         }
 
         var profilingTelemetry = serviceProvider.GetRequiredService<ProfilingTelemetry>();
@@ -157,23 +159,6 @@ internal static class DashboardUrlsHelper
 
             activity.SetDashboardHealthy(true);
             activity.SetDashboardUrlSource(apiBaseUrlSource);
-
-            if (runState is not null)
-            {
-                try
-                {
-                    if (runState.PersistenceMode.Equals("Run", StringComparison.OrdinalIgnoreCase))
-                    {
-                        await runState.WaitForPublicationAsync(cancellationToken).ConfigureAwait(false);
-                    }
-                }
-                catch (DashboardRunStartupException ex) when (runState.RequestedRunId is null)
-                {
-                    // Older/unhealthy Dashboards must not break ordinary live launches just because
-                    // they cannot report a retained run identity.
-                    logger.LogWarning(ex, "The Dashboard run identity is unavailable.");
-                }
-            }
 
             return new DashboardConnectionInfo
             {

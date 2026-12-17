@@ -72,6 +72,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
 
     private DcpInfo? _dcpInfo;
     private int _stopped;
+    private DashboardRunState? _dashboardRunState;
 
     public DcpExecutor(ILogger<DcpExecutor> logger,
                        ILogger<DistributedApplication> distributedApplicationLogger,
@@ -126,6 +127,23 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
     public async Task RunApplicationAsync(CancellationToken ct = default)
     {
         using var activity = ProfilingTelemetry.StartDcpRunApplication(_configuration, _model.Resources.Count);
+
+        if (_executionContext.Services.GetService<DashboardRunState>() is { } runState &&
+            _model.Resources.Any(r => string.Equals(r.Name, KnownResourceNames.AspireDashboard, StringComparisons.ResourceName)))
+        {
+            // Reserve the Dashboard run before creating any DCP object, so a duplicate run ID fails
+            // startup without starting application resources. The Dashboard adopts the reservation.
+            try
+            {
+                runState.ReserveRun();
+                _dashboardRunState = runState;
+            }
+            catch (DashboardRunStartupException ex)
+            {
+                _containerNetworkEndpointContextSource.TrySetException(ex);
+                throw;
+            }
+        }
 
         // Container runtime details are only needed when the model has containers.
         _dcpInfo = _model.Resources.Any(r => r.IsContainer())
@@ -266,47 +284,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                 _shutdownCancellation.Token);
             _containerNetworkEndpointContextSource.SetResult(endpointContext);
 
-            var runState = _executionContext.Services.GetService<DashboardRunState>();
-            if (runState?.RequestedRunId is not null)
-            {
-                await createWorkloadEndpoints.ConfigureAwait(false);
-
-                // Named runs must be atomically reserved and published by the Dashboard before any
-                // application workload starts. A resource-level wait only degrades resource state on
-                // failure; this gate deliberately propagates the typed error to AppHost startup.
-                var dashboardExecutables = executables.Where(e => string.Equals(e.ModelResource.Name, KnownResourceNames.AspireDashboard, StringComparisons.ResourceName)).ToArray();
-                await CreateRenderedResourcesAsync(_executableCreator, dashboardExecutables, endpointContext, ct).ConfigureAwait(false);
-                using var dashboardExitCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                async Task<int?> WatchDashboardExitAsync()
-                {
-                    var exitedDashboards = await WaitForStateAsync(dashboardExecutables.Select(e => e.DcpResource),
-                        // DCP can publish a terminal state before its exit code. Wait for the
-                        // code rather than losing a typed duplicate failure to an unknown exit.
-                        e => e.Status?.State == ExecutableState.FailedToStart || e.Status?.ExitCode is not null ? e.Status?.State : null,
-                        [ExecutableState.Finished, ExecutableState.Terminated, ExecutableState.FailedToStart],
-                        TimeSpan.FromMinutes(1), dashboardExitCancellation.Token).ConfigureAwait(false);
-                    return exitedDashboards.Select(e => e.Status?.ExitCode).FirstOrDefault(code => code is not null);
-                }
-                var dashboardExited = WatchDashboardExitAsync();
-                runState.DashboardExited = dashboardExited;
-                try
-                {
-                    await runState.WaitForPublicationAsync(ct).ConfigureAwait(false);
-                }
-                finally
-                {
-                    dashboardExitCancellation.Cancel();
-                    try
-                    {
-                        await dashboardExited.ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (dashboardExitCancellation.IsCancellationRequested)
-                    {
-                    }
-                }
-                executables = executables.Except(dashboardExecutables).ToArray();
-            }
-
             var createExecutables = Task.Run(async () =>
             {
                 await createWorkloadEndpoints.ConfigureAwait(false);
@@ -395,6 +372,13 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Application orchestrator could not be stopped programmatically.");
+        }
+        finally
+        {
+            // Release the Dashboard run reservation here rather than relying on service provider disposal:
+            // AppHosts commonly call builder.Build().Run() without disposing the application, which would
+            // leave an unpublished run directory behind and keep its ID reserved.
+            _dashboardRunState?.Dispose();
         }
 
         return resourcesCleanedUp;

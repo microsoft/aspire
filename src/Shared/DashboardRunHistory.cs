@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,13 +11,12 @@ namespace Aspire.Shared;
 internal static class DashboardRunHistory
 {
     internal const int SchemaVersion = 31;
-    internal const string PublicationLogCategory = "Aspire.Dashboard.Data.DashboardRunStore";
-    internal const int PublicationLogEventId = 1;
     internal const string AppHostPathMetadataKey = "appHostPath";
     internal const string GitCommitMetadataKey = "gitCommit";
     internal const string GitIsDirtyMetadataKey = "gitIsDirty";
     internal const string GitRepositoryMetadataKey = "gitRepository";
     internal const string GitBranchMetadataKey = "gitBranch";
+    internal const int MaxRunIdAttempts = 1000;
     internal static DashboardRunHistoryJsonContext MetadataJson { get; } = new(new JsonSerializerOptions
     {
         WriteIndented = true,
@@ -63,6 +63,114 @@ internal static class DashboardRunHistory
     }
 
     internal static bool IsLockContention(IOException ex) => (ex.HResult & 0xffff) is 32 or 33 or 11;
+
+    /// <summary>
+    /// Reserves a requested run ID by creating its run directory while holding the run's lock.
+    /// </summary>
+    /// <remarks>
+    /// Run creation, historical leases and pruning all use the lock from <see cref="GetRunLockPath"/>, so holding it
+    /// keeps the run from being opened or pruned by another Dashboard. History lookups match run IDs case-insensitively,
+    /// so a directory that differs only by case is also a collision.
+    /// </remarks>
+    /// <returns>The run lock. The caller holds it for as long as the run is in use.</returns>
+    /// <exception cref="DashboardRunIdAlreadyExistsException">The run lock is held, or a run with the same ID exists.</exception>
+    public static FileLock ReserveRun(string dataDirectory, string runId)
+    {
+        ValidateRunId(runId);
+        var runsDirectory = GetRunsDirectory(dataDirectory);
+        DirectoryHelper.CreateWithOwnerOnlyPermissions(runsDirectory);
+        var runDirectory = Path.Combine(runsDirectory, runId);
+        FileLock runLock;
+        try
+        {
+            runLock = FileLock.Acquire(GetRunLockPath(runDirectory));
+        }
+        catch (IOException ex) when (IsLockContention(ex))
+        {
+            throw new DashboardRunIdAlreadyExistsException(runId, dataDirectory, ex);
+        }
+
+        try
+        {
+            if (FindRunDirectory(dataDirectory, runId) is not null)
+            {
+                throw new DashboardRunIdAlreadyExistsException(runId, dataDirectory);
+            }
+
+            Directory.CreateDirectory(runDirectory);
+            return runLock;
+        }
+        catch
+        {
+            runLock.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Generates a run ID from <paramref name="startedAt"/> and reserves it like <see cref="ReserveRun"/>.
+    /// </summary>
+    /// <remarks>
+    /// Runs started in the same millisecond, such as AppHosts started together, resolve the same ID. On a collision
+    /// the start time advances by one millisecond, which keeps the ID format and the chronological ordinal ordering
+    /// used by pruning.
+    /// </remarks>
+    /// <returns>The run lock. The caller holds it for as long as the run is in use.</returns>
+    public static FileLock ReserveNewRun(string dataDirectory, ref DateTimeOffset startedAt, out string runId)
+    {
+        var runsDirectory = GetRunsDirectory(dataDirectory);
+        DirectoryHelper.CreateWithOwnerOnlyPermissions(runsDirectory);
+        Exception? lastLockException = null;
+        for (var attempt = 1; ; attempt++)
+        {
+            runId = FormatRunId(startedAt);
+            var runDirectory = Path.Combine(runsDirectory, runId);
+            FileLock? runLock = null;
+            try
+            {
+                runLock = FileLock.Acquire(GetRunLockPath(runDirectory));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Usually another process holds the lock, but this can also be a disk or permission error.
+                lastLockException = exception;
+            }
+
+            if (runLock is not null)
+            {
+                if (FindRunDirectory(dataDirectory, runId) is null)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(runDirectory);
+                        return runLock;
+                    }
+                    catch
+                    {
+                        runLock.Dispose();
+                        throw;
+                    }
+                }
+
+                runLock.Dispose();
+            }
+
+            if (attempt >= MaxRunIdAttempts)
+            {
+                throw new InvalidOperationException(
+                    $"Could not allocate a dashboard run in '{runsDirectory}' after {MaxRunIdAttempts} attempts. Each candidate run ID was locked by another dashboard process, already existed, or its lock could not be acquired. Last candidate: '{runId}'.",
+                    lastLockException);
+            }
+
+            startedAt = startedAt.AddMilliseconds(1);
+        }
+    }
+
+    // Format invariantly. This value is a durable directory name and the ordinal sort key used by
+    // pruning, so a non-Gregorian current culture (th-TH, ar-SA) would produce IDs that sort
+    // against previous runs incorrectly and let retention delete newer runs.
+    internal static string FormatRunId(DateTimeOffset startedAt) =>
+        startedAt.ToUniversalTime().ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
 
     public static IReadOnlyList<DashboardRunInfo> ReadRuns(string? directory, string? appHostPath, Func<string, string>? resolveAppHostPath = null)
     {
@@ -240,9 +348,6 @@ internal sealed record DashboardRunInfo(
     public Dictionary<string, string> Metadata { get; init; } = new(Metadata, StringComparer.OrdinalIgnoreCase);
 }
 
-/// <summary>Structured state for successful Dashboard run-publication log events.</summary>
-internal sealed record DashboardRunPublication(string? RunId, string? DataDirectory);
-
 /// <summary>A requested run identity already belongs to another execution.</summary>
 internal sealed class DashboardRunIdAlreadyExistsException(string runId, string dataDirectory, Exception? innerException = null)
     : InvalidOperationException($"Run ID '{runId}' already exists or is reserved in Dashboard data directory '{dataDirectory}'. Choose another run ID or omit it to generate a new ID.", innerException)
@@ -254,5 +359,4 @@ internal sealed class DashboardRunIdAlreadyExistsException(string runId, string 
 [JsonSerializable(typeof(DashboardRunMetadata))]
 [JsonSerializable(typeof(DashboardRunInfo))]
 [JsonSerializable(typeof(DashboardRunInfo[]))]
-[JsonSerializable(typeof(DashboardRunPublication))]
 internal sealed partial class DashboardRunHistoryJsonContext : JsonSerializerContext;

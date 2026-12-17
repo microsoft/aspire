@@ -206,6 +206,7 @@
     <Compile Include="$(SharedDir)CircularBuffer.cs" Link="Otlp\Storage\CircularBuffer.cs" />
     <Compile Include="$(SharedDir)DashboardConfigNames.cs" Link="Utils\DashboardConfigNames.cs" />
     <Compile Include="$(SharedDir)DashboardRunHistory.cs" Link="Data\DashboardRunHistory.cs" />
+    <Compile Include="$(SharedDir)DashboardCapabilities.cs" Link="Utils\DashboardCapabilities.cs" />
     <Compile Include="$(SharedDir)DashboardExitCodes.cs" Link="Utils\DashboardExitCodes.cs" />
     <Compile Include="$(SharedDir)DurationFormatter.cs" Link="Utils\DurationFormatter.cs" />
     <Compile Include="$(SharedDir)TokenGenerator.cs" Link="Utils\TokenGenerator.cs" />
@@ -240,6 +241,8 @@
 
   <ItemGroup>
     <Content Update="package.json;package-lock.json" CopyToPublishDirectory="Never" />
+    <!-- AppHosts read this file next to the Dashboard executable to check what the Dashboard supports. See DashboardCapabilities. -->
+    <Content Update="aspire-dashboard.capabilities.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="wwwroot\js\README.md" />
     <None Include="wwwroot\js\README.md" />
   </ItemGroup>

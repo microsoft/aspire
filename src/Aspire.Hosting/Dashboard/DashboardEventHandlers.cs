@@ -67,7 +67,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         }
         else
         {
-            AddDashboardResource(@event.Model);
+            AddDashboardResource(@event.Model, @event.Services);
         }
 
         // Stop watching logs from the dashboard when the app host is stopping. Part of the app host shutdown is tearing down the dashboard service.
@@ -115,7 +115,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         return originalRuntimeConfig;
     }
 
-    private void AddDashboardResource(DistributedApplicationModel model)
+    private void AddDashboardResource(DistributedApplicationModel model, IServiceProvider services)
     {
         if (dashboardOptions.Value.DashboardPath is not { } dashboardPath)
         {
@@ -124,6 +124,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
 
         var fullyQualifiedDashboardPath = Path.GetFullPath(dashboardPath);
         var dashboardWorkingDirectory = Path.GetDirectoryName(fullyQualifiedDashboardPath);
+
+        // The run is reserved before the Dashboard starts, so check now that this Dashboard can open it.
+        services.GetService<DashboardRunState>()?.SetDashboardPath(fullyQualifiedDashboardPath);
 
         ExecutableResource dashboardResource;
 
@@ -543,13 +546,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         // Enable dashboard API
         context.EnvironmentVariables[DashboardConfigNames.DashboardAspireApiEnabledName.EnvVarName] = "true";
 
-        // Parse Dashboard logs and relay them through the AppHost's ILogger.
+        // Change the dashboard formatter to use JSON so we can parse the logs and render them in the
+        // via the ILogger.
         context.EnvironmentVariables["LOGGING__CONSOLE__FORMATTERNAME"] = "json";
-        // Publication is a startup handshake. Keep it enabled on a single stdout line even
-        // when inherited logging settings suppress logs, indent JSON, or redirect it to stderr.
-        context.EnvironmentVariables[$"LOGGING__CONSOLE__LOGLEVEL__{DashboardRunHistory.PublicationLogCategory}"] = "Information";
-        context.EnvironmentVariables["LOGGING__CONSOLE__FORMATTEROPTIONS__JSONWRITEROPTIONS__INDENTED"] = "false";
-        context.EnvironmentVariables["LOGGING__CONSOLE__LOGTOSTANDARDERRORTHRESHOLD"] = "None";
 
         // Details for contacting AspireServer in an IDE debug session.
         if (configuration["DEBUG_SESSION_PORT"] is { Length: > 0 } sessionPort)
@@ -797,8 +796,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
                 // TODO: In the future when resources can restart, we should handle purging the taskCache.
                 if (!dashboardResourceTasks.ContainsKey(notification.ResourceId))
                 {
-                    dashboardResourceTasks[notification.ResourceId] = WatchResourceLogsAsync(notification.ResourceId, loggerCache, defaultDashboardLogger, resourceLoggerService, loggerFactory,
-                        executionContext.Services.GetService<DashboardRunState>(), cancellationToken);
+                    dashboardResourceTasks[notification.ResourceId] = WatchResourceLogsAsync(notification.ResourceId, loggerCache, defaultDashboardLogger, resourceLoggerService, loggerFactory, cancellationToken);
                 }
 
                 ReportUnexpectedDashboardExit(notification, runningDashboardResourceIds, cancellationToken);
@@ -853,7 +851,6 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
                                                      ILogger defaultDashboardLogger,
                                                      ResourceLoggerService resourceLoggerService,
                                                      ILoggerFactory loggerFactory,
-                                                     DashboardRunState? runState,
                                                      CancellationToken cancellationToken)
     {
         try
@@ -889,22 +886,6 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
 
                     if (logMessage is not null)
                     {
-                        if (!logLine.IsErrorMessage && runState is not null)
-                        {
-                            try
-                            {
-                                if (runState.TryReadPublication(logMessage))
-                                {
-                                    continue;
-                                }
-                            }
-                            catch (Exception ex) when (ex is JsonException or IOException or InvalidDataException or ArgumentException)
-                            {
-                                defaultDashboardLogger.LogWarning(ex, "The Dashboard run publication is invalid.");
-                                continue;
-                            }
-                        }
-
                         LogMessage(loggerFactory, loggerCache, logMessage);
                     }
                 }

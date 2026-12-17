@@ -549,7 +549,6 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(dashboardExecutable));
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var root = Path.Combine(workspace.WorkspaceRoot.FullName, "retained-data");
-        var writerPublication = new TaskCompletionSource<DashboardRunPublication>(TaskCreationOptions.RunContinuationsAsynchronously);
         var realFactory = TestChildProcessFactory.CreateForCliGuardian(new TestEnvironment(), NullLogger<CliChildProcessFactory>.Instance);
         var runner = new LayoutProcessRunner(realFactory);
         var environment = new Dictionary<string, string>
@@ -562,9 +561,7 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             ["ASPIRE_DASHBOARD_API_DISABLED"] = "true",
             ["ASPIRE_DASHBOARD_DATA_DIRECTORY"] = root,
             ["ASPIRE_DASHBOARD_PERSISTENCE_MODE"] = "Run",
-            ["LOGGING__CONSOLE__FORMATTERNAME"] = "json",
             ["LOGGING__CONSOLE__LOGLEVEL__DEFAULT"] = "None",
-            [$"LOGGING__CONSOLE__LOGLEVEL__{DashboardRunHistory.PublicationLogCategory}"] = "Information",
             [DashboardConfigNames.DashboardRunIdName.EnvVarName] = "reader-smoke",
             ["DOTNET_ROOT"] = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."))
         };
@@ -572,25 +569,16 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
             options: new ChildProcessOptions
             {
                 Logger = NullLogger.Instance,
-                StandardOutputCallback = line =>
-                {
-                    outputHelper.WriteLine(line);
-                    using var log = JsonDocument.Parse(line);
-                    var message = log.RootElement;
-                    if (message.GetProperty("Category").GetString() == DashboardRunHistory.PublicationLogCategory &&
-                        message.GetProperty("EventId").GetInt32() == DashboardRunHistory.PublicationLogEventId)
-                    {
-                        var publication = message.GetProperty("State").Deserialize(DashboardRunHistory.CatalogJson.DashboardRunPublication);
-                        Assert.NotNull(publication);
-                        writerPublication.TrySetResult(publication);
-                    }
-                },
+                StandardOutputCallback = outputHelper.WriteLine,
                 StandardErrorCallback = outputHelper.WriteLine
             }, killOnParentExit: true))
         {
-            var publication = await writerPublication.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.Equal("reader-smoke", publication.RunId);
-            Assert.Equal(root, publication.DataDirectory);
+            // The writer publishes run.json once it has started; there is no other signal to wait for.
+            using var publicationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (DashboardRunHistory.ReadRun(root, "reader-smoke", null) is null)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), publicationTimeout.Token);
+            }
         }
         var metadataPath = Path.Combine(root, "runs", "reader-smoke", "run.json");
         var originalMetadata = await File.ReadAllTextAsync(metadataPath);

@@ -29,12 +29,9 @@ public class DashboardOptionsTests
         using var app = builder.Build();
         var options = app.Services.GetRequiredService<IOptions<DashboardOptions>>().Value;
         var runState = app.Services.GetRequiredService<DashboardRunState>();
-        var environment = new Dictionary<string, object>();
-        runState.ConfigureEnvironment(environment);
 
         Assert.Equal("profile-id", options.RequestedRunId);
         Assert.Equal("profile-id", runState.RequestedRunId);
-        Assert.Equal("profile-id", environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
     }
 
     [Fact]

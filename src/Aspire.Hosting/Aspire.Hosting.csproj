@@ -20,6 +20,7 @@
     <Compile Include="$(SharedDir)AspireCliBundleLayoutResolver.cs" Link="Dcp\AspireCliBundleLayoutResolver.cs" />
     <Compile Include="$(SharedDir)AspireHomeDirectory.cs" Link="Utils\AspireHomeDirectory.cs" />
     <Compile Include="$(SharedDir)DashboardRunHistory.cs" Link="Utils\DashboardRunHistory.cs" />
+    <Compile Include="$(SharedDir)DashboardCapabilities.cs" Link="Dashboard\DashboardCapabilities.cs" />
     <Compile Include="$(SharedDir)DotnetSdkVersionProbe.cs" Link="Utils\DotnetSdkVersionProbe.cs" />
     <Compile Include="$(SharedDir)DotnetToolHelpers.cs" Link="Utils\DotnetToolHelpers.cs" />
     <Compile Include="$(SharedDir)BundleDiscovery.cs" Link="Dcp\BundleDiscovery.cs" />
