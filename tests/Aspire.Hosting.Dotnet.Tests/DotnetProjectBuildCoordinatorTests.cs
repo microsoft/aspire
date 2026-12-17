@@ -56,8 +56,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var sharedProject = CreateSharedProject(workspace.Path);
         var selectedProject = CreateConsoleProject(workspace.Path, "Selected", sharedProject);
         var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
+        var persistentProject = CreateConsoleProject(workspace.Path, "Persistent", sharedProject);
         var selectedSentinel = Path.Combine(workspace.Path, "selected-ran.txt");
         var deferredSentinel = Path.Combine(workspace.Path, "deferred-ran.txt");
+        var aliasSentinel = Path.Combine(workspace.Path, "alias-ran.txt");
+        var persistentSentinel = Path.Combine(workspace.Path, "persistent-ran.txt");
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
@@ -67,6 +70,13 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(selectedSentinel)
             .WithSlices(selectedSlice);
+        builder.AddDotnetProject("selected-alias", selectedProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(aliasSentinel)
+            .WithSlices(otherSlice);
+        builder.AddDotnetProject("persistent", persistentProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(persistentSentinel)
+            .WithPersistentLifetime()
+            .WithSlices(otherSlice);
         builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(deferredSentinel)
             .WithSlices(otherSlice);
@@ -75,9 +85,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         await app.StartAsync(timeout.Token);
         await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
+        await Task.WhenAll(
+            app.ResourceNotifications.WaitForResourceAsync("selected-alias", KnownResourceStates.NotStarted, timeout.Token),
+            app.ResourceNotifications.WaitForResourceAsync("persistent", KnownResourceStates.NotStarted, timeout.Token),
+            app.ResourceNotifications.WaitForResourceAsync("deferred", KnownResourceStates.NotStarted, timeout.Token));
 
         Assert.Equal("shared", File.ReadAllText(selectedSentinel));
         Assert.Single(File.ReadAllLines(GetBuildCountPath(selectedProject)));
+        Assert.Single(File.ReadAllLines(GetBuildCountPath(persistentProject)));
+        Assert.False(File.Exists(aliasSentinel));
+        Assert.False(File.Exists(persistentSentinel));
         Assert.False(File.Exists(deferredSentinel));
         Assert.False(File.Exists(GetBuildCountPath(deferredProject)));
 
@@ -122,13 +139,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
     [Fact]
     [RequiresTools(["dotnet"])]
-    public async Task DeferredBuildFailureSurfacesOnApplicationResource()
+    public async Task DeferredBuildFailureSurfacesOnApplicationResourceAndAllowsRetry()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var sharedProject = CreateSharedProject(workspace.Path);
         var selectedProject = CreateConsoleProject(workspace.Path, "Selected", sharedProject);
         var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(deferredProject)!, "Program.cs"), "this does not compile");
+        var deferredSentinel = Path.Combine(workspace.Path, "deferred-ran.txt");
+        var sourcePath = Path.Combine(Path.GetDirectoryName(deferredProject)!, "Program.cs");
+        var originalSource = File.ReadAllText(sourcePath);
+        File.WriteAllText(sourcePath, "this does not compile");
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
@@ -139,7 +159,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             .WithArgs(Path.Combine(workspace.Path, "selected-ran.txt"))
             .WithSlices(selectedSlice);
         builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(Path.Combine(workspace.Path, "deferred-ran.txt"))
+            .WithArgs(deferredSentinel)
             .WithSlices(otherSlice);
         await using var app = builder.Build();
 
@@ -159,8 +179,18 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.IsType<string>(
             failed.Snapshot.Properties.Single(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn).Value);
+        Assert.False(File.Exists(deferredSentinel));
 
-        await app.StopAsync(timeout.Token);
+        File.WriteAllText(sourcePath, originalSource);
+        using var recoveryTimeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        await StartResourceAsync(app, builder, "deferred", recoveryTimeout.Token);
+
+        Assert.Equal("shared", File.ReadAllText(deferredSentinel));
+        Assert.Equal(2, File.ReadAllLines(GetBuildCountPath(deferredProject)).Length);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState("deferred", out var recovered));
+        Assert.Empty(recovered.Snapshot.Properties.Where(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn));
+
+        await app.StopAsync(recoveryTimeout.Token);
     }
 
     [Fact]
