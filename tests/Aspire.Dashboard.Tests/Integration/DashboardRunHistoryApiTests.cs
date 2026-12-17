@@ -226,6 +226,59 @@ public sealed class DashboardRunHistoryApiTests(ITestOutputHelper output)
         Assert.False(historical.Repository.GetResource("uncaptured")!.ConsoleLogsLoaded);
     }
 
+    [Fact]
+    public async Task RetainedConsoleSearchMatchesLiveFragmentsAndLabelsBeforeLimiting()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        DashboardRunHistoryTests.Publish(workspace.Path, DashboardRunHistoryTests.Metadata("retained", null));
+        using (var context = SqliteRepositoryTestHelpers.CreateResourceRepository(
+            Path.Combine(workspace.Path, "runs", "retained", "dashboard.db"), new MockKnownPropertyLookup()))
+        {
+            var api = CreateResource("service-a", false);
+            api.DisplayName = "api";
+            var hiddenApi = CreateResource("service-hidden", true);
+            hiddenApi.DisplayName = "api";
+            hiddenApi.State = "Hidden";
+            var firstReplica = CreateResource("replica-a", false);
+            firstReplica.DisplayName = "queue";
+            var secondReplica = CreateResource("replica-b", false);
+            secondReplica.DisplayName = "queue";
+
+            var writer = (IResourceRepositoryWriter)context.Repository;
+            await writer.ReplaceResourcesAsync([api, hiddenApi, firstReplica, secondReplica]);
+            await writer.AddConsoleLogsAsync(api.Name, [
+                new ConsoleLogLine { LineNumber = 1, Text = "failed port (old)" },
+                new ConsoleLogLine { LineNumber = 2, Text = "failed to quickly bind port" },
+                new ConsoleLogLine { LineNumber = 3, Text = "failed to bind port" },
+                new ConsoleLogLine { LineNumber = 4, Text = "Re\u001b[31mady" },
+                new ConsoleLogLine { LineNumber = 5, Text = "\u00c9chec de d\u00e9marrage" },
+                new ConsoleLogLine { LineNumber = 6, Text = "routine heartbeat" }
+            ]);
+            await writer.AddConsoleLogsAsync(firstReplica.Name, [new ConsoleLogLine { LineNumber = 1, Text = "listening on 8080" }]);
+            await writer.AddConsoleLogsAsync(secondReplica.Name, [new ConsoleLogLine { LineNumber = 1, Text = "listening on 8081" }]);
+        }
+
+        await using var app = CreateReader(workspace.Path);
+        await app.StartAsync().DefaultTimeout();
+        using var client = Client(app);
+
+        Assert.Equal(["failed to bind port"], await SearchAsync("failed port", "&limit=1"));
+        Assert.Equal(["failed port (old)"], await SearchAsync("port failed", "&limit=1&fromStart=true"));
+        Assert.Equal(["failed to bind port"], await SearchAsync("failed \"to bind\""));
+        Assert.Equal(["Re\u001b[31mady"], await SearchAsync("API Ready", "&includeHidden=true"));
+        Assert.Equal(["listening on 8080"], await SearchAsync("REPLICA-A listening"));
+        Assert.Empty(await SearchAsync("queue listening"));
+        Assert.Equal(["\u00c9chec de d\u00e9marrage"], await SearchAsync("\u00e9chec"));
+        Assert.Equal(["routine heartbeat"], await SearchAsync("   ", "&resource=api&limit=1"));
+
+        async Task<string[]> SearchAsync(string search, string options = "")
+        {
+            var snapshot = await client.GetFromJsonAsync($"/api/telemetry/console-logs?runId=retained&search={Uri.EscapeDataString(search)}{options}",
+                ConsoleLogsSnapshotJsonContext.Default.ConsoleLogsSnapshot).DefaultTimeout();
+            return snapshot!.Logs.Select(log => log.Content).ToArray();
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -4,13 +4,16 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aspire.Dashboard.Api;
+using Aspire.Dashboard.Model;
+using Aspire.Shared.ConsoleLogs;
 using Dapper;
 
 namespace Aspire.Dashboard.Data;
 
 public sealed partial class SqliteResourceRepository
 {
-    internal Task<ConsoleLogSnapshotLine[]> GetConsoleLogSnapshotAsync(string[] resourceNames, string? search, int limit, bool fromStart, CancellationToken cancellationToken)
+    internal Task<ConsoleLogSnapshotLine[]> GetConsoleLogSnapshotAsync(
+        IReadOnlyList<ResourceViewModel> allResources, string[] resourceNames, string? search, int limit, bool fromStart, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         cancellationToken.ThrowIfCancellationRequested();
@@ -21,6 +24,12 @@ public sealed partial class SqliteResourceRepository
         using var connection = _database.OpenConnection();
         using var interrupt = connection.RegisterInterrupt(cancellationToken);
         connection.CreateFunction<string, string?>("console_timestamp", static content => ParseSnapshotTimestamp(content).SortKey, isDeterministic: true);
+        var fragments = SearchTextParser.ParseFragments(search);
+        var hasSearch = fragments.Length != 0;
+        var labels = hasSearch ? GetConsoleLogSearchLabels(allResources) : null;
+        connection.CreateFunction<string, string, bool>("console_matches", (content, resourceName) =>
+            LogEntry.MatchesSearch(content, labels?.GetValueOrDefault(resourceName, resourceName), alternateName: null, fragments),
+            isDeterministic: true);
         // Console timestamps are embedded in content, not separate schema columns:
         //   2026-10-12T03:00:00.123456789Z message
         // Keep all nine fractional digits. Untimestamped lines inherit the preceding capture's
@@ -45,12 +54,12 @@ public sealed partial class SqliteResourceRepository
             FROM capture_sort_keys s
             JOIN console_logs c ON c.console_log_id = s.console_log_id
             WHERE c.resource_name IN @ResourceNames
-                AND (@Search IS NULL OR instr(lower(c.content), lower(@Search)) > 0)
+                AND CASE WHEN @HasSearch THEN console_matches(c.content, c.resource_name) ELSE 1 END
             ORDER BY CASE WHEN @FromStart THEN SortKey END,
                 CASE WHEN @FromStart THEN CaptureId END,
                 SortKey DESC, CaptureId DESC
             LIMIT @Limit;
-            """, new { ResourceNames = resourceNames, Search = search, Limit = limit, FromStart = fromStart }).ToArray();
+            """, new { ResourceNames = resourceNames, HasSearch = hasSearch, Limit = limit, FromStart = fromStart }).ToArray();
         cancellationToken.ThrowIfCancellationRequested();
 
         return Task.FromResult(rows.OrderBy(r => r.SortKey, StringComparer.Ordinal).ThenBy(r => r.CaptureId).Select(r =>
@@ -58,6 +67,17 @@ public sealed partial class SqliteResourceRepository
             var parsed = ParseSnapshotTimestamp(r.Content);
             return new ConsoleLogSnapshotLine(r.ResourceName, parsed.Timestamp, parsed.Content, r.IsError);
         }).ToArray());
+    }
+
+    private static Dictionary<string, string> GetConsoleLogSearchLabels(IReadOnlyList<ResourceViewModel> allResources)
+    {
+        // Match the live CLI: a duplicate display name requires the replica ID, but resources in the legacy Hidden state don't count.
+        var replicasByDisplayName = allResources
+            .Where(resource => resource.KnownState is not KnownResourceState.Hidden)
+            .ToLookup(resource => resource.DisplayName, StringComparers.ResourceName);
+
+        return allResources.ToDictionary(resource => resource.Name,
+            resource => ResourceViewModel.GetResourceName(resource, replicasByDisplayName[resource.DisplayName]), StringComparers.ResourceName);
     }
 
     private static (string? Timestamp, string? SortKey, string Content) ParseSnapshotTimestamp(string content)
