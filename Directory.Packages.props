@@ -98,7 +98,7 @@
          the SDK's MSBuild line (18.3.x for SDK 10.0.x); do not ship the assemblies. -->
     <PackageVersion Include="Microsoft.Build" Version="18.3.3" />
     <PackageVersion Include="Microsoft.Build.Framework" Version="18.3.3" />
-    <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
+    <PackageVersion Include="Microsoft.Build.Locator" Version="1.9.1" />
     <!-- NuGet dependencies -->
     <PackageVersion Include="NuGet.Commands" Version="7.9.0" />
     <PackageVersion Include="NuGet.ProjectModel" Version="7.9.0" />
@@ -137,8 +137,8 @@
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="5.1.0" />
     <PackageVersion Include="Microting.EntityFrameworkCore.MySql" Version="10.0.14" />
     <PackageVersion Include="Milvus.Client" Version="3.0.3" />
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
-    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageVersion Include="ModelContextProtocol" Version="1.4.1" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.12.0" />
     <PackageVersion Include="MongoDB.Driver.Core.Extensions.DiagnosticSources" Version="3.0.0" />
     <!-- Pin AspNetCore.HealthChecks.MySql's transitive dependency: https://github.com/advisories/GHSA-473q-m89c-ghf8 -->
     <PackageVersion Include="MySqlConnector" Version="3.0.0" />
@@ -280,7 +280,7 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(MicrosoftEntityFrameworkCoreDesignNet10Version)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(MicrosoftEntityFrameworkCoreSqlServerNet10Version)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="$(MicrosoftEntityFrameworkCoreToolsNet10Version)" />
-    <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="10.1.0" />
+    <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="10.0.4" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="Oracle.EntityFrameworkCore" Version="10.23.26400" />
     <!-- ASP.NET Core -->
