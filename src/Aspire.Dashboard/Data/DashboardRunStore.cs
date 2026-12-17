@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.IO.Hashing;
 using System.Text;
 using System.Text.Json;
@@ -74,7 +73,6 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
 
     // Collisions only happen when dashboards start within the same few milliseconds, so a handful of attempts is
     // normally enough. The bound stops an unwritable runs directory, where every lock attempt fails, from looping forever.
-    internal const int MaxRunIdAttempts = 1000;
 
     internal const string DatabaseFileName = "dashboard.db";
     internal const int MaxApplicationDirectoryNameLength = 80;
@@ -117,7 +115,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
         var applicationName = options.Value.GetApplicationNameOrDefault();
         _applicationMarkerFileName = GetApplicationDirectoryName(applicationName);
         var startedAt = timeProvider.GetUtcNow();
-        var runId = FormatRunId(startedAt);
+        var runId = DashboardRunHistory.FormatRunId(startedAt);
         var requestedId = options.Value.Run.RunId;
         if (!string.IsNullOrEmpty(requestedId))
         {
@@ -128,6 +126,11 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
         if (requestedId is { Length: > 0 } && PersistenceMode is not (DashboardPersistenceMode.Run or DashboardPersistenceMode.Resume))
         {
             throw new InvalidOperationException("A requested Dashboard run ID requires Run or Resume persistence.");
+        }
+        var reservedByHost = options.Value.Run.ReservedByHost;
+        if (reservedByHost && (requestedId is not { Length: > 0 } || PersistenceMode is not DashboardPersistenceMode.Run))
+        {
+            throw new InvalidOperationException("A Dashboard run reserved by its host requires a run ID and Run persistence.");
         }
 
         DashboardRunMetadata? resumedMetadata = null;
@@ -145,10 +148,21 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
                 _runLock = OpenRunLock(CurrentWorkingDirectory);
                 DeleteAbandonedTemporaryDirectories(deleteRunDirectory);
                 break;
+            case DashboardPersistenceMode.Run when reservedByHost:
+                _runsDirectory = GetRunsDirectory(DataDirectory);
+                (resumedMetadata, CurrentWorkingDirectory) = OpenHostReservedRun(requestedId!);
+                DatabasePath = Path.Combine(CurrentWorkingDirectory, DatabaseFileName);
+                _metadataPath = Path.Combine(CurrentWorkingDirectory, "run.json");
+                if (resumedMetadata is not null)
+                {
+                    _applicationMarkerFileName = GetApplicationDirectoryName(DashboardOptions.GetApplicationNameOrDefault(resumedMetadata.ApplicationName));
+                }
+                File.WriteAllText(Path.Combine(CurrentWorkingDirectory, _applicationMarkerFileName), string.Empty);
+                break;
             case DashboardPersistenceMode.Run:
                 _runsDirectory = GetRunsDirectory(options.Value.Data.Directory);
                 DirectoryHelper.CreateWithOwnerOnlyPermissions(_runsDirectory);
-                var runLock = CreateNewRunDirectory(DataDirectory, _runsDirectory, requestedId is { Length: > 0 } ? requestedId : null, ref startedAt, out runId);
+                var runLock = CreateNewRunDirectory(DataDirectory, requestedId is { Length: > 0 } ? requestedId : null, ref startedAt, out runId);
                 CurrentWorkingDirectory = Path.Combine(_runsDirectory, runId);
                 DatabasePath = Path.Combine(CurrentWorkingDirectory, DatabaseFileName);
                 try
@@ -385,10 +399,7 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
 
             WriteMetadata(_metadata);
             _metadataPublished = true;
-            // Hosting consumes this structured event as its startup handshake. Announce only
-            // after run.json has been published so the reported run is already discoverable.
-            _logger.LogInformation(new EventId(DashboardRunHistory.PublicationLogEventId, nameof(PublishRun)),
-                "Dashboard run published: {runId}. Data directory: {dataDirectory}.", RunId, DataDirectory);
+            _logger.LogInformation("Dashboard run published: {RunId}. Data directory: {DataDirectory}.", RunId, DataDirectory);
         }
     }
 
@@ -546,12 +557,8 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
             // Resolve the original spelling after taking the shared, case-insensitive lock.
             var directory = DashboardRunHistory.FindRunDirectory(DataDirectory, runId) ?? throw RunNotFound();
             var metadata = DashboardRunHistory.ReadMetadata(directory) ?? throw RunNotFound();
-            if (metadata.SchemaVersion != SchemaVersion || !DashboardSqliteDatabase.IsCompatible(Path.Combine(directory, DatabaseFileName)))
-            {
-                throw new InvalidOperationException($"Dashboard run '{runId}' in '{DataDirectory}' has a missing or incompatible database and cannot be resumed.");
-            }
 
-            return (runLock, metadata with { EndedAtUtc = null, CleanShutdown = false }, directory);
+            return (runLock, GetResumableMetadata(metadata, directory, runId), directory);
         }
         catch
         {
@@ -560,6 +567,41 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
         }
 
         InvalidOperationException RunNotFound() => new($"Dashboard run '{runId}' is missing from '{DataDirectory}' and cannot be resumed.");
+    }
+
+    /// <summary>
+    /// Opens a run whose directory was created by the launching AppHost.
+    /// </summary>
+    /// <remarks>
+    /// The AppHost holds the run lock for its lifetime, so this Dashboard does not take it. A Dashboard restarted by the
+    /// AppHost reopens the run it already published. A run that was never published, for example because an earlier
+    /// Dashboard process exited during startup, starts again from an empty database.
+    /// </remarks>
+    private (DashboardRunMetadata? Metadata, string Directory) OpenHostReservedRun(string runId)
+    {
+        var directory = DashboardRunHistory.FindRunDirectory(DataDirectory, runId);
+        if (directory is null || !string.Equals(Path.GetFileName(directory), runId, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Dashboard run '{runId}' has not been reserved in '{DataDirectory}'.");
+        }
+
+        if (DashboardRunHistory.ReadMetadata(directory) is { } metadata)
+        {
+            return (GetResumableMetadata(metadata, directory, runId), directory);
+        }
+
+        DeleteDatabaseFiles(Path.Combine(directory, DatabaseFileName));
+        return (null, directory);
+    }
+
+    private DashboardRunMetadata GetResumableMetadata(DashboardRunMetadata metadata, string directory, string runId)
+    {
+        if (metadata.SchemaVersion != SchemaVersion || !DashboardSqliteDatabase.IsCompatible(Path.Combine(directory, DatabaseFileName)))
+        {
+            throw new InvalidOperationException($"Dashboard run '{runId}' in '{DataDirectory}' has a missing or incompatible database and cannot be resumed.");
+        }
+
+        return metadata with { EndedAtUtc = null, CleanShutdown = false };
     }
 
     private static void WriteMetadata(DashboardRunMetadata metadata, string metadataPath)
@@ -632,79 +674,15 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
         }
     }
 
-    // Format invariantly. This value is a durable directory name and the ordinal sort key used by
-    // PruneRuns, so a non-Gregorian current culture (th-TH, ar-SA) would produce IDs that sort
-    // against previous runs incorrectly and let retention delete newer runs.
-    private static string FormatRunId(DateTimeOffset startedAt) =>
-        startedAt.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// Claims a run ID that no other dashboard process has used and creates its directory.
-    /// </summary>
-    /// <remarks>
-    /// Dashboards started in the same millisecond, such as AppHosts started together, resolve the same run ID.
-    /// Taking the run lock before creating the directory makes the claim atomic across processes, and requiring the
-    /// directory to be new prevents adopting an earlier run's data. On a collision the start time advances by one
-    /// millisecond, which keeps the ID format and the chronological ordinal ordering used by pruning.
-    /// A caller-requested run ID is never advanced: any collision throws <see cref="DashboardRunIdAlreadyExistsException"/>.
-    /// </remarks>
-    private static FileLock CreateNewRunDirectory(string dataDirectory, string runsDirectory, string? requestedRunId, ref DateTimeOffset startedAt, out string runId)
+    private static FileLock CreateNewRunDirectory(string dataDirectory, string? requestedRunId, ref DateTimeOffset startedAt, out string runId)
     {
-        Exception? lastLockException = null;
-        for (var attempt = 1; ; attempt++)
+        if (requestedRunId is not null)
         {
-            runId = requestedRunId ?? FormatRunId(startedAt);
-            var runDirectory = Path.Combine(runsDirectory, runId);
-            FileLock? runLock = null;
-            try
-            {
-                // Every writer, lease and pruner uses the same uppercase adjacent lock, including on case-sensitive filesystems.
-                runLock = OpenRunLock(runDirectory);
-            }
-            catch (IOException exception) when (requestedRunId is not null && DashboardRunHistory.IsLockContention(exception))
-            {
-                throw new DashboardRunIdAlreadyExistsException(runId, dataDirectory, exception);
-            }
-            catch (Exception exception) when (requestedRunId is null && exception is IOException or UnauthorizedAccessException)
-            {
-                // Usually another dashboard holds the lock, but this can also be a disk or permission error.
-                lastLockException = exception;
-            }
-
-            if (runLock is not null)
-            {
-                // History lookups match run IDs case-insensitively, so a directory differing only by case is also a collision.
-                if (DashboardRunHistory.FindRunDirectory(dataDirectory, runId) is null)
-                {
-                    try
-                    {
-                        // Assume that if the run directory can be created, then files in the run directory can be written as well.
-                        Directory.CreateDirectory(runDirectory);
-                        return runLock;
-                    }
-                    catch
-                    {
-                        runLock.Dispose();
-                        throw;
-                    }
-                }
-
-                runLock.Dispose();
-                if (requestedRunId is not null)
-                {
-                    throw new DashboardRunIdAlreadyExistsException(runId, dataDirectory);
-                }
-            }
-
-            if (attempt >= MaxRunIdAttempts)
-            {
-                throw new InvalidOperationException(
-                    $"Could not allocate a dashboard run in '{runsDirectory}' after {MaxRunIdAttempts} attempts. Each candidate run ID was locked by another dashboard process, already existed, or its lock could not be acquired. Last candidate: '{runId}'.",
-                    lastLockException);
-            }
-
-            startedAt = startedAt.AddMilliseconds(1);
+            runId = requestedRunId;
+            return DashboardRunHistory.ReserveRun(dataDirectory, requestedRunId);
         }
+
+        return DashboardRunHistory.ReserveNewRun(dataDirectory, ref startedAt, out runId);
     }
 
     private static FileLock OpenRunLock(string runDirectory)

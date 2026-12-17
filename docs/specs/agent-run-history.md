@@ -120,11 +120,11 @@ It can then query the selected IDs to resume the investigation. Recovery depends
 
 A run ID identifies a telemetry run, not an AppHost process, resource process, trace, or CLI invocation. The Dashboard stores and serves that run. In `Run` persistence mode, it identifies one retained database. Resource restarts and AppHost watch updates that keep the same Dashboard database do not create a new ID.
 
-Restarting or rebuilding only the Dashboard from the same running AppHost reopens its retained run by passing the confirmed ID and data root with `Resume` persistence. Starting a new AppHost with `--run-id` is not a resume.
+Restarting or rebuilding only the Dashboard from the same running AppHost reopens its retained run. Hosting passes the same host-reserved run configuration it used at startup, and the Dashboard reopens the run if it was already published. Starting a new AppHost with `--run-id` is not a resume.
 
 For the Dashboard, `Resume` with an explicit run ID reopens that retained database under `runs/<id>/`; `Resume` without a run ID still uses the application-named database under `resumes/`. Resuming by ID preserves the run's original ID spelling, start time, provenance, pin state, and telemetry. It requires the same exclusive per-run lock as a writer and fails if the run is in use, missing, or incompatible. It never replaces the database or creates a new run.
 
-The Dashboard is authoritative for the effective ID and successful publication of the run. The AppHost reports that identity over the existing backchannels; the CLI must not reconstruct it from a timestamp, PID, directory name, or a requested value.
+For an AppHost launch, Hosting's reservation is authoritative for both generated and requested IDs. For a standalone Dashboard, the Dashboard allocates the ID. The AppHost reports that identity over the existing backchannels; the CLI must not reconstruct it from a timestamp, PID, directory name, or a requested value.
 
 Run IDs are unique within a Dashboard data root, across applications. This matches the existing shared `<data-root>/runs/<run-id>` layout and allows a run ID returned by unfiltered discovery to identify one run without an additional AppHost argument. Different data roots can contain the same ID.
 
@@ -141,46 +141,72 @@ A requested ID:
 - Contains 1-64 ASCII characters: letters, digits, hyphens, or underscores, beginning and ending with a letter or digit.
 - Rejects path separators, dots, whitespace, Unicode, and traversal. Filesystem naming restrictions, including Windows reserved device names, are left to filesystem operations.
 - Is reserved case-insensitively across all platforms: `RunA` and `runa` cannot identify separate runs in one root. Preserve the spelling chosen at creation and return it in output.
-- Must not already exist or be reserved by another starting Dashboard, even for another application. A duplicate fails without overwriting or reusing data.
+- Must not already exist or be reserved by another launch or Dashboard, even for another application. A duplicate fails without overwriting or reusing data.
 - Requires `Run` persistence for a new AppHost launch. An explicit AppHost ID with `None`, `Resume`, or a disabled Dashboard fails clearly.
 
 Validate explicit CLI IDs at the CLI boundary and configured IDs in Hosting and Dashboard. An explicitly empty or whitespace-only CLI value is invalid; an empty optional configuration value is absent. Reserve the ID using the existing cross-process locking model, not a check-then-create sequence. Retention orders by start metadata, not by user-specified ID.
 
-For a requested ID, launch success requires confirmation that the Dashboard published an effective ID. Hosting validates publication against its resolved configuration, including launch-profile overrides; the CLI reports the published ID rather than requiring it to equal the original option. An older AppHost that cannot report an ID, a failed Dashboard, or a duplicate reservation must not produce successful named-run output. Stop the processes owned by that failed launch.
+For a requested ID, launch success requires that Hosting reserved the ID it resolved from its configuration, including launch-profile overrides; the CLI reports the ID the AppHost returns rather than requiring it to equal the original option. An older AppHost that cannot report an ID or a duplicate reservation must not produce successful named-run output. Stop the processes owned by that failed launch.
 
 ### Authoritative reservation and AppHost startup
 
-The CLI validates an explicit `--run-id` but does not check whether the ID is available or reconstruct AppHost configuration. Hosting resolves configured IDs and data roots using the actual AppHost configuration, including launch profiles and application code. Dashboard reservation is the sole authority for duplicate detection.
+The CLI validates an explicit `--run-id` but does not check whether the ID is available or reconstruct AppHost configuration. Hosting resolves configured IDs and data roots using the actual AppHost configuration, including launch profiles and application code. For a requested ID, Hosting's reservation is the sole authority for duplicate detection.
 
-For a named run, start the Dashboard before application executables or containers and wait for its successful publication log event. After publishing `run.json`, the Dashboard logs through `ILogger` at Information level with category `Aspire.Dashboard.Data.DashboardRunStore`, event ID `1`, and structured state containing `runId` and `dataDirectory`. Publication does not depend on API enablement.
+When the app model contains the Dashboard resource and the Dashboard uses `Run` persistence, Hosting reserves the run before creating any DCP resource, including the Dashboard. Hosting uses the requested ID when one is configured and otherwise generates a timestamp ID with the same allocation code that a standalone Dashboard uses. Reservation uses the shared code in the resolved data root:
 
-Hosting configures JSON console logging, keeps the publication category enabled, and ensures each record is written on one stdout line. It parses the Dashboard resource's stdout as JSON, identifies publication by category and event ID, and reads the ID and data root from `State`, not the human-readable `Message`. Hosting validates those values and reports them over the existing backchannels. Do not create a startup-status file.
+1. Resolve a canonical per-ID lock path in the shared runs directory so case variants and different AppHosts contend for the same lock on every platform.
+2. Acquire the exclusive cross-process lock before creating the run directory. An ID already reserved by another launch fails as a duplicate.
+3. While holding the lock, check for an existing run directory, including case variants. A completed run still owns its ID even though its writer released the lock.
+4. Create the run directory and hold the lock for the AppHost's lifetime. Creation, historical leasing, and pruning agree on the canonical lock identity, so other Dashboards and the CLI neither reuse nor prune the run while the AppHost runs. If the AppHost process exits, the operating system releases the lock.
+5. When the orchestrator stops during AppHost shutdown, delete the run directory if the Dashboard never published `run.json`, then release the lock. This doesn't depend on the AppHost disposing the application. Do not remove another run to make room.
 
-Communicate Dashboard startup failures through process exit codes: `100` for unexpected failure, `101` for configuration validation, `102` for address-in-use, and `103` for a duplicate run ID. Hosting maps `103` to `run_id_already_exists`, aborts AppHost startup, and cleans up its owned resources. The CLI preserves exit code `24` for foreground and detached launches, even if the detached child exits before the parent receives the backchannel error. Exit without a successful publication fails promptly; an unknown exit code is not success. Human-readable stderr provides diagnostics and recovery guidance, not the machine-readable failure classification.
+A duplicate or failed reservation fails AppHost startup with `run_id_already_exists`, `dashboard_run_unsupported`, or `dashboard_run_startup_failed` before any application resource starts, so no owned workloads need cleanup. Resources start in their normal order; the Dashboard does not gate application resources.
+
+Hosting passes the reserved data root, `Run` persistence, the run ID, and `Dashboard:Run:ReservedByHost=true` (`DASHBOARD__RUN__RESERVEDBYHOST`) to the Dashboard. A Dashboard with this setting opens the existing directory whose name matches the ID exactly, and does not take the run lock that its AppHost holds. If `run.json` exists, for example after a Dashboard restart, it resumes that run. Otherwise it removes any partial database left by an earlier Dashboard process and starts the run. It never deletes the reserved directory. The setting requires a run ID and `Run` persistence.
+
+Reservation and the Dashboard configuration are the same whether the Dashboard resource is an executable, a project, or a container.
+
+#### Dashboard capabilities
+
+The Dashboard publishes `aspire-dashboard.capabilities.json` next to its executable in its build output, bundle, and NuGet package:
+
+```json
+{
+  "capabilities": [
+    "host-reserved-run"
+  ]
+}
+```
+
+When Hosting launches the Dashboard from a configured path that exists, it reads this file before reserving. For `aspire-managed`, it reads the file in the sibling `dashboard` directory, where `aspire-managed dashboard` runs the Dashboard. If the Dashboard doesn't declare `host-reserved-run`, it would ignore the reserved run, so the AppHost would report a run ID that has no telemetry. Hosting fails AppHost startup with `dashboard_run_unsupported` before any resource starts. The message names the Dashboard directory and says to update the Aspire CLI and the `Aspire.Hosting.AppHost` package to match `Aspire.Hosting`, or to set the persistence mode to `None`. A missing, unreadable, or malformed file declares no capabilities, and unknown capability names are ignored.
+
+This can happen when the Dashboard is older than `Aspire.Hosting`. For example, an older Aspire CLI passes its bundled Dashboard, or an integration package moves `Aspire.Hosting` ahead of the `Aspire.Hosting.AppHost` version that selects the Dashboard package. Hosting uses a file rather than the Dashboard version because single-file Dashboard executables on Linux and macOS don't expose a readable version.
+
+Because Hosting knows the ID before the Dashboard starts, it reports the run ID and data root over the existing backchannels without reading them back from the Dashboard. `None` and `Resume` persistence don't reserve a run; the AppHost passes the persistence mode and any configured data root, and reports no run ID.
+
+A standalone Dashboard communicates startup failures through process exit codes: `100` for unexpected failure, `101` for configuration validation, `102` for address-in-use, and `103` for a duplicate run ID. Human-readable stderr provides diagnostics and recovery guidance. When Hosting rejects a requested ID, it aborts AppHost startup, and the CLI preserves exit code `24` for foreground and detached launches, even if the detached child exits before the parent receives the backchannel error.
 
 The CLI may build the AppHost and stop an existing instance before discovering a duplicate. Orchestration infrastructure may also be prepared before reservation. Rejecting a duplicate does not restore an instance stopped by the normal replacement-launch flow.
 
-The Dashboard performs an authoritative atomic reservation:
+Limitations:
 
-1. Resolve a canonical per-ID lock path in the shared runs directory so case variants and different AppHosts contend for the same lock on every platform.
-2. Acquire the exclusive cross-process lock before creating the run directory or database. An ID already reserved by another launch fails as a duplicate.
-3. While holding the lock, check for an existing run directory, including case variants. A completed run still owns its ID even though its writer released the lock.
-4. Initialize and publish the new run, holding the lock for the Dashboard's lifetime. Creation, historical leasing, and pruning must agree on the canonical lock identity.
-5. On initialization failure, clean up only this launch's partial data before releasing its reservation. Do not remove another run to make room.
-
-A rejected requested ID must fail AppHost startup, not merely prevent the Dashboard from starting while leaving application resources running. Perform authoritative reservation before starting application resources. If failure occurs after owned processes or resources have started, stop and await their cleanup before the CLI returns the failure. Apply this behavior to foreground and detached launches alike, including concurrent launches of the same ID.
+- Hosting's resolved data root takes precedence over a root set only in a Dashboard configuration file.
+- A container Dashboard must be able to reach Hosting's resolved data root at the same path, for example through a bind mount.
+- Hosting only checks Dashboard capabilities for a Dashboard it launches from a configured path. A Dashboard resource that the app model supplies, such as a project or container, is not checked; if it predates host-reserved runs, it ignores `Dashboard:Run:ReservedByHost` and the AppHost reports a run ID that the Dashboard never publishes.
+- The reservation has no token. Any Dashboard started with `Dashboard:Run:ReservedByHost=true` adopts an existing run directory with that ID, so the setting is only for Dashboards launched by the reserving AppHost.
+- If the AppHost process crashes before the Dashboard publishes, an unpublished run directory remains. It is not listed as a run, but it keeps the ID reserved until it is deleted.
 
 ### Duplicate-ID launch errors
 
 If `aspire start --run-id <id>` or `aspire run --run-id <id>` specifies an ID that already exists or is reserved by another launch, fail with the stable error code `run_id_already_exists` and dedicated CLI exit code `CliExitCodes.RunIdAlreadyExists` (value `24`). This includes foreground, detached, and JSON launches, case-only duplicates, and duplicates belonging to another application in the same data root.
 
-Write a localized, actionable message to stderr containing the stable error code, requested ID, resolved data root when known, and recovery guidance. The Dashboard prints its actual resolved root in its stderr diagnostic; Hosting must not substitute an unconfirmed default when a Dashboard configuration file may override it. For example:
+Write a localized, actionable message to stderr containing the stable error code, requested ID, resolved data root when known, and recovery guidance. Hosting reports the data root in which it attempted the reservation; a standalone Dashboard prints its actual resolved root in its stderr diagnostic. For example:
 
 ```text
 Error [run_id_already_exists]: Run ID 'incident-42-before' already exists or is reserved in Dashboard data directory 'C:\Users\me\.aspire\dashboard'. Choose a different --run-id or omit --run-id to generate a new ID.
 ```
 
-Do not return a successful launch object, silently generate a replacement for a requested ID, overwrite the existing run, or reduce this failure to a generic Dashboard-startup error. Preserve the typed duplicate error from the authoritative Dashboard reservation through the AppHost and detached CLI child to the invoking command; do not infer it by parsing human-readable logs. Concurrent reservation conflicts and completed-run conflicts produce the same code and message.
+Do not return a successful launch object, silently generate a replacement for a requested ID, overwrite the existing run, or reduce this failure to a generic Dashboard-startup error. Preserve the typed duplicate error from the authoritative reservation through the AppHost and detached CLI child to the invoking command; do not infer it by parsing human-readable logs. Concurrent reservation conflicts and completed-run conflicts produce the same code and message.
 
 Duplicate reservation must not modify the existing run or stop its owning processes. Clean up only resources owned by the failed launch before returning the duplicate-ID exit code. This does not undo stopping an existing instance as part of the CLI's normal replacement-launch flow.
 
@@ -511,7 +537,7 @@ Focused tests must verify:
 - Generated and requested IDs appear consistently in foreground, detached, non-interactive, extension-host, and JSON launch output.
 - `ps` JSON snapshots, default follow deltas, and versioned snapshot streams report the effective ID without launching a Dashboard.
 - Requested-ID confirmation fails correctly with older hosts, failed Dashboards, duplicate races, and non-`Run` persistence; owned failed launches are cleaned up.
-- Both launch commands leave duplicate detection to authoritative Dashboard reservation. A rejected reservation fails AppHost startup and leaves no application workloads or owned launch processes running. Dashboard exit without a publication announcement fails promptly, and duplicate exit code `103` retains its classification and actionable message through CLI exit code `24`.
+- Both launch commands leave duplicate detection to authoritative reservation by Hosting before any resource starts. A rejected reservation fails AppHost startup with CLI exit code `24` and leaves no application workloads or owned launch processes running. A standalone Dashboard reports a duplicate with exit code `103`.
 - Duplicate requested IDs consistently return `run_id_already_exists` and the dedicated exit code, with the requested ID, data root, and recovery guidance on stderr, no successful launch output, and no changes to the existing run.
 - ID validation, invariant formatting, cross-application uniqueness, case-only duplicates, and reservation work on Windows, Linux, and macOS.
 - Unfiltered run discovery spans AppHosts; explicit filtering distinguishes same-name applications and supports deleted entry-point files. Legacy and standalone null paths remain visible only without a path filter.

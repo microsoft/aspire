@@ -165,7 +165,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         var runsDirectory = DashboardRunStore.GetRunsDirectory(workspace.Path);
 
         // A directory at each lock path makes opening the lock fail with a non-contention error.
-        for (var i = 0; i < DashboardRunStore.MaxRunIdAttempts; i++)
+        for (var i = 0; i < DashboardRunHistory.MaxRunIdAttempts; i++)
         {
             var runId = startedAt.AddMilliseconds(i).ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
             Directory.CreateDirectory(DashboardRunStore.GetRunLockPath(Path.Combine(runsDirectory, runId)));
@@ -173,7 +173,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
 
         var exception = Assert.Throws<InvalidOperationException>(() => CreateRunStore(CreateOptions(workspace), timeProvider));
 
-        Assert.StartsWith($"Could not allocate a dashboard run in '{runsDirectory}' after {DashboardRunStore.MaxRunIdAttempts} attempts.", exception.Message);
+        Assert.StartsWith($"Could not allocate a dashboard run in '{runsDirectory}' after {DashboardRunHistory.MaxRunIdAttempts} attempts.", exception.Message);
         Assert.IsType<UnauthorizedAccessException>(exception.InnerException);
     }
 

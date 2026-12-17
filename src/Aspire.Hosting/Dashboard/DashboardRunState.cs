@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
-using System.Text.Json;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
@@ -10,14 +8,20 @@ using Microsoft.Extensions.Configuration;
 namespace Aspire.Hosting.Dashboard;
 
 /// <summary>
-/// Preserves startup provenance and the Dashboard's authoritative publication result.
+/// Preserves startup provenance and reserves the Dashboard run that the AppHost's Dashboard opens.
 /// </summary>
 internal sealed class DashboardRunState : IDisposable
 {
     private readonly string _dataDirectory;
     private readonly bool _hasConfiguredDataDirectory;
-    private readonly TaskCompletionSource _publication = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _reservationCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _reservationLock = new();
+    private FileLock? _reservation;
+    private string? _reservedRunDirectory;
+    private bool _disposed;
     private DashboardStartupStatus? _status;
+    private string? _dashboardDirectory;
+    private HashSet<string>? _dashboardCapabilities;
 
     public DashboardRunState(IConfiguration configuration)
     {
@@ -52,15 +56,12 @@ internal sealed class DashboardRunState : IDisposable
     }
 
     public string? RequestedRunId { get; }
-    public string DataDirectory => Volatile.Read(ref _status)?.DataDirectory ?? _dataDirectory;
-    internal string? ReportedDataDirectory => Volatile.Read(ref _status)?.DataDirectory;
+    public string DataDirectory => _dataDirectory;
     public string PersistenceMode { get; }
     public Dictionary<string, string> Metadata { get; }
     public string? RunId => Volatile.Read(ref _status)?.RunId;
     public string? ErrorCode => Volatile.Read(ref _status)?.ErrorCode;
     public string? ErrorMessage => Volatile.Read(ref _status)?.ErrorMessage;
-    // Share the startup gate's exit watch with concurrent backchannel publication waits.
-    internal Task<int?>? DashboardExited { get; set; }
 
     internal static string ResolveConfiguredDataDirectory(string dataDirectory, string? appHostDirectory) =>
         appHostDirectory is { Length: > 0 } && !Path.IsPathFullyQualified(dataDirectory)
@@ -110,162 +111,188 @@ internal sealed class DashboardRunState : IDisposable
 
     internal void ConfigureEnvironment(IDictionary<string, object> environment)
     {
-        var isRunPersistence = string.Equals(PersistenceMode, "Run", StringComparison.OrdinalIgnoreCase);
-        var status = Volatile.Read(ref _status);
-        var runId = RequestedRunId;
-        var persistenceMode = PersistenceMode;
-
-        // Do not inject a default root over a Dashboard configuration file. The published status
-        // reports the root actually used by the Dashboard; explicit AppHost roots are made absolute.
-        if (isRunPersistence && status is { RunId: { } confirmedRunId, DataDirectory: { } confirmedDirectory })
+        if (RunId is { } runId)
         {
-            environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = confirmedDirectory;
-            runId = confirmedRunId;
-            persistenceMode = "Resume";
-        }
-        else if (_hasConfiguredDataDirectory)
-        {
+            // Hosting reserved the run under its resolved data root and holds the run lock, so the Dashboard
+            // must use that root and open the reserved run. A restarted Dashboard reopens the same run.
             environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = _dataDirectory;
+            environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = "Run";
+            environment[DashboardConfigNames.DashboardRunIdName.EnvVarName] = runId;
+            environment[DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName] = "true";
         }
-        // DCP clears the cached environment callbacks on restart. Resume with an explicit ID
-        // reopens that retained run instead of the application-named database used by plain Resume.
-        environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = persistenceMode;
-        SetOptional(environment, DashboardConfigNames.DashboardRunIdName, runId);
+        else
+        {
+            // Without a reserved run (None or Resume persistence), the Dashboard manages its own data.
+            // Do not inject a default root over a Dashboard configuration file; explicit AppHost roots are made absolute.
+            if (_hasConfiguredDataDirectory)
+            {
+                environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = _dataDirectory;
+            }
+            environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName] = PersistenceMode;
+            environment.Remove(DashboardConfigNames.DashboardRunIdName.EnvVarName);
+            environment.Remove(DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName);
+        }
+
         foreach (var (key, value) in Metadata)
         {
             environment[DashboardConfigNames.GetRunMetadataEnvironmentVariable(key)] = value;
         }
     }
 
-    private static void SetOptional(IDictionary<string, object> environment, ConfigName name, string? value)
+    /// <summary>
+    /// Records the capabilities of the Dashboard that Hosting launches from <paramref name="dashboardPath"/>.
+    /// </summary>
+    /// <remarks>
+    /// Only Dashboards launched from a configured path can be inspected. A Dashboard resource supplied by the app model,
+    /// such as a project or container, is not checked. A path that doesn't exist isn't checked either, because launching
+    /// the Dashboard reports the missing file.
+    /// </remarks>
+    internal void SetDashboardPath(string dashboardPath)
     {
-        environment.Remove(name.EnvVarName);
-        if (value is not null)
+        if (!File.Exists(dashboardPath))
         {
-            environment[name.EnvVarName] = value;
+            return;
         }
+
+        var dashboardDirectory = DashboardCapabilities.GetDashboardDirectory(dashboardPath);
+        _dashboardCapabilities = DashboardCapabilities.Read(dashboardDirectory);
+        _dashboardDirectory = dashboardDirectory;
     }
 
-    internal bool TryReadPublication(DashboardLogMessage logMessage)
+    /// <summary>
+    /// Reserves the Dashboard run before any resource starts. The requested run ID is used when one is configured;
+    /// otherwise a new ID is generated. Nothing is reserved unless the Dashboard uses Run persistence.
+    /// </summary>
+    /// <remarks>
+    /// Reserving up front means the run ID is known before the Dashboard starts, and a duplicate requested ID fails
+    /// startup without starting application resources. The run lock is held until this state is disposed when the
+    /// AppHost shuts down. The Dashboard is told that its host reserved the run, so it opens the reserved directory
+    /// without taking the lock. Other Dashboards see the held lock and neither reuse nor prune the run.
+    /// </remarks>
+    internal void ReserveRun()
     {
-        if (logMessage.Category != DashboardRunHistory.PublicationLogCategory ||
-            logMessage.EventId != DashboardRunHistory.PublicationLogEventId)
-        {
-            return false;
-        }
-        // The JSON console formatter emits {"EventId":1,"Category":"Aspire.Dashboard.Data.DashboardRunStore",
-        // "State":{"runId":"incident-42","dataDirectory":"C:\\data",...},...}.
-        // Read the structured state, not the human-readable Message or its escaped path.
         try
         {
-            var publication = logMessage.State?.Deserialize(DashboardRunHistory.CatalogJson.DashboardRunPublication)
-                ?? throw new InvalidDataException("Dashboard run publication is empty.");
-            if (publication.DataDirectory is null || !Path.IsPathFullyQualified(publication.DataDirectory))
+            if (!string.Equals(PersistenceMode, "Run", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException("Dashboard run publication does not contain an absolute data directory.");
+                return;
             }
-            if (publication.RunId is null)
+
+            if (_dashboardCapabilities is { } capabilities && !capabilities.Contains(DashboardCapabilities.HostReservedRun))
             {
-                throw new InvalidDataException("Dashboard run publication does not contain a run ID.");
+                // An older Dashboard ignores the reserved run and creates its own, so the run ID reported for this
+                // launch would have no telemetry. Fail before any resource starts instead.
+                throw Fail(
+                    "dashboard_run_unsupported",
+                    $"The Aspire Dashboard in '{_dashboardDirectory}' is older than this AppHost's Aspire.Hosting package and can't open the run reserved for it. " +
+                    "Update the Aspire CLI and the Aspire.Hosting.AppHost package to the same version as Aspire.Hosting, " +
+                    $"or set {DashboardConfigNames.DashboardPersistenceModeName.EnvVarName} to None.");
             }
-            DashboardRunHistory.ValidateRunId(publication.RunId);
-            var status = new DashboardStartupStatus { RunId = publication.RunId, DataDirectory = publication.DataDirectory };
-            if (RequestedRunId is not null && !string.Equals(publication.RunId, RequestedRunId, StringComparison.Ordinal))
-            {
-                status = status with
-                {
-                    RunId = null,
-                    ErrorCode = "run_id_not_confirmed",
-                    ErrorMessage = "The Dashboard did not publish the requested run ID."
-                };
-            }
-            SetStatus(status);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or InvalidDataException or ArgumentException)
-        {
-            SetStatus(new DashboardStartupStatus
-            {
-                DataDirectory = _hasConfiguredDataDirectory ? _dataDirectory : null,
-                ErrorCode = "dashboard_run_startup_failed",
-                ErrorMessage = $"The Dashboard run publication could not be read: {ex.Message}"
-            });
-            throw;
-        }
 
-        return true;
-    }
-
-    private void SetStatus(DashboardStartupStatus status)
-    {
-        Interlocked.CompareExchange(ref _status, status, null);
-        _publication.TrySetResult();
-    }
-
-    internal async Task WaitForPublicationAsync(CancellationToken cancellationToken)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        try
-        {
-            while (Volatile.Read(ref _status) is null)
+            FileLock reservation;
+            string runId;
+            try
             {
-                if (DashboardExited is { IsCompleted: true } dashboardExited)
+                if (RequestedRunId is { } requestedRunId)
                 {
-                    var exitCode = await dashboardExited.ConfigureAwait(false);
-                    var (code, message) = exitCode switch
-                    {
-                        DashboardExitCodes.RunIdAlreadyExists => ("run_id_already_exists",
-                            $"Dashboard run ID '{RequestedRunId}' already exists or is reserved" +
-                            (_hasConfiguredDataDirectory ? $" in Dashboard data directory '{_dataDirectory}'" : string.Empty) +
-                            ". Choose another run ID or remove the configured ID to generate a new ID."),
-                        DashboardExitCodes.ValidationFailure => ("dashboard_configuration_invalid", "The Dashboard exited because its configuration is invalid."),
-                        DashboardExitCodes.AddressInUse => ("dashboard_address_in_use", "The Dashboard exited because a configured address is already in use."),
-                        _ => ("dashboard_run_startup_failed", $"The Dashboard exited before confirming run publication. Exit code: {exitCode?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}.")
-                    };
-                    SetStatus(new DashboardStartupStatus
-                    {
-                        DataDirectory = _hasConfiguredDataDirectory ? _dataDirectory : null,
-                        ErrorCode = code,
-                        ErrorMessage = message
-                    });
-                }
-                else if (DashboardExited is { } exit)
-                {
-                    await Task.WhenAny(_publication.Task, exit).WaitAsync(timeout.Token).ConfigureAwait(false);
+                    runId = requestedRunId;
+                    reservation = DashboardRunHistory.ReserveRun(_dataDirectory, runId);
                 }
                 else
                 {
-                    await _publication.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
+                    var startedAt = TimeProvider.System.GetUtcNow();
+                    reservation = DashboardRunHistory.ReserveNewRun(_dataDirectory, ref startedAt, out runId);
                 }
             }
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            SetStatus(new DashboardStartupStatus
+            catch (DashboardRunIdAlreadyExistsException ex)
             {
-                DataDirectory = _hasConfiguredDataDirectory ? _dataDirectory : null,
-                ErrorCode = "run_id_not_confirmed",
-                ErrorMessage = "The Dashboard did not confirm publication of the requested run ID before the startup timeout."
-            });
+                throw Fail("run_id_already_exists", ex.Message);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                throw Fail("dashboard_run_startup_failed", $"A Dashboard run could not be reserved in Dashboard data directory '{_dataDirectory}': {ex.Message}");
+            }
+
+            lock (_reservationLock)
+            {
+                if (_disposed)
+                {
+                    reservation.Dispose();
+                    throw new ObjectDisposedException(nameof(DashboardRunState));
+                }
+
+                _reservation = reservation;
+                _reservedRunDirectory = Path.Combine(DashboardRunHistory.GetRunsDirectory(_dataDirectory), runId);
+            }
+
+            Interlocked.CompareExchange(ref _status, new DashboardStartupStatus { RunId = runId }, null);
         }
+        finally
+        {
+            _reservationCompleted.TrySetResult();
+        }
+    }
+
+    private DashboardRunStartupException Fail(string errorCode, string message)
+    {
+        Interlocked.CompareExchange(ref _status, new DashboardStartupStatus { ErrorCode = errorCode, ErrorMessage = message }, null);
+
+        // Report the recorded status so a concurrent backchannel read and this exception agree.
+        return new DashboardRunStartupException(ErrorCode ?? errorCode, RequestedRunId, _dataDirectory, ErrorMessage ?? message);
+    }
+
+    /// <summary>
+    /// Waits until <see cref="ReserveRun"/> has completed, and throws if the reservation failed.
+    /// </summary>
+    internal async Task WaitForReservationAsync(CancellationToken cancellationToken)
+    {
+        await _reservationCompleted.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         if (ErrorCode is { } errorCode)
         {
-            throw new DashboardRunStartupException(errorCode, RequestedRunId, ReportedDataDirectory, ErrorMessage);
+            throw new DashboardRunStartupException(errorCode, RequestedRunId, _dataDirectory, ErrorMessage);
         }
     }
 
     public void Dispose()
     {
-        _publication.TrySetCanceled();
+        _reservationCompleted.TrySetCanceled();
+
+        lock (_reservationLock)
+        {
+            _disposed = true;
+            if (_reservation is null)
+            {
+                return;
+            }
+
+            try
+            {
+                // A run without run.json was never published, for example because the Dashboard failed
+                // to start. Remove it while still holding the lock so the run ID can be used again.
+                if (_reservedRunDirectory is not null && !File.Exists(Path.Combine(_reservedRunDirectory, "run.json")))
+                {
+                    Directory.Delete(_reservedRunDirectory, recursive: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best effort. A leftover unpublished directory is not listed as a run, but keeps its ID reserved.
+            }
+            finally
+            {
+                _reservation.Dispose();
+                _reservation = null;
+            }
+        }
     }
 }
 
 /// <summary>
-/// A typed requested-run failure that must terminate AppHost startup.
+/// A typed Dashboard run reservation failure that terminates AppHost startup.
 /// </summary>
 internal sealed class DashboardRunStartupException(string errorCode, string? runId, string? dataDirectory, string? message)
-    : DistributedApplicationException(message ?? "Dashboard run publication failed.")
+    : DistributedApplicationException(message ?? "Dashboard run reservation failed.")
 {
     public string ErrorCode { get; } = errorCode;
     public string? RunId { get; } = runId;
@@ -273,12 +300,11 @@ internal sealed class DashboardRunStartupException(string errorCode, string? run
 }
 
 /// <summary>
-/// The locally observed Dashboard startup result.
+/// The result of reserving the Dashboard run.
 /// </summary>
 internal sealed record DashboardStartupStatus
 {
     public string? RunId { get; init; }
-    public string? DataDirectory { get; init; }
     public string? ErrorCode { get; init; }
     public string? ErrorMessage { get; init; }
 }

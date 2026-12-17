@@ -2,11 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Shared;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -114,12 +114,15 @@ public class DashboardRunStateTests
     [Fact]
     public void Environment_PreservesInitialProvenanceAndEntrypoint()
     {
+        using var dataDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
         var appHostPath = Path.Combine(Directory.GetCurrentDirectory(), "example", "apphost.mts");
         configuration[DashboardConfigNames.DashboardAppHostPathName.ConfigKey] = appHostPath;
         configuration[DashboardConfigNames.DashboardGitCommitName.ConfigKey] = "startup-commit";
         configuration[DashboardConfigNames.DashboardGitIsDirtyName.ConfigKey] = "true";
         using var state = new DashboardRunState(configuration);
+        state.ReserveRun();
         var environment = new Dictionary<string, object>();
 
         state.ConfigureEnvironment(environment);
@@ -130,36 +133,57 @@ public class DashboardRunStateTests
         Assert.Equal(appHostPath, environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
         Assert.Equal("startup-commit", environment[DashboardConfigNames.DashboardGitCommitName.EnvVarName]);
         Assert.Equal("true", environment[DashboardConfigNames.DashboardGitIsDirtyName.EnvVarName]);
-        Assert.Equal(state.DataDirectory, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
-        Assert.Null(state.RunId);
+        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("incident-42")]
-    public async Task Environment_ResumesOnlyTheConfirmedRunFromThisAppHost(string? requestedId)
+    public void Environment_ReservedRunAlwaysOpensTheHostReservedRun(string? requestedId)
     {
+        using var dataDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration(requestedId);
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
         using var state = new DashboardRunState(configuration);
-        var initial = new Dictionary<string, object>();
-        state.ConfigureEnvironment(initial);
-        Assert.Equal("Run", initial[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
-        Assert.Equal(requestedId, initial.GetValueOrDefault(DashboardConfigNames.DashboardRunIdName.EnvVarName));
+        state.ReserveRun();
+        var environment = new Dictionary<string, object>();
 
-        var effectiveId = requestedId ?? "generated-id";
-        var effectiveDirectory = Path.GetFullPath("effective-dashboard-root");
-        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = effectiveId, DataDirectory = effectiveDirectory });
-        var restart = new Dictionary<string, object>();
-        state.ConfigureEnvironment(restart);
-        Assert.Equal("Resume", restart[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
-        Assert.Equal(effectiveId, restart[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
-        Assert.Equal(effectiveDirectory, restart[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        // A restarted Dashboard receives the same configuration and reopens the same run.
+        state.ConfigureEnvironment(environment);
+        state.ConfigureEnvironment(environment);
 
-        using var newAppHost = new DashboardRunState(configuration);
-        var newLaunch = new Dictionary<string, object>(restart);
-        newAppHost.ConfigureEnvironment(newLaunch);
-        Assert.Equal("Run", newLaunch[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
-        Assert.Equal(requestedId, newLaunch.GetValueOrDefault(DashboardConfigNames.DashboardRunIdName.EnvVarName));
+        Assert.NotNull(state.RunId);
+        Assert.Equal("Run", environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
+        Assert.Equal(state.RunId, environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+        Assert.Equal("true", environment[DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName]);
+        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+    }
+
+    [Theory]
+    [InlineData("None")]
+    [InlineData("Resume")]
+    public void Environment_OtherPersistenceModesDoNotReserveARun(string mode)
+    {
+        using var dataDirectory = CreateTempDirectory();
+        var configuration = CreateConfiguration(null);
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardPersistenceModeName.ConfigKey] = mode;
+        using var state = new DashboardRunState(configuration);
+        state.ReserveRun();
+        var environment = new Dictionary<string, object>
+        {
+            [DashboardConfigNames.DashboardRunIdName.EnvVarName] = "stale-run",
+            [DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName] = "true"
+        };
+
+        state.ConfigureEnvironment(environment);
+
+        Assert.Null(state.RunId);
+        Assert.False(Directory.Exists(DashboardRunHistory.GetRunsDirectory(dataDirectory.Path)));
+        Assert.Equal(mode, environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
+        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardRunIdName.EnvVarName));
+        Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName));
     }
 
     [Fact]
@@ -216,120 +240,177 @@ public class DashboardRunStateTests
     }
 
     [Fact]
-    public async Task DataDirectory_DoesNotOverrideDashboardDefaultAndReportsPublishedRoot()
+    public void DataDirectory_UnreservedRunDoesNotOverrideDashboardDefault()
     {
         var configuration = CreateConfiguration(null);
         configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = null;
+        configuration[DashboardConfigNames.DashboardPersistenceModeName.ConfigKey] = "None";
         using var state = new DashboardRunState(configuration);
         var environment = new Dictionary<string, object>();
+
         state.ConfigureEnvironment(environment);
+
         Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardDataDirectoryName.EnvVarName));
-        var actualRoot = Path.Combine(Directory.GetCurrentDirectory(), "dashboard-configured-root");
-        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = "generated-id", DataDirectory = actualRoot });
-
-        await state.WaitForPublicationAsync(CancellationToken.None);
-
-        Assert.Equal(actualRoot, state.DataDirectory);
-        Assert.Equal("generated-id", state.RunId);
     }
 
     [Fact]
-    public async Task Publication_ReportsOnlyDashboardConfirmedIdentity()
+    public async Task Reservation_ReportsRequestedIdentity()
     {
+        using var dataDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
         using var state = new DashboardRunState(configuration);
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = "incident-42", DataDirectory = state.DataDirectory });
+        var reservation = state.WaitForReservationAsync(TestContext.Current.CancellationToken);
+        Assert.False(reservation.IsCompleted);
 
-        await state.WaitForPublicationAsync(CancellationToken.None);
+        state.ReserveRun();
+        await reservation.DefaultTimeout();
+
+        Assert.Equal("incident-42", state.RunId);
+        Assert.Equal(dataDirectory.Path, state.DataDirectory);
+        Assert.Null(state.ErrorCode);
+        Assert.True(Directory.Exists(Path.Combine(dataDirectory.Path, "runs", "incident-42")));
+        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", "incident-42"))));
+    }
+
+    [Fact]
+    public void Reservation_GeneratesUniqueIdsWhenNoneRequested()
+    {
+        using var dataDirectory = CreateTempDirectory();
+        var configuration = CreateConfiguration(null);
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        using var first = new DashboardRunState(configuration);
+        using var second = new DashboardRunState(configuration);
+
+        first.ReserveRun();
+        second.ReserveRun();
+
+        Assert.Matches(@"^\d{8}T\d{9}Z$", first.RunId);
+        Assert.Matches(@"^\d{8}T\d{9}Z$", second.RunId);
+        Assert.NotEqual(first.RunId, second.RunId);
+        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", first.RunId!))));
+        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", second.RunId!))));
+    }
+
+    [Fact]
+    public void Reservation_RejectsRunLockedByAnotherOwner()
+    {
+        using var dataDirectory = CreateTempDirectory();
+        var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        using var runLock = FileLock.Acquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", "incident-42")));
+        using var state = new DashboardRunState(configuration);
+
+        var exception = Assert.Throws<DashboardRunStartupException>(state.ReserveRun);
+
+        Assert.Equal("run_id_already_exists", exception.ErrorCode);
+        Assert.Null(state.RunId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{ "capabilities": [] }""")]
+    [InlineData("""{ "capabilities": [ "future-feature" ] }""")]
+    [InlineData("not json")]
+    public void Reservation_FailsWhenDashboardCannotOpenReservedRun(string? capabilitiesJson)
+    {
+        using var dataDirectory = CreateTempDirectory();
+        using var dashboardDirectory = CreateTempDirectory();
+        if (capabilitiesJson is not null)
+        {
+            File.WriteAllText(Path.Combine(dashboardDirectory.Path, DashboardCapabilities.FileName), capabilitiesJson);
+        }
+        var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        using var state = new DashboardRunState(configuration);
+        var dashboardPath = Path.Combine(dashboardDirectory.Path, "Aspire.Dashboard.exe");
+        File.WriteAllText(dashboardPath, "");
+        state.SetDashboardPath(dashboardPath);
+
+        var exception = Assert.Throws<DashboardRunStartupException>(state.ReserveRun);
+
+        Assert.Equal("dashboard_run_unsupported", exception.ErrorCode);
+        Assert.Equal("dashboard_run_unsupported", state.ErrorCode);
+        Assert.Null(state.RunId);
+        Assert.Contains(dashboardDirectory.Path, exception.Message);
+        Assert.False(Directory.Exists(Path.Combine(dataDirectory.Path, "runs")));
+    }
+
+    [Theory]
+    [InlineData("Aspire.Dashboard.exe", "")]
+    [InlineData("aspire-managed.exe", "dashboard")]
+    public void Reservation_SucceedsWhenDashboardDeclaresHostReservedRun(string executableName, string dashboardSubdirectory)
+    {
+        using var dataDirectory = CreateTempDirectory();
+        using var bundleDirectory = CreateTempDirectory();
+        var dashboardDirectory = Directory.CreateDirectory(Path.Combine(bundleDirectory.Path, dashboardSubdirectory)).FullName;
+        var executableDirectory = Directory.CreateDirectory(Path.Combine(bundleDirectory.Path, dashboardSubdirectory.Length > 0 ? "managed" : "")).FullName;
+        File.WriteAllText(Path.Combine(dashboardDirectory, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "future-feature", "{{DashboardCapabilities.HostReservedRun}}" ] }""");
+        var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        using var state = new DashboardRunState(configuration);
+        var dashboardPath = Path.Combine(executableDirectory, executableName);
+        File.WriteAllText(dashboardPath, "");
+        state.SetDashboardPath(dashboardPath);
+
+        state.ReserveRun();
 
         Assert.Equal("incident-42", state.RunId);
         Assert.Null(state.ErrorCode);
     }
 
     [Fact]
-    public async Task Publication_RejectsWrongDashboardIdentity()
+    public void Reservation_MissingDashboardPathIsNotChecked()
     {
+        using var dataDirectory = CreateTempDirectory();
+        using var dashboardDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
         using var state = new DashboardRunState(configuration);
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = "other-run", DataDirectory = state.DataDirectory });
+        state.SetDashboardPath(Path.Combine(dashboardDirectory.Path, "missing", "Aspire.Dashboard.exe"));
 
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForPublicationAsync(CancellationToken.None));
+        state.ReserveRun();
 
-        Assert.Equal("run_id_not_confirmed", exception.ErrorCode);
-        Assert.Null(state.RunId);
-    }
-
-    [Fact]
-    public async Task Publication_RejectsMalformedStatusWithTypedFailure()
-    {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        Assert.Throws<JsonException>(() => state.TryReadPublication(new DashboardLogMessage
-        {
-            Category = DashboardRunHistory.PublicationLogCategory,
-            EventId = DashboardRunHistory.PublicationLogEventId,
-            State = new JsonObject { ["runId"] = 42, ["dataDirectory"] = state.DataDirectory }
-        }));
-
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForPublicationAsync(CancellationToken.None));
-
-        Assert.Equal("dashboard_run_startup_failed", exception.ErrorCode);
-        Assert.Null(state.RunId);
+        Assert.Equal("incident-42", state.RunId);
     }
 
     [Theory]
-    [InlineData("Aspire.Dashboard.Other", DashboardRunHistory.PublicationLogEventId)]
-    [InlineData(DashboardRunHistory.PublicationLogCategory, 0)]
-    public void Publication_IgnoresOtherCategoriesAndEvents(string category, int eventId)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Dispose_RemovesOnlyAnUnpublishedReservation(bool published)
     {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-
-        Assert.False(state.TryReadPublication(new DashboardLogMessage
+        using var dataDirectory = CreateTempDirectory();
+        var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        var runDirectory = Path.Combine(dataDirectory.Path, "runs", "incident-42");
+        var state = new DashboardRunState(configuration);
+        state.ReserveRun();
+        if (published)
         {
-            Category = category,
-            EventId = eventId,
-            Message = "Dashboard run published: incident-42",
-            State = new JsonObject { ["runId"] = "incident-42", ["dataDirectory"] = state.DataDirectory }
-        }));
+            File.WriteAllText(Path.Combine(runDirectory, "run.json"), "{}");
+        }
 
-        Assert.Null(state.RunId);
-        Assert.Null(state.ErrorCode);
-    }
+        state.Dispose();
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("{}")]
-    [InlineData("""{"runId":"incident-42"}""")]
-    [InlineData("""{"runId":"incident-42","dataDirectory":"relative"}""")]
-    public async Task Publication_RejectsMissingOrInvalidState(string? json)
-    {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-
-        Assert.Throws<InvalidDataException>(() => state.TryReadPublication(new DashboardLogMessage
-        {
-            Category = DashboardRunHistory.PublicationLogCategory,
-            EventId = DashboardRunHistory.PublicationLogEventId,
-            State = json is null ? null : JsonNode.Parse(json)!.AsObject()
-        }));
-
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForPublicationAsync(CancellationToken.None));
-        Assert.Equal("dashboard_run_startup_failed", exception.ErrorCode);
-        Assert.Null(state.RunId);
+        Assert.Equal(published, Directory.Exists(runDirectory));
+        using var runLock = FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(runDirectory));
+        Assert.NotNull(runLock);
     }
 
     [Fact]
     public async Task ReservationFailure_IsTypedAndReportedWithoutHealthyResource()
     {
+        using var dataDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        Directory.CreateDirectory(Path.Combine(dataDirectory.Path, "runs", "INCIDENT-42"));
         using var state = new DashboardRunState(configuration);
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        state.DashboardExited = Task.FromResult<int?>(DashboardExitCodes.RunIdAlreadyExists);
-        using var services = new ServiceCollection().AddSingleton(state).BuildServiceProvider();
+        var model = new DistributedApplicationModel([new ExecutableResource(KnownResourceNames.AspireDashboard, "dashboard", Directory.GetCurrentDirectory())]);
+        using var services = new ServiceCollection().AddSingleton(state).AddSingleton(model).BuildServiceProvider();
 
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForPublicationAsync(CancellationToken.None));
-        var response = await DashboardUrlsHelper.GetDashboardUrlsAsync(services, NullLogger.Instance);
+        Assert.Throws<DashboardRunStartupException>(state.ReserveRun);
+        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForReservationAsync(CancellationToken.None));
+        var response = await DashboardUrlsHelper.GetDashboardUrlsAsync(services, NullLogger.Instance).DefaultTimeout();
 
         Assert.Equal("run_id_already_exists", exception.ErrorCode);
         Assert.Equal("incident-42", exception.RunId);
@@ -337,102 +418,38 @@ public class DashboardRunStateTests
         Assert.False(response.DashboardHealthy);
         Assert.Null(response.RunId);
         Assert.Equal("run_id_already_exists", response.RunErrorCode);
-        Assert.Equal($"Dashboard run ID 'incident-42' already exists or is reserved in Dashboard data directory '{state.DataDirectory}'. Choose another run ID or remove the configured ID to generate a new ID.", response.RunErrorMessage);
+        Assert.Equal($"Run ID 'incident-42' already exists or is reserved in Dashboard data directory '{dataDirectory.Path}'. Choose another run ID or omit it to generate a new ID.", response.RunErrorMessage);
         Assert.Equal(state.DataDirectory, response.DataDirectory);
     }
 
     [Fact]
-    public async Task Publication_DashboardExitWithoutStatusFailsPromptly()
+    public async Task Reservation_WakesAllConcurrentWaiters()
     {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        var dashboardExited = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        state.DashboardExited = dashboardExited.Task;
-        var publication = state.WaitForPublicationAsync(TestContext.Current.CancellationToken);
-
-        Assert.False(publication.IsCompleted);
-        dashboardExited.SetResult(null);
-
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => publication.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal("dashboard_run_startup_failed", exception.ErrorCode);
-        Assert.Equal("The Dashboard exited before confirming run publication. Exit code: unknown.", exception.Message);
-        Assert.Null(state.RunId);
-    }
-
-    [Fact]
-    public async Task Publication_ReportsDuplicateExitWhileWaitingForPublication()
-    {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        var dashboardExited = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        state.DashboardExited = dashboardExited.Task;
-        var publication = state.WaitForPublicationAsync(TestContext.Current.CancellationToken);
-
-        dashboardExited.SetResult(DashboardExitCodes.RunIdAlreadyExists);
-
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => publication.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal("run_id_already_exists", exception.ErrorCode);
-        Assert.Equal($"Dashboard run ID 'incident-42' already exists or is reserved in Dashboard data directory '{state.DataDirectory}'. Choose another run ID or remove the configured ID to generate a new ID.", exception.Message);
-    }
-
-    [Fact]
-    public async Task ReservationFailure_DoesNotReportAnUnconfirmedDefaultRoot()
-    {
+        using var dataDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = null;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
         using var state = new DashboardRunState(configuration);
-        state.DashboardExited = Task.FromResult<int?>(DashboardExitCodes.RunIdAlreadyExists);
-        using var services = new ServiceCollection().AddSingleton(state).BuildServiceProvider();
-
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForPublicationAsync(CancellationToken.None));
-        var response = await DashboardUrlsHelper.GetDashboardUrlsAsync(services, NullLogger.Instance);
-
-        Assert.Equal("run_id_already_exists", exception.ErrorCode);
-        Assert.Null(exception.DataDirectory);
-        Assert.False(response.DashboardHealthy);
-        Assert.Equal("run_id_already_exists", response.RunErrorCode);
-        Assert.Null(response.DataDirectory);
-    }
-
-    [Fact]
-    public async Task Publication_WakesAllConcurrentWaiters()
-    {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-        var first = state.WaitForPublicationAsync(TestContext.Current.CancellationToken);
-        var second = state.WaitForPublicationAsync(TestContext.Current.CancellationToken);
+        var first = state.WaitForReservationAsync(TestContext.Current.CancellationToken);
+        var second = state.WaitForReservationAsync(TestContext.Current.CancellationToken);
         Assert.False(first.IsCompleted);
         Assert.False(second.IsCompleted);
 
-        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = "incident-42", DataDirectory = state.DataDirectory });
-        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
+        state.ReserveRun();
+        await Task.WhenAll(first, second).DefaultTimeout();
 
         Assert.Equal("incident-42", state.RunId);
         Assert.Null(state.ErrorCode);
     }
 
     [Fact]
-    public async Task LegacyDashboard_NoPublicationDoesNotFabricateIdentity()
+    public async Task AppHostInformation_ReportsReservedIdentityAdditively()
     {
-        using var state = new DashboardRunState(CreateConfiguration(null));
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-
-        Assert.Null(state.RunId);
-        Assert.Null(state.ErrorCode);
-        using var services = new ServiceCollection().AddSingleton(state).BuildServiceProvider();
-        var response = await DashboardUrlsHelper.GetDashboardUrlsAsync(services, NullLogger.Instance);
-        Assert.False(response.DashboardHealthy);
-        Assert.Null(response.RunId);
-        Assert.Null(response.RunErrorCode);
-    }
-
-    [Fact]
-    public async Task AppHostInformation_ReportsPublishedIdentityAdditively()
-    {
+        using var dataDirectory = CreateTempDirectory();
         var configuration = CreateConfiguration(null);
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
         configuration["AppHost:Path"] = Path.Combine(Directory.GetCurrentDirectory(), "apphost.csproj");
         using var state = new DashboardRunState(configuration);
-        state.ConfigureEnvironment(new Dictionary<string, object>());
-        await ReportPublicationAsync(state, new DashboardStartupStatus { RunId = "generated-id", DataDirectory = state.DataDirectory });
+        state.ReserveRun();
         using var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddSingleton(state).AddSingleton<ProfilingTelemetry>().BuildServiceProvider();
         var target = new AuxiliaryBackchannelRpcTarget(
             NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
@@ -443,8 +460,9 @@ public class DashboardRunStateTests
         var legacy = await target.GetAppHostInformationAsync();
         var current = await target.GetAppHostInfoAsync();
 
-        Assert.Equal("generated-id", legacy.RunId);
-        Assert.Equal("generated-id", current.RunId);
+        Assert.NotNull(state.RunId);
+        Assert.Equal(state.RunId, legacy.RunId);
+        Assert.Equal(state.RunId, current.RunId);
         Assert.Equal(configuration["AppHost:Path"], current.AppHostPath);
     }
 
@@ -461,6 +479,12 @@ public class DashboardRunStateTests
         Assert.Null(state.RunErrorMessage);
     }
 
+    private static TempDirectory CreateTempDirectory()
+    {
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new TemporaryStorage());
+        return fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
+    }
+
     private static ConfigurationManager CreateConfiguration(string? runId)
     {
         var configuration = new ConfigurationManager();
@@ -468,35 +492,5 @@ public class DashboardRunStateTests
         configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = Path.Combine(Directory.GetCurrentDirectory(), "unused-dashboard-root");
 
         return configuration;
-    }
-
-    private static Task ReportPublicationAsync(DashboardRunState state, DashboardStartupStatus status)
-    {
-        Assert.True(state.TryReadPublication(new DashboardLogMessage
-        {
-            Category = DashboardRunHistory.PublicationLogCategory,
-            EventId = DashboardRunHistory.PublicationLogEventId,
-            Message = "Publication values are read from state, not this message.",
-            State = new JsonObject { ["runId"] = status.RunId, ["dataDirectory"] = status.DataDirectory }
-        }));
-
-        return Task.CompletedTask;
-    }
-
-    [Theory]
-    [InlineData(DashboardExitCodes.ValidationFailure, "dashboard_configuration_invalid")]
-    [InlineData(DashboardExitCodes.AddressInUse, "dashboard_address_in_use")]
-    [InlineData(DashboardExitCodes.UnexpectedError, "dashboard_run_startup_failed")]
-    [InlineData(0, "dashboard_run_startup_failed")]
-    [InlineData(null, "dashboard_run_startup_failed")]
-    public async Task Publication_MapsDashboardExitCodes(int? exitCode, string errorCode)
-    {
-        using var state = new DashboardRunState(CreateConfiguration("incident-42"));
-        state.DashboardExited = Task.FromResult(exitCode);
-
-        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => state.WaitForPublicationAsync(CancellationToken.None));
-
-        Assert.Equal(errorCode, exception.ErrorCode);
-        Assert.Null(state.RunId);
     }
 }
