@@ -587,7 +587,9 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
+    [InlineData("dto_nested_callable_collections")]
     [InlineData("builder_options_callable_list")]
+    [InlineData("builder_options_without_dto")]
     [InlineData("builder_options_remote_list")]
     [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
@@ -606,7 +608,9 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
+    [InlineData("dto_nested_callable_collections")]
     [InlineData("builder_options_callable_list")]
+    [InlineData("builder_options_without_dto")]
     [InlineData("builder_options_remote_list")]
     [InlineData("remote_list_as_array")]
     [InlineData("handle_collection_references")]
@@ -641,7 +645,7 @@ public class AtsPythonCodeGeneratorTests
 
     private async Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
-        var context = CreateContextFromBothAssemblies();
+        var context = scenario == "builder_options_without_dto" ? CreateContextFromTestAssembly() : CreateContextFromBothAssemblies();
         var files = _generator.GenerateDistributedApplication(context);
         await using var handles = new HandleRegistry();
         var registeredList = handles.Marshal(new List<string> { "build", "restore" }, "Aspire.Hosting/List<String>");
@@ -684,7 +688,8 @@ public class AtsPythonCodeGeneratorTests
 
             client._socket = Socket()
             client._connected = True
-            resource = aspire_app.ExecutableResource(handle, client)
+            if scenario != "builder_options_without_dto":
+                resource = aspire_app.ExecutableResource(handle, client)
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
             remote_options = {"build": "debug", "restore": None}
@@ -769,6 +774,20 @@ public class AtsPythonCodeGeneratorTests
                 assert calls == [("Aspire.Hosting/createBuilder", {
                     "argsOrOptions": {"args": items, "projectDirectory": ".", "appHostFilePath": "apphost.py"},
                 })], calls
+            elif scenario == "builder_options_without_dto":
+                builder = aspire_app.DistributedApplicationBuilder(client, {"args": items})
+                builder.__enter__()
+                assert calls == [("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": items}})], calls
+            elif scenario == "dto_nested_callable_collections":
+                options = aspire_app._TransportArgument({
+                    "nestedData": {"test": CallableSequence([{"name": "sample"}])},
+                    "metadataArray": [CallableMapping({"key": "value"})],
+                }, copy_collections=True, dto_type=aspire_app.TestDeeplyNestedDto)
+                client.invoke_capability("Tests/sendNestedOptions", {"options": options})
+                assert calls == [("Tests/sendNestedOptions", {"options": {
+                    "nestedData": {"test": [{"name": "sample"}]},
+                    "metadataArray": [{"key": "value"}],
+                }})], calls
             elif scenario == "builder_options_remote_list":
                 args_handle = aspire_app.Handle(json.loads(registered_list))
                 builder = aspire_app.DistributedApplicationBuilder(client, {
