@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace Aspire.Hosting;
@@ -48,6 +49,41 @@ public sealed class DistributedApplicationOptions
     /// Enables resource logging. Logs will be written to the logger category (ApplicationName.Resources.{resourceName}).
     /// </summary>
     public bool EnableResourceLogging { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether resources that support watching are watched by default in run mode.
+    /// </summary>
+    /// <value>
+    /// <see langword="true"/> to watch them by default, <see langword="false"/> to run them unwatched by default, or
+    /// <see langword="null"/> to use the built-in default.
+    /// </value>
+    /// <remarks>
+    /// <para>
+    /// Watching applies source changes to a resource while it runs. Integrations that support it decide which of their
+    /// resources can be watched, and they can let individual resources override this default.
+    /// </para>
+    /// <para>
+    /// The <c>AppHost:Run:DefaultResourceWatchEnabled</c> configuration value, from any configuration source such as
+    /// <c>appsettings.json</c>, environment variables, or command-line arguments, takes precedence over this option, and
+    /// the tool that launches the AppHost can turn the default off for a single run. The resolved value is available as
+    /// <see cref="RunConfiguration.DefaultResourceWatchEnabled"/>.
+    /// </para>
+    /// <para>
+    /// This is an experimental feature and may change in future releases.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Turn watching off by default for an AppHost:
+    /// <code lang="csharp">
+    /// var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+    /// {
+    ///     Args = args,
+    ///     DefaultResourceWatchEnabled = false
+    /// });
+    /// </code>
+    /// </example>
+    [Experimental("ASPIREWATCH001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public bool? DefaultResourceWatchEnabled { get; set; }
 
     /// <summary>
     /// The command line arguments.

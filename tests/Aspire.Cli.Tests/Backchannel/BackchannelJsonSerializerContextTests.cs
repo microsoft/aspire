@@ -5,6 +5,7 @@ using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using Nerdbank.Streams;
 using StreamJsonRpc;
@@ -353,5 +354,72 @@ public class BackchannelJsonSerializerContextTests
         Assert.NotNull(response);
         Assert.Empty(response.ResourceTerminals);
         Assert.Empty(response.AppHostTerminals);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LogEntryKeepsItsEventIdInBothAppHostWireShapes(bool nativeAppHostServer)
+    {
+        var sent = new BackchannelLogEntry
+        {
+            SequenceNumber = 3,
+            EventId = new EventId(7190, "ResourceWatch.InvalidDefaultEnabled"),
+            EventName = "ResourceWatch.InvalidDefaultEnabled",
+            LogLevel = LogLevel.Warning,
+            Message = "message",
+            Timestamp = DateTimeOffset.UnixEpoch,
+            CategoryName = "Aspire.Hosting.ResourceWatch"
+        };
+
+        // A .NET AppHost writes with StreamJsonRpc's Newtonsoft.Json formatter ({"EventId":{"Id":7190,...}}); the native
+        // AppHost server writes camel-case JSON ({"eventId":{"id":7190,...}}).
+        var json = nativeAppHostServer
+            ? JsonSerializer.Serialize(sent, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            : Newtonsoft.Json.JsonConvert.SerializeObject(sent);
+        var received = JsonSerializer.Deserialize<BackchannelLogEntry>(json, BackchannelJsonSerializerContext.CreateJsonSerializerOptions());
+
+        Assert.NotNull(received);
+        Assert.Equal(7190, received.EventId.Id);
+        Assert.Equal("ResourceWatch.InvalidDefaultEnabled", received.EventId.Name);
+    }
+
+    [Theory]
+    [InlineData("""{"id":42}""", 42, null)]
+    [InlineData("""{"id":42,"name":null}""", 42, null)]
+    [InlineData("""{"name":"Named","extra":[1,{"a":2}],"ID":7}""", 7, "Named")]
+    [InlineData("null", 0, null)]
+    public void EventIdToleratesMissingNamesAndUnknownProperties(string json, int expectedId, string? expectedName)
+    {
+        var eventId = JsonSerializer.Deserialize<EventId>(json, BackchannelJsonSerializerContext.CreateJsonSerializerOptions());
+
+        Assert.Equal(expectedId, eventId.Id);
+        Assert.Equal(expectedName, eventId.Name);
+    }
+
+    [Fact]
+    public void EventIdRoundTrips()
+    {
+        var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
+        var eventId = new EventId(7101, "ResourceWatch.HotReloadApplied");
+
+        var json = JsonSerializer.Serialize(eventId, options);
+        var roundTripped = JsonSerializer.Deserialize<EventId>(json, options);
+
+        Assert.Equal("""{"id":7101,"name":"ResourceWatch.HotReloadApplied"}""", json);
+        Assert.Equal(7101, roundTripped.Id);
+        Assert.Equal("ResourceWatch.HotReloadApplied", roundTripped.Name);
+    }
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("[]")]
+    [InlineData("""{"id":"42"}""")]
+    [InlineData("""{"id":42""")]
+    public void EventIdRejectsInvalidTokens(string json)
+    {
+        var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<EventId>(json, options));
     }
 }

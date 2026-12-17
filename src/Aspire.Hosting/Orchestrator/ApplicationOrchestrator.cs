@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRELIFECYCLE001 // Dependency-wait filters are experimental.
+
 using System.Collections.Immutable;
 using System.Data;
 using System.Diagnostics;
@@ -126,6 +128,16 @@ internal sealed class ApplicationOrchestrator
         // WaitForDependenciesAsync makes the same check, but it has to be repeated here because the watcher
         // below has to be subscribed before that call is made (see below).
         if (!@event.Resource.HasAnnotationOfType<WaitAnnotation>())
+        {
+            return;
+        }
+
+        // An integration that relaunches an instance whose dependencies were satisfied earlier in the run can skip the
+        // wait. Otherwise a dependency that ran to completion, such as a database migration, could hold the relaunch
+        // forever, because it doesn't run again. Replicas that start together always wait.
+        if (@event.ResourceInstanceId is { } instanceId &&
+            @event.Resource.TryGetLastAnnotation<ResourceDependencyWaitFilterAnnotation>(out var waitFilter) &&
+            !waitFilter.ShouldWait(instanceId))
         {
             return;
         }

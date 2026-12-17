@@ -3,11 +3,16 @@
 
 using System.Text.Json;
 using Aspire.Hosting.RemoteHost.Ats;
+using Aspire.Hosting.RemoteHost.Diagnostics;
 using Aspire.Hosting.RemoteHost.Language;
+using Aspire.Shared.Tests;
+using Aspire.Tests.Utils;
 using Aspire.TypeSystem;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting.Internal;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -18,7 +23,7 @@ namespace Aspire.Hosting.RemoteHost.Tests;
 // CPU-bound work on pool threads; on saturated CI machines the pool then injects threads only every few
 // seconds and discovery can exceed its timeout. Run this class without parallel test interference.
 [Collection(nameof(IntegrationHostLauncherTests))]
-public class IntegrationHostLauncherTests
+public class IntegrationHostLauncherTests(ITestOutputHelper output)
 {
     [Fact]
     public async Task StartAsync_BootstrapSkipsUnavailableIntegrationHosts()
@@ -199,6 +204,65 @@ public class IntegrationHostLauncherTests
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => initialization);
+    }
+
+    [Fact]
+    public async Task StopAsync_ExpiredTokenLeavesTheHostsStoppingAndDisposalWaitsForThem()
+    {
+        // The server's host passes one token to every hosted service's stop and cancels it once its shutdown timeout has
+        // passed, for example after the applications that the integration hosts serve used it up. The launcher's stop
+        // then returns with a warning, rather than failing the server's stop, and its disposal waits for the hosts.
+        using var services = new ServiceCollection().BuildServiceProvider();
+        using var workspace = TemporaryWorkspace.Create(output);
+        var entryPoint = Path.Combine(workspace.Path, "host.mts");
+        File.WriteAllText(entryPoint, string.Empty);
+        var processes = new TestIntegrationHostProcessFactory
+        {
+            StartResult = true,
+            RunningProcessId = int.MaxValue,
+            ReleaseDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        var settings = new IntegrationHostConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ASPIRE_INTEGRATION_HOSTS_ENABLED"] = "true",
+            ["REMOTE_APP_HOST_SOCKET_PATH"] = "test-socket",
+            ["IntegrationHosts:0:Language"] = "test/launch",
+            ["IntegrationHosts:0:PackageName"] = "example",
+            ["IntegrationHosts:0:HostEntryPoint"] = entryPoint
+        }).Build());
+        var logger = new RecordingLogger<IntegrationHostLauncher>();
+        using var registry = new ExternalCapabilityRegistry(NullLogger<ExternalCapabilityRegistry>.Instance);
+        var launcher = new IntegrationHostLauncher(
+            new IntegrationHostProcessLauncher(
+                new LanguageSupportResolver(services, () => [typeof(TestIntegrationLanguageSupport).Assembly], NullLogger<LanguageSupportResolver>.Instance),
+                settings, RemoteHostProfilingTelemetry.Disabled, logger, processes, TestTemporaryStorage.Create(), TimeProvider.System),
+            registry, settings, new ApplicationLifetime(NullLogger<ApplicationLifetime>.Instance), logger, RemoteHostProfilingTelemetry.Disabled,
+            TimeProvider.System);
+        // The test host never registers, so the start waits for it until the stop cancels the wait.
+        var starting = launcher.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await processes.ChildStarted.Task.DefaultTimeout();
+            using var expired = new CancellationTokenSource();
+            expired.Cancel();
+
+            await launcher.StopAsync(expired.Token).DefaultTimeout();
+
+            Assert.Single(logger.Entries, entry =>
+                entry.Level == LogLevel.Warning &&
+                entry.Message == "The integration hosts didn't stop within the server's shutdown timeout, so they're stopped when the server is disposed.");
+            var disposal = launcher.DisposeAsync().AsTask();
+            Assert.False(disposal.IsCompleted);
+            processes.ReleaseDisposal.TrySetResult();
+            await disposal.DefaultTimeout();
+            Assert.Equal(1, processes.DisposeCount);
+        }
+        finally
+        {
+            processes.ReleaseDisposal.TrySetResult();
+            await launcher.DisposeAsync().AsTask().DefaultTimeout();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => starting).DefaultTimeout();
+        }
     }
 
     [Fact]
