@@ -55,7 +55,7 @@
       <trans-unit id="Application">
         <source>Application</source>
         <target state="new">Application</target>
-        <note />
+        <note>Column name in 'aspire runs' for the name of the application that produced each Dashboard run.</note>
       </trans-unit>
       <trans-unit id="CheckLogsForDetails">
         <source>Check logs for details: {0}</source>
@@ -65,7 +65,7 @@
       <trans-unit id="Compatible">
         <source>Compatible</source>
         <target state="new">Compatible</target>
-        <note />
+        <note>Column name in 'aspire runs' indicating whether this Dashboard can read the retained run.</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
@@ -90,7 +90,7 @@
       <trans-unit id="DataDirectoryOptionDescription">
         <source>The Dashboard data directory containing retained runs</source>
         <target state="new">The Dashboard data directory containing retained runs</target>
-        <note />
+        <note>Help text for the --data-directory option of 'aspire runs'.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an Aspire AppHost interactively for development</source>
@@ -160,7 +160,7 @@
       <trans-unit id="No">
         <source>No</source>
         <target state="new">No</target>
-        <note />
+        <note>Value in the Compatible column of 'aspire runs' when the Dashboard cannot read the retained run.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
@@ -175,7 +175,7 @@
       <trans-unit id="NoRunsFound">
         <source>No retained Dashboard runs found.</source>
         <target state="new">No retained Dashboard runs found.</target>
-        <note />
+        <note>Informational message when 'aspire runs' finds no matching runs.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
         <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
@@ -210,27 +210,27 @@
       <trans-unit id="RunId">
         <source>Run ID</source>
         <target state="new">Run ID</target>
-        <note />
+        <note>Label for the Dashboard run identifier in the startup and run history tables.</note>
       </trans-unit>
       <trans-unit id="RunIdAlreadyExists">
         <source>run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</source>
         <target state="new">run_id_already_exists: Run ID '{0}' already exists in '{1}'. Choose another --run-id or omit --run-id to generate a new ID.</target>
-        <note />
+        <note>Startup error. {0} is the duplicate run identifier and {1} is the Dashboard data directory path. Keep run_id_already_exists and --run-id unchanged.</note>
       </trans-unit>
       <trans-unit id="RunIdNotConfirmed">
         <source>The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</source>
         <target state="new">The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</target>
-        <note />
+        <note>Startup error when the Dashboard does not publish a run identifier. Run is a literal persistence mode value.</note>
       </trans-unit>
       <trans-unit id="RunIdOptionDescription">
         <source>Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</source>
         <target state="new">Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</target>
-        <note />
+        <note>Help text for the --run-id option of 'aspire run'.</note>
       </trans-unit>
       <trans-unit id="RunIdUnavailable">
         <source>unavailable</source>
         <target state="new">unavailable</target>
-        <note />
+        <note>Value shown next to the run ID label when the Dashboard does not report a run identifier.</note>
       </trans-unit>
       <trans-unit id="RunningInstanceStopped">
         <source>Running instance stopped successfully.</source>
@@ -240,7 +240,7 @@
       <trans-unit id="RunsDescription">
         <source>List retained Dashboard runs across AppHosts</source>
         <target state="new">List retained Dashboard runs across AppHosts</target>
-        <note />
+        <note>Help description for the 'aspire runs' command.</note>
       </trans-unit>
       <trans-unit id="StartDebugSessionArgumentDescription">
         <source>Whether to start a debug session, if running in an Aspire Terminal</source>
@@ -250,7 +250,7 @@
       <trans-unit id="StartedUtc">
         <source>Started UTC</source>
         <target state="new">Started UTC</target>
-        <note />
+        <note>Column name in 'aspire runs' for the date and time the Dashboard run began, shown in UTC.</note>
       </trans-unit>
       <trans-unit id="StartingAppHost">
         <source>Starting Aspire AppHost...</source>
@@ -305,7 +305,7 @@
       <trans-unit id="Yes">
         <source>Yes</source>
         <target state="new">Yes</target>
-        <note />
+        <note>Value in the Compatible column of 'aspire runs' when the Dashboard can read the retained run.</note>
       </trans-unit>
     </body>
   </file>

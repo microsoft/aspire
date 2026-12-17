@@ -32,6 +32,11 @@
         <target state="translated">Количество строк для отображения с начала журналов (по умолчанию: все)</target>
         <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
+      <trans-unit id="HistoricalCaptureDescription">
+        <source>View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</source>
+        <target state="new">View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</target>
+        <note>Help description for the 'aspire logs' command, explaining the difference between live and retained console logs.</note>
+      </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
         <target state="translated">Включить скрытые ресурсы в выходные данные</target>

@@ -183,5 +183,6 @@
   </data>
   <data name="HistoricalCaptureDescription" xml:space="preserve">
     <value>View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</value>
+    <comment>Help description for the 'aspire logs' command, explaining the difference between live and retained console logs.</comment>
   </data>
 </root>
