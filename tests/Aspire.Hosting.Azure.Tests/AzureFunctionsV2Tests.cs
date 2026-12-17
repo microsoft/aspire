@@ -932,6 +932,7 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
             }
         });
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
         AzureFunctionsTestHelpers.ConfigureDebugSession(builder, projectFallback ? null : ["azure-functions"]);
         var functions = builder.AddDotnetAzureFunction("functions", path).WithReplicas(2);
         using var app = builder.Build();

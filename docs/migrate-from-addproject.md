@@ -451,7 +451,12 @@ var functions = builder.AddDotnetAzureFunction(
 The returned builder is `IResourceBuilder<AzureFunctionsResource>`, whose resource derives
 from `DotnetProjectResource`, not `ProjectResource`. Functions-specific fluent methods
 preserve that builder type, including `WithBuildEnvironment` followed by `WithHostStorage`
-or binding-aware `WithReference`. Do not replace the factory with ordinary `AddDotnetProject`:
+or binding-aware `WithReference`. Keep that type wherever you call `WithReference`,
+including helper return types, stored values, and generic `IResourceBuilder<T>` helpers.
+C# selects `WithReference` by the builder's declared type, so through
+`IResourceBuilder<DotnetProjectResource>` or a generic helper it sets an ordinary
+`ConnectionStrings__<name>` value instead of the Functions binding settings. Polyglot
+AppHosts aren't affected. Do not replace the factory with ordinary `AddDotnetProject`:
 Core Tools must remain between the SDK-selected invocation and the isolated worker. Functions
 resources also reject the `WithWorkingDirectory` method they inherit from `ExecutableResource`,
 because Core Tools runs the function app from the build output directory that the Functions SDK selects.

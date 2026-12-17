@@ -60,8 +60,10 @@ public static partial class AzureFunctionsProjectResourceExtensions
     /// </para>
     /// <para>
     /// An implicit Azure Storage resource is shared by Functions apps for host bookkeeping.
-    /// Use <c>WithHostStorage</c> to select a different storage resource. Functions-specific
-    /// <c>WithReference</c> calls configure both trigger bindings and Aspire client integrations.
+    /// Use <c>WithHostStorage</c> to select a different storage resource. <c>WithReference</c> calls on the
+    /// returned builder configure both trigger bindings and Aspire client integrations. C# selects that overload by
+    /// the builder's declared type, so a builder held as a base type, such as
+    /// <c>IResourceBuilder&lt;DotnetProjectResource&gt;</c>, gets ordinary connection strings instead.
     /// SDK container publishing is enabled, and Azure Container Apps uses the <c>functionapp</c> kind.
     /// </para>
     /// <para>
@@ -188,6 +190,11 @@ public static partial class AzureFunctionsProjectResourceExtensions
     /// <remarks>
     /// This overload also handles source builders stored as <see cref="IResourceWithConnectionString"/>.
     /// Resources without Functions-specific settings retain ordinary connection-string reference behavior.
+    /// C# selects this overload by the declared type of <paramref name="destination"/>, so call it on the
+    /// <c>IResourceBuilder&lt;AzureFunctionsResource&gt;</c> that <see cref="AddDotnetAzureFunction"/> returns.
+    /// A builder held as a base type, such as <c>IResourceBuilder&lt;DotnetProjectResource&gt;</c>, including in a
+    /// generic helper, uses the standard <c>WithReference</c> instead. That sets an ordinary
+    /// <c>ConnectionStrings__{name}</c> value rather than the Functions binding settings.
     /// Polyglot AppHosts use the standard <c>withReference</c> dispatcher.
     /// </remarks>
     [AspireExportIgnore(Reason = "Polyglot AppHosts use the standard withReference dispatcher, which preserves Functions binding settings.")]

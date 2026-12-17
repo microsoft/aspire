@@ -3891,6 +3891,74 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(projectDirectory, project.Resource.WorkingDirectory);
     }
 
+    [Theory]
+    [InlineData("no-ide", true)]
+    [InlineData("ide-without-capabilities", false)]
+    [InlineData("ide-without-suppress-capability", false)]
+    [InlineData("ide-with-suppress-capability", true)]
+    public async Task RunPropertiesQueryRemovesInheritedMsBuildPathsOnlyWhenDcpBuildsDo(string session, bool expectRemoved)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        // These are the sessions that DcpHostNotificationTests uses to verify which MSBuild SDK paths DCP passes on to
+        // the builds it launches. The run-property query must evaluate the build output with the same paths.
+        if (session != "no-ide")
+        {
+            builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
+        }
+        string[]? supportedLaunchConfigurations = session switch
+        {
+            "ide-without-suppress-capability" => [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild],
+            "ide-with-suppress-capability" => [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "build-environment-suppress.v1"],
+            _ => null
+        };
+        if (supportedLaunchConfigurations is not null)
+        {
+            builder.Configuration[KnownConfigNames.DebugSessionInfo] = JsonSerializer.Serialize(new RunSessionInfo
+            {
+                ProtocolsSupported = ["test"],
+                SupportedLaunchConfigurations = supportedLaunchConfigurations
+            });
+        }
+
+        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
+        // An IDE launches the project itself and never queries its run properties. Forced process execution keeps the
+        // resource on the DCP path, with a coordinated build, in every session.
+        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithAnnotation(new ForceProcessExecutionAnnotation());
+        var metadata = Assert.Single(project.Resource.Annotations.OfType<DotnetProjectMetadata>());
+        bool? removeInheritedMsBuildPaths = null;
+        metadata.RunPropertiesResolver = (_, _, _, removeInherited, _, _, _, _) =>
+        {
+            removeInheritedMsBuildPaths = removeInherited;
+            return Task.FromResult(new DotnetProjectRunProperties(
+                "resolved-command",
+                "--from-resolver",
+                WorkingDirectory: null,
+                Path.Combine(Path.GetDirectoryName(projectPath)!, "bin", "Worker.dll"),
+                UseAppHost: false));
+        };
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
+        await app.ResourceNotifications.PublishUpdateAsync(
+            buildResource,
+            snapshot => snapshot with
+            {
+                State = KnownResourceStates.Finished,
+                ExitCode = 0,
+            });
+
+        var arguments = await ArgumentEvaluator.GetArgumentListAsync(project.Resource, app.Services);
+
+        Assert.Equal(["--from-resolver"], arguments);
+        Assert.Equal(expectRemoved, removeInheritedMsBuildPaths);
+    }
+
     [Fact]
     public async Task CustomRuntimeWorkingDirectoryDoesNotSplitProjectsUnderSharedGlobalJson()
     {

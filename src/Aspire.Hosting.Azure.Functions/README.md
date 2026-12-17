@@ -62,6 +62,12 @@ await builder.addDotnetAzureFunction("functions", "../Functions/Functions.csproj
 await builder.build().run();
 ```
 
+In C#, call `WithReference` on the builder that `AddDotnetAzureFunction` returns, or on a variable or helper result
+declared as `IResourceBuilder<AzureFunctionsResource>`. C# selects `WithReference` by the builder's declared type, so a
+builder held as `IResourceBuilder<DotnetProjectResource>` or passed through a generic `IResourceBuilder<T>` helper sets
+an ordinary `ConnectionStrings__queue` value instead of the Functions binding settings, such as `queue__queueServiceUri`.
+TypeScript and other polyglot AppHosts aren't affected.
+
 For .NET Functions projects, the launch profile selected by `AddDotnetAzureFunction` configures the Functions
 endpoint, the Core Tools options such as `--port` and `--useHttps`, and the profile's environment variables. Pass
 `DotnetAzureFunctionOptions` to select another profile or none, for example
