@@ -17,7 +17,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("combined-rerun-history-unavailable", true)]
     [InlineData("combined-rerun-duplicate-name", false)]
     [InlineData("combined-rerun-equal-specificity", true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task RerunCombinedResultsRequireOwnershipAcrossAllAttempts(string scenario, bool fallback)
     {
         var result = await RunCollectionAsync(scenario);
@@ -37,12 +37,12 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         {
             Assert.Equal("10", Assert.Single(failures)!["sources"]![0]!["artifact_id"]!.GetValue<string>());
         }
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        var calls = CollectionRequests.ToArray();
         Assert.Contains(calls, call => call.Contains("actions/runs/123/jobs?filter=all", StringComparison.Ordinal));
         Assert.Equal(fallback, calls.Any(call => call.Contains("actions/artifacts/10/zip", StringComparison.Ordinal)));
         if (scenario == "combined-rerun-history-unavailable")
         {
-            Assert.Equal(["api repos/microsoft/aspire/actions/artifacts/10/zip"],
+            Assert.Equal(["GET /repos/microsoft/aspire/actions/artifacts/10/zip"],
                 calls.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
             var diagnostics = JsonNode.Parse(await File.ReadAllTextAsync(DiagnosticSummary))!;
             Assert.Contains(diagnostics["events"]!.AsArray(), item =>
@@ -60,7 +60,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CombinedResultsPreferTheSpecificSplitProducerOverItsPassingBase()
     {
         var result = await RunCollectionAsync("combined-split-producer");
@@ -73,13 +73,12 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Equal("Suite.Case(value: a/b)", failure["name"]!.GetValue<string>());
         Assert.Equal("77", failure["job_id"]!.GetValue<string>());
         Assert.Equal("12", failure["sources"]![0]!["artifact_id"]!.GetValue<string>());
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Equal(["api repos/microsoft/aspire/actions/artifacts/12/zip"],
-            calls.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
+        Assert.Equal(["GET /repos/microsoft/aspire/actions/artifacts/12/zip"],
+            CollectionRequests.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CombinedCoverageOnlySkipsTheCoveredJobsLogArtifact()
     {
         var result = await RunCollectionAsync("combined-two-jobs");
@@ -93,20 +92,16 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         var other = Assert.Single(failures, failure => failure!["job_id"]!.GetValue<string>() == "79")!;
         Assert.Equal("Other.Failure", other["name"]!.GetValue<string>());
         Assert.Equal("11", other["sources"]![0]!["artifact_id"]!.GetValue<string>());
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
         Assert.Equal(
-            ["api repos/microsoft/aspire/actions/artifacts/12/zip", "api repos/microsoft/aspire/actions/artifacts/11/zip"],
-            calls.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
+            ["GET /repos/microsoft/aspire/actions/artifacts/12/zip", "GET /repos/microsoft/aspire/actions/artifacts/11/zip"],
+            CollectionRequests.Where(call => call.Contains("actions/artifacts/", StringComparison.Ordinal)));
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CombinedReportsSurviveJobFallbackDownloadFailure()
     {
-        var result = await RunCollectionAsync("combined-malformed", environment: new Dictionary<string, string>
-        {
-            ["FAIL_JOB_ARTIFACT_DOWNLOAD"] = "true",
-        });
+        var result = await RunCollectionAsync("combined-fallback-download-failure");
 
         Assert.True(result.ExitCode == 0, result.Output);
         var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
@@ -120,7 +115,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         var problem = Assert.Single(testEvidence["problems"]!.AsArray())!;
         Assert.Equal("artifacts", problem["stage"]!.GetValue<string>());
         Assert.Contains("id=10", problem["message"]!.GetValue<string>(), StringComparison.Ordinal);
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        var calls = CollectionRequests.ToArray();
         var combinedDownload = Array.FindIndex(calls, call => call.Contains("actions/artifacts/12/zip", StringComparison.Ordinal));
         var fallbackDownload = Array.FindIndex(calls, call => call.Contains("actions/artifacts/10/zip", StringComparison.Ordinal));
         Assert.True(combinedDownload >= 0 && fallbackDownload > combinedDownload,
@@ -142,7 +137,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("combined-empty", "complete", true)]
     [InlineData("combined-source-stale", "unavailable", true)]
     [InlineData("combined-no-fallback", "unavailable", true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionPrefersCombinedResultsAndFallsBackForUncoveredJobs(string scenario, string state, bool fallback)
     {
         var result = await RunCollectionAsync(scenario);
@@ -191,10 +186,10 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
             Assert.Equal("12", source["artifact_id"]!.GetValue<string>());
             Assert.Equal("net10-execution", source["execution_id"]!.GetValue<string>());
         }
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        var calls = CollectionRequests;
         Assert.Equal(fallback && scenario is not "combined-no-fallback" and not "combined-source-stale", calls.Any(call => call.Contains("actions/artifacts/10/zip", StringComparison.Ordinal)));
-        Assert.Contains(calls, call => call.Contains("actions/artifacts/12/zip", StringComparison.Ordinal) ||
-            scenario is "combined-stale" or "combined-wrong-sha" or "combined-wrong-run" or "combined-ambiguous");
+        Assert.Equal(scenario is not ("combined-stale" or "combined-wrong-sha" or "combined-wrong-run" or "combined-ambiguous"),
+            calls.Any(call => call.Contains("actions/artifacts/12/zip", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -212,7 +207,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task ConfirmedRunnerLossExplainsMissingRequiredTrxWithoutArtifactProblem()
     {
         var result = await RunCollectionAsync("runner-confirmed-loss-required-missing-artifact", useWorkflowAdapter: true);

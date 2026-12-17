@@ -248,7 +248,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 {
                     await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure_net10.0_20260904120100.trx", report);
                     await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure_net11.0_20260904120100.trx",
-                        scenario is "combined-malformed" or "combined-no-fallback" ? "malformed" : scenario == "combined-empty" ? "<TestRun />" :
+                        scenario is "combined-malformed" or "combined-no-fallback" or "combined-fallback-download-failure" ? "malformed" : scenario == "combined-empty" ? "<TestRun />" :
                         FrameworkResult(scenario == "combined-split-producer" ? "Base.MustNotAppear" : "Suite.Case(value: a/b)", "net11-execution", "Assertion failed"));
                 }
                 if (scenario is "combined-rerun-sibling" or "combined-rerun-sibling-only")

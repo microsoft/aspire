@@ -59,6 +59,8 @@ internal static class CollectionGitHubFixture
                 "actions/jobs/79/logs" => Json("Other test failure\n"),
                 "actions/jobs/80/logs" when scenario == "runner-confirmed-loss-ambiguous-job"
                     => InterruptedLog("", "No logs available for the duplicate job."),
+                "actions/jobs/80/logs" when scenario == "combined-partial" => Json("Artifact download failed\n"),
+                "actions/jobs/80/logs" when scenario == "combined-upload-failure" => Json("Artifact upload failed\n"),
                 "check-runs/88/annotations" when scenario == "runner-missing-diagnostics" => Failure(),
                 "check-runs/88/annotations" when scenario.StartsWith("runner-confirmed-loss", StringComparison.Ordinal)
                     => fixture.Pages(request, """[[{"message":"The hosted runner lost communication with the server."}],[]]"""),
@@ -70,7 +72,7 @@ internal static class CollectionGitHubFixture
                 "pulls/42" when scenario == "wrong-pr-metadata" => Json("""{"number":43,"title":"Wrong PR"}"""),
                 "pulls/42" => Json("""{"number":42,"title":"PR","state":"open","locked":false,"user":{"login":"user"},"head":{"ref":"feature"},"base":{"ref":"main"}}"""),
                 "actions/runs/123/artifacts" => fixture.Pages(request, artifacts),
-                "actions/artifacts/10/zip" when scenario == "runner-download-failure" => Failure(),
+                "actions/artifacts/10/zip" when scenario is "runner-download-failure" or "combined-fallback-download-failure" => Failure(),
                 "actions/artifacts/10/zip" => Archive(Path.Combine(responses, "results.zip")),
                 "actions/artifacts/11/zip" => Archive(Path.Combine(responses, "other.zip")),
                 "actions/artifacts/12/zip" => Archive(Path.Combine(responses, "combined.zip")),
