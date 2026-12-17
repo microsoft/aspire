@@ -230,10 +230,15 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
         if (unsecuredEndpointsMessage.Length > 0)
         {
             // Check UnsecuredTelemetryMessageDismissedKey for backwards compatibility.
-            var skipMessage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
+            var dismissedInLocalStorage = (await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey) ||
                 await ShouldSkipMessageAsync(LocalStorage, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey));
 
-            if (!skipMessage)
+            if (dismissedInLocalStorage)
+            {
+                // Copy a dismissal made before the cookie existed so it also applies on other ports.
+                await MessageDismissedCookie.SetAsync(JS, BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie);
+            }
+            else if (!await MessageDismissedCookie.IsSetAsync(JS, BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie))
             {
                 await MessageService.ShowAsync(
                     new DashboardMessageBarContent
@@ -245,7 +250,11 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
                     },
                     MessageBarIntent.Warning,
                     DashboardUIHelpers.MessageBarSection,
-                    _ => LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true));
+                    async _ =>
+                    {
+                        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, true);
+                        await MessageDismissedCookie.SetAsync(JS, BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie);
+                    });
             }
         }
 
