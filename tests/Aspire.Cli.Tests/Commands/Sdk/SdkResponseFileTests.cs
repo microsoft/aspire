@@ -52,7 +52,7 @@ public class SdkResponseFileTests(ITestOutputHelper outputHelper)
             options.CliExecutionContextFactory = _ => workspace.CreateExecutionContext(aspireHomeDirectory: aspireHome);
             options.InteractionServiceFactory = _ => interaction;
             options.DotNetCliExecutionFactoryFactory = provider =>
-                new ProcessExecutionFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), provider.GetRequiredService<ILogger<ProcessExecutionFactory>>());
+                new CliChildProcessFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), provider.GetRequiredService<ILogger<CliChildProcessFactory>>());
             options.PackagingServiceFactory = _ => new TestPackagingService
             {
                 GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([])
@@ -91,7 +91,7 @@ public class SdkResponseFileTests(ITestOutputHelper outputHelper)
         await File.WriteAllTextAsync(probeProject.FullName, "<Project><Target Name=\"Build\" /></Project>");
         var probeOutput = new OutputCollector();
         var probeExitCode = await provider.GetRequiredService<IDotNetCliRunner>().BuildAsync(
-            probeProject, noRestore: true, new ProcessInvocationOptions
+            probeProject, noRestore: true, new DotNetCliOptions
             {
                 StandardOutputCallback = probeOutput.AppendOutput,
                 StandardErrorCallback = probeOutput.AppendError

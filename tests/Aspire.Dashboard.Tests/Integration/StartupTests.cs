@@ -1292,15 +1292,12 @@ public class StartupTests(ITestOutputHelper testOutputHelper)
         else
         {
             var exception = Assert.Throws<OptionsValidationException>(() => app.DashboardOptionsMonitor.CurrentValue);
-            if (environmentPersistenceMode is not null)
+            if (environmentPersistenceMode is not null || !Enum.IsDefined(persistenceMode))
             {
+                var invalidPersistenceMode = environmentPersistenceMode ?? persistenceMode.ToString();
                 Assert.Equal(
-                    $"Failed to parse dashboard persistence mode '{environmentPersistenceMode}'. Possible values: None, Run, Resume.",
+                    $"Failed to parse dashboard persistence mode '{invalidPersistenceMode}'. Possible values: None, Run, Resume.",
                     Assert.Single(exception.Failures));
-            }
-            else if (!Enum.IsDefined(persistenceMode))
-            {
-                Assert.Equal($"Unexpected dashboard persistence mode: {persistenceMode}", Assert.Single(exception.Failures));
             }
 
             var exitCode = await app.RunAsync(CancellationToken.None).DefaultTimeout();

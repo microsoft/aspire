@@ -39,6 +39,10 @@ internal abstract class PipelineCommandBase : BaseCommand
     private const int MinimumHostingMajorVersionForListSteps = 13;
     private const int MinimumHostingMinorVersionForListSteps = 6;
 
+    // A closed backchannel normally means the AppHost process is already exiting. This bounds how long
+    // the command waits to observe the exit code before treating the AppHost as still running.
+    private static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
+
     private bool _terminalProgressBarStarted;
 
     protected readonly IDotNetCliRunner _runner;
@@ -52,6 +56,7 @@ internal abstract class PipelineCommandBase : BaseCommand
     private readonly IEnvironment _environment;
     private readonly ILogger _logger;
     private readonly IAnsiConsole _ansiConsole;
+    private readonly TimeProvider _timeProvider;
 
     protected static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", PublishCommandStrings.ProjectArgumentDescription);
 
@@ -125,6 +130,7 @@ internal abstract class PipelineCommandBase : BaseCommand
         _environment = environment;
         _logger = logger;
         _ansiConsole = ansiConsole;
+        _timeProvider = services.TimeProvider;
 
         _outputPathOption = new Option<string?>("--output-path", "-o")
         {
@@ -438,6 +444,11 @@ internal abstract class PipelineCommandBase : BaseCommand
             Telemetry.RecordError($"AppHost is incompatible. Required capability: {ex.RequiredCapability}", ex);
             return CommandResult.Failure(CliExitCodes.AppHostIncompatible, ex.Message);
         }
+        catch (NonInteractiveException)
+        {
+            StopTerminalProgressBar();
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex) when (listSteps && HasLegacyInspectOperationError(publishContext?.OutputCollector))
         {
             StopTerminalProgressBar();
@@ -465,18 +476,74 @@ internal abstract class PipelineCommandBase : BaseCommand
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, GetAppHostStartupErrorMessage(ex));
         }
-        catch (ConnectionLostException ex)
+        catch (Exception ex) when (ex is ConnectionLostException ||
+            (cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex)))
         {
-            // Occurs if the apphost RPC channel is lost unexpectedly.
             StopTerminalProgressBar();
-            Telemetry.RecordError("Connection to AppHost was lost unexpectedly.", ex);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "AppHost connection closed after cancellation was requested.");
+                return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
+            }
+
+            // Report the interruption before waiting for the AppHost. With --debug the wait is unbounded, and
+            // the user needs to know the pipeline stopped even if they cancel the wait.
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.AppHostConnectionLost, ex.Message);
             InteractionService.DisplayError(errorMessage);
+
+            int? appHostExitCode;
+            var observedExit = ObserveAppHostExitAsync(pendingRun);
+            try
+            {
+                try
+                {
+                    appHostExitCode = await observedExit.WaitAsync(s_connectionLostAppHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    appHostExitCode = null;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // An extension-owned launch can return success without observing the AppHost process exit.
+                var appHostExited = appHostExitCode is { } exitCode
+                    && !(exitCode == CliExitCodes.Success && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _));
+                if (appHostExited)
+                {
+                    _logger.LogDebug(ex, "AppHost connection closed because the AppHost exited with code {ExitCode}.", appHostExitCode);
+                }
+                else
+                {
+                    Telemetry.RecordError("Connection to AppHost was lost unexpectedly.", ex);
+                }
+
+                // Debugging can keep the AppHost alive long after the pipeline was interrupted. Classify
+                // the disconnect first, then keep waiting for the actual process exit without a timeout.
+                if (debugMode && appHostExitCode is null)
+                {
+                    appHostExitCode = await observedExit.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Cancellation was requested while waiting for the AppHost to exit after the connection was lost.");
+                return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
+            }
+
             if (publishContext?.OutputCollector is { } outputCollector)
             {
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
-            return CommandResult.FromExitCode(pendingRun is { } && debugMode ? await pendingRun : CliExitCodes.FailedToBuildArtifacts);
+
+            return CommandResult.FromExitCode(appHostExitCode switch
+            {
+                { } code when debugMode => code,
+                { } code and not CliExitCodes.Success => code,
+                _ => CliExitCodes.FailedToBuildArtifacts
+            });
         }
         catch (Exception ex)
         {
@@ -544,6 +611,29 @@ internal abstract class PipelineCommandBase : BaseCommand
         catch (TimeoutException ex)
         {
             throw new AppHostStartupException(AppHostStartupPhase.ConnectionTimeout, exitCode: null, ex);
+        }
+    }
+
+    /// <summary>
+    /// Observes the AppHost run task once, even if the bounded classification wait times out.
+    /// </summary>
+    private async Task<int?> ObserveAppHostExitAsync(Task<int>? pendingRun)
+    {
+        if (pendingRun is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await pendingRun.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // A faulted run task means the CLI failed to run or monitor the AppHost, so there is no AppHost
+            // exit code to report. Treat the state as unknown so the connection loss is recorded as a CLI error.
+            _logger.LogDebug(ex, "AppHost run task faulted after the backchannel connection was lost.");
+            return null;
         }
     }
 

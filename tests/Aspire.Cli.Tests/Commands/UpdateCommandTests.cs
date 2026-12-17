@@ -3,7 +3,9 @@
 
 using System.Collections;
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Compression;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
@@ -15,12 +17,16 @@ using Aspire.Cli.Migrations;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using Microsoft.AspNetCore.InternalTesting;
@@ -76,6 +82,83 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var error = Assert.Single(result.Errors);
         Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, "update"), error.Message);
+    }
+
+    [Theory]
+    [InlineData("stable", false, false)]
+    [InlineData("stable", true, false)]
+    [InlineData("stable", false, true)]
+    [InlineData("default", true, false)]
+    public async Task UpdateCommand_WhenRequiredSdkIsMissing_ReportsSearchCompletenessLocally(string channel, bool sourceFailed, bool limitReached)
+    {
+        var cache = new FakeNuGetPackageCache
+        {
+            SearchFailedSources = sourceFailed ? ["https://private.example/v3/index.json?sig=secret"] : [],
+            SearchLimitReached = limitReached
+        };
+        var (exitCode, interaction, telemetrySink, commandLogSink) = await RunSdkUpdateAsync(channel, cache);
+
+        var format = sourceFailed || limitReached
+            ? UpdateCommandStrings.AppHostSdkSearchIncompleteFormat
+            : UpdateCommandStrings.AppHostSdkNotFoundFormat;
+        var expected = string.Format(CultureInfo.CurrentCulture, format, channel);
+        Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
+        Assert.Equal(expected, Assert.Single(interaction.DisplayedErrors));
+        Assert.Equal(expected, Assert.Single(commandLogSink.Writes, write => write.LogLevel == LogLevel.Error).Message);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
+    [Fact]
+    public async Task UpdateCommand_WhenAnotherSourceFails_UsesAvailableSdk()
+    {
+        var cache = new FakeNuGetPackageCache
+        {
+            SearchFailedSources = ["unavailable"],
+            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
+                Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>([new() { Id = packageId, Version = "17.0.1", Source = "available" }])
+        };
+        var (exitCode, interaction, telemetrySink, _) = await RunSdkUpdateAsync("stable", cache);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.ProjectUpToDateMessage);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
+    private async Task<(int ExitCode, TestInteractionService Interaction, TestSink TelemetrySink, TestSink CommandLogSink)> RunSdkUpdateAsync(
+        string channel, FakeNuGetPackageCache cache)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHost = Path.Combine(workspace.Path, "AppHost.csproj");
+        const string project = """<Project Sdk="Aspire.AppHost.Sdk/17.0.1" />""";
+        await File.WriteAllTextAsync(appHost, project);
+        // Keep project metadata current so a successful lookup needs no unrelated settings update.
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName),
+            """{ "appHost": { "path": "AppHost.csproj" }, "sdk": { "version": "17.0.1" } }""");
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var commandLogSink = new TestSink();
+        using var commandLoggerFactory = new TestLoggerFactory(commandLogSink, enabled: true);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, "17.0.1")
+            };
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.NuGetPackageCacheFactory = _ => cache;
+        });
+        services.Replace(ServiceDescriptor.Singleton<ILogger<UpdateCommand>>(new TestLogger<UpdateCommand>(commandLoggerFactory)));
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        string[] args = ["update", "--apphost", appHost, "--yes", "--non-interactive"];
+        var result = command.Parse(channel == PackageChannelNames.Default ? args : [.. args, "--channel", channel]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(project, await File.ReadAllTextAsync(appHost));
+        return (exitCode, interaction, telemetrySink, commandLogSink);
     }
 
     [Fact]
@@ -1605,6 +1688,72 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var expectedReason = string.Format(PackagingStrings.StagingChannelUnavailableOnDailyCli, identityChannel);
         Assert.Equal($"Failed to update CLI: {expectedReason}", Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("archive")]
+    [InlineData("checksum")]
+    public async Task UpdateCommand_SelfUpdate_WhenDownloadInterrupted_ReportsFailedTransferAndKeepsInstalledCli(string interruptedTransfer)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var installDirectory = workspace.CreateDirectory("install");
+        var processPath = Path.Combine(installDirectory.FullName, GetAspireExecutableName());
+        const string originalExecutable = "original cli payload";
+        await File.WriteAllTextAsync(processPath, originalExecutable);
+
+        var interactionService = new TestInteractionService();
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
+        string? interruptedFileName = null;
+
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            var isChecksum = request.RequestUri!.AbsolutePath.EndsWith(".sha512", StringComparison.Ordinal);
+            if ((isChecksum && interruptedTransfer == "checksum")
+                || (!isChecksum && interruptedTransfer == "archive"))
+            {
+                interruptedFileName = Path.GetFileName(request.RequestUri!.AbsolutePath);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new FaultingReadStream([0x1, 0x2, 0x3], interruption))
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(isChecksum ? [0x31] : [0x1, 0x2, 0x3])
+            };
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            UseProcessPath(options, processPath);
+            options.InteractionServiceFactory = _ => interactionService;
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+                    [CreatePackageChannelWithGuestSdkVersion("13.5.0", "https://example.test/aspire")])
+            };
+            options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+        services.Replace(ServiceDescriptor.Singleton<Aspire.Shared.ITemporaryStorage>(temporaryStorage));
+
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("update --self --channel stable");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.NotNull(interruptedFileName);
+        Assert.Equal(
+            $"Failed to update CLI: {string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, interruptedFileName, PackageChannelNames.Stable, "aspire update --self")}",
+            error);
+        Assert.Equal(originalExecutable, await File.ReadAllTextAsync(processPath));
+        Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }
 
     [Fact]
@@ -3918,6 +4067,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     }
 
     public bool SupportsLinks => _innerService.SupportsLinks;
+    public bool SupportsSelectionPrompts => _innerService.SupportsSelectionPrompts;
 
     public Action? OnCancellationMessageDisplayed { get; set; }
 
@@ -3942,11 +4092,12 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     public int DisplayIncompatibleVersionError(AppHostIncompatibleException ex, string appHostHostingVersion) 
         => _innerService.DisplayIncompatibleVersionError(ex, appHostHostingVersion);
     public void DisplayError(string errorMessage, bool allowMarkup = false) => _innerService.DisplayError(errorMessage, allowMarkup);
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) => _innerService.DisplayWarning(message, allowMarkup, consoleOverride);
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) => _innerService.DisplayMessage(emoji, message, allowMarkup, consoleOverride);
     public void DisplayPlainText(string text) => _innerService.DisplayPlainText(text);
     public void DisplayRawText(string text, ConsoleOutput? consoleOverride = null) => _innerService.DisplayRawText(text, consoleOverride);
     public void DisplayMarkdown(string markdown, ConsoleOutput? consoleOverride = null, int? maxWidth = null) => _innerService.DisplayMarkdown(markdown, consoleOverride, maxWidth);
-    public void DisplayMarkupLine(string markup) => _innerService.DisplayMarkupLine(markup);
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true) => _innerService.DisplayMarkupLine(markup, expandEmoji);
     public void DisplaySuccess(string message, bool allowMarkup = false) => _innerService.DisplaySuccess(message, allowMarkup);
     public void DisplaySubtleMessage(string message, bool allowMarkup = false) => _innerService.DisplaySubtleMessage(message, allowMarkup);
     public void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines) => _innerService.DisplayLines(lines);

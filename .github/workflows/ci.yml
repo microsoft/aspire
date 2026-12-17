@@ -209,6 +209,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Final Results
     needs: [actionlint, prepare_for_ci, tests, stabilization_check]
+    permissions:
+      actions: read   # list this run's failed jobs
 
     steps:
       - name: Fail if any of the dependent jobs failed
@@ -223,8 +225,23 @@ jobs:
                  (needs.prepare_for_ci.outputs.STABILIZATION_ENABLED == 'true' &&
                   github.event_name == 'pull_request' &&
                   needs.stabilization_check.result != 'success')))) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "One or more dependent jobs failed."
+          # `needs` here only says the whole Tests workflow failed, so ask the API which jobs in this
+          # run failed, for example "Tests / Build packages / Build packages". Listing is best effort and never
+          # changes this step's result.
+          # https://docs.github.com/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt
+          if failed_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | "  \(.name): \(.conclusion)"'); then
+            if [ -n "$failed_jobs" ]; then
+              echo "Failed jobs:"
+              echo "$failed_jobs"
+            fi
+          else
+            echo "Couldn't list this run's jobs; open the run summary to find the failed job."
+          fi
           exit 1
 
   # Track red-main: file/update one deduplicated issue per branch when a push to a

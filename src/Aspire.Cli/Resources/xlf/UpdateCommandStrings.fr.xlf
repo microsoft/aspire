@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="new">Add: {0}</target>
+        <target state="translated">Ajouter : {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -26,6 +26,16 @@
         <source>Analyzing project...</source>
         <target state="translated">Analyse en cours du projet... Merci de patienter.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="AppHostSdkNotFoundFormat">
+        <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
+        <target state="translated">Nous n’avons trouvé aucune version éligible d’Aspire.AppHost.Sdk dans le canal « {0} ». Vérifiez le canal sélectionné, ainsi que les sources NuGet et les mappages des sources de packages pour cet AppHost.</target>
+        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+      </trans-unit>
+      <trans-unit id="AppHostSdkSearchIncompleteFormat">
+        <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
+        <target state="translated">Nous n’avons pas effectué la recherche d’Aspire.AppHost.Sdk dans le canal « {0} ». Vérifiez les sources NuGet et les informations d’identification de l’AppHost, puis réessayez « aspire update ».</target>
+        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
@@ -75,7 +85,27 @@
       <trans-unit id="CheckingPackageFormat">
         <source>Checking package {0}...</source>
         <target state="new">Checking package {0}...</target>
-        <note />
+        <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
+      </trans-unit>
+      <trans-unit id="CliDownloadInterruptedFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
+        <target state="translated">Le téléchargement du fichier CLI Aspire '{0}' à partir du canal {1} a été interrompu avant la fin de l’opération. L’interface CLI installée n’a pas été modifiée. Vérifiez votre connexion réseau et réessayez '{2}'.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
+      </trans-unit>
+      <trans-unit id="CliDownloadTimedOutFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
+        <target state="translated">Le téléchargement du fichier CLI Aspire '{0}' à partir du canal {1} a expiré après {2} secondes. L’interface CLI installée n’a pas été modifiée. Vérifiez votre connexion réseau et réessayez '{3}'.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
+      </trans-unit>
+      <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
+        <source>Command '{0}' failed with exit code {1}:</source>
+        <target state="translated">Échec de la commande « {0} » avec le code de sortie {1} :</target>
+        <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
+      </trans-unit>
+      <trans-unit id="CommandFailedWithExitCodeFormat">
+        <source>Command '{0}' failed with exit code {1}.</source>
+        <target state="translated">Échec de la commande « {0} » avec le code de sortie {1}.</target>
+        <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
         <source>Cannot determine active conditional Aspire.AppHost.Sdk declarations for '{0}' without successful MSBuild evaluation; update the conditional SDK version explicitly.</source>
@@ -120,17 +150,17 @@
       <trans-unit id="DownloadRateFormat">
         <source>{0} ({1}/s)</source>
         <target state="new">{0} ({1}/s)</target>
-        <note />
+        <note>CLI download speed. {0} is the progress text (for example, Downloading aspire-cli-win-x64.zip  5 MB). {1} is the data transferred per second (for example, 2 MB). The suffix /s means per second.</note>
       </trans-unit>
       <trans-unit id="DownloadSizeAndPercentageFormat">
         <source>{0} / {1} ({2}%)</source>
         <target state="new">{0} / {1} ({2}%)</target>
-        <note />
+        <note>CLI download progress. {0} is the amount downloaded (for example, 5 MB), {1} is the total file size (for example, 10 MB), and {2} is the percentage without the percent sign (for example, 50).</note>
       </trans-unit>
       <trans-unit id="DownloadingCliFileFormat">
         <source>Downloading {0}</source>
         <target state="new">Downloading {0}</target>
-        <note />
+        <note>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
         <source>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</source>
@@ -230,18 +260,18 @@
         <note />
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
-        <source>Note: Update plan generated using fallback parsing due to unresolvable AppHost SDK. Dependency analysis may have reduced accuracy.</source>
-        <target state="translated">Remarque : plan de mise à jour généré à l’aide de l’analyse de secours en raison d’un Kit de développement logiciel (SDK) AppHost non résolu. L’analyse des dépendances peut avoir une précision réduite.</target>
+        <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
+        <target state="translated">Remarque : le plan de mise à jour a été généré à l’aide de l’analyse de secours, car MSBuild n’a pas pu évaluer le projet AppHost. L'analyse des dépendances peut présenter une précision réduite.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="new">   Mapping: {0} (add)</target>
+        <target state="translated">   Mappage : {0} (ajouter)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="new">   Mapping: {0} (remove)</target>
+        <target state="translated">   Mappage : {0} (supprimer)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -288,6 +318,11 @@
         <source>No package found with ID '{0}' in channel '{1}'.</source>
         <target state="translated">Aucun package trouvé avec l’ID « {0} » dans le canal « {1} ».</target>
         <note />
+      </trans-unit>
+      <trans-unit id="NoRepositoryToolPackageFormat">
+        <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
+        <target state="translated">Nous n’avons pas pu trouver une version éligible d’Aspire.Cli pour le manifeste d’outils « {0} » dans le canal « {1} ». Vérifiez que la source de packages du canal est accessible et contient Aspire.Cli. Le manifeste n’a pas été modifié.</target>
+        <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
         <source>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</source>
@@ -386,7 +421,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="new">Remove: {0}</target>
+        <target state="translated">Supprimer : {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -394,10 +429,10 @@
         <target state="translated">Suppression de la référence au package obsolète Aspire.Hosting.AppHost</target>
         <note />
       </trans-unit>
-      <trans-unit id="RepositoryToolUpdateFormat">
-        <source>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</source>
-        <target state="translated">{0} : [bold yellow]{1}[/] [bold green]{2}[/] pour [bold green]{3}[/]</target>
-        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</note>
+      <trans-unit id="RepositoryToolVersionChangeFormat">
+        <source>{0}: {1} {2} to {3}</source>
+        <target state="translated">{0} : {1} {2} à {3}</target>
+        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
         <source>Repository Aspire CLI references are up to date.</source>
@@ -412,17 +447,17 @@
       <trans-unit id="ResolvingUpdateChannelFormat">
         <source>Resolving update channel {0}...</source>
         <target state="new">Resolving update channel {0}...</target>
-        <note />
+        <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
       </trans-unit>
-      <trans-unit id="RestoreRepositoryDotNetTool">
-        <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="translated">Exécutez « dotnet tool restore » dans le dépôt pour utiliser l'outil .NET mis à jour. Assurez-vous que sa configuration NuGet inclut le flux du canal sélectionné.</target>
-        <note />
+      <trans-unit id="RestoreRepositoryDotNetToolFormat">
+        <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
+        <target state="translated">Exécutez '{0}' dans le référentiel pour utiliser l’outil .NET mis à jour. Vérifiez que sa configuration NuGet inclut le flux du canal sélectionné.</target>
+        <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
-      <trans-unit id="RestoreRepositoryNpmTool">
-        <source>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="translated">Les fichiers de verrouillage n'ont pas été modifiés. Exécutez la commande d'installation de votre gestionnaire de paquets (par exemple, « npm install ») pour mettre à jour le fichier de verrouillage et utiliser l'outil npm mis à jour.</target>
-        <note />
+      <trans-unit id="RestoreRepositoryNpmToolFormat">
+        <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
+        <target state="translated">Les fichiers de verrouillage n’ont pas été modifiés. Exécutez la commande d’installation de votre gestionnaire de paquets (par exemple, « {0} ») pour actualiser le fichier de verrouillage et utiliser l’outil npm mis à jour.</target>
+        <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
         <source>Restoring packages...</source>
@@ -431,7 +466,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="new">Keep: {0}</target>
+        <target state="translated">Conserver : {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">
@@ -522,7 +557,7 @@
       <trans-unit id="VerifyingCliChecksum">
         <source>Verifying CLI archive checksum...</source>
         <target state="new">Verifying CLI archive checksum...</target>
-        <note />
+        <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

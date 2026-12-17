@@ -55,6 +55,7 @@ import {
 import { type AppHostOperationTarget } from '../utils/appHostOperationTarget';
 import { extensionLogOutputChannel } from '../utils/logging';
 import { directLink } from '../loc/strings';
+import { readPackageNlsMessages } from './testHelpers';
 import {
     addCandidate,
     appHostProjectContents,
@@ -5177,8 +5178,8 @@ suite('Editor assistance AppHost services', () => {
                 activationEvents?: string[];
                 contributes: { languageModelTools?: Array<Record<string, any>> };
             };
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-            const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+            const packageNls = readPackageNlsMessages(extensionRoot);
+            const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
             const tool = (manifest.contributes.languageModelTools ?? [])
                 .find(candidate => candidate.name === aspireHotReloadStatusToolName);
 
@@ -5209,7 +5210,7 @@ suite('Editor assistance AppHost services', () => {
                 assert.ok(packageNls[key], `package.nls.json is missing ${key}.`);
                 assert.ok(
                     xlf.includes(`<trans-unit id="${key}">`),
-                    `Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding ${key}.`);
+                    `Run "yarn run localize" after adding ${key}.`);
             }
 
             for (const inputKey of [
@@ -5219,7 +5220,7 @@ suite('Editor assistance AppHost services', () => {
                 assert.ok(packageNls[inputKey], `package.nls.json is missing ${inputKey}.`);
                 assert.ok(
                     xlf.includes(`<trans-unit id="${inputKey}">`),
-                    `Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding ${inputKey}.`);
+                    `Run "yarn run localize" after adding ${inputKey}.`);
             }
 
             // Both selectors are optional and each has a real default, so the copy has to say

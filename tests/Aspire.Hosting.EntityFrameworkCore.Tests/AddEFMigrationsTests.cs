@@ -5,6 +5,7 @@
 #pragma warning disable ASPIREPROJECTS001
 #pragma warning disable CS0618 // Retains legacy project overload and property compatibility alongside V2 coverage.
 
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -101,20 +102,53 @@ public class AddEFMigrationsTests
         Assert.Contains(nameof(EFMigrationResource.StartupProjectResource), exception.Message);
     }
 
-    [Fact]
-    public void AddEFMigrationsFromFileBasedAppThrows()
+    [Theory]
+    [InlineData("en-US", false)]
+    [InlineData("fr-FR", true)]
+    [InlineData("nl-NL", false)]
+    public void AddEFMigrationsFromFileBasedAppThrows(string cultureName, bool expectTranslation)
     {
+        const string EnglishMessage = "EF Core migrations require a project file. Resource 'myproject' is a file-based app.";
         using var builder = TestDistributedApplicationBuilder.Create();
         var project = builder.AddDotnetProject("myproject", "app.cs", options => options.ExcludeLaunchProfile = true);
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
         {
-            project.AddEFMigrations("mymigrations");
-        });
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
 
-        Assert.Equal(
-            "EF Core migrations require a project file. Resource 'myproject' is a file-based app.",
-            exception.Message);
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+            {
+                project.AddEFMigrations("mymigrations");
+            });
+
+            if (expectTranslation)
+            {
+                // Compare with the satellite resource instead of literal wording: OneLoc handbacks can
+                // replace the provisional French target, including with the English source. Use a fresh
+                // ResourceManager because the shared one caches the neutral fallback under "fr" after the
+                // product lookup, which would hide a missing satellite even with tryParents: false.
+                var resourceManager = new System.Resources.ResourceManager(
+                    "Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings",
+                    typeof(Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings).Assembly);
+                var frenchResources = resourceManager.GetResourceSet(
+                    CultureInfo.GetCultureInfo("fr"),
+                    createIfNotExists: true,
+                    tryParents: false);
+                Assert.NotNull(frenchResources);
+                var localizedFormat = frenchResources.GetString("MigrationsRequireProjectFile");
+                Assert.NotNull(localizedFormat);
+                Assert.Equal(string.Format(CultureInfo.CurrentCulture, localizedFormat, "myproject"), exception.Message);
+            }
+            else
+            {
+                Assert.Equal(EnglishMessage, exception.Message);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
     }
 
     [Fact]

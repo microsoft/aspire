@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -27,11 +28,12 @@ internal class CliDownloader(
     ILogger<CliDownloader> logger,
     IInteractionService interactionService,
     IPackagingService packagingService,
-    HttpClient httpClient,
+    IHttpClientFactory httpClientFactory,
     TimeProvider timeProvider) : ICliDownloader
 {
     private const int ArchiveDownloadTimeoutSeconds = 600;
     private const int ChecksumDownloadTimeoutSeconds = 120;
+    private const string SelfUpdateCommand = "aspire update --self";
 
     public async Task<string> DownloadLatestCliAsync(string channelName, CancellationToken cancellationToken)
     {
@@ -78,13 +80,14 @@ internal class CliDownloader(
 
         try
         {
+            using var httpClient = httpClientFactory.CreateClient();
             var archivePath = Path.Combine(tempDir, archiveFilename);
             var checksumPath = Path.Combine(tempDir, checksumFilename);
             logger.LogDebug("Downloading archive from {Url} to {Path}", archiveUrl, archivePath);
-            await DownloadFileAsync(archiveUrl, archivePath, ArchiveDownloadTimeoutSeconds, updateStatus, cancellationToken);
+            await DownloadFileAsync(httpClient, archiveUrl, archivePath, archiveFilename, channel.Name, ArchiveDownloadTimeoutSeconds, updateStatus, cancellationToken);
 
             logger.LogDebug("Downloading checksum from {Url} to {Path}", checksumUrl, checksumPath);
-            await DownloadFileAsync(checksumUrl, checksumPath, ChecksumDownloadTimeoutSeconds, updateStatus, cancellationToken);
+            await DownloadFileAsync(httpClient, checksumUrl, checksumPath, checksumFilename, channel.Name, ChecksumDownloadTimeoutSeconds, updateStatus, cancellationToken);
 
             updateStatus(UpdateCommandStrings.VerifyingCliChecksum);
             await ValidateChecksumAsync(archivePath, checksumPath, cancellationToken);
@@ -175,38 +178,133 @@ internal class CliDownloader(
         };
     }
 
-    private async Task DownloadFileAsync(string url, string outputPath, int timeoutSeconds, Action<string> updateStatus, CancellationToken cancellationToken)
+    private async Task DownloadFileAsync(
+        HttpClient httpClient,
+        string url,
+        string outputPath,
+        string fileName,
+        string channelName,
+        int timeoutSeconds,
+        Action<string> updateStatus,
+        CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
         var label = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadingCliFileFormat, GetDownloadDescriptor(url));
         updateStatus(label);
-        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        response.EnsureSuccessStatusCode();
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Caller cancellation must stay cancellation: `aspire update --self` reports it as
+            // cancelled instead of turning it into a failed or retryable download.
+            throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            // HttpClient wraps its own timeout in a TimeoutException. With ResponseHeadersRead,
+            // that deadline only applies until headers arrive.
+            // https://learn.microsoft.com/dotnet/api/system.net.http.httpcompletionoption#remarks
+            var elapsedTimeoutSeconds = ex.InnerException is TimeoutException && httpClient.Timeout != Timeout.InfiniteTimeSpan
+                ? (int)httpClient.Timeout.TotalSeconds
+                : timeoutSeconds;
+            throw CreateTimeoutException(fileName, channelName, elapsedTimeoutSeconds, ex);
+        }
+        catch (HttpIOException ex) when (ex.HttpRequestError is HttpRequestError.ResponseEnded)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError is HttpRequestError.ResponseEnded)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
 
-        await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
-        await using var source = await response.Content.ReadAsStreamAsync(cts.Token);
-        var totalBytes = response.Content.Headers.ContentLength;
-        var buffer = new byte[64 * 1024];
+        using (response)
+        {
+            response.EnsureSuccessStatusCode();
+
+            await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            try
+            {
+                await CopyResponseBodyAsync(response.Content, fileStream, fileName, channelName, label, updateStatus, timeProvider, cts.Token);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw CreateTimeoutException(fileName, channelName, timeoutSeconds, ex);
+            }
+        }
+    }
+
+    internal static async Task CopyResponseBodyAsync(
+        HttpContent content,
+        Stream destination,
+        string fileName,
+        string channelName,
+        string label,
+        Action<string> updateStatus,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        Stream source;
+        try
+        {
+            source = await content.ReadAsStreamAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
+
+        var totalBytes = content.Headers.ContentLength;
         var start = timeProvider.GetTimestamp();
         var lastReport = start;
         long downloaded = 0;
         long lastReportedBytes = -1;
-
-        int count;
-        while ((count = await source.ReadAsync(buffer, cts.Token)) > 0)
+        const int bufferSize = 64 * 1024;
+        var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
+        try
         {
-            await fileStream.WriteAsync(buffer.AsMemory(0, count), cts.Token);
-            downloaded += count;
-            var now = timeProvider.GetTimestamp();
-            // The same updates reach redirected logs and the IDE. Bound their frequency independently of chunk size.
-            if (timeProvider.GetElapsedTime(lastReport, now) >= TimeSpan.FromSeconds(2))
+            while (true)
             {
-                Report(now);
-                lastReport = now;
-                lastReportedBytes = downloaded;
+                int bytesRead;
+                try
+                {
+                    bytesRead = await source.ReadAsync(buffer.AsMemory(0, bufferSize), cancellationToken);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException)
+                {
+                    throw CreateInterruptedException(fileName, channelName, ex);
+                }
+
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                // Let local write failures propagate without adding network retry guidance.
+                await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                downloaded += bytesRead;
+                var now = timeProvider.GetTimestamp();
+                // The same updates reach redirected logs and the IDE. Bound their frequency independently of chunk size.
+                if (timeProvider.GetElapsedTime(lastReport, now) >= TimeSpan.FromSeconds(2))
+                {
+                    Report(now);
+                    lastReport = now;
+                    lastReportedBytes = downloaded;
+                }
             }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
 
         if (downloaded != lastReportedBytes)
@@ -234,6 +332,19 @@ internal class CliDownloader(
             updateStatus(text);
         }
     }
+
+    private static HttpRequestException CreateInterruptedException(
+        string fileName,
+        string channelName,
+        Exception innerException)
+        => new(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, fileName, channelName, SelfUpdateCommand), innerException);
+
+    private static TimeoutException CreateTimeoutException(
+        string fileName,
+        string channelName,
+        int timeoutSeconds,
+        Exception innerException)
+        => new(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadTimedOutFormat, fileName, channelName, timeoutSeconds, SelfUpdateCommand), innerException);
 
     private static async Task ValidateChecksumAsync(string archivePath, string checksumPath, CancellationToken cancellationToken)
     {

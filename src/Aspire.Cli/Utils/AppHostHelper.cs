@@ -77,7 +77,7 @@ internal static class AppHostHelper
             $"{InteractionServiceStrings.CheckingProjectType}: {relativePath}",
             () => runner.GetAppHostInformationAsync(
                 projectFile,
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 cancellationToken),
             emoji: KnownEmojis.Microscope);
 
@@ -86,7 +86,7 @@ internal static class AppHostHelper
 
     // restoreProgressTargetsPath is the file from RestoreProgressTargets.CreateTargetsFile that reports
     // when restore starts and finishes, or null to show a single status for the whole build.
-    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, string? restoreProgressTargetsPath, ProcessInvocationOptions options, bool showElapsedTime, CancellationToken cancellationToken)
+    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, string? restoreProgressTargetsPath, DotNetCliOptions options, bool showElapsedTime, CancellationToken cancellationToken)
     {
         // The status omits the AppHost path: it can be long enough to wrap the spinner, and the
         // run summary already shows which AppHost started.
@@ -119,34 +119,30 @@ internal static class AppHostHelper
             {
                 var phase = BuildOutputPhase.Unknown;
                 var existingStandardOutputCallback = options.StandardOutputCallback;
-                options.StandardOutputCallback = line =>
+                var buildOptions = options with
                 {
-                    // Keep the internal progress markers out of the captured output shown when a build fails.
-                    var linePhase = GetMarkerPhase(line.AsSpan().Trim());
-                    if (linePhase is BuildOutputPhase.Unknown)
+                    StandardOutputCallback = line =>
                     {
-                        existingStandardOutputCallback?.Invoke(line);
-                        return;
-                    }
+                        // Keep the internal progress markers out of the captured output shown when a build fails.
+                        var linePhase = GetMarkerPhase(line.AsSpan().Trim());
+                        if (linePhase is BuildOutputPhase.Unknown)
+                        {
+                            existingStandardOutputCallback?.Invoke(line);
+                            return;
+                        }
 
-                    // Phases only move forward. Repeating a status would restart its elapsed time.
-                    if (linePhase > phase)
-                    {
-                        phase = linePhase;
-                        updateStatus(linePhase is BuildOutputPhase.Restoring
-                            ? InteractionServiceStrings.RestoringAppHostPackages
-                            : InteractionServiceStrings.BuildingAppHost);
+                        // Phases only move forward. Repeating a status would restart its elapsed time.
+                        if (linePhase > phase)
+                        {
+                            phase = linePhase;
+                            updateStatus(linePhase is BuildOutputPhase.Restoring
+                                ? InteractionServiceStrings.RestoringAppHostPackages
+                                : InteractionServiceStrings.BuildingAppHost);
+                        }
                     }
                 };
 
-                try
-                {
-                    return await runner.BuildAsync(projectFile, noRestore, env, options, cancellationToken);
-                }
-                finally
-                {
-                    options.StandardOutputCallback = existingStandardOutputCallback;
-                }
+                return await runner.BuildAsync(projectFile, noRestore, env, buildOptions, cancellationToken);
             },
             emoji: KnownEmojis.HammerAndWrench,
             showElapsedTime: showElapsedTime);

@@ -475,8 +475,8 @@ public class IntegrationSourceTests(ITestOutputHelper output)
         Assert.Equal(feed.FullName, package.Package.Source);
         Assert.Empty(result.PolyglotCompatibleIds);
         var versions = await package.Channel.GetPackageVersionsAsync(package.Package.Id, workspace.WorkspaceRoot, TestContext.Current.CancellationToken);
-        Assert.Equal(["1.0.0", "2.0.0-preview.1"], versions.Select(p => p.Version).Order());
-        Assert.Empty(await package.Channel.GetPackageVersionsAsync("Excluded.Package", workspace.WorkspaceRoot, TestContext.Current.CancellationToken));
+        Assert.Equal(["1.0.0", "2.0.0-preview.1"], versions.Packages.Select(p => p.Version).Order());
+        Assert.Empty((await package.Channel.GetPackageVersionsAsync("Excluded.Package", workspace.WorkspaceRoot, TestContext.Current.CancellationToken)).Packages);
     }
 
     private static NuGetPackage Package(string id, string source)

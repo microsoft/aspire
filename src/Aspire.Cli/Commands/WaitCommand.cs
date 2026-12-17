@@ -188,14 +188,31 @@ internal sealed class WaitCommand : BaseCommand
 
         var connection = result.Connection!;
 
-        // The single-name human output predates batch waits; keep its messages so existing scripts
-        // and documentation that match on them keep working.
-        if (!waitForAll && resourceNames.Length == 1 && format != OutputFormat.Json)
+        try
         {
-            return CommandResult.FromExitCode(await WaitForResourceAsync(connection, resourceNames[0], status, timeoutSeconds, cancellationToken));
-        }
+            // The single-name human output predates batch waits; keep its messages so existing scripts
+            // and documentation that match on them keep working.
+            if (!waitForAll && resourceNames.Length == 1 && format != OutputFormat.Json)
+            {
+                return CommandResult.FromExitCode(await WaitForResourceAsync(connection, resourceNames[0], status, timeoutSeconds, cancellationToken));
+            }
 
-        return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
+            return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // The AppHost stopping during a wait ends every resource's wait at once, so it is reported
+            // once for the whole command rather than as a failure of each resource.
+            if (format == OutputFormat.Json)
+            {
+                DisplayJsonOutput("failure", status, []);
+            }
+
+            return CommandResult.Failure(
+                CliExitCodes.WaitResourceFailed,
+                AppHostFollowDisconnectHelpers.LogAndGetStatusMessage(_logger, ex, connection, "waiting for resources"));
+        }
     }
 
     private async Task<int> WaitForResourceAsync(
@@ -223,9 +240,6 @@ internal sealed class WaitCommand : BaseCommand
                     cancellationToken).ConfigureAwait(false);
                 return batch.Results[0];
             });
-
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
 
         var elapsed = _timeProvider.GetElapsedTime(startTimestamp);
         switch (response.Outcome)
@@ -332,25 +346,17 @@ internal sealed class WaitCommand : BaseCommand
 
         if (format == OutputFormat.Json)
         {
-            var output = new WaitOutput
-            {
-                Outcome = exitCode switch
+            DisplayJsonOutput(
+                exitCode switch
                 {
                     CliExitCodes.Success => "success",
                     CliExitCodes.WaitTimeout => "timeout",
                     _ => "failure"
                 },
-                Status = status,
-                Resources = reports.Select(ToJson).ToArray()
-            };
-            InteractionService.DisplayRawText(
-                JsonSerializer.Serialize(output, WaitCommandJsonContext.RelaxedEscaping.WaitOutput),
-                ConsoleOutput.Standard);
+                status,
+                reports.Select(ToJson).ToArray());
             return exitCode;
         }
-
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
 
         if (reports.Length > 0)
         {
@@ -657,22 +663,20 @@ internal sealed class WaitCommand : BaseCommand
     {
         if (format == OutputFormat.Json)
         {
-            var output = new WaitOutput
-            {
-                Outcome = "timeout",
-                Status = status,
-                Resources = []
-            };
-            InteractionService.DisplayRawText(
-                JsonSerializer.Serialize(output, WaitCommandJsonContext.RelaxedEscaping.WaitOutput),
-                ConsoleOutput.Standard);
+            DisplayJsonOutput("timeout", status, []);
             return CliExitCodes.WaitTimeout;
         }
 
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
         InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, WaitCommandStrings.ResourceInventoryTimedOut, timeoutSeconds));
         return CliExitCodes.WaitTimeout;
+    }
+
+    private void DisplayJsonOutput(string outcome, string status, WaitResourceJson[] resources)
+    {
+        var output = new WaitOutput { Outcome = outcome, Status = status, Resources = resources };
+        InteractionService.DisplayRawText(
+            JsonSerializer.Serialize(output, WaitCommandJsonContext.RelaxedEscaping.WaitOutput),
+            ConsoleOutput.Standard);
     }
 
     private static bool ShouldSkip(ResourceSnapshot snapshot, bool reportsExplicitStart)

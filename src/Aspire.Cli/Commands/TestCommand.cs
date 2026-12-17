@@ -160,6 +160,10 @@ internal sealed class TestCommand : BaseCommand
             result = CommandResult.Failure(CliExitCodes.TestRunFailed,
                 string.Format(CultureInfo.CurrentCulture, TestCommandStrings.ArtifactFailure, ex.Message));
         }
+        catch (NonInteractiveException)
+        {
+            result = CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
         catch (Exception ex)
         {
             var error = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
@@ -239,7 +243,7 @@ internal sealed class TestCommand : BaseCommand
             appHostFile, ExecutionContext.HomeDirectory, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (isolated && runningInstance == RunningInstanceResult.InstanceStopped)
         {
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, TestCommandStrings.IsolatedModeRunningInstanceWarning);
+            InteractionService.DisplayWarning(TestCommandStrings.IsolatedModeRunningInstanceWarning);
         }
 
         var built = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -328,7 +332,7 @@ internal sealed class TestCommand : BaseCommand
             started = true;
             if (dashboard.DashboardHealthy is false)
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, TestCommandStrings.DashboardFailedToStart);
+                InteractionService.DisplayWarning(TestCommandStrings.DashboardFailedToStart);
             }
             return await ExecuteTestRunAsync(new TestAppHostSession(backchannel, run, dashboard,
                 Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, appHostFile.FullName),
@@ -400,7 +404,7 @@ internal sealed class TestCommand : BaseCommand
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to capture logs from the test AppHost.");
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, TestCommandStrings.LogCaptureFailed);
+                InteractionService.DisplayWarning(TestCommandStrings.LogCaptureFailed);
                 ObserveFaults(logs);
             }
         }

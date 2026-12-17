@@ -199,6 +199,10 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     private string TracesListUrl => ResourcesLayout?.DetailParentUrl ?? DashboardUrls.TracesUrl();
 
+    // On desktop the breadcrumbs replace the resource title in the layout header.
+    // Without the layout, or on mobile where the header holds the resource picker, they stay in the page title.
+    private bool RendersBreadcrumbInLayoutHeader => ViewportInformation.IsDesktop && ResourcesLayout is not null;
+
     private DateTime? PausedAt => PauseManager.AreTracesPaused(out var startTime) ? startTime : null;
 
     internal string? GetPageTitle()
@@ -268,6 +272,10 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // A section outlet can't report whether it has content, so tell the layout when the breadcrumbs are available.
+        // The layout only re-renders when the value changes.
+        ResourcesLayout?.SetHasPageHeaderTitle(_trace is not null);
+
         if (firstRender)
         {
             // OnParametersSetAsync runs before the grid reference is assigned, so its initial
@@ -779,6 +787,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     public void Dispose()
     {
+        ResourcesLayout?.SetHasPageHeaderTitle(false);
         Interlocked.Increment(ref _detailViewUpdateVersion);
         _cts.Cancel();
         _tracesSubscription?.Dispose();

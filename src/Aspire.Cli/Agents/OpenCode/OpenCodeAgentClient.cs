@@ -118,6 +118,10 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
         return (repaired, added);
     }
 
+    internal static bool CanRepairLegacyMcpCommand(JsonObject config, string configFilePath)
+        => !GetMcpServerContainer(config, configFilePath).Native &&
+            McpConfigFileHelper.CanUpdateDeprecatedCommand(config, s_mcp.ServersPropertyName);
+
     // OpenCode does not yet have a verified telemetry hook schema.
     public bool SupportsTelemetryHooks => false;
 
