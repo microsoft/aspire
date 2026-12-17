@@ -148,9 +148,10 @@ public static class DebugSupportExtensions
                 UsesAzureFunctionsProjectCompatibility: false);
         }
 
-        // Only project resources that satisfy the legacy compatibility rules can replace an unsupported or absent
-        // declared producer with a synthesized native "project" launch configuration.
+        // A synthesized project configuration needs project metadata, even if a substituted resource still has
+        // the ProjectResource type. Supported declared producers above retain their own validation behavior.
         if (resource is not ProjectResource ||
+            !resource.TryGetProjectMetadata(out _) ||
             !ShouldUseCompatibilityProjectLaunch(
                 resource,
                 declaredAnnotation,

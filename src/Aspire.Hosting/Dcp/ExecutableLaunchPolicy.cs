@@ -19,7 +19,7 @@ internal sealed class ExecutableLaunchPolicy(IConfiguration configuration)
         var debugSupportDecision = resource.GetEffectiveDebugSupportDecision(_configuration);
         var effectiveDebugSupport = debugSupportDecision.EffectiveAnnotation;
 
-        if (resource is ProjectResource)
+        if (resource.TryGetProjectAnnotation(out _))
         {
             if (resource.TryGetLastAnnotation<ProjectLaunchArgsOverrideAnnotation>(out _))
             {

@@ -320,6 +320,52 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
         Assert.Contains("has no project metadata", exception.Message);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{\"protocols_supported\":[\"2024-03-03\"],\"supported_launch_configurations\":[\"project\"]}")]
+    public async Task DeclaredProjectDebugSupportStillReportsMissingMetadata(string? debugSessionInfo)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
+        var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
+        project.Resource.Annotations.Remove(Assert.Single(project.Resource.Annotations.OfType<IProjectMetadata>()));
+        var declared = Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>());
+
+        Assert.True(project.Resource.SupportsDebugging(CreateConfiguration(debugSessionInfo: debugSessionInfo), out var active));
+        Assert.Same(declared, active);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateLaunchConfigurationForTestAsync(project.Resource, ExecutableLaunchMode.Debug));
+        Assert.Contains("has no project metadata", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, "{\"protocols_supported\":[\"2024-03-03\"],\"supported_launch_configurations\":[\"project\"]}")]
+    [InlineData(true, "{\"protocols_supported\":[\"2024-03-03\"],\"supported_launch_configurations\":[\"project\"]}")]
+    public void CompatibilityProjectDebugSupportRequiresMetadata(bool hasUnsupportedProducer, string? debugSessionInfo)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
+        var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
+        project.Resource.Annotations.Remove(Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()));
+        if (hasUnsupportedProducer)
+        {
+            project.WithDebugSupport(
+                mode => new ExecutableLaunchConfiguration("azure-functions") { Mode = mode },
+                "azure-functions");
+        }
+
+        var configuration = CreateConfiguration(debugSessionInfo: debugSessionInfo);
+        Assert.True(project.Resource.SupportsDebugging(configuration, out _));
+
+        project.Resource.Annotations.Remove(Assert.Single(project.Resource.Annotations.OfType<IProjectMetadata>()));
+        Assert.False(project.Resource.SupportsDebugging(configuration, out var returned));
+        Assert.Same(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault(), returned);
+    }
+
     [Fact]
     public async Task CreateLaunchConfigurationThrowsWhenTheProducerReturnsNull()
     {
