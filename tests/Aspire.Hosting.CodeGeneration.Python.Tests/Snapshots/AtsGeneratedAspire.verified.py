@@ -23,6 +23,7 @@ import abc
 import datetime
 import types
 import typing
+from functools import cache as _cache
 from functools import cached_property as _cached_property
 from contextlib import AbstractContextManager
 
@@ -571,6 +572,10 @@ class _TransportArgument(typing.NamedTuple):
     value: typing.Any
     sequence: bool | None = None
     copy_collections: bool = False
+    dto_type: type | None = None
+
+
+_get_dto_field_types = _cache(typing.get_type_hints)
 
 
 class AspireClient:
@@ -959,10 +964,14 @@ class AspireClient:
 
     def _marshal_transport_value(self, value: typing.Any, *, copy_collections: bool = False) -> typing.Any:
         sequence = None
+        dto_type = None
         if isinstance(value, _TransportArgument):
             sequence = value.sequence
             copy_collections = copy_collections or value.copy_collections
+            dto_type = value.dto_type
             value = value.value
+            if dto_type is not None and isinstance(value, collections.abc.Mapping):
+                sequence = False
         if sequence is None and callable(value):
             return self.register_callback(value)
 
@@ -977,8 +986,12 @@ class AspireClient:
             return {key: client._marshal_collection_item(value._get_value(key)) for key in value}
 
         if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
+            field_types = _get_dto_field_types(dto_type) if dto_type is not None else {}
             return {
-                key: self._marshal_transport_value(nested_value, copy_collections=copy_collections)
+                key: self._marshal_transport_value(
+                    _as_dto_field_argument(nested_value, field_types.get(key)),
+                    copy_collections=copy_collections,
+                )
                 for key, nested_value in value.items()
             }
         if sequence is True or _is_sequence(value):
@@ -1562,6 +1575,17 @@ def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: boo
     return value
 
 
+def _as_dto_field_argument(value: typing.Any, field_type: typing.Any) -> typing.Any:
+    origin = typing.get_origin(field_type)
+    if origin is collections.abc.Sequence:
+        return _as_collection_argument(value, sequence=True)
+    if origin is collections.abc.Mapping:
+        return _as_collection_argument(value, sequence=False)
+    if typing.is_typeddict(field_type):
+        return _TransportArgument(value, dto_type=field_type)
+    return value
+
+
 def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
     origin = typing.get_origin(expected_type)
     if origin is collections.abc.Sequence:
@@ -1730,7 +1754,7 @@ class DistributedApplicationBuilder:
     def __enter__(self) -> DistributedApplicationBuilder:
         self._handle = self._client.invoke_capability(
             'Aspire.Hosting/createBuilder',
-            {'argsOrOptions': _TransportArgument(self._options, copy_collections=True)}
+            {'argsOrOptions': _TransportArgument(self._options, copy_collections=True, dto_type=CreateBuilderOptions)}
         )
         return self
 
@@ -2400,7 +2424,7 @@ class _BaseResource(AbstractResource):
     def with_config(self, config: TestConfigDto) -> typing.Self:
         """Configures the resource with a DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = _TransportArgument(config, copy_collections=True)
+        rpc_args['config'] = _TransportArgument(config, copy_collections=True, dto_type=TestConfigDto)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withConfig',
             rpc_args,
@@ -2467,7 +2491,7 @@ class _BaseResource(AbstractResource):
     def with_nested_config(self, config: TestNestedDto) -> typing.Self:
         """Configures with nested DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = _TransportArgument(config, copy_collections=True)
+        rpc_args['config'] = _TransportArgument(config, copy_collections=True, dto_type=TestNestedDto)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig',
             rpc_args,
@@ -2620,7 +2644,7 @@ class _BaseResource(AbstractResource):
         if (_config := kwargs.pop("config", None)) is not None:
             if _validate_type(_config, TestConfigDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = _TransportArgument(typing.cast(TestConfigDto, _config), copy_collections=True)
+                rpc_args["config"] = _TransportArgument(typing.cast(TestConfigDto, _config), copy_collections=True, dto_type=TestConfigDto)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'config'. Expected: TestConfigDto")
@@ -2665,7 +2689,7 @@ class _BaseResource(AbstractResource):
         if (_nested_config := kwargs.pop("nested_config", None)) is not None:
             if _validate_type(_nested_config, TestNestedDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = _TransportArgument(typing.cast(TestNestedDto, _nested_config), copy_collections=True)
+                rpc_args["config"] = _TransportArgument(typing.cast(TestNestedDto, _nested_config), copy_collections=True, dto_type=TestNestedDto)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'nested_config'. Expected: TestNestedDto")
