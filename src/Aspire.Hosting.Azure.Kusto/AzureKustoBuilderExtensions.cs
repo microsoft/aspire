@@ -7,6 +7,7 @@ using System.Net;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Azure.Provisioning;
+using Azure.Provisioning.Expressions;
 using Azure.Provisioning.Kusto;
 using Kusto.Data;
 using Kusto.Data.Common;
@@ -62,6 +63,10 @@ public static class AzureKustoBuilderExtensions
                 },
                 (infrastructure) => new KustoCluster(infrastructure.AspireResource.GetBicepIdentifier())
                 {
+                    // Preserve deployed names so SDK naming changes cannot replace existing clusters.
+                    Name = BicepFunction.Take(
+                        BicepFunction.Interpolate($"kusto{BicepFunction.GetUniqueString(BicepFunction.GetResourceGroup().Id)}"),
+                        24),
                     // Basic cluster configuration - can be enhanced in the future
                     Sku = new KustoSku()
                     {

@@ -123,11 +123,34 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
 
     /// <summary>
+    /// Resource inventory capability: the AppHost exposes <c>WaitForResourcesInitializedAsync</c>, which completes once
+    /// every resource has published its initial snapshot, and resource snapshots report
+    /// <see cref="ResourceSnapshot.IsExplicitStart"/>.
+    /// </summary>
+    public const string ResourceInventory_V1 = "resource-inventory.v1";
+
+    /// <summary>
     /// Stop resource cleanup capability: <c>StopAsync</c> honors <see cref="StopAppHostRequest.WaitForResourceCleanup"/>
     /// by tearing down the application resources before it responds, and reports the outcome in
     /// <see cref="StopAppHostResponse.ResourcesCleanedUp"/>.
     /// </summary>
     public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
+
+    /// <summary>
+    /// Console log snapshot capability: <c>GetConsoleLogBatchesAsync</c> honors <see cref="GetConsoleLogsRequest.Snapshot"/>
+    /// and reports the number of matching lines in <see cref="ResourceLogBatch.TotalMatchCount"/>. Older AppHosts ignore
+    /// the option and send the whole log, so clients must check this capability before relying on the AppHost to bound
+    /// the snapshot.
+    /// </summary>
+    public const string ConsoleLogSnapshots_V1 = "console-log-snapshots.v1";
+
+    /// <summary>
+    /// Ordered console log capability: a non-follow console log request returns the lines of all resources in the order
+    /// they were logged, so clients must keep that order instead of sorting by timestamps found in the lines. Advertised
+    /// by the native AppHost server, whose lines carry only the application's own text: a timestamp at the start of one
+    /// was written by the application and says nothing about the lines around it.
+    /// </summary>
+    public const string OrderedConsoleLogs_V1 = "ordered-console-logs.v1";
 }
 
 /// <summary>
@@ -310,6 +333,26 @@ internal sealed class WaitForAppHostReadyResponse
 }
 
 /// <summary>
+/// Request for waiting until every resource has published its initial snapshot.
+/// </summary>
+internal sealed class WaitForResourcesInitializedRequest : BackchannelRequest
+{
+    /// <inheritdoc />
+    public override WaitForResourcesInitializedRequest WithTraceContext(BackchannelTraceContext traceContext) => new() { TraceContext = traceContext };
+}
+
+/// <summary>
+/// Response returned once every resource has published its initial snapshot.
+/// </summary>
+internal sealed class WaitForResourcesInitializedResponse
+{
+    /// <summary>
+    /// Gets whether every resource has published its initial snapshot.
+    /// </summary>
+    public bool IsInitialized { get; init; }
+}
+
+/// <summary>
 /// Request for getting resource snapshots.
 /// </summary>
 internal sealed class GetResourcesRequest : BackchannelRequest
@@ -389,7 +432,9 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
     public string? Search { get; init; }
 
     /// <summary>
-    /// Gets the maximum number of matching snapshot log entries to return.
+    /// Gets the number of log entries the client wants from the end of the log. The AppHost may return more, for example
+    /// when the request has a <see cref="Search"/> or covers several replicas, so the client must apply it again. Use
+    /// <see cref="Snapshot"/> to let the AppHost select the lines.
     /// </summary>
     public int? Tail { get; init; }
 
@@ -397,6 +442,19 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
     /// Gets whether hidden resources should be included when no resource name is specified.
     /// </summary>
     public bool IncludeHidden { get; init; }
+
+    /// <summary>
+    /// Gets the options of a bounded snapshot: the first or last matching lines of every requested resource and replica,
+    /// in log order. Only <c>GetConsoleLogBatchesAsync</c> honors it, on AppHosts that advertise
+    /// <see cref="AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1"/>. It can't be combined with
+    /// <see cref="Follow"/>, and <see cref="Tail"/> is ignored when it is set.
+    /// </summary>
+    /// <remarks>
+    /// This is a separate option rather than a new meaning for <see cref="Tail"/> because released CLIs already send
+    /// <see cref="Tail"/> and filter the result with their own resource names. They must keep getting lines selected the
+    /// way they expect.
+    /// </remarks>
+    public ConsoleLogSnapshotOptions? Snapshot { get; init; }
 
     /// <inheritdoc />
     public override GetConsoleLogsRequest WithTraceContext(BackchannelTraceContext traceContext) => new()
@@ -406,8 +464,56 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
         Follow = Follow,
         Search = Search,
         Tail = Tail,
-        IncludeHidden = IncludeHidden
+        IncludeHidden = IncludeHidden,
+        Snapshot = Snapshot
     };
+}
+
+/// <summary>
+/// Options of a bounded console log snapshot. See <see cref="GetConsoleLogsRequest.Snapshot"/>.
+/// </summary>
+internal sealed class ConsoleLogSnapshotOptions
+{
+    /// <summary>
+    /// Gets the end of the log that the lines are taken from.
+    /// </summary>
+    public required ConsoleLogSnapshotDirection Direction { get; init; }
+
+    /// <summary>
+    /// Gets the maximum number of matching lines to return. Must be at least 1.
+    /// </summary>
+    public required int Limit { get; init; }
+
+    /// <summary>
+    /// Gets the label the client shows for each replica, keyed by replica id, that
+    /// <see cref="GetConsoleLogsRequest.Search"/> is matched against in addition to the line's content. A replica missing
+    /// from the map is labeled with its id. When the map is <see langword="null"/>, every line of a named snapshot is
+    /// labeled with <see cref="GetConsoleLogsRequest.ResourceName"/>, and the lines of an all-resource snapshot with their
+    /// replica id.
+    /// </summary>
+    /// <remarks>
+    /// The AppHost must match the labels the client shows, because the client can't recover lines that the limit left out.
+    /// It can't work them out itself: the client labels lines from the resource inventory it read before the request, and
+    /// replicas can start or stop in between.
+    /// </remarks>
+    public Dictionary<string, string>? ResourceLabels { get; init; }
+}
+
+/// <summary>
+/// The end of the log that a bounded console log snapshot is taken from.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ConsoleLogSnapshotDirection>))]
+internal enum ConsoleLogSnapshotDirection
+{
+    /// <summary>
+    /// The first lines.
+    /// </summary>
+    Head,
+
+    /// <summary>
+    /// The last lines.
+    /// </summary>
+    Tail
 }
 
 /// <summary>
@@ -783,9 +889,26 @@ internal sealed class WaitForResourceResponse
     public string? HealthStatus { get; init; }
 
     /// <summary>
+    /// Gets the exit code of the resource when the wait ended on a resource that exited.
+    /// </summary>
+    /// <remarks>
+    /// Older AppHosts omit this value, and their healthy wait also omits <see cref="State"/> when it stops
+    /// because the resource exited.
+    /// </remarks>
+    public int? ExitCode { get; init; }
+
+    /// <summary>
     /// Gets whether the resource was not found.
     /// </summary>
     public bool ResourceNotFound { get; init; }
+
+    /// <summary>
+    /// Gets whether the requested name is shared by several replicas, so the AppHost did not wait.
+    /// </summary>
+    /// <remarks>
+    /// Older AppHosts omit this value and only describe the ambiguity in <see cref="ErrorMessage"/>.
+    /// </remarks>
+    public bool ResourceAmbiguous { get; init; }
 
     /// <summary>
     /// Gets whether the wait timed out.
@@ -1067,11 +1190,26 @@ internal static class CompletionStates
     public const string CompletedWithError = "CompletedWithError";
 }
 
+/// <summary>
+/// Names of AppHost log events that the CLI displays to the user, in addition to writing them to its log file.
+/// </summary>
+internal static class BackchannelLogEventNames
+{
+    public const string DashboardStoppedUnexpectedly = "DashboardStoppedUnexpectedly";
+}
+
 internal class BackchannelLogEntry
 {
     public long SequenceNumber { get; set; }
     public Guid GenerationId { get; set; }
     public required EventId EventId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the log event. <see cref="EventId"/> does not round-trip through the
+    /// CLI's JSON serializer, so the name is also sent as a plain string.
+    /// </summary>
+    public string? EventName { get; set; }
+
     public required LogLevel LogLevel { get; set; }
     public required string Message { get; set; }
 
@@ -1308,6 +1446,14 @@ internal sealed class ResourceSnapshot
     /// Gets a value indicating whether this resource is hidden.
     /// </summary>
     public bool IsHidden { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the resource only starts when it is started explicitly, for example with
+    /// <c>WithExplicitStart</c>. A child that follows its parent's lifetime, such as a database on a server
+    /// container, inherits the value from that parent. Older AppHosts omit this value, so clients only rely on it
+    /// when the AppHost advertises <see cref="AuxiliaryBackchannelCapabilities.ResourceInventory_V1"/>.
+    /// </summary>
+    public bool IsExplicitStart { get; init; }
 
     /// <summary>
     /// Gets the MCP server information if the resource exposes an MCP endpoint.
@@ -1993,4 +2139,11 @@ internal sealed class ResourceLogBatch
     /// Gets the log lines in this batch.
     /// </summary>
     public required ResourceLogLine[] Lines { get; init; }
+
+    /// <summary>
+    /// Gets the number of log lines that matched a <see cref="GetConsoleLogsRequest.Snapshot"/> request, including the
+    /// lines its limit left out. The last batch of a snapshot always has it, also when nothing matched, and no other
+    /// batch does. Its presence tells the client that the AppHost selected and ordered the lines.
+    /// </summary>
+    public int? TotalMatchCount { get; init; }
 }

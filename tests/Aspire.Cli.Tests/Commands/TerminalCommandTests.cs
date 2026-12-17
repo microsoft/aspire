@@ -875,6 +875,9 @@ public class TerminalCommandTests(ITestOutputHelper outputHelper)
         public Task<bool> StopAppHostAsync(CancellationToken cancellationToken = default)
             => _inner.StopAppHostAsync(cancellationToken);
         public bool SupportsStopResourceCleanupV1 => _inner.SupportsStopResourceCleanupV1;
+        public bool SupportsConsoleLogSnapshotsV1 => _inner.SupportsConsoleLogSnapshotsV1;
+
+        public bool SendsConsoleLogsInOrder => _inner.SendsConsoleLogsInOrder;
         public Task<bool> StopAppHostAndWaitForResourceCleanupAsync(CancellationToken cancellationToken = default)
             => _inner.StopAppHostAndWaitForResourceCleanupAsync(cancellationToken);
         public Task<ExecuteResourceCommandResponse> ExecuteResourceCommandAsync(string resourceName, string commandName, ExecuteResourceCommandOptions? options = null, CancellationToken cancellationToken = default)
@@ -891,6 +894,9 @@ public class TerminalCommandTests(ITestOutputHelper outputHelper)
 
         public Task<WaitForAppHostReadyResponse?> WaitForAppHostReadyAsync(CancellationToken cancellationToken = default)
             => _inner.WaitForAppHostReadyAsync(cancellationToken);
+
+        public Task<bool> WaitForResourcesInitializedAsync(CancellationToken cancellationToken = default)
+            => _inner.WaitForResourcesInitializedAsync(cancellationToken);
 
         public IAsyncEnumerable<ResourceLogLine> GetConsoleLogsAsync(GetConsoleLogsRequest request, CancellationToken cancellationToken = default)
             => _inner.GetConsoleLogsAsync(request, cancellationToken);

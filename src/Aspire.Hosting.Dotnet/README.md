@@ -2,7 +2,8 @@
 
 Use this integration to model, configure, and orchestrate SDK-style C#, F#, and Visual Basic
 projects and file-based C# apps (added **by path**) in an Aspire solution. It is the .NET peer of `Aspire.Hosting.Go`,
-`Aspire.Hosting.Python`, and `Aspire.Hosting.JavaScript`.
+`Aspire.Hosting.Python`, and `Aspire.Hosting.JavaScript`. It also supports executables acquired from
+NuGet .NET tool packages.
 
 ## Getting started
 
@@ -10,6 +11,7 @@ projects and file-based C# apps (added **by path**) in an Aspire solution. It is
 
 The **.NET SDK** must be available on the PATH of the machine running the AppHost. File-based C# apps
 (`.cs`) require **.NET 10 or later**.
+CLI tool resources use `dotnet tool exec` and also require **.NET SDK 10 or later**.
 
 ### Add the integration
 
@@ -108,6 +110,34 @@ F#/VB support covers SDK-style project files, not scripts or old project systems
 service/AppHost watcher is not implemented. Rebuild and non-watch debugging do not imply
 `aspire run --watch` support.
 
+### Disabling multithreaded builds
+
+Set `Aspire:Dotnet:DisableMultithreadedBuild` to `true` in the AppHost's configuration to disable
+MSBuild's multithreaded mode for Aspire-managed coordinated builds and Rebuild commands. For one
+run, set the environment variable before starting the AppHost:
+
+```bash
+Aspire__Dotnet__DisableMultithreadedBuild=true aspire run
+```
+
+Alternatively, add it to the AppHost's `appsettings.json`:
+
+```json
+{
+  "Aspire": {
+    "Dotnet": {
+      "DisableMultithreadedBuild": true
+    }
+  }
+}
+```
+
+The setting accepts `true`, `false`, and integers (`0` is false; nonzero is true). Missing, empty,
+or invalid values default to `false`. It is read when build arguments are evaluated. When enabled,
+Aspire passes `-mt:false` for SDKs that support the switch; older or unsupported SDKs do not receive
+the switch. This selects MSBuild's non-multithreaded mode, but does not disable all build
+parallelism. It does not affect the initial AppHost compilation, publishing, or IDE-owned builds.
+
 ### Restoring projects individually
 
 Coordinated project builds restore all projects in a compatible group together, without introducing
@@ -180,6 +210,28 @@ It does not change the shared `ProjectResourceOptions` handle used by the legacy
 
 ### Configure the build environment
 
+Use `WithDotnetBuildEnvironment` on the distributed application builder to pass an app-wide
+environment variable and matching MSBuild global property to coordinated run-mode SDK-style
+.NET project builds. Project-specific `WithBuildEnvironment` values override an app-wide value
+with the same name. These values are not added to launched project environments; configure the
+same variable with `WithEnvironment` separately when it is needed at runtime.
+
+```csharp
+builder.WithDotnetBuildEnvironment("SkipAssets", "true");
+builder.AddDotnetProject("worker", "../worker/worker.csproj");
+```
+
+**TypeScript**
+
+```typescript
+await builder.withDotnetBuildEnvironment("SkipAssets", "true");
+await builder.addDotnetProject("worker", "../worker/worker.csproj");
+```
+
+IDE debugging requires a launcher that advertises `project-with-external-build.v1`. Aspire rejects
+this API when the active IDE session supports only the legacy project launch contract because that
+launcher cannot reliably locate output produced with app-wide build settings.
+
 Use `WithBuildEnvironment` when an environment variable must affect MSBuild evaluation for an SDK-style
 `.csproj`, `.fsproj`, or `.vbproj` resource. File-based `.cs` apps do not support build-only environment variables and are rejected when
 `WithBuildEnvironment` is called. Projects with build-specific environment variables use serialized direct
@@ -239,6 +291,56 @@ Where equivalent, use shared project-file or `Directory.Build.props` settings so
 evaluate the same values. Runtime `WithEnvironment` is not an equivalent workaround. See the
 [EF Core integration guidance](../Aspire.Hosting.EntityFrameworkCore/README.md#coordinated-builds-and-custom-build-inputs)
 for the remaining compatibility risk.
+
+## .NET CLI tools
+
+Use the experimental `AddDotnetCliTool` API to acquire a NuGet .NET tool package when the resource
+starts. It does not permanently install the tool. `WithArgs` supplies arguments to the tool, not
+to `dotnet tool exec`.
+
+**C#**
+
+```csharp
+#pragma warning disable ASPIREDOTNETCLITOOL001
+
+builder.AddDotnetCliTool("ef", "dotnet-ef")
+    .WithToolVersion("10.0.*")
+    .WithArgs("--help");
+```
+
+**TypeScript**
+
+```typescript
+await builder.addDotnetCliTool("ef", "dotnet-ef")
+    .withToolVersion("10.0.*")
+    .withArgs(["--help"]);
+```
+
+`WithToolPrerelease` allows prerelease packages when no explicit version is set.
+`WithToolSource` adds package sources; combine it with `WithToolIgnoreExistingFeeds` to use only
+the configured sources. `WithToolIgnoreFailedSources` treats source failures as warnings.
+The resource retains executable environment, endpoint, custom launch-argument, and manifest
+publishing support. It is classified as a tool in the dashboard.
+
+### Migrating from AddDotnetTool
+
+The core `AddDotnetTool` factories, `DotnetToolResource`, and `DotnetToolAnnotation` are deprecated
+but remain functional in `Aspire.Hosting`. The six legacy `WithTool*` methods are not deprecated
+and remain supported for `AddEFMigrations` callbacks. Existing binaries and generated clients do not
+need a rebuild, an additional package, or SDK regeneration just to keep working.
+Source builds treating warnings as errors may need a targeted `CS0618` suppression while migrating.
+The original experimental diagnostic, `ASPIREDOTNETTOOL`, still applies to that legacy API.
+
+To opt into the replacement, add `Aspire.Hosting.Dotnet` and replace `AddDotnetTool` with
+`AddDotnetCliTool`. For explicit types and annotation queries, replace `DotnetToolResource` and
+`DotnetToolAnnotation` with `DotnetCliToolResource` and `DotnetCliToolAnnotation` from
+`Aspire.Hosting.Dotnet`. Factory extensions remain in `Aspire.Hosting`, and the six `WithTool*`
+method names are unchanged. The new family uses diagnostic `ASPIREDOTNETCLITOOL001`.
+
+The resource families are independent types, so update typed builders, custom subclasses, and
+model queries together. New polyglot callers regenerate their SDK after adding this integration;
+both API families can coexist. EF migration callbacks intentionally continue receiving the
+legacy `DotnetToolResource` in this release.
 
 ## MSTest test resources (experimental)
 

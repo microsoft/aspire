@@ -154,6 +154,46 @@
   <data name="ResourcesSourceColumnHeader" xml:space="preserve">
     <value>Source</value>
   </data>
+  <data name="ParameterValueSourceCode" xml:space="preserve">
+    <value>Code</value>
+    <comment>The parameter value is supplied directly or explicitly set by AppHost code.</comment>
+  </data>
+  <data name="ParameterValueSourceCommandLine" xml:space="preserve">
+    <value>Command line</value>
+    <comment>The parameter value comes from a command-line argument.</comment>
+  </data>
+  <data name="ParameterValueSourceConfigurationFile" xml:space="preserve">
+    <value>Configuration file</value>
+    <comment>The parameter value was read from a configuration file.</comment>
+  </data>
+  <data name="ParameterValueSourceDefaultValue" xml:space="preserve">
+    <value>Default value</value>
+    <comment>The parameter value is the default value specified in AppHost code.</comment>
+  </data>
+  <data name="ParameterValueSourceEnvironmentVariable" xml:space="preserve">
+    <value>Environment variable</value>
+    <comment>The parameter value comes from an environment variable.</comment>
+  </data>
+  <data name="ParameterValueSourceGenerated" xml:space="preserve">
+    <value>Generated</value>
+    <comment>The parameter value was generated, for example a random password.</comment>
+  </data>
+  <data name="ParameterValueSourceInMemoryConfiguration" xml:space="preserve">
+    <value>In-memory configuration</value>
+    <comment>The parameter value comes from configuration added in code.</comment>
+  </data>
+  <data name="ParameterValueSourceOtherConfigurationProvider" xml:space="preserve">
+    <value>Other configuration provider</value>
+    <comment>The parameter value comes from a provider without a more specific source category.</comment>
+  </data>
+  <data name="ParameterValueSourceUserInput" xml:space="preserve">
+    <value>User input</value>
+    <comment>The parameter value was entered by a user, for example in the dashboard.</comment>
+  </data>
+  <data name="ParameterValueSourceUserSecrets" xml:space="preserve">
+    <value>User secrets</value>
+    <comment>The parameter value comes from the AppHost's user secrets.</comment>
+  </data>
   <data name="ResourcesUrlsColumnHeader" xml:space="preserve">
     <value>URLs</value>
   </data>
@@ -521,9 +561,6 @@
   <data name="HomeNoRecentErrors" xml:space="preserve">
     <value>No errors logged</value>
   </data>
-  <data name="ParametersPageTitle" xml:space="preserve">
-    <value>Parameters</value>
-  </data>
   <data name="GraphPageTitle" xml:space="preserve">
     <value>Graph</value>
   </data>
@@ -596,6 +633,10 @@
   </data>
   <data name="HomeHeadlineHealthy" xml:space="preserve">
     <value>No resources need attention</value>
+  </data>
+  <data name="HomeNoTelemetry" xml:space="preserve">
+    <value>No telemetry</value>
+    <comment>Headline of the overview of a dashboard without an app host, before any telemetry source has sent telemetry.</comment>
   </data>
   <data name="HomeStartedAt" xml:space="preserve">
     <value>Started {0}</value>
@@ -806,5 +847,13 @@
   </data>
   <data name="HomeActivityNoRecordedRequests" xml:space="preserve">
     <value>No requests were recorded in this run.</value>
+  </data>
+  <data name="TelemetrySourceOverviewType" xml:space="preserve">
+    <value>Telemetry source</value>
+    <comment>The type shown on the overview of a resource that sends telemetry without being part of the app model.</comment>
+  </data>
+  <data name="TelemetrySourceOverviewAttributesTitle" xml:space="preserve">
+    <value>Resource attributes</value>
+    <comment>Title of the card listing the OpenTelemetry resource attributes a telemetry source reports.</comment>
   </data>
 </root>

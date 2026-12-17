@@ -73,14 +73,8 @@ internal sealed class JsonRpcServer : BackgroundService
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            await base.StartAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            ObserveExecuteTask();
-        }
+        await base.StartAsync(cancellationToken).ConfigureAwait(false);
+        ObserveExecuteTask();
     }
 
     private void ObserveExecuteTask()

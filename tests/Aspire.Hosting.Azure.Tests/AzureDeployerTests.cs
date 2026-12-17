@@ -52,6 +52,9 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: CreateRegistryArmClientProvider());
         builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
         builder.Services.AddSingleton<IAzurePrincipalProvider, DefaultAzurePrincipalProvider>();
+        // Registries are deployed alongside an Azure compute environment, which supports targeted role assignments
+        // and grants image pulls itself.
+        builder.Services.Configure<AzureProvisioningOptions>(options => options.SupportsTargetedRoleAssignments = true);
         builder.AddAzureContainerRegistry("registry").PublishAsExisting("existing-registry", "existing-rg");
         builder.AddAzureContainerRegistry("other-registry").PublishAsExisting("other-registry", "existing-rg");
 

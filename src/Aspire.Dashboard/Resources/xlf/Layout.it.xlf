@@ -374,7 +374,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneChildResources">
         <source>Child resources</source>
-        <target state="new">Child resources</target>
+        <target state="translated">Risorse figlio</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
@@ -424,7 +424,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
-        <target state="needs-review-translation">Raggruppa risorse</target>
+        <target state="translated">Raggruppa per</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -508,9 +508,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">I parametri non generano log della console. Selezionare per visualizzare la panoramica di questo parametro.</target>
-        <note />
+        <source>Parameters do not produce console logs.</source>
+        <target state="translated">I parametri non generano log della console.</target>
+        <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
@@ -562,14 +562,14 @@
         <target state="translated">Espandi o comprimi {0}</target>
         <note>{0} is the group name</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnly">
+      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>
         <target state="translated">Origini della telemetria</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
-        <source>Telemetry sources</source>
-        <target state="translated">Origini della telemetria</target>
+      <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
+        <source>Telemetry sources do not produce console logs.</source>
+        <target state="translated">Le origini dei dati di telemetria non generano log della console.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">

@@ -24,4 +24,18 @@ public static class GoTestExtensions
     {
         return builder;
     }
+
+    /// <summary>
+    /// Takes an optional handle and an optional handle-valued union so the generated Options
+    /// struct carries resource handles.
+    /// </summary>
+    /// <ats-summary>Adds an optional dependency</ats-summary>
+    [AspireExport("withOptionalDependency")]
+    public static IResourceBuilder<TestRedisResource> WithOptionalDependency(
+        this IResourceBuilder<TestRedisResource> builder,
+        IResourceBuilder<IResourceWithConnectionString>? dependency = null,
+        [AspireUnion(typeof(string), typeof(IResourceBuilder<IResourceWithConnectionString>))] object? fallback = null)
+    {
+        return builder;
+    }
 }

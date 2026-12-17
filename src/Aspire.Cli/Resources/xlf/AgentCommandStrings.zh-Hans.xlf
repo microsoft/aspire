@@ -8,8 +8,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
-        <source>Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly.</source>
-        <target state="translated">记录 AI 智能体技能和工具使用情况遥测。由 Aspire 智能体遥测挂钩脚本调用；不应直接运行。</target>
+        <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
+        <target state="translated">记录 AI 智能体技能和工具使用情况遥测。由 Aspire 智能体遥测挂钩调用；不应直接运行。</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -23,8 +23,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
-        <source>The opaque AI agent session identifier</source>
-        <target state="translated">不透明 AI 智能体会话标识符</target>
+        <source>The AI agent session identifier, which must be a GUID</source>
+        <target state="translated">AI 智能体会话标识符，必须为 GUID</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -53,9 +53,14 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
-        <source>Run 'aspire agent init' to update configuration</source>
-        <target state="translated">运行 "aspire agent init" 以更新配置</target>
-        <note />
+        <source>Run '{0}' interactively, select {1}, and enable MCP configuration</source>
+        <target state="new">Run '{0}' interactively, select {1}, and enable MCP configuration</target>
+        <note>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</note>
+      </trans-unit>
+      <trans-unit id="DeprecatedConfigManualFix">
+        <source>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</source>
+        <target state="new">Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</target>
+        <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json). Keep the command names 'mcp start' and 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
         <source>Update {0} config to use new 'agent mcp' command</source>
@@ -291,12 +296,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="needs-review-translation">仅当在所选范围内为每个所选智能体配置和启用 Aspire 技能插件时，才会移除副本。</target>
+        <target state="translated">仅当在所选范围内为每个所选智能体配置了 Aspire 技能插件，且该插件未被此工作区的设置禁用时，才会移除副本。</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
         <source>Copies were kept because agent settings could not be read: {0}</source>
-        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <target state="translated">保留了副本，因为无法读取智能体设置: {0}</target>
         <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
@@ -445,11 +450,6 @@
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
         <target state="translated">配置已完成，但出现错误。请修复报告的问题，然后重新运行该命令。</target>
         <note />
-      </trans-unit>
-      <trans-unit id="TelemetryHookScriptUpdateFailed">
-        <source>Could not update the telemetry hook script '{0}': {1}</source>
-        <target state="translated">无法更新遥测挂钩脚本 '{0}': {1}</target>
-        <note>{0} is the hook script path. {1} is the underlying error message.</note>
       </trans-unit>
     </body>
   </file>

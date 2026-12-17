@@ -1,16 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Text;
-using Aspire.Cli.DotNet;
 using Aspire.Shared;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Layout;
 
 /// <summary>
-/// Runs processes using layout tools via an <see cref="IProcessExecutionFactory"/>.
+/// Runs processes using layout tools via an <see cref="IChildProcessFactory"/>.
 /// </summary>
-internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFactory)
+internal sealed class LayoutProcessRunner(IChildProcessFactory childProcessFactory)
 {
     /// <inheritdoc />
     public async Task<(int ExitCode, string Output, string Error)> RunAsync(
@@ -24,23 +25,20 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
         var outputBuilder = new StringBuilder();
         var errorBuilder = new StringBuilder();
 
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
-            SuppressLogging = true,
+            Logger = NullLogger.Instance,
             StandardOutputCallback = line => outputBuilder.AppendLine(line),
             StandardErrorCallback = line => errorBuilder.AppendLine(line),
             KillOnParentExit = killOnParentExit,
             Lifetime = ChildProcessLifetime.OwnedTree,
         };
 
-        var args = arguments.ToArray();
-        var workDir = new DirectoryInfo(workingDirectory ?? Directory.GetCurrentDirectory());
-
         // Parent-death protection belongs to the shared guardian, not the helper's
         // event loop. In particular, a stopped or blocked helper cannot run a watchdog.
-        var effectiveEnvironment = CopyEnvironment(environmentVariables);
-
-        await using var execution = executionFactory.CreateExecution(toolPath, args, effectiveEnvironment, workDir, options);
+        await using var execution = childProcessFactory.Create(
+            CreateStartInfo(toolPath, arguments, workingDirectory),
+            options with { EnvironmentVariables = MergeEnvironment(baseEnvironment: null, environmentVariables) });
 
         if (!await execution.StartAsync(ct).ConfigureAwait(false))
         {
@@ -53,33 +51,25 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
     }
 
     /// <inheritdoc />
-    public async Task<IProcessExecution> StartAsync(
+    public async Task<IChildProcess> StartAsync(
         string toolPath,
         IEnumerable<string> arguments,
         string? workingDirectory = null,
         IDictionary<string, string>? environmentVariables = null,
-        ProcessInvocationOptions? options = null,
+        ChildProcessOptions? options = null,
         bool killOnParentExit = false)
     {
-        var args = arguments.ToArray();
-        var workDir = new DirectoryInfo(workingDirectory ?? Directory.GetCurrentDirectory());
-
-        // Clone so the KillOnParentExit flip below never mutates the caller's options instance — the
-        // caller may reuse it across invocations. Falls back to a fresh instance when none was passed.
-        var effectiveOptions = options?.Clone() ?? new ProcessInvocationOptions();
-
-        if (killOnParentExit)
+        var effectiveOptions = options ?? new ChildProcessOptions();
+        effectiveOptions = effectiveOptions with
         {
-            effectiveOptions.KillOnParentExit = true;
-        }
+            KillOnParentExit = effectiveOptions.KillOnParentExit || killOnParentExit,
+            Lifetime = !effectiveOptions.Detached && effectiveOptions.Lifetime != ChildProcessLifetime.AppHost
+                ? ChildProcessLifetime.OwnedTree
+                : effectiveOptions.Lifetime,
+            EnvironmentVariables = MergeEnvironment(effectiveOptions.EnvironmentVariables, environmentVariables)
+        };
 
-        if (!effectiveOptions.Detached && effectiveOptions.Lifetime != ChildProcessLifetime.AppHost)
-        {
-            effectiveOptions.Lifetime = ChildProcessLifetime.OwnedTree;
-        }
-        var effectiveEnvironment = CopyEnvironment(environmentVariables);
-
-        var execution = executionFactory.CreateExecution(toolPath, args, effectiveEnvironment, workDir, effectiveOptions);
+        var execution = childProcessFactory.Create(CreateStartInfo(toolPath, arguments, workingDirectory), effectiveOptions);
 
         // StartAsync returns a background execution handle. Its caller owns the lifetime and must
         // explicitly wait, kill, or dispose it; cancellation here would only abort launch setup,
@@ -93,8 +83,24 @@ internal sealed class LayoutProcessRunner(IProcessExecutionFactory executionFact
         return execution;
     }
 
-    private static IDictionary<string, string> CopyEnvironment(IDictionary<string, string>? environmentVariables)
-        => environmentVariables is null
+    private static ProcessStartInfo CreateStartInfo(string toolPath, IEnumerable<string> arguments, string? workingDirectory)
+        => new(toolPath, arguments) { WorkingDirectory = workingDirectory ?? Directory.GetCurrentDirectory() };
+
+    private static Dictionary<string, string> MergeEnvironment(
+        IReadOnlyDictionary<string, string>? baseEnvironment,
+        IDictionary<string, string>? overrides)
+    {
+        var merged = baseEnvironment is null
             ? new Dictionary<string, string>(StringComparer.Ordinal)
-            : new Dictionary<string, string>(environmentVariables, StringComparer.Ordinal);
+            : new Dictionary<string, string>(baseEnvironment, StringComparer.Ordinal);
+        if (overrides is not null)
+        {
+            foreach (var (name, value) in overrides)
+            {
+                merged[name] = value;
+            }
+        }
+
+        return merged;
+    }
 }

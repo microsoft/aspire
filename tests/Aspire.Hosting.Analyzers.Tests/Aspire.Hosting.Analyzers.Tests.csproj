@@ -8,6 +8,12 @@
     <ProjectReference Include="..\..\src\Aspire.Hosting.AppHost\Aspire.Hosting.AppHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="..\..\src\Aspire.Hosting.Analyzers\Aspire.Hosting.Analyzers.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="..\..\src\Aspire.Hosting.Integration.Analyzers\Aspire.Hosting.Integration.Analyzers.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="..\..\src\Aspire.Localization.Analyzers\Aspire.Localization.Analyzers.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- HardcodedTextAnalyzerTests checks the real sink list against Aspire.Hosting. -->
+    <None Include="..\..\src\HardcodedTextSinks.txt" Link="HardcodedTextSinks.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

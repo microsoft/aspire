@@ -43,6 +43,12 @@ MicroBuild treats each CLI archive as a signing container. It extracts signable 
 
 Because of that, the archive is the canonical payload after signing. Consumers that need the final native CLI binary should read it from the signed archive, not from `artifacts/obj/.../output` or another intermediate staging directory.
 
+The 165-minute timeout pilot applies only to the official real-signing
+`osx-arm64` and `osx-x64` packaging jobs. Count a job as recovered only if
+it completes past the previous 120-minute limit and all expected outputs
+are verified. See [#22998](https://github.com/microsoft/aspire/issues/22998)
+for the pilot exit criteria.
+
 ### macOS tray notarization checks
 
 `src/Aspire.Tray/Mac/Aspire.Tray.Mac.csproj` staples and validates the restored,

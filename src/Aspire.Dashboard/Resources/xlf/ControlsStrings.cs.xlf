@@ -177,6 +177,11 @@
         <target state="translated">Odstranit hodnotu</target>
         <note />
       </trans-unit>
+      <trans-unit id="ParameterEditValueAction">
+        <source>Edit value</source>
+        <target state="translated">Upravit hodnotu</target>
+        <note />
+      </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
         <target state="translated">Zachytávání dat typu {0} je pozastavené.</target>

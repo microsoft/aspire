@@ -469,8 +469,6 @@ window.registerGlobalKeydownListener = function (shortcutManager) {
                     return 280;
                 case "x": // go to extensions
                     return 290;
-                case "o": // go to telemetry sources (observability)
-                    return 295;
             }
         }
 
@@ -677,6 +675,11 @@ window.listenToWindowResize = function(dotnetHelper) {
 
     window.addEventListener('resize', throttledResizeListener);
 }
+
+window.initializeWindowDimensions = function (dotnetHelper) {
+    window.listenToWindowResize(dotnetHelper);
+    return window.getWindowDimensions();
+};
 
 window.setCellTextClickHandler = function (id) {
     var cellTextElement = document.getElementById(id);

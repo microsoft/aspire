@@ -8,9 +8,9 @@ using OpenTelemetry.Internal;
 
 namespace OpenTelemetry.Trace;
 
-/// <summary>
-/// Extension methods to simplify registering of dependency instrumentation.
-/// </summary>
+/// <content>
+/// Contains the extension methods to simplify registering of Kafka producer instrumentation.
+/// </content>
 internal static partial class TracerProviderBuilderExtensions
 {
     /// <summary>
@@ -70,7 +70,7 @@ internal static partial class TracerProviderBuilderExtensions
         Guard.ThrowIfNull(builder);
 
         return builder
-            .AddSource(ConfluentKafkaCommon.InstrumentationName)
+            .AddSource(ConfluentKafkaCommon.ActivitySource.Name)
             .AddInstrumentation(sp =>
             {
                 if (name == null)

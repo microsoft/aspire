@@ -1,15 +1,22 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
+using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Tests.Utils;
+using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
-// `SetupCommand.GetDefaultInstallPath` returns parent-of-binary regardless of
-// install route — distinct from the route-aware `BundleService.GetDefaultExtractDir`
-// used by auto-extract. These tests pin the route-independent contract.
-public class SetupCommandTests
+public class SetupCommandTests(ITestOutputHelper outputHelper)
 {
+    // Unlike auto-extraction, setup defaults to the parent of the CLI binary's directory
+    // regardless of the install route.
     [Fact]
     public void GetDefaultInstallPath_ScriptRouteLayout_ReturnsParentOfBinaryDirectory()
     {
@@ -64,5 +71,40 @@ public class SetupCommandTests
         var result = SetupCommand.GetDefaultInstallPath(null);
 
         Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task SetupCommand_OnBundleExtractionException_DisplaysRecoveryAdviceAndRecordsBoundedTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var bundleService = new TestBundleService(isBundle: true)
+        {
+            ExtractException = new BundleExtractionException(
+                BundleExtractionPhase.Prepare,
+                new UnauthorizedAccessException($"Access to '{workspace.Path}' was denied."))
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(["setup", "--install-path", workspace.Path]).InvokeAsync().DefaultTimeout();
+
+        const string expectedMessage = "The Aspire CLI could not prepare its bundle directory. Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it, then run 'aspire setup --force'.";
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+        Assert.Equal(expectedMessage, Assert.Single(interactionService.DisplayedErrors));
+
+        var errorEvent = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(errorEvent.StructuredState);
+        Assert.Equal(typeof(BundleExtractionException).FullName,
+            errorEvent.StructuredState.Single(tag => tag.Key == TelemetryConstants.Tags.ExceptionType).Value);
+        Assert.Equal(expectedMessage,
+            errorEvent.StructuredState.Single(tag => tag.Key == TelemetryConstants.Tags.ExceptionMessage).Value);
     }
 }

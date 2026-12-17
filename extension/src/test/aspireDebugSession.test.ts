@@ -3567,6 +3567,7 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
     }
 
     test('stopDebugging waits for tracked resource cleanup before resolving', async () => {
+        const clock = sinon.useFakeTimers({ shouldClearNativeTimers: true });
         sinon.stub(vscode.debug, 'stopDebugging').resolves();
         const aspireDebugSession = new AspireDebugSession(
             createParentDebugSessionForCleanup() as unknown as vscode.DebugSession,
@@ -3574,17 +3575,17 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
             {} as any,
             { isDebugConfigEnvironmentLoggingEnabled: () => false } as any,
             () => { });
-        let finishCleanup!: () => void;
-        aspireDebugSession.trackPendingResourceCleanup('deno', () => new Promise<void>(resolve => { finishCleanup = resolve; }));
+        aspireDebugSession.trackPendingResourceCleanup('deno', () => new Promise<void>(resolve => setTimeout(resolve, 12_000)));
 
         let stopped = false;
         const shutdown = aspireDebugSession.stopDebugging().then(() => { stopped = true; });
-        await new Promise(resolve => setImmediate(resolve));
+        await clock.tickAsync(11_999);
         assert.strictEqual(stopped, false, 'Shutdown resolved while resource cleanup was still running');
 
-        finishCleanup();
+        await clock.tickAsync(1);
         await shutdown;
         assert.strictEqual(stopped, true);
+        clock.restore();
     });
 
     test('stopDebugging keeps reporting and retrying resource cleanup until the process is confirmed gone', async () => {
@@ -3768,9 +3769,9 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
         const resourceStart = aspireDebugSession.startAndGetDebugSession(debugConfig);
         await Promise.resolve();
         const shutdown = aspireDebugSession.stopDebugging();
-        await clock.tickAsync(10_001);
+        await clock.tickAsync(16_001);
 
-        await assert.rejects(shutdown, /Timed out after 6 seconds waiting for debug session 'Resource' to start/);
+        await assert.rejects(shutdown, /Timed out after 16 seconds waiting for debug session 'Resource' to start/);
 
         resolveStart!(true);
         startSessionCallback?.(resourceDebugSession as unknown as vscode.DebugSession);
@@ -3987,17 +3988,17 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
         ];
 
         const stopPromise = aspireDebugSession.stopDebugging();
-        // Just short of the resource budget the shutdown is still waiting on the resource, so nothing
+        // Just short of the 16-second resource budget, the shutdown is still waiting on the resource, so nothing
         // else has been stopped yet: the ordering is honoured right up to the resource deadline.
-        await clock.tickAsync(5_000);
+        await clock.tickAsync(15_000);
         assert.strictEqual(stopDebuggingStub.callCount, 0, 'The AppHost must not be stopped while a resource stop is still within budget');
 
         await clock.tickAsync(2_000);
 
         await assert.rejects(stopPromise, (err: Error) => {
-            // Six, not ten: the resource phase runs against the reserved deadline so the AppHost and
+            // Sixteen, not twenty: the resource phase runs against the reserved deadline so the AppHost and
             // parent stops still have a usable budget after a wedged resource consumes its own.
-            assert.strictEqual(err.message, debugSessionStopTimedOut('Wedged resource', 6));
+            assert.strictEqual(err.message, debugSessionStopTimedOut('Wedged resource', 16));
             return true;
         });
         // Giving up on the resource must not abandon the rest of the shutdown - the AppHost and the
@@ -4039,12 +4040,12 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
             {
                 id: 'slow-resource',
                 session: { id: 'slow-resource', name: 'Slow resource' } as unknown as vscode.DebugSession,
-                stopSession: () => new Promise<void>(resolve => setTimeout(resolve, 9_000)),
+                stopSession: () => new Promise<void>(resolve => setTimeout(resolve, 17_000)),
             },
         ];
 
         const stopPromise = aspireDebugSession.stopDebugging();
-        await clock.tickAsync(10_001);
+        await clock.tickAsync(20_001);
 
         await assert.rejects(stopPromise, (err: AggregateError) => {
             // Both phases time out, and the budgets they report are the point of this test. The
@@ -4053,7 +4054,7 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
             // after a slow resource had taken everything else.
             assert.deepStrictEqual(
                 (err.errors as Error[]).map(error => error.message),
-                [debugSessionStopTimedOut('Slow resource', 6), debugSessionStopTimedOut('AppHost', 4)]);
+                [debugSessionStopTimedOut('Slow resource', 16), debugSessionStopTimedOut('AppHost', 4)]);
             return true;
         });
         clock.restore();
@@ -4261,8 +4262,8 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
         await sessionPromise;
 
         const firstStop = aspireDebugSession.stopDebugging();
-        await clock.tickAsync(10_001);
-        await assert.rejects(firstStop, /Timed out after 6 seconds waiting for debug session 'Resource' to stop/);
+        await clock.tickAsync(16_001);
+        await assert.rejects(firstStop, /Timed out after 16 seconds waiting for debug session 'Resource' to stop/);
 
         const retry = aspireDebugSession.stopDebugging();
         await Promise.resolve();
@@ -7677,9 +7678,9 @@ var builder = Aspire.Hosting.DistributedApplication.CreateBuilder(args);
         // of the bound - and the timeout has to be reported rather than swallowed.
         await assert.rejects(stopPromise, (err: Error) => {
             // The accepted MAUI start owns the shutdown until its 5-second retry delay observes the
-            // shutdown latch. The AppHost then receives the roughly 5 seconds left in the shared
-            // budget rather than incorrectly reporting that it waited for all 10 seconds.
-            assert.strictEqual(err.message, debugSessionStopTimedOut('MauiAppHost', 6));
+            // shutdown latch. The AppHost then receives the roughly 15 seconds left in the shared
+            // budget rather than incorrectly reporting that it waited for all 20 seconds.
+            assert.strictEqual(err.message, debugSessionStopTimedOut('MauiAppHost', 16));
             return true;
         });
 

@@ -89,6 +89,17 @@ internal interface IAppHostAuxiliaryBackchannel : IDisposable
     Task<WaitForAppHostReadyResponse?> WaitForAppHostReadyAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Waits until every resource in the AppHost has published its initial snapshot, so a following
+    /// <see cref="GetResourceSnapshotsAsync"/> call returns the complete resource inventory.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>
+    /// <see langword="true"/> when the AppHost confirmed initialization, which also means snapshots report
+    /// <see cref="ResourceSnapshot.IsExplicitStart"/>; <see langword="false"/> when the AppHost predates this capability.
+    /// </returns>
+    Task<bool> WaitForResourcesInitializedAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets the current resource snapshots from the AppHost.
     /// </summary>
     /// <param name="includeHidden">When <see langword="true"/>, includes resources with hidden state.</param>
@@ -148,6 +159,19 @@ internal interface IAppHostAuxiliaryBackchannel : IDisposable
     /// meaning <see cref="StopAppHostAndWaitForResourceCleanupAsync"/> can confirm that its resources were torn down.
     /// </summary>
     bool SupportsStopResourceCleanupV1 { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the AppHost advertises the <c>console-log-snapshots.v1</c> capability, meaning
+    /// <see cref="GetConsoleLogBatchesAsync"/> honors <see cref="GetConsoleLogsRequest.Snapshot"/>.
+    /// </summary>
+    bool SupportsConsoleLogSnapshotsV1 { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the AppHost sends existing console log lines in the order they were logged across
+    /// all resources, as the native AppHost server does. That order must be kept, because a timestamp found in one of its
+    /// lines was written by the application.
+    /// </summary>
+    bool SendsConsoleLogsInOrder { get; }
 
     /// <summary>
     /// Asks the AppHost to tear down its resources, waits for the teardown to complete, and then stops the AppHost.

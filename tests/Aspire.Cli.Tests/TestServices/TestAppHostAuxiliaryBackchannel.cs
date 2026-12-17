@@ -42,6 +42,8 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public bool SupportsResourceSnapshotVersionsV1 { get; set; }
     public bool SupportsResourceCommandFilesV1 { get; set; } = true;
     public bool SupportsStopResourceCleanupV1 { get; set; } = true;
+    public bool SupportsConsoleLogSnapshotsV1 { get; set; }
+    public bool SendsConsoleLogsInOrder { get; set; }
 
     /// <summary>
     /// Gets or sets the resource snapshots to return from GetResourceSnapshotsAsync and WatchResourceSnapshotsAsync.
@@ -62,6 +64,13 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public WaitForAppHostReadyResponse? WaitForAppHostReadyResponse { get; set; }
     public Func<CancellationToken, Task<WaitForAppHostReadyResponse?>>? WaitForAppHostReadyHandler { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the fake AppHost advertises the resource inventory capability. When it does,
+    /// WaitForResourcesInitializedAsync awaits <see cref="WaitForResourcesInitializedHandler"/> if set.
+    /// </summary>
+    public bool SupportsResourceInventoryV1 { get; set; }
+    public Func<CancellationToken, Task>? WaitForResourcesInitializedHandler { get; set; }
 
     /// <summary>
     /// Gets or sets the log lines to return from GetResourceLogsAsync.
@@ -183,6 +192,21 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
         }
 
         return Task.FromResult(WaitForAppHostReadyResponse);
+    }
+
+    public async Task<bool> WaitForResourcesInitializedAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SupportsResourceInventoryV1)
+        {
+            return false;
+        }
+
+        if (WaitForResourcesInitializedHandler is not null)
+        {
+            await WaitForResourcesInitializedHandler(cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     public Task<List<ResourceSnapshot>> GetResourceSnapshotsAsync(bool includeHidden, CancellationToken cancellationToken = default)
@@ -327,6 +351,11 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public int ExecuteResourceCommandCallCount { get; private set; }
 
+    /// <summary>
+    /// Gets or sets the function invoked by ExecuteResourceCommandAsync. If null, returns <see cref="ExecuteResourceCommandResult"/>.
+    /// </summary>
+    public Func<string, string, CancellationToken, Task<ExecuteResourceCommandResponse>>? ExecuteResourceCommandHandler { get; set; }
+
     public Task<ExecuteResourceCommandResponse> ExecuteResourceCommandAsync(
         string resourceName,
         string commandName,
@@ -336,7 +365,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
         ExecuteResourceCommandCallCount++;
         ExecuteResourceCommandOptions = options;
         ExecuteResourceCommandArguments = options?.Arguments;
-        return Task.FromResult(ExecuteResourceCommandResult);
+        return ExecuteResourceCommandHandler?.Invoke(resourceName, commandName, cancellationToken) ?? Task.FromResult(ExecuteResourceCommandResult);
     }
 
     /// <summary>

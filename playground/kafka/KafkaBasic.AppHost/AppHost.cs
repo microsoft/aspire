@@ -6,15 +6,22 @@ var builder = DistributedApplication.CreateBuilder(args);
 var kafka = builder.AddKafka("kafka")
     .WithKafkaUI(kafkaUi => kafkaUi.WithHostPort(8080));
 
+var schemaRegistry = kafka.WithKafkaSchemaRegistry(registry => registry.WithHostPort(7000));
+
 builder.AddDotnetProject("producer", "../Producer/Producer.csproj")
     .WithReference(kafka).WaitFor(kafka)
+    .WithReference(schemaRegistry).WaitFor(schemaRegistry)
     .WithArgs(kafka.Resource.Name);
 
 builder.AddDotnetProject("consumer", "../Consumer/Consumer.csproj")
     .WithReference(kafka).WaitFor(kafka)
+    .WithReference(schemaRegistry).WaitFor(schemaRegistry)
     .WithArgs(kafka.Resource.Name);
 
-builder.AddKafka("kafka2").WithKafkaUI();
+// Each Kafka resource gets its own registry, and Kafka UI shows it under that cluster.
+builder.AddKafka("kafka2")
+    .WithKafkaUI()
+    .WithKafkaSchemaRegistry();
 
 #if !SKIP_DASHBOARD_REFERENCE
 // This project is only added in playground projects to support development/debugging

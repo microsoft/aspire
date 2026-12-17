@@ -14,7 +14,8 @@
         "install"
       ],
       "environmentVariables": null,
-      "upToDateCheck": null
+      "upToDateCheck": null,
+      "displayName": "Installing npm packages"
     },
     "preExecute": [
       {
@@ -27,7 +28,8 @@
           "tsconfig.apphost.json"
         ],
         "environmentVariables": null,
-        "upToDateCheck": null
+        "upToDateCheck": null,
+        "displayName": "Type-checking AppHost"
       }
     ],
     "execute": {
@@ -40,7 +42,8 @@
         "{appHostFile}"
       ],
       "environmentVariables": null,
-      "upToDateCheck": null
+      "upToDateCheck": null,
+      "displayName": null
     },
     "publishExecute": null,
     "extensionLaunchCapability": "node",

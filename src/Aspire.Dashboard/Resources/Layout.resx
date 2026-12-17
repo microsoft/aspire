@@ -334,9 +334,6 @@
   <data name="ResourcePaneTelemetryOnlyGroup" xml:space="preserve">
     <value>Telemetry sources</value>
   </data>
-  <data name="ResourcePaneTelemetryOnly" xml:space="preserve">
-    <value>Telemetry sources</value>
-  </data>
   <data name="ResourcePaneCountSingular" xml:space="preserve">
     <value>{0} resource</value>
   </data>
@@ -416,7 +413,8 @@
     <value>No metrics are currently available for this resource. Select to open its metrics view.</value>
   </data>
   <data name="ResourcePaneParameterNoConsoleLogs" xml:space="preserve">
-    <value>Parameters do not produce console logs. Select to view this parameter's overview.</value>
+    <value>Parameters do not produce console logs.</value>
+    <comment>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</comment>
   </data>
   <data name="ResourcePaneParameterNoStructuredLogs" xml:space="preserve">
     <value>Parameters do not produce structured logs. Select to view this parameter's overview.</value>
@@ -429,6 +427,9 @@
   </data>
   <data name="ResourcePaneParameterNoTerminal" xml:space="preserve">
     <value>Parameters do not support terminal sessions. Select to view this parameter's overview.</value>
+  </data>
+  <data name="ResourcePaneTelemetrySourceNoConsoleLogs" xml:space="preserve">
+    <value>Telemetry sources do not produce console logs.</value>
   </data>
   <data name="ResourceTabOverview" xml:space="preserve">
     <value>Overview</value>

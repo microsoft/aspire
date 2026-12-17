@@ -66,6 +66,7 @@ public class BackchannelContractTests
         typeof(ResourceSnapshotMcpServer),
         typeof(ResourceLogLine),
         typeof(ResourceLogBatch),
+        typeof(ConsoleLogSnapshotOptions),
     ];
 
     /// <summary>
@@ -106,6 +107,7 @@ public class BackchannelContractTests
                 type.Name != "McpToolContentItem" &&
                 type.Name != "ResourceLogLine" &&
                 type.Name != "ResourceLogBatch" &&
+                type.Name != "ConsoleLogSnapshotOptions" &&
                 type.Name != "TerminalReplicaInfo" &&
                 type.Name != "TerminalPeerInfo" &&
                 type.Name != "TerminalSummary")
@@ -385,6 +387,16 @@ public class BackchannelContractTests
                     FileName = "file.txt",
                     Data = [1, 2, 3]
                 }
+            };
+        }
+
+        if (propertyType == typeof(ConsoleLogSnapshotOptions))
+        {
+            return new ConsoleLogSnapshotOptions
+            {
+                Direction = ConsoleLogSnapshotDirection.Tail,
+                Limit = 42,
+                ResourceLabels = new() { ["property"] = propertyName }
             };
         }
 

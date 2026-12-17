@@ -27,6 +27,17 @@
         <target state="translated">Kaydedilen yapılandırma kaynağı getirilirken değiştirildi. Kaynak ayarları uygulanmadı. Kaydedilen kaynak bağlamayı kullanarak yeniden deneyin.</target>
         <note />
       </trans-unit>
+      <trans-unit id="Candidate">
+        <source>Configuration source: {0}
+Configuration file: {1}
+Configuration ref: {2}
+Source origin: {3}</source>
+        <target state="translated">Yapılandırma kaynağı: {0}
+Yapılandırma dosyası: {1}
+Yapılandırma başvurusu: {2}
+Kaynak kökeni: {3}</target>
+        <note>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</note>
+      </trans-unit>
       <trans-unit id="CheckFailed">
         <source>The configuration source update check failed: {0} Continuing with the saved configuration.</source>
         <target state="translated">Yapılandırma kaynağı güncelleştirme denetimi başarısız oldu: {0} Kaydedilen yapılandırmayla devam edilecek.</target>
@@ -55,6 +66,64 @@
       <trans-unit id="DefaultBranch">
         <source>default branch</source>
         <target state="translated">varsayılan dal</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorAdoptFix">
+        <source>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</source>
+        <target state="translated">'aspire update' komutunu çalıştırarak bu AppHost'un kullanılabilir yapılandırma kaynağını kullanıp kullanmayacağını seçin.</target>
+        <note>Do not translate "aspire update".</note>
+      </trans-unit>
+      <trans-unit id="DoctorAvailable">
+        <source>A configuration source is available on this machine.</source>
+        <target state="translated">Bu makinede bir yapılandırma kaynağı var.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorBindingDetails">
+        <source>Configuration source: {0}
+Configuration file: {1}
+Configuration ref: {2}
+Applied version: {3}</source>
+        <target state="translated">Yapılandırma kaynağı: {0}
+Yapılandırma dosyası: {1}
+Yapılandırma referansı: {2}
+Uygulanan sürüm: {3}</target>
+        <note>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</note>
+      </trans-unit>
+      <trans-unit id="DoctorBound">
+        <source>AppHost uses a saved configuration source.</source>
+        <target state="translated">AppHost, kaydedilmiş bir yapılandırma kaynağını kullanır.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorCandidateFailed">
+        <source>The machine configuration source could not be resolved.</source>
+        <target state="translated">Makine yapılandırma kaynağı çözümlenemedi.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorOptOut">
+        <source>AppHost has explicitly opted out of configuration sources.</source>
+        <target state="translated">AppHost, yapılandırma kaynaklarını açıkça geri çevirdi.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorProjectDetails">
+        <source>AppHost: {0}
+Settings file: {1}</source>
+        <target state="translated">AppHost: {0}
+Ayarlar dosyası: {1}</target>
+        <note>{0} is the AppHost file path and {1} is its settings file path.</note>
+      </trans-unit>
+      <trans-unit id="DoctorProjectFailed">
+        <source>The AppHost configuration source could not be inspected.</source>
+        <target state="translated">AppHost'un yapılandırma kaynağı incelenemedi.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorUnavailable">
+        <source>No configuration source is available on this machine.</source>
+        <target state="translated">Bu makinede kullanılabilir yapılandırma kaynağı yok.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorUnbound">
+        <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
+        <target state="translated">Bir yapılandırma kaynağı kullanılabilir durumda ancak bu AppHost bir yapılandırma kaynağı seçmedi.</target>
         <note />
       </trans-unit>
       <trans-unit id="EmployeeOrigin">

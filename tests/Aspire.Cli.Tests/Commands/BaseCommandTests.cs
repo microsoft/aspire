@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
 #if DEBUG
@@ -10,10 +11,13 @@ using Aspire.Cli.Packaging;
 #endif
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -583,6 +587,43 @@ public class BaseCommandTests(ITestOutputHelper outputHelper)
         var expectedLogMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SeeLogsAt, executionContext.LogFilePath);
         var logMessage = Assert.Single(testInteractionService.DisplayedMessages, m => m.Message == expectedLogMessage);
         Assert.Equal(ConsoleOutput.Error, logMessage.ConsoleOverride);
+    }
+
+    [Fact]
+    public async Task BaseCommand_OnBundleExtractionException_DisplaysRecoveryAdviceAndRecordsBoundedTelemetry()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var testInteractionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+        var extractionException = new BundleExtractionException(
+            BundleExtractionPhase.Promote,
+            new UnauthorizedAccessException(@"Access to the path 'C:\Users\someone\.aspire\versions\x' is denied."));
+        var backchannelMonitor = new TestAuxiliaryBackchannelMonitor
+        {
+            ScanAsyncCallback = _ => throw extractionException
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+            options.AuxiliaryBackchannelMonitorFactory = _ => backchannelMonitor;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("ps").InvokeAsync().DefaultTimeout();
+
+        const string expectedMessage = "The Aspire CLI could not move its unpacked bundle into place. Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it, then run 'aspire setup --force'.";
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(expectedMessage, Assert.Single(testInteractionService.DisplayedErrors));
+
+        var errorEvent = Assert.Single(telemetryLogger.Collector.GetSnapshot(), record => record.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(errorEvent.StructuredState);
+        Assert.Equal(typeof(BundleExtractionException).FullName,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionType).Value);
+        Assert.Equal(expectedMessage,
+            errorEvent.StructuredState.Single(t => t.Key == TelemetryConstants.Tags.ExceptionMessage).Value);
     }
 
     [Fact]

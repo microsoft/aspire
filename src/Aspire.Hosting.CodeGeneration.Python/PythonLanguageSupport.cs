@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Aspire.Shared.CodeGeneration;
 using Aspire.TypeSystem;
 
 namespace Aspire.Hosting.CodeGeneration.Python;
@@ -184,13 +185,13 @@ internal sealed class PythonLanguageSupport : ILanguageSupport
                 {
                     Command = "uv",
                     Args = ["venv", ".venv", "--allow-existing"]
-                }
+                }.WithDisplayName("Creating Python virtual environment")
             ],
             InstallDependencies = new CommandSpec
             {
                 Command = "uv",
                 Args = ["pip", "sync", "pylock.apphost.toml"]
-            },
+            }.WithDisplayName("Installing Python packages"),
             Execute = new CommandSpec
             {
                 Command = "uv",
@@ -220,18 +221,18 @@ internal sealed class PythonLanguageSupport : ILanguageSupport
                 {
                     Command = python,
                     Args = initializeArgs
-                },
+                }.WithDisplayName("Creating Python virtual environment"),
                 new CommandSpec
                 {
                     Command = s_venvPython,
                     Args = ["-m", "ensurepip", "--upgrade"]
-                }
+                }.WithDisplayName("Installing pip")
             ],
             InstallDependencies = new CommandSpec
             {
                 Command = s_venvPython,
                 Args = ["-m", "pip", "install", "-r", "apphost_requirements.txt"]
-            },
+            }.WithDisplayName("Installing Python packages"),
             Execute = new CommandSpec
             {
                 Command = s_venvPython,
