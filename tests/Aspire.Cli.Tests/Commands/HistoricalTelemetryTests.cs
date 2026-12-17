@@ -312,6 +312,78 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(null)]
+    public async Task HistoricalResolutionTriesOwnerBeforeOtherDashboards(HttpStatusCode? ownerStatusCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot.FullName;
+        WriteRun(root, "before", null);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var peer = new GetDashboardInfoResponse
+        {
+            ApiBaseUrl = "http://localhost:18888",
+            ApiToken = "peer-key",
+            DashboardUrls = ["http://localhost:18888"],
+            DataDirectory = root,
+            RunId = "another-active-run"
+        };
+        var owner = new GetDashboardInfoResponse
+        {
+            ApiBaseUrl = "http://localhost:28888",
+            ApiToken = "owner-key",
+            DashboardUrls = ["http://localhost:28888"],
+            DataDirectory = root,
+            RunId = "BEFORE"
+        };
+        var lookups = 0;
+        for (var i = 0; i < 2; i++)
+        {
+            monitor.AddConnection($"historical-{i}", new TestAppHostAuxiliaryBackchannel
+            {
+                // Return the peer first regardless of the monitor's enumeration order.
+                GetDashboardInfoV2Handler = _ => Task.FromResult<GetDashboardInfoResponse?>(Interlocked.Increment(ref lookups) == 1 ? peer : owner)
+            });
+        }
+
+        var requestedPorts = new List<int>();
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            Assert.Equal("/api/telemetry/runs/before", request.RequestUri!.AbsolutePath);
+            var port = request.RequestUri.Port;
+            requestedPorts.Add(port);
+            if (port == 28888 && ownerStatusCode is not HttpStatusCode.OK)
+            {
+                return ownerStatusCode is { } status
+                    ? new HttpResponseMessage(status)
+                    : throw new HttpRequestException(HttpRequestError.ConnectionError, "Dashboard is unreachable.");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"runId":"before"}""", Encoding.UTF8, "application/json")
+            };
+        });
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var resolver = new DashboardHistoryResolver(monitor, provider.GetRequiredService<DashboardHistoryReaderLauncher>(),
+            new MockHttpClientFactory(handler), new TestEnvironment(), NullLogger<DashboardHistoryResolver>.Instance);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        if (ownerStatusCode is HttpStatusCode.Unauthorized)
+        {
+            var exception = await Assert.ThrowsAsync<HttpRequestException>(() => resolver.ResolveAsync("before", root, null, root, cancellationToken));
+            Assert.Equal(HttpStatusCode.Unauthorized, exception.StatusCode);
+        }
+        else
+        {
+            await using var session = await resolver.ResolveAsync("before", root, null, root, cancellationToken);
+            Assert.Equal(ownerStatusCode is null ? peer.ApiBaseUrl : owner.ApiBaseUrl, session.BaseUrl);
+            Assert.Equal("before", session.RunId);
+        }
+        Assert.Equal(ownerStatusCode is null ? [28888, 18888] : new[] { 28888 }, requestedPorts);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
