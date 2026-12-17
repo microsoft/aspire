@@ -33,7 +33,7 @@ public class ProjectSpecificTests(ITestOutputHelper _testOutput)
     }
 
     [Fact]
-    [QuarantinedTest("https://github.com/microsoft/aspire/issues/6867")]
+    [QuarantinedTest("https://github.com/microsoft/aspire/issues/9083")]
     public async Task KafkaTest()
     {
         var appHost = await DistributedApplicationTestFactory.CreateAsync(typeof(Projects.KafkaBasic_AppHost), _testOutput);

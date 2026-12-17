@@ -8,6 +8,7 @@ using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Aspire.TestUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,7 +17,7 @@ using Microsoft.Extensions.Logging.Testing;
 namespace Aspire.Cli.Tests.DotNet;
 
 [Collection(EnvVarMutatingTestCollection.Name)]
-public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper outputHelper)
+public sealed class CliChildProcessFactoryEnvironmentTests(ITestOutputHelper outputHelper)
 {
     private const string SelectionOrigin = "explicit-launch-configuration";
     private const string ControlEnvVarName = "ASPIRE_TEST_PROCESS_EXECUTION_FACTORY_CONTROL";
@@ -31,14 +32,14 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
         var script = ProcessTestHelpers.CreateScript(workspace.WorkspaceRoot, "diagnostics",
             $"printf '%s\\n' '{diagnostic}'\nprintf '%s\\n' '{diagnostic}' >&2",
             $"@echo off\r\necho {diagnostic}\r\n1>&2 echo {diagnostic}");
-        var logger = new FakeLogger<ProcessExecutionFactory>();
+        var logger = new FakeLogger<CliChildProcessFactory>();
         Assert.True(logger.IsEnabled(LogLevel.Trace));
         var stdout = new List<string>();
         var stderr = new List<string>();
-        var factory = new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), logger);
-        await using var execution = factory.CreateExecution(script, [], null, workspace.WorkspaceRoot, new ProcessInvocationOptions
+        var factory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), logger);
+        await using var execution = factory.Create(script, [], null, workspace.WorkspaceRoot, new ChildProcessOptions
         {
-            SuppressLogging = suppressLogging,
+            Logger = suppressLogging ? NullLogger.Instance : null,
             StandardOutputCallback = stdout.Add,
             StandardErrorCallback = stderr.Add
         });
@@ -69,7 +70,7 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
             Arguments = "--version",
             WorkingDirectory = WorkingDirectory.FullName
         };
-        await using var execution = CreateFactory().CreateExecution(startInfo, new ProcessInvocationOptions
+        await using var execution = CreateFactory().Create(startInfo, new ChildProcessOptions
         {
             StandardOutputCallback = output.Add
         });
@@ -127,7 +128,7 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
         var startInfo = new ProcessStartInfo { WorkingDirectory = directory.FullName };
         ProcessStartInfoHelper.SetCommand(startInfo, shim, arguments, isWindows: true);
         var output = new List<string>();
-        await using var execution = CreateFactory().CreateExecution(startInfo, new ProcessInvocationOptions
+        await using var execution = CreateFactory().Create(startInfo, new ChildProcessOptions
         {
             StandardOutputCallback = line =>
             {
@@ -142,11 +143,31 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
     }
 
     [Fact]
+    public async Task CreateExecution_LogsEnvironmentOverrideNamesWithoutValues()
+    {
+        const string secret = "launch-profile-secret-value";
+        var logger = new FakeLogger<CliChildProcessFactory>();
+        var factory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), logger);
+
+        await using var execution = factory.Create(
+            "dotnet",
+            ["build"],
+            new Dictionary<string, string> { ["ASPIRE_TEST_SECRET"] = secret },
+            WorkingDirectory,
+            new ChildProcessOptions());
+
+        var messages = logger.Collector.GetSnapshot().Select(record => record.Message).ToArray();
+        Assert.Collection(messages,
+            message => Assert.Equal($"Running dotnet in {WorkingDirectory} with args: build", message),
+            message => Assert.Equal("dotnet env overrides: ASPIRE_TEST_SECRET", message));
+    }
+
+    [Fact]
     public void InvocationScopedEnvVarNames_ContainsExpectedVariables()
     {
         Assert.Equal(
             [KnownConfigNames.CliAppHostSelectionOrigin],
-            ProcessExecutionFactory.InvocationScopedEnvVarNames);
+            CliChildProcessFactory.InvocationScopedEnvVarNames);
     }
 
     [Fact]
@@ -155,12 +176,12 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
         using var selectionOrigin = new EnvVarOverride(KnownConfigNames.CliAppHostSelectionOrigin, SelectionOrigin);
         using var control = new EnvVarOverride(ControlEnvVarName, "inherited");
 
-        await using var execution = CreateFactory().CreateExecution(
+        await using var execution = CreateFactory().Create(
             "dotnet",
             ["build"],
             env: null,
             WorkingDirectory,
-            new ProcessInvocationOptions());
+            new ChildProcessOptions());
 
         Assert.False(execution.EnvironmentVariables.ContainsKey(KnownConfigNames.CliAppHostSelectionOrigin));
         Assert.Equal("inherited", execution.EnvironmentVariables[ControlEnvVarName]);
@@ -176,7 +197,7 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
         startInfo.Environment[KnownConfigNames.CliAppHostSelectionOrigin] = SelectionOrigin;
         startInfo.Environment[ControlEnvVarName] = "inherited";
 
-        await using var execution = CreateFactory().CreateExecution(startInfo, new ProcessInvocationOptions());
+        await using var execution = CreateFactory().Create(startInfo, new ChildProcessOptions());
 
         Assert.False(execution.EnvironmentVariables.ContainsKey(KnownConfigNames.CliAppHostSelectionOrigin));
         Assert.Equal("inherited", execution.EnvironmentVariables[ControlEnvVarName]);
@@ -187,12 +208,12 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
     {
         using var selectionOrigin = new EnvVarOverride(KnownConfigNames.CliAppHostSelectionOrigin, SelectionOrigin);
 
-        await using var execution = CreateFactory().CreateExecution(
+        await using var execution = CreateFactory().Create(
             "aspire",
             ["run"],
             AppHostLauncher.CreateDetachedChildEnvironment(activity: null, appHostSelectionOrigin: SelectionOrigin),
             WorkingDirectory,
-            new ProcessInvocationOptions
+            new ChildProcessOptions
             {
                 Detached = true,
                 IsolateConsole = true,
@@ -205,6 +226,6 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
 
     private static DirectoryInfo WorkingDirectory => new(AppContext.BaseDirectory);
 
-    private static ProcessExecutionFactory CreateFactory()
-        => new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+    private static CliChildProcessFactory CreateFactory()
+        => new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
 }

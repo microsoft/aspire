@@ -300,7 +300,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             AtsTypeCategory.Array when type.ClrType?.IsArray == true => $"_as_collection_argument({expression}, sequence=True, copy_list=True)",
             AtsTypeCategory.Array or AtsTypeCategory.List => $"_as_collection_argument({expression}, sequence=True)",
             AtsTypeCategory.Dict => $"_as_collection_argument({expression}, sequence=False)",
-            AtsTypeCategory.Dto => $"_TransportArgument({expression}, copy_collections=True)",
+            AtsTypeCategory.Dto => $"_TransportArgument({expression}, copy_collections=True, dto_type={GetDtoClassName(type.TypeId)})",
             _ => expression
         };
 

@@ -14,6 +14,7 @@ using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Commands;
@@ -38,7 +39,7 @@ internal sealed class RestoreCommand : BaseCommand
     private readonly IAuxiliaryBackchannelMonitor _backchannelMonitor;
     private readonly IAppHostStopper _appHostStopper;
     private readonly IEnvironment _environment;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly ILogger<RestoreCommand> _logger;
 
     private static readonly OptionWithLegacy<FileInfo?> s_appHostOption = new("--apphost", "--project", SharedCommandStrings.AppHostOptionDescription);
@@ -53,7 +54,7 @@ internal sealed class RestoreCommand : BaseCommand
         IAuxiliaryBackchannelMonitor backchannelMonitor,
         IAppHostStopper appHostStopper,
         IEnvironment environment,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         ILogger<RestoreCommand> logger,
         CommonCommandServices services)
         : base("restore", RestoreCommandStrings.Description, services)
@@ -67,7 +68,7 @@ internal sealed class RestoreCommand : BaseCommand
         _backchannelMonitor = backchannelMonitor;
         _appHostStopper = appHostStopper;
         _environment = environment;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _logger = logger;
 
         Options.Add(s_appHostOption);
@@ -157,7 +158,7 @@ internal sealed class RestoreCommand : BaseCommand
 
                 var restoreExitCode = await _interactionService.ShowStatusAsync(
                     RestoreCommandStrings.RestoringSdkCode,
-                    async () => await _runner.RestoreAsync(effectiveAppHostFile, new ProcessInvocationOptions(), cancellationToken),
+                    async () => await _runner.RestoreAsync(effectiveAppHostFile, new DotNetCliOptions(), cancellationToken),
                     emoji: KnownEmojis.Gear);
 
                 if (restoreExitCode == 0)
@@ -242,7 +243,7 @@ internal sealed class RestoreCommand : BaseCommand
             return true;
         }
 
-        var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _processExecutionFactory, outputCollectorCreated: null);
+        var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _childProcessFactory, outputCollectorCreated: null);
         var (installDirectory, _, prefixOutput) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
             directory, launcher, environmentVariables, cancellationToken);
         if (installDirectory is null)
