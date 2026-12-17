@@ -2,6 +2,14 @@
 
   <PropertyGroup>
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <!-- The .NET watch tests find the watcher payloads and the watch host that Aspire.Hosting.Dotnet lays out at build
+         time through build-machine paths (the assembly metadata below), which a Helix work item does not have. The weekly
+         Azure DevOps pipeline runs this project on its build agents instead. -->
+    <RunOnAzdoHelixWindows>false</RunOnAzdoHelixWindows>
+    <RunOnAzdoHelixLinux>false</RunOnAzdoHelixLinux>
+    <!-- Tests that need a real .NET SDK 10 or 11 installation find it with TestSdkLocator; GitHub Actions provisions
+         both for this project (tests/workloads.proj). -->
+    <RequiresTestSdk>true</RequiresTestSdk>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,6 +20,11 @@
     <ProjectReference Include="..\..\src\Aspire.Hosting.AppHost\Aspire.Hosting.AppHost.csproj" />
     <ProjectReference Include="..\..\src\Aspire.Hosting\Aspire.Hosting.csproj" Aliases="global,HostingCore" />
     <ProjectReference Include="..\..\src\Aspire.Hosting.Dotnet\Aspire.Hosting.Dotnet.csproj" Aliases="global,HostingDotnet" />
+    <!-- The watch host's source-shared internals stay behind an alias, so they don't clash with the copies in the other
+         referenced assemblies. -->
+    <ProjectReference Include="..\..\src\Aspire.Hosting.Dotnet.WatchHost\Aspire.Hosting.Dotnet.WatchHost.csproj" Aliases="WatchHost" />
+    <!-- Stands in for the .NET watcher in the watch host's process tests; referenced so it is copied into the test output. -->
+    <ProjectReference Include="..\Aspire.Hosting.Dotnet.Tests.FakeWatcher\Aspire.Hosting.Dotnet.Tests.FakeWatcher.csproj" />
     <ProjectReference Include="..\..\src\Aspire.Hosting.Orleans\Aspire.Hosting.Orleans.csproj" />
     <ProjectReference Include="..\Aspire.Hosting.Tests\Aspire.Hosting.Tests.csproj" />
   </ItemGroup>
@@ -22,7 +35,37 @@
   <ItemGroup>
     <Compile Include="$(TestsSharedDir)AsyncTestHelpers.cs" Link="shared/AsyncTestHelpers.cs" />
     <Compile Include="$(TestsSharedDir)TestFileSystemService.cs" Link="shared/TestFileSystemService.cs" />
+    <Compile Include="$(TestsSharedDir)TestSdkLocator.cs" Link="shared/TestSdkLocator.cs" />
+    <Compile Include="$(TestsSharedDir)WindowsConsoleSignal.cs" Link="shared/WindowsConsoleSignal.cs" />
     <Compile Include="$(TestsSharedDir)\TestModuleInitializer.cs" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The .NET watch layout that Aspire.Hosting.Dotnet creates at build time for this build configuration
+         (Directory.Build.props), under the metadata names that AppHosts get, and the restored watcher packages that it
+         comes from. -->
+    <AssemblyMetadata Include="aspiredotnetwatchtoolsdir" Value="$(AspireDotnetWatchToolsDir)" />
+    <AssemblyMetadata Include="aspiredotnetwatchhostdir" Value="$(AspireDotnetWatchHostDir)" />
+    <AssemblyMetadata Include="AspireDotnetWatchPackageFolder" Value="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.dotnet.hotreload.watch.aspire/" />
+  </ItemGroup>
+
+  <!-- The process tests start the watch host with 'dotnet exec' from a complete copy of its own output, as it ships. In
+       this project's output some of its dependencies, such as Microsoft.Extensions.Logging.Abstractions, are left out in
+       favor of the ASP.NET Core shared framework, which the watch host does not use. The copy is part of the test output,
+       so the tests do not depend on build-machine paths. -->
+  <Target Name="CopyWatchHostToOutput" AfterTargets="CopyFilesToOutputDirectory">
+    <MSBuild Projects="..\..\src\Aspire.Hosting.Dotnet.WatchHost\Aspire.Hosting.Dotnet.WatchHost.csproj"
+             Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_WatchHostTargetPath" />
+    </MSBuild>
+    <PropertyGroup>
+      <_WatchHostOutputDirectory>@(_WatchHostTargetPath->'%(RootDir)%(Directory)')</_WatchHostOutputDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WatchHostOutputFile Include="$(_WatchHostOutputDirectory)**\*" Exclude="$(_WatchHostOutputDirectory)**\*.xml" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WatchHostOutputFile)" DestinationFolder="$(OutDir)dotnet-watch-host\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

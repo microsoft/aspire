@@ -14,13 +14,38 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Aspire.Hosting\Aspire.Hosting.csproj" />
+    <!-- Built for the .NET watch layout (build\Aspire.Hosting.Dotnet.Watch.Payload.targets), not referenced. -->
+    <ProjectReference Include="..\Aspire.Hosting.Dotnet.WatchHost\Aspire.Hosting.Dotnet.WatchHost.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all"
+                      Private="false" />
+    <ProjectReference Include="..\Aspire.Hosting.Dotnet.WatchEvaluation\Aspire.Hosting.Dotnet.WatchEvaluation.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all"
+                      Private="false" />
   </ItemGroup>
+
+  <!-- .NET watchers, one per supported SDK major (pinned in eng/Versions.props), shipped like DCP: the tool package can't
+       be a PackageReference (NU1212; https://github.com/dotnet/sdk/issues/57571), so PackageDownload fetches it at
+       restore, and the targets imported below repack it under tools/dotnet-watch/<SDK major>/. ToolTargetFramework is
+       the package's tools/<tfm>/ folder. -->
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.DotNet.HotReload.Watch.Aspire"
+                     Version="[$(MicrosoftDotNetHotReloadWatchAspireSdk10Version)];[$(MicrosoftDotNetHotReloadWatchAspireSdk11Version)]" />
+    <_AspireDotnetWatchPayload Include="10" SdkMajor="10" Version="$(MicrosoftDotNetHotReloadWatchAspireSdk10Version)" ToolTargetFramework="net10.0" />
+    <_AspireDotnetWatchPayload Include="11" SdkMajor="11" Version="$(MicrosoftDotNetHotReloadWatchAspireSdk11Version)" ToolTargetFramework="net11.0" />
+  </ItemGroup>
+
+  <Import Project="build\Aspire.Hosting.Dotnet.Watch.Payload.targets" />
 
   <ItemGroup>
     <!-- Source-shared helpers keep this package buildable from the public Aspire.Hosting surface only. -->
     <Compile Include="$(SharedDir)CommandLineArgsParser.cs" Link="Utils\CommandLineArgsParser.cs" />
     <Compile Include="$(SharedDir)DotnetSdkVersionProbe.cs" Link="Utils\DotnetSdkVersionProbe.cs" />
     <Compile Include="$(SharedDir)DotnetToolHelpers.cs" Link="Utils\DotnetToolHelpers.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchHostProtocol.cs" Link="Watch\DotnetWatchHostProtocol.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchPayload.cs" Link="Watch\DotnetWatchPayload.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchProjectEvaluationProtocol.cs" Link="Watch\DotnetWatchProjectEvaluationProtocol.cs" />
     <Compile Include="$(SharedDir)CustomResourceSnapshotExtensions.cs" Link="Utils\CustomResourceSnapshotExtensions.cs" />
     <Compile Include="$(SharedDir)Model\KnownProperties.cs" Link="Utils\KnownProperties.cs" />
     <Compile Include="$(SharedDir)Model\KnownResourceTypes.cs" Link="Utils\KnownResourceTypes.cs" />

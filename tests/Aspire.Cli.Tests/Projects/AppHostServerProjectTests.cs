@@ -322,6 +322,24 @@ public class AppHostServerProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Fact]
+    public async Task CreateProjectFiles_RecordsTheRepositoryDotnetWatchLayout()
+    {
+        var repoRoot = _workspace.WorkspaceRoot.FullName;
+        var dotnetTargets = Path.Combine(repoRoot, "src", "Aspire.Hosting.Dotnet", "build", "Aspire.Hosting.Dotnet.targets");
+        Directory.CreateDirectory(Path.GetDirectoryName(dotnetTargets)!);
+        await File.WriteAllTextAsync(dotnetTargets, "<Project />");
+        var project = CreateProject();
+
+        var (projectPath, _) = await project.CreateProjectFilesAsync([IntegrationReference.FromPackage("Aspire.Hosting", "13.1.0")]).DefaultTimeout();
+
+        var doc = XDocument.Load(projectPath);
+        var root = repoRoot + Path.DirectorySeparatorChar;
+        Assert.Equal($"{root}artifacts/obj/Aspire.Hosting.Dotnet/Debug/dotnet-watch/", Assert.Single(doc.Descendants("AspireDotnetWatchToolsDir")).Value);
+        Assert.Equal($"{root}artifacts/obj/Aspire.Hosting.Dotnet/Debug/dotnet-watch-host/", Assert.Single(doc.Descendants("AspireDotnetWatchHostDir")).Value);
+        Assert.Single(doc.Descendants("Import"), import => import.Attribute("Project")?.Value == dotnetTargets);
+    }
+
+    [Fact]
     public async Task CreateProjectFiles_ExactAspirePackageRestoresInsteadOfUsingCheckoutProject()
     {
         var integrationDirectory = _workspace.WorkspaceRoot.CreateSubdirectory(

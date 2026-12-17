@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The .NET watch evaluation adapter: evaluates a project graph with the MSBuild of the .NET SDK that 'dotnet build'
+       selects for it (see src/Shared/DotnetWatch/DotnetWatchProjectEvaluationProtocol.cs). Aspire.Hosting.Dotnet ships it
+       next to the watch host. It always runs on that SDK's own runtime and MSBuild ('dotnet exec' with the SDK's
+       MSBuild.runtimeconfig.json and MSBuild.deps.json), so only its assembly and the SDK query project ship; its own
+       deps.json and runtimeconfig.json are never used. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The SDK's runtime runs the adapter, so it targets the oldest SDK major whose projects Aspire evaluates. -->
+    <TargetFramework>$(AspireDotnetWatchToolTargetFramework)</TargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <IsPackable>false</IsPackable>
+    <!-- Not a hosting integration, despite its name: no integration analyzers and no 'polyglot' package tag. -->
+    <SkipAspireIntegrationAnalyzersReference>true</SkipAspireIntegrationAnalyzersReference>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compiled against MSBuild's reference assemblies, as tools/SelectTests is. At run time the SDK's own MSBuild
+         (assembly version 15.1.0.0 in every SDK) binds through the SDK's MSBuild.deps.json, so the adapter calls only
+         APIs that the MSBuild of every supported SDK has. -->
+    <PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchProjectEvaluationProtocol.cs" Link="Shared\DotnetWatchProjectEvaluationProtocol.cs" />
+    <Compile Include="$(SharedDir)PathNormalizer.cs" Link="Shared\PathNormalizer.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- In a subfolder, so that this folder has one project file. It ships next to the adapter. -->
+    <None Include="SdkQuery\Aspire.Hosting.Dotnet.WatchEvaluation.proj" Link="Aspire.Hosting.Dotnet.WatchEvaluation.proj" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

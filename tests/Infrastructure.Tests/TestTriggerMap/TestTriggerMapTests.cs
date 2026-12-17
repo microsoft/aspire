@@ -373,7 +373,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/scripts/verify-native-dashboard-warnings.ps1",
-            ["test:Aspire.Cli.EndToEnd.Tests", "test:Aspire.Templates.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:native-dashboard-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:polyglot", "job:winget-installer"]
+            ["test:Aspire.Cli.EndToEnd.Tests", "test:Aspire.Hosting.Dotnet.EndToEnd.Tests", "test:Aspire.Templates.Tests", "test:Infrastructure.Tests", "job:cli-starter-validation", "job:native-dashboard-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:polyglot", "job:winget-installer"]
         },
         {
             ".github/workflows/native-dashboard-validation.yml",
@@ -886,17 +886,17 @@ public sealed class TestTriggerMapTests
     }
 
     [Theory]
-    [InlineData("eng/Bundle.proj")]
-    [InlineData("eng/scripts/verify-native-dashboard-warnings.ps1")]
-    [InlineData("eng/aspire-managed-entitlements.plist")]
-    public void SharedBundlePhasesSelectRegularRuntimePackageConsumers(string path)
+    [InlineData("eng/Bundle.proj", new[] { "Aspire.Cli.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests" })]
+    [InlineData("eng/scripts/verify-native-dashboard-warnings.ps1", new[] { "Aspire.Cli.EndToEnd.Tests", "Aspire.Hosting.Dotnet.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests" })]
+    [InlineData("eng/aspire-managed-entitlements.plist", new[] { "Aspire.Cli.EndToEnd.Tests", "Aspire.Hosting.Dotnet.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests" })]
+    public void SharedBundlePhasesSelectRegularRuntimePackageConsumers(string path, string[] expectedTestProjects)
     {
         var result = SelectWithRealMap(path);
 
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
         Assert.Equal(
-            ["Aspire.Cli.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
+            expectedTestProjects,
             result.TestProjects.Order(StringComparer.Ordinal));
         Assert.Contains(result.TestCauses["Aspire.Templates.Tests"],
             cause => cause.Kind == CauseKind.PathRule && cause.Trigger == path);
@@ -1106,7 +1106,7 @@ public sealed class TestTriggerMapTests
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
         Assert.Equal(
-            ["Aspire.Cli.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
+            ["Aspire.Cli.EndToEnd.Tests", "Aspire.Hosting.Dotnet.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
             result.TestProjects.Order(StringComparer.Ordinal));
         Assert.Equal(
             ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:nix-package", "job:polyglot", "job:winget-installer"],
@@ -1121,7 +1121,7 @@ public sealed class TestTriggerMapTests
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
         Assert.Equal(
-            ["Aspire.Cli.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
+            ["Aspire.Cli.EndToEnd.Tests", "Aspire.Hosting.Dotnet.EndToEnd.Tests", "Aspire.Templates.Tests", "Infrastructure.Tests"],
             result.TestProjects.Order(StringComparer.Ordinal));
         Assert.Equal(
             ["job:cli-starter-validation", "job:extension-e2e", "job:homebrew-installer", "job:native-dashboard-validation", "job:nix-package", "job:polyglot", "job:winget-installer"],
