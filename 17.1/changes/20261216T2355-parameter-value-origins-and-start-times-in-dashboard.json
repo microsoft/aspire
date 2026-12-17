@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "The dashboard resource table and parameter Status card now show where a parameter's current value came from and when it started, so users know where to change it.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧬",
+  "firstMergedAt": "2026-12-16T23:55:46Z",
+  "lastMergedAt": "2026-12-16T23:55:46Z",
+  "name": "Parameter value origins and start times",
+  "owner": "jamesnk",
+  "prs": [
+    22855
+  ]
+}

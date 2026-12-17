@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Dashboard shows parameter value origins and start times",
+  "mergedAt": "2026-12-16T23:55:46Z",
+  "number": 22855,
+  "runDate": "2026-12-17T00:06:00Z",
+  "status": "included",
+  "title": "Show parameter value origins and start times in the dashboard"
+}

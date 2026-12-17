@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Repo metadata change; no matching changelog entry",
+  "mergedAt": "2026-12-16T23:02:28Z",
+  "number": 2398,
+  "runDate": "2026-12-17T00:06:00Z",
+  "status": "excluded",
+  "title": "Re-trigger Inventory-as-Code ingestion for es-metadata.yml"
+}

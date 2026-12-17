@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Test-only speedup for AnalyzeCiFailure tests",
+  "mergedAt": "2026-12-16T18:13:46Z",
+  "number": 23316,
+  "runDate": "2026-12-17T00:06:00Z",
+  "status": "excluded",
+  "title": "Speed up AnalyzeCiFailure tests on Windows"
+}

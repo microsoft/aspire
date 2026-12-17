@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "`aspire doctor` no longer recommends `aspire agent init` when a customized deprecated MCP definition would be left alone; it now gives manual migration advice naming the affected file.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-16T18:28:18Z",
+  "lastMergedAt": "2026-12-16T18:28:18Z",
+  "name": "Accurate doctor guidance for customized MCP commands",
+  "owner": "adamint",
+  "prs": [
+    22097
+  ]
+}

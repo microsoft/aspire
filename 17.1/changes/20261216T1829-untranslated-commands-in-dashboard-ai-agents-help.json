@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Help → AI agents now inserts full commands into the localized help text as placeholders, so copied commands stay runnable in every language.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📋",
+  "firstMergedAt": "2026-12-16T18:29:21Z",
+  "lastMergedAt": "2026-12-16T18:29:21Z",
+  "name": "Untranslated commands in dashboard AI agents help",
+  "owner": "jamesnk",
+  "prs": [
+    23205
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "author": "danegsta",
+  "comment": "Internal refactoring of child-process abstractions",
+  "mergedAt": "2026-12-16T19:55:24Z",
+  "number": 23120,
+  "runDate": "2026-12-17T00:06:00Z",
+  "status": "excluded",
+  "title": "Unify CLI and RemoteHost onto IChildProcessFactory and add raw stream mode"
+}

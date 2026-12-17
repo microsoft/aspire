@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Build infrastructure cleanup with no user impact",
+  "mergedAt": "2026-12-16T18:53:24Z",
+  "number": 23294,
+  "runDate": "2026-12-17T00:06:00Z",
+  "status": "excluded",
+  "title": "Remove obsolete source-build copy override"
+}

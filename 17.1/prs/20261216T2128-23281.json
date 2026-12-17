@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "New WithFederatedCredential API for Azure user-assigned identities",
+  "mergedAt": "2026-12-16T21:28:47Z",
+  "number": 23281,
+  "runDate": "2026-12-17T00:06:00Z",
+  "status": "included",
+  "title": "Add WithFederatedCredential for Azure user-assigned identities"
+}
