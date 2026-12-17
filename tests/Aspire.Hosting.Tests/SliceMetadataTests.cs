@@ -113,7 +113,7 @@ public class SliceMetadataTests
 
         Assert.Equal(
             [
-                "Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual."
+                "Slice 'frontend': starts automatically: frontend; not in slice: backend; explicit start: manual."
             ],
             sink.Writes.Select(write => write.Message));
     }
