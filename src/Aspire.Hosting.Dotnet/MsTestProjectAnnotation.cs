@@ -16,7 +16,8 @@ namespace Aspire.Hosting.Dotnet;
 /// </remarks>
 /// <param name="projectPath">The full path of the test project.</param>
 /// <param name="configuration">The configuration that the launch passes, or <see langword="null"/> when it passes none
-/// and the project builds its default configuration.</param>
+/// and the project builds its default configuration or, with SDK 11 and later, the configuration of a
+/// <c>Configuration</c> environment variable that the launch inherits.</param>
 /// <param name="targetFramework">The target framework that the launch selects, or <see langword="null"/>.</param>
 internal sealed class MsTestProjectAnnotation(string projectPath, string? configuration, string? targetFramework) : IResourceAnnotation
 {

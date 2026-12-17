@@ -39,7 +39,8 @@ internal static partial class DotnetWatchPayload
     /// (<see href="https://github.com/dotnet/dotnet/blob/13555f31c663b9fca05fc48a172e8be68c334d5c/src/sdk/Directory.Build.targets#L56-L80"/>),
     /// so the watcher would not start on machines that do not have that patch yet. With this file and
     /// <see cref="WatcherRollForward"/>, it runs on the newest installed patch of its major. Prerelease watchers have no
-    /// such file and use their own runtimeconfig.
+    /// such file and use their own runtimeconfig, as does a watcher that the tool path override names without one; a
+    /// shipped GA watcher without it is incomplete.
     /// </remarks>
     public const string VersionsRuntimeConfigFileName = ToolName + ".versions.runtimeconfig.json";
 

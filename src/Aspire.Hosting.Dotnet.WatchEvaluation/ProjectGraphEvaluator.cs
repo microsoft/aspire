@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Hosting.Utils;
 using Aspire.Shared.DotnetWatch;
 using Microsoft.Build.Evaluation;
@@ -100,6 +101,20 @@ internal sealed class ProjectGraphEvaluator
                 {
                     passedTargetFramework = value;
                 }
+            }
+
+            // When the command line passes no configuration, the build, run, and test commands of SDK 11 pass the value of
+            // a Configuration environment variable that isn't empty or white space as the global property instead, which
+            // project files then cannot change, for example for an AddMsTest resource without a configuration
+            // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Cli/Microsoft.DotNet.Cli.Definitions/Common/CommonOptions.cs#L199-L210).
+            // SDK 10 keeps it an environment value. File-based apps are evaluated by those commands, so they follow the
+            // same rule without this.
+            if (!_rootGlobalProperties.ContainsKey("Configuration") &&
+                DefaultsConfigurationFromEnvironment(input.Sdk.Version) &&
+                Environment.GetEnvironmentVariable("Configuration") is { } inheritedConfiguration &&
+                !string.IsNullOrWhiteSpace(inheritedConfiguration))
+            {
+                _rootGlobalProperties["Configuration"] = ProjectCollection.Escape(inheritedConfiguration);
             }
         }
 
@@ -226,6 +241,33 @@ internal sealed class ProjectGraphEvaluator
         string.IsNullOrEmpty(webPublishProfileFile) &&
         globalPropertiesToRemove.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .All(static name => name.Equals("WebPublishProfileFile", StringComparison.OrdinalIgnoreCase));
+
+    // Whether the CLI of an SDK defaults --configuration to a Configuration environment variable, which it does from
+    // 11.0.100-preview.7 on (https://github.com/dotnet/sdk/pull/55431, backported to preview 7 by
+    // https://github.com/dotnet/sdk/pull/55452). SDK versions look like these:
+    //   10.0.405
+    //   11.0.100-preview.7.26381.103
+    //   11.0.100-rc.2.26504.105
+    // Prerelease labels compare as in SemVer: "alpha" and "preview" sort before "rc", and "rtm" and "servicing" after it.
+    internal static bool DefaultsConfigurationFromEnvironment(string sdkVersion)
+    {
+        var separator = sdkVersion.IndexOf('-');
+        if (!Version.TryParse(separator < 0 ? sdkVersion : sdkVersion[..separator], out var version))
+        {
+            return false;
+        }
+
+        var firstVersion = new Version(11, 0, 100);
+        if (version != firstVersion || separator < 0)
+        {
+            return version >= firstVersion;
+        }
+
+        var labels = sdkVersion[(separator + 1)..].Split('.');
+        return labels[0] == "preview"
+            ? labels.Length > 1 && int.TryParse(labels[1], NumberStyles.None, CultureInfo.InvariantCulture, out var preview) && preview >= 7
+            : string.CompareOrdinal(labels[0], "rc") >= 0;
+    }
 
     private ProjectNodeBuilder GetNode(string buildPath)
     {

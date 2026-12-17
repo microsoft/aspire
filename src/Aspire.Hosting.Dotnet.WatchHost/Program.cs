@@ -5,6 +5,7 @@ using System.Text;
 using Aspire.Hosting.Dotnet.WatchHost;
 using Aspire.Shared;
 using Aspire.Shared.DotnetWatch;
+using Microsoft.Extensions.Logging.Abstractions;
 
 // Aspire starts this program; it is not meant to be run by hand:
 //   dotnet exec Aspire.Hosting.Dotnet.WatchHost.dll proxy --server <pipe> --entrypoint <path> [...] -- [application arguments]
@@ -39,12 +40,14 @@ static async Task<int> RunServerAsync(string[] args, CancellationToken stopToken
     // On Windows the server counts the processes of the watcher's tree with a job object of its own, kept until it
     // exits. On Unix, disposing the tree already waits until the supervisor's process group has no members left.
     using var processTreeJob = OperatingSystem.IsWindows() ? new ProcessTreeJob() : null;
+    var temporaryStorage = new TemporaryStorage();
     return await ServerHost.RunAsync(
         args,
         Environment.GetEnvironmentVariable,
-        new ChildProcessFactory(),
+        // The server passes its own diagnostics logger with the watcher's options.
+        new ChildProcessFactory(NullLogger<ChildProcessFactory>.Instance, temporaryStorage),
         processTreeJob,
-        new TemporaryStorage(),
+        temporaryStorage,
         CreateUtf8Writer(Console.OpenStandardOutput()),
         CreateUtf8Writer(Console.OpenStandardError()),
         stopToken).ConfigureAwait(false);

@@ -122,13 +122,20 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
     /// </summary>
     internal string? WatchHostDirectory => _watchHostDirectory;
 
+    /// <summary>
+    /// Gets the environment that the modeled build inherits before the request's changes, or <see langword="null"/> for
+    /// the current process's environment. Tests set it to model variables, such as <c>Configuration</c>, that would
+    /// otherwise have to be set for the whole test process.
+    /// </summary>
+    internal IDictionary? InheritedEnvironment { get; init; }
+
     /// <inheritdoc/>
     public async Task<DotnetWatchProjectGraphResult> EvaluateAsync(DotnetWatchEvaluationRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         request = ValidateRequest(request);
         var (adapterPath, sdkQueryPath) = LocateAdapter();
-        var environment = CreateEnvironment(request);
+        var environment = CreateEnvironment(request, InheritedEnvironment ?? Environment.GetEnvironmentVariables());
         CheckPropertyNames(request, environment);
 
         var sdk = await GetSdkAsync(request, environment, sdkQueryPath, cancellationToken).ConfigureAwait(false);
@@ -140,13 +147,13 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
     }
 
     /// <summary>
-    /// Creates the environment of the evaluation's processes: the current process's environment without the request's
-    /// removed variables, with the passed properties and, in the watcher's context, the configuration.
+    /// Creates the environment of the evaluation's processes: <paramref name="inheritedEnvironment"/> without the
+    /// request's removed variables, with the passed properties and, in the watcher's context, the configuration.
     /// </summary>
-    internal static Dictionary<string, string> CreateEnvironment(DotnetWatchEvaluationRequest request)
+    internal static Dictionary<string, string> CreateEnvironment(DotnetWatchEvaluationRequest request, IDictionary inheritedEnvironment)
     {
         var environment = new Dictionary<string, string>(StringComparers.CurrentOSEnvironmentVariableName);
-        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables())
+        foreach (DictionaryEntry variable in inheritedEnvironment)
         {
             if (variable.Key is string name && variable.Value is string value)
             {

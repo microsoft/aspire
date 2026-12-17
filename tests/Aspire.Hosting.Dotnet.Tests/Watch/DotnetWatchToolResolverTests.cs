@@ -147,6 +147,7 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
     [InlineData("Microsoft.DotNet.HotReload.Watch.Aspire.dll")]
     [InlineData("Microsoft.DotNet.HotReload.Watch.Aspire.deps.json")]
     [InlineData("Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json")]
+    [InlineData("Microsoft.DotNet.HotReload.Watch.Aspire.versions.runtimeconfig.json")]
     [InlineData(DotnetWatchTestPayloads.RuntimeAssetFileName)]
     [InlineData("hotreload/net6.0/Microsoft.AspNetCore.Watch.BrowserRefresh.dll")]
     [InlineData("hotreload/net6.0/Microsoft.Extensions.DotNetDeltaApplier.dll")]
@@ -183,18 +184,23 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void WatcherWithoutAVersionsRuntimeConfigUsesItsOwn()
+    public void PrereleaseWatcherWithoutAVersionsRuntimeConfigUsesItsOwn()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var layout = new WatchLayout(workspace.Path);
-        var directory = Path.Combine(layout.ToolsDirectory, "11");
-        File.Delete(Path.Combine(directory, DotnetWatchPayload.VersionsRuntimeConfigFileName));
+        var toolsDirectory = Path.Combine(workspace.Path, "dotnet-watch");
+        var watcherDirectory = Path.Combine(toolsDirectory, "11");
+        DotnetWatchTestPayloads.CreateWatcher(watcherDirectory, runtimeVersion: "11.0.0-rc.2.26504.105", versionsRuntimeVersion: null);
+        var resolver = CreateResolver(
+            new Dictionary<int, SemVersion> { [11] = SemVersion.Parse("11.0.100-rc.2.26504.105", SemVersionStyles.Strict) },
+            hostingAssemblyPath: null,
+            new Dictionary<string, string> { [DotnetWatchToolResolver.ToolsDirectoryMetadataKey] = toolsDirectory },
+            workspace.Path);
 
-        var result = layout.CreateResolver().ResolveTool("11.0.101");
+        var result = resolver.ResolveTool("11.0.100");
 
         Assert.True(result.IsAvailable, result.Unavailable?.Details);
-        Assert.Equal(Path.Combine(directory, "Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json"), result.Value.Watcher.RuntimeConfig.Path);
-        Assert.Equal(["11.0.1", "11.0.1"], result.Value.Watcher.RuntimeConfig.Frameworks.Select(static f => f.Version.ToString()));
+        Assert.Equal(Path.Combine(watcherDirectory, "Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json"), result.Value.Watcher.RuntimeConfig.Path);
+        Assert.Equal(["11.0.0-rc.2.26504.105", "11.0.0-rc.2.26504.105"], result.Value.Watcher.RuntimeConfig.Frameworks.Select(static f => f.Version.ToString()));
     }
 
     [Fact]

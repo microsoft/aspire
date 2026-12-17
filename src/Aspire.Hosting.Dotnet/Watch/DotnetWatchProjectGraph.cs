@@ -224,12 +224,12 @@ internal static class DotnetWatchProjectGraph
     /// <remarks>
     /// The watcher gets no configuration and, for a file-based app, only <see cref="FileBasedAppAdaptationPropertyNames"/>,
     /// so each project builds with the values that its own files give it. Every evaluation in the closure of the root must
-    /// therefore end with the Debug configuration and, when the watcher builds several projects through a temporary
-    /// solution (which passes <c>Platform=AnyCPU</c> to each), with that platform. A file-based root must keep its hot
-    /// reload prerequisites on, and no project may give a reference other global properties, because the build context
-    /// and the outputs of that reference are unknown. Only final values are checked: a project that assigns another
-    /// configuration and later restores Debug passes, although what its files derive in between differs from the ordinary
-    /// build.
+    /// therefore end with the Debug configuration, in that casing, and, when the watcher builds several projects through
+    /// a temporary solution (which passes <c>Platform=AnyCPU</c> to each), with that platform. A file-based root must keep
+    /// its hot reload prerequisites on, and no project may give a reference other global properties, because the build
+    /// context and the outputs of that reference are unknown. Only final values are checked: a project that assigns
+    /// another configuration and later restores Debug passes, although what its files derive in between differs from the
+    /// ordinary build.
     /// </remarks>
     /// <param name="graph">A graph evaluated in the <see cref="DotnetWatchEvaluationContext.Watcher"/> context, with the
     /// watcher's environment.</param>
@@ -249,9 +249,14 @@ internal static class DotnetWatchProjectGraph
             var isFileBasedRoot = PathComparer.Equals(path, rootPath) && path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
             foreach (var evaluation in node.Evaluations)
             {
-                // MSBuild compares values in conditions case-insensitively, so the SDK treats any casing of these values as
-                // the canonical one.
-                if (!string.Equals(evaluation.Properties.GetValueOrDefault("Configuration"), "Debug", StringComparison.OrdinalIgnoreCase))
+                // Output folders keep the configuration's casing (bin/$(Configuration)/ and obj/$(Configuration)/,
+                // https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.NET.DefaultOutputPaths.targets#L104-L113),
+                // so on a case-sensitive file system a project that ends with "debug" builds into other folders than
+                // Aspire's `--configuration Debug` builds, although MSBuild's conditions treat both alike. The platform and
+                // the prerequisites compare case-insensitively: AnyCPU never appears in output paths
+                // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.NET.DefaultOutputPaths.targets#L26-L28),
+                // and the SDK reads the prerequisites as booleans.
+                if (!string.Equals(evaluation.Properties.GetValueOrDefault("Configuration"), "Debug", StringComparison.Ordinal))
                 {
                     Add(new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, path, "Configuration"));
                 }
@@ -580,7 +585,7 @@ internal sealed record DotnetWatchGraphComparison(IReadOnlyList<string> Differen
 internal enum DotnetWatchBuildContextProblemKind
 {
     /// <summary>
-    /// An evaluation ends with a configuration other than Debug.
+    /// An evaluation ends with a configuration other than Debug, in that casing.
     /// </summary>
     ConfigurationNotDebug,
 

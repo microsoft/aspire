@@ -181,6 +181,16 @@ internal sealed class DotnetWatchToolResolver
 
         var toolPath = Path.Combine(toolsDirectory, sdkMajor.ToString(CultureInfo.InvariantCulture), DotnetWatchPayload.ToolAssemblyFileName);
         var problems = new List<string>(DotnetWatchPayload.FindToolProblems(toolPath));
+
+        // The build writes the Aspire runtimeconfig next to every GA watcher, whose own runtimeconfig requires the exact
+        // runtime patch of its release. Without it, the runtime check would report a missing runtime on installations
+        // with an older patch instead of the damaged payload. Prerelease watchers ship without it.
+        var versionsRuntimeConfig = Path.Combine(Path.GetDirectoryName(toolPath)!, DotnetWatchPayload.VersionsRuntimeConfigFileName);
+        if (!pinnedVersion.IsPrerelease && !File.Exists(versionsRuntimeConfig))
+        {
+            problems.Add($"The runtime configuration '{versionsRuntimeConfig}' does not exist.");
+        }
+
         if (problems.Count == 0 && TryCreateWatcher(toolPath, problems) is { } watcher)
         {
             return DotnetWatchResolution<DotnetWatchTool>.Available(new(watcher, sdkMajor, pinnedVersion.ToString()));

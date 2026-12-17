@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text.Json;
@@ -130,16 +131,24 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
     {
         using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);
         var release = fixture.Project("Release", "<PropertyGroup><Configuration>Release</Configuration></PropertyGroup>");
+        var lowercase = fixture.Project("Lowercase", "<PropertyGroup><Configuration>debug</Configuration></PropertyGroup>");
         var restored = fixture.Project("Restored", """
             <PropertyGroup><Configuration>Release</Configuration></PropertyGroup>
             <PropertyGroup><Configuration>Debug</Configuration></PropertyGroup>
             """);
 
-        var graph = await fixture.EvaluateAsync(fixture.CreateRequest(Watcher, [release, restored], workingDirectory: fixture.Path, sdkSelectionDirectory: fixture.Path));
+        var graph = await fixture.EvaluateAsync(fixture.CreateRequest(Watcher, [release, lowercase, restored], workingDirectory: fixture.Path, sdkSelectionDirectory: fixture.Path));
 
         Assert.Equal(
             [new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, release, "Configuration")],
             DotnetWatchProjectGraph.FindBuildContextProblems(graph, release, requireAnyCpuPlatform: false));
+
+        // MSBuild's conditions treat "debug" as Debug, but the output folders keep its casing, which a case-sensitive file
+        // system tells apart from the folders of an ordinary Debug build.
+        Assert.Contains(DotnetWatchEvaluationFixture.InProjectDirectory(lowercase, "bin/debug/net10.0"), graph.Projects[lowercase].Outputs);
+        Assert.Equal(
+            [new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, lowercase, "Configuration")],
+            DotnetWatchProjectGraph.FindBuildContextProblems(graph, lowercase, requireAnyCpuPlatform: false));
 
         // A configuration that a later assignment restores passes, although what the project derives from it in between
         // differs from the ordinary build.
@@ -829,6 +838,46 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
                 Assert.Contains(DotnetWatchEvaluationFixture.InProjectDirectory(project, expected[name]), graph.Projects[project].Outputs);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(10, "Release", "Debug")]
+    [InlineData(11, "Release", "Release")]
+    [InlineData(11, " ", "Debug")]
+    public async Task ABuildThatPassesNoConfigurationTakesAnInheritedOneAsItsSdkDoes(int sdkMajor, string inheritedConfiguration, string expectedConfiguration)
+    {
+        using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);
+        var library = fixture.Project("Library", "<PropertyGroup><Configuration>Debug</Configuration></PropertyGroup>");
+        var tests = fixture.Project("Tests", """
+            <PropertyGroup><Configuration>Debug</Configuration></PropertyGroup>
+            <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+            """);
+        using var builder = TestDistributedApplicationBuilder.Create(options => options.ProjectDirectory = fixture.Path, output);
+        var annotation = Assert.Single(builder.AddMsTest("tests", tests).Resource.Annotations.OfType<MsTestProjectAnnotation>());
+
+        // An evaluator of its own models the variable, which other tests' evaluations and builds must not inherit.
+        var inherited = new Dictionary<string, string> { ["Configuration"] = inheritedConfiguration };
+        var evaluator = new DotnetWatchProjectEvaluator(fixture.Evaluator.WatchHostDirectory)
+        {
+            InheritedEnvironment = new Hashtable(Environment.GetEnvironmentVariables()) { ["Configuration"] = inheritedConfiguration },
+        };
+
+        var graph = await evaluator.EvaluateAsync(fixture.CreateRequest(Ordinary, [annotation.ProjectPath], annotation.Configuration), TestContext.Current.CancellationToken);
+
+        // On SDK 11, `dotnet run` without --configuration passes an inherited configuration that isn't empty or white space
+        // as a global property, which neither the project's own assignment nor its reference's can change; on SDK 10 the
+        // assignments override it. The evaluation follows the .NET CLI either way.
+        var expected = await fixture.QueryPropertiesAsync(tests, ["Configuration", "OutputPath"], environment: inherited);
+        Assert.Equal(expectedConfiguration, expected["Configuration"]);
+        Assert.Equal(expectedConfiguration, graph.Projects[tests].Properties["Configuration"]);
+        Assert.Contains(DotnetWatchEvaluationFixture.InProjectDirectory(tests, expected["OutputPath"]), graph.Projects[tests].Outputs);
+        Assert.Equal(expectedConfiguration, graph.Projects[library].Properties["Configuration"]);
+
+        // A configuration that the build passes wins over the inherited one.
+        var passed = await evaluator.EvaluateAsync(fixture.CreateRequest(Ordinary, [tests], "Debug"), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Debug", passed.Projects[tests].Properties["Configuration"]);
+        Assert.Equal("Debug", passed.Projects[library].Properties["Configuration"]);
     }
 
     [Theory]

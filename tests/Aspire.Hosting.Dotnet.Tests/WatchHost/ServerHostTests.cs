@@ -7,7 +7,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using Microsoft.Extensions.Logging;
 using WatchHost::Aspire.Hosting.Dotnet.WatchHost;
 using WatchHost::Aspire.Shared;
 
@@ -535,7 +534,7 @@ public class ServerHostTests(ITestOutputHelper outputHelper)
         // The file through which the host asked the supervisor to report the watcher's exit code.
         public string? CompletionPath { get; private set; }
 
-        public IChildProcess Create(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, bool isWindows)
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
         {
             CompletionPath = options.CompletionPath;
             return new TestWatcherProcess(this, startInfo, options);

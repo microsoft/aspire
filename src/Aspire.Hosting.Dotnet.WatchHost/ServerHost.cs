@@ -213,13 +213,14 @@ internal static class ServerHost
             RequestGracefulShutdownAsync = static (_, _) => Task.CompletedTask,
             StandardOutputCallback = output.WriteLine,
             StandardErrorCallback = error.WriteLine,
+            Logger = diagnostics,
         };
 
         IChildProcess? process = null;
         var stopped = false;
         try
         {
-            process = processFactory.Create(watcher, diagnostics, options, OperatingSystem.IsWindows());
+            process = processFactory.Create(watcher, options);
             if (stopToken.IsCancellationRequested)
             {
                 stopped = true;

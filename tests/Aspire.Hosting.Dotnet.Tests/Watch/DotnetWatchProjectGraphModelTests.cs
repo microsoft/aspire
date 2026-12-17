@@ -111,15 +111,17 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
             Issues = [new(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, "SetConfiguration", "Library.csproj", 6, 5), new(DotnetWatchProjectIssueKind.NoOutputs)],
         };
 
-        // Values compare case-insensitively, as in MSBuild's conditions.
+        // The configuration must be Debug in that casing, because output folders keep it; the platform and the
+        // prerequisites compare case-insensitively, as in MSBuild's conditions.
         var app = Node("app.cs", references: [library.Path]) with
         {
-            Evaluations = [Evaluation(new() { ["Configuration"] = "debug", ["Platform"] = "anycpu", ["MetadataUpdaterSupport"] = "" })],
+            Evaluations = [Evaluation(new() { ["Configuration"] = "debug", ["Platform"] = "anycpu", ["StartupHookSupport"] = "True", ["MetadataUpdaterSupport"] = "" })],
         };
         var graph = Graph([app.Path, unrelated.Path], app, library, failed, unrelated);
 
         Assert.Equal(
             [
+                new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, app.Path, "Configuration"),
                 new(DotnetWatchBuildContextProblemKind.HotReloadPrerequisiteOff, app.Path, "MetadataUpdaterSupport"),
                 new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, library.Path, "Configuration"),
                 new(DotnetWatchBuildContextProblemKind.ReferenceChangesGlobalProperties, library.Path, "SetConfiguration", "Library.csproj", 6, 5),
@@ -127,6 +129,7 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
             DotnetWatchProjectGraph.FindBuildContextProblems(graph, app.Path, requireAnyCpuPlatform: false));
         Assert.Equal(
             [
+                new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, app.Path, "Configuration"),
                 new(DotnetWatchBuildContextProblemKind.HotReloadPrerequisiteOff, app.Path, "MetadataUpdaterSupport"),
                 new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, library.Path, "Configuration"),
                 new(DotnetWatchBuildContextProblemKind.PlatformNotAnyCpu, library.Path, "Platform"),
@@ -476,8 +479,8 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
             RemovedEnvironmentVariables = [removed.Name],
         };
 
-        var watcher = DotnetWatchProjectEvaluator.CreateEnvironment(request);
-        var ordinary = DotnetWatchProjectEvaluator.CreateEnvironment(request with { Context = DotnetWatchEvaluationContext.Ordinary });
+        var watcher = DotnetWatchProjectEvaluator.CreateEnvironment(request, Environment.GetEnvironmentVariables());
+        var ordinary = DotnetWatchProjectEvaluator.CreateEnvironment(request with { Context = DotnetWatchEvaluationContext.Ordinary }, Environment.GetEnvironmentVariables());
 
         Assert.False(watcher.ContainsKey(removed.Name));
         Assert.Equal("kept", watcher[kept.Name]);

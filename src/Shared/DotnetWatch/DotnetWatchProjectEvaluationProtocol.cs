@@ -155,7 +155,9 @@ internal enum DotnetWatchEvaluationContext
     /// <summary>
     /// As in Aspire's ordinary builds: <see cref="DotnetWatchEvaluationRequest.Configuration"/> and
     /// <see cref="DotnetWatchEvaluationRequest.Properties"/> are global properties (which project files cannot change), and
-    /// the properties are also environment variables.
+    /// the properties are also environment variables. When neither passes a configuration, a <c>Configuration</c>
+    /// environment variable that isn't empty is a global property too on the SDKs whose CLI passes it as one (SDK 11 and
+    /// later).
     /// </summary>
     Ordinary,
 
@@ -198,7 +200,9 @@ internal sealed record DotnetWatchEvaluationRequest
 
     /// <summary>
     /// Gets the build configuration that the build passes, or <see langword="null"/> when it passes none and each project
-    /// uses its default.
+    /// uses its default. In the <see cref="DotnetWatchEvaluationContext.Ordinary"/> context, the CLI of SDK 11 and later
+    /// passes the value of a <c>Configuration</c> environment variable that isn't empty instead
+    /// (<see href="https://github.com/dotnet/sdk/pull/55431"/>), and evaluation does the same.
     /// </summary>
     public string? Configuration { get; init; }
 
