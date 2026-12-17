@@ -145,13 +145,53 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
     public async Task Capture_PostExitDrainCancellationThrowsOperationCanceledAfterDisposingProcess()
     {
         using var cancellation = new CancellationTokenSource();
-        var factory = new PostExitDrainCanceledFactory(cancellation);
+        var factory = new ExitedProcessFactory(exitCode: 0, hasDrainedOutput: false, cancellation);
 
         var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["status"], Environment.CurrentDirectory), standardInput: null, cancellation.Token));
 
         Assert.Equal(cancellation.Token, exception.CancellationToken);
         Assert.Equal(1, factory.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Capture_ZeroExitWithUndrainedOutputThrowsAfterDisposingProcess()
+    {
+        var factory = new ExitedProcessFactory(exitCode: 0, hasDrainedOutput: false);
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["ls-files", "-z"], Environment.CurrentDirectory), standardInput: null, CancellationToken.None));
+
+        Assert.Equal(1, factory.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Capture_NonzeroExitWithUndrainedOutputReturnsPartialDiagnostics()
+    {
+        var factory = new ExitedProcessFactory(exitCode: 128, hasDrainedOutput: false);
+
+        var result = await factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["ls-files", "-z"], Environment.CurrentDirectory), standardInput: null, CancellationToken.None);
+
+        Assert.Equal(new ProcessCaptureResult(128, "partial", ""), result);
+        Assert.Equal(1, factory.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Capture_ZeroExitThrowsWhenChildRejectsInput()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var app = DotnetFileAppProcess.WriteApp(workspace.Path, "reject-success.cs", """
+            #:sdk Microsoft.NET.Sdk
+            using System.Text;
+            Console.OpenStandardInput().Dispose();
+            await Console.OpenStandardOutput().WriteAsync(Encoding.UTF8.GetBytes("output\0"));
+            """);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancellation.CancelAfter(TestConstants.LongTimeoutDuration);
+
+        // The payload exceeds any pipe buffer, so the write cannot complete once the child stops reading.
+        await Assert.ThrowsAsync<IOException>(() => s_factory.RunAndCaptureTextAsync(CreateStartInfo(DotnetFileAppProcess.ResolvedExecutablePath,
+            DotnetFileAppProcess.CreateArguments(app), workspace.Path), new byte[2000000], cancellation.Token));
     }
 
     [Theory]
@@ -247,18 +287,20 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
         }
     }
 
-    private sealed class PostExitDrainCanceledFactory(CancellationTokenSource cancellation) : IChildProcessFactory
+    private sealed class ExitedProcessFactory(int exitCode, bool hasDrainedOutput, CancellationTokenSource? cancelDuringDrain = null) : IChildProcessFactory
     {
         public int DisposeCount { get; private set; }
+        public int ExitCode => exitCode;
+        public bool HasDrainedOutput => hasDrainedOutput;
+        public CancellationTokenSource? CancelDuringDrain => cancelDuringDrain;
 
         public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options) =>
-            new DrainCanceledProcess(this, startInfo, options, cancellation);
+            new ExitedProcess(this, startInfo, options);
 
-        private sealed class DrainCanceledProcess(
-            PostExitDrainCanceledFactory owner,
+        private sealed class ExitedProcess(
+            ExitedProcessFactory owner,
             ProcessStartInfo startInfo,
-            ChildProcessOptions options,
-            CancellationTokenSource cancellation) : IChildProcess
+            ChildProcessOptions options) : IChildProcess
         {
             public string FileName => startInfo.FileName;
             public IReadOnlyList<string> Arguments => startInfo.ArgumentList;
@@ -266,18 +308,19 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
             public int ProcessId => 1;
             public DateTimeOffset? StartTime => null;
             public bool HasExited => true;
-            public int ExitCode => 0;
+            public int ExitCode => owner.ExitCode;
+            public bool HasDrainedOutput => owner.HasDrainedOutput;
 
             public Task<bool> StartAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
             public Task<int> WaitForExitAsync(CancellationToken cancellationToken)
             {
-                // Mirror ChildProcess.WaitForExitAsync when cancellation arrives during post-exit
-                // DrainOutputAsync: partial output was delivered, cancellation was requested, and
-                // WaitForExitAsync returns the child's exit code without throwing.
+                // Mirror ChildProcess.WaitForExitAsync when post-exit DrainOutputAsync stops early: partial
+                // output was delivered, and WaitForExitAsync returns the child's exit code without throwing,
+                // even when the stop was caused by caller cancellation.
                 options.StandardOutputDataCallback!("partial"u8);
-                cancellation.Cancel();
-                return Task.FromResult(0);
+                owner.CancelDuringDrain?.Cancel();
+                return Task.FromResult(owner.ExitCode);
             }
 
             public void Kill(bool entireProcessTree)

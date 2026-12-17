@@ -20,8 +20,9 @@ internal static class ChildProcessCaptureExtensions
     /// <param name="cancellationToken">Stops the process tree and throws when canceled.</param>
     /// <remarks>
     /// A missing executable throws the <see cref="System.ComponentModel.Win32Exception"/> raised by
-    /// <see cref="System.Diagnostics.Process.Start()"/>. Standard input delivery is best effort: the
-    /// exit code alone decides the result, and a nonzero exit is returned with the child's diagnostics.
+    /// <see cref="System.Diagnostics.Process.Start()"/>. A zero exit throws <see cref="IOException"/> when
+    /// standard input was not fully written or output did not reach end of stream, because callers parse
+    /// a zero exit's output as complete. A nonzero exit is returned with the child's diagnostics.
     /// </remarks>
     public static async Task<ProcessCaptureResult> RunAndCaptureTextAsync(
         this IChildProcessFactory factory,
@@ -45,7 +46,10 @@ internal static class ChildProcessCaptureExtensions
         {
             StandardOutputDataCallback = data => output.Write(data),
             StandardErrorDataCallback = data => error.Write(data),
-            StandardInput = standardInput
+            StandardInput = standardInput,
+            // Callers hash and parse what the child produced from this input, so a successful exit
+            // that left input unwritten did not do the requested work.
+            RequireStandardInputWrite = true
         });
         await using (process.ConfigureAwait(false))
         {
@@ -60,6 +64,14 @@ internal static class ChildProcessCaptureExtensions
         // WaitForExitAsync swallows cancellation that arrives during post-exit output draining and
         // returns exitCode with partial buffers, so recheck after disposal before returning output.
         cancellationToken.ThrowIfCancellationRequested();
+
+        // A NUL- or newline-delimited prefix can still parse as a complete listing, so a successful exit
+        // must not return output that stopped before EOF: a faulted pump, or a descendant holding the
+        // pipe open past the drain budget. A nonzero exit is returned with whatever diagnostics arrived.
+        if (exitCode == 0 && !process.HasDrainedOutput)
+        {
+            throw new IOException($"Output from '{startInfo.FileName}' did not reach end of stream.");
+        }
 
         // Read the buffers only after disposal. WaitForExitAsync stops waiting for output after the
         // drain budget when a descendant keeps an inherited pipe open, but the pumps keep calling
