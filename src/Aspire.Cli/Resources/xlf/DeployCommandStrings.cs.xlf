@@ -53,14 +53,14 @@
         <note>Error shown when 'aspire deploy --slice' targets an AppHost built with an Aspire version that cannot deploy individual slices. "AppHost" and "Aspire Hosting" are product names. Do not translate --slice.</note>
       </trans-unit>
       <trans-unit id="SliceOptionDescription">
-        <source>Deploy only these slices. Separate names with spaces or commas</source>
-        <target state="new">Deploy only these slices. Separate names with spaces or commas</target>
+        <source>Deploy only these slices to Azure. Separate names with spaces or commas</source>
+        <target state="new">Deploy only these slices to Azure. Separate names with spaces or commas</target>
         <note>Help text for the 'aspire deploy --slice' option. A slice is a named group of AppHost resources.</note>
       </trans-unit>
       <trans-unit id="SliceOptionsRequireDeploy">
-        <source>Slice deployment options must be passed directly to 'aspire deploy'.</source>
-        <target state="new">Slice deployment options must be passed directly to 'aspire deploy'.</target>
-        <note>Error shown when --slice is forwarded to the AppHost as an extra argument instead of being given to the 'aspire deploy' command. Do not translate 'aspire deploy'.</note>
+        <source>Pass '{0}' directly to '{1}'.</source>
+        <target state="new">Pass '{0}' directly to '{1}'.</target>
+        <note>{0} is the --slice option. {1} is the aspire deploy command.</note>
       </trans-unit>
     </body>
   </file>

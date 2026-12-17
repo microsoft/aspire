@@ -200,6 +200,23 @@ internal static class ParseResultHelper
         return ownedTokens;
     }
 
+    internal static IEnumerable<string> GetUnmatchedTokensBeforeDoubleDash(ParseResult parseResult)
+    {
+        var owned = GetCliOwnedTokens(parseResult);
+        foreach (var token in parseResult.Tokens)
+        {
+            if (token.Type == TokenType.DoubleDash)
+            {
+                yield break;
+            }
+
+            if (!owned.Contains(token))
+            {
+                yield return token.Value;
+            }
+        }
+    }
+
     private static (HashSet<Token> Tokens, HashSet<string> OptionNames) GetForwardingExclusions(
         ParseResult parseResult,
         Option[] excludedOptions)

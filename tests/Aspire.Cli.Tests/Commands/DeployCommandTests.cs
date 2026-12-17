@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -33,6 +34,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     [InlineData("--slice catalog", "catalog")]
     [InlineData("--slice catalog orders", "catalog,orders")]
     [InlineData("--slice catalog,orders --slice Catalog", "catalog,orders")]
+    [InlineData("--slice:catalog --slice=orders", "catalog,orders")]
     public async Task ScopedDeployLaunchesVerifiedAssemblyWithoutExtensionHandoff(string arguments, string value)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -101,17 +103,78 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("publish --slice catalog")]
-    [InlineData("destroy --slice catalog orders")]
-    [InlineData("deploy -- --slice catalog")]
-    public async Task OtherPipelineCommandsRejectSliceArguments(string arguments)
+    [InlineData("deploy --slice catalog orders --slice --clear-cache", "SliceCannotClearCache")]
+    [InlineData("deploy --slice catalog orders --slice --list-steps", "SliceCannotListSteps")]
+    [InlineData("deploy --slice catalog orders --slice --environment staging", "InvalidSliceName")]
+    [InlineData("deploy --slice catalog orders --slice --", "InvalidSliceName")]
+    [InlineData("publish --slice catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("publish --slice=catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("publish --slice:catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("destroy --slice:catalog", "Unmatched")]
+    [InlineData("destroy -- --slice:catalog", "Unmatched")]
+    [InlineData("do deploy --SLICE:catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("deploy --slice catalog -- --slice=other", "SliceOptionsRequireDeploy")]
+    [InlineData("publish -- --slice catalog", null, "--slice|catalog")]
+    [InlineData("deploy -- --slice catalog", null, "--slice|catalog")]
+    [InlineData("publish --slice-label catalog", null, "--slice-label|catalog")]
+    public async Task PipelineSliceOptionsRespectAppHostBoundary(string arguments, string? resourceName, string? forwardedArguments = null)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
+        File.WriteAllBytes(target, []);
+        WriteHostingAssembly(Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName), "3");
+        var interactionService = new TestInteractionService();
+        string[]? forwarded = null;
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
+                BuildAsyncCallback = (_, _, _, _) => 0,
+                RunAsyncCallback = (_, _, _, _, args, _, backchannel, _, _) => RecordLaunchAsync(args, backchannel),
+                RunAppHostCommandAsyncCallback = (_, _, _, args, _, backchannel, _, _) => RecordLaunchAsync(args, backchannel)
+            };
+        }).BuildServiceProvider();
 
-        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync().DefaultTimeout();
+        using var error = new StringWriter();
+        var result = provider.GetRequiredService<RootCommand>().Parse(arguments);
+        var exitCode = await result.InvokeAsync(new System.CommandLine.InvocationConfiguration { Error = error }).DefaultTimeout();
 
-        Assert.NotEqual(CliExitCodes.Success, exitCode);
+        if (resourceName is not null)
+        {
+            Assert.Null(forwarded);
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            if (resourceName == "Unmatched")
+            {
+                Assert.Single(result.Errors);
+            }
+            else
+            {
+                var expected = resourceName == nameof(DeployCommandStrings.SliceOptionsRequireDeploy)
+                    ? string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy")
+                    : DeployCommandStrings.ResourceManager.GetString(resourceName) ?? SharedCommandStrings.ResourceManager.GetString(resourceName);
+                Assert.Equal(expected, interactionService.DisplayedErrors.Count == 0 ? error.ToString().Trim() : Assert.Single(interactionService.DisplayedErrors));
+            }
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.NotNull(forwarded);
+            var expected = forwardedArguments!.Split('|');
+            Assert.Equal(expected, forwarded[^expected.Length..]);
+        }
+
+        async Task<int> RecordLaunchAsync(string[] args, TaskCompletionSource<IAppHostCliBackchannel>? backchannel)
+        {
+            forwarded = args;
+            Assert.NotNull(backchannel);
+            var completed = new TaskCompletionSource();
+            backchannel.SetResult(new TestAppHostBackchannel { RequestStopAsyncCalled = completed });
+            await completed.Task.DefaultTimeout();
+            return 0;
+        }
     }
 
     [Theory]

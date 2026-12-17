@@ -22,7 +22,7 @@ internal sealed class DeployCommand : PipelineCommandBase
     private readonly Option<string[]> _sliceOption = new("--slice")
     {
         Description = DeployCommandStrings.SliceOptionDescription,
-        Arity = ArgumentArity.OneOrMore,
+        Arity = ArgumentArity.ZeroOrMore,
         AllowMultipleArgumentsPerToken = true
     };
 
@@ -53,6 +53,11 @@ internal sealed class DeployCommand : PipelineCommandBase
     protected override string OperationCompletedPrefix => DeployCommandStrings.OperationCompletedPrefix;
     protected override string OperationFailedPrefix => DeployCommandStrings.OperationFailedPrefix;
     protected override string GetOutputPathDescription() => DeployCommandStrings.OutputPathArgumentDescription;
+
+    protected override Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken) =>
+        AppHostLauncher.HasMissingSliceValue(parseResult, _sliceOption)
+            ? Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand, SharedCommandStrings.InvalidSliceName))
+            : base.ExecuteAsync(parseResult, cancellationToken);
 
     protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
     {

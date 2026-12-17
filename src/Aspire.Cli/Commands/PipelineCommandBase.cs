@@ -169,6 +169,13 @@ internal abstract class PipelineCommandBase : BaseCommand
 
     protected virtual bool RequiresSliceDeployment(ParseResult parseResult) => false;
 
+    private static bool IsSliceSwitch(string token)
+    {
+        var separator = token.AsSpan().IndexOfAny('=', ':');
+        return (separator < 0 ? token.AsSpan() : token.AsSpan(0, separator))
+            .Equals("--slice", StringComparison.OrdinalIgnoreCase);
+    }
+
     protected override bool IsJsonFormatRequested(ParseResult parseResult)
     {
         return base.IsJsonFormatRequested(parseResult) ||
@@ -185,15 +192,16 @@ internal abstract class PipelineCommandBase : BaseCommand
         var explicitAppHost = passedAppHostProjectFile is not null;
         var listSteps = parseResult.GetValue(s_listStepsOption);
         var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
-        if (unmatchedTokens.Any(static token =>
+        var scopedDeploy = RequiresSliceDeployment(parseResult);
+        // A forwarded --slice belongs to the AppHost unless it would replace the
+        // selection passed to the deploy-slice step.
+        if (unmatchedTokens.Length > 0 &&
+            (scopedDeploy ? unmatchedTokens : ParseResultHelper.GetUnmatchedTokensBeforeDoubleDash(parseResult)).Any(IsSliceSwitch))
         {
-            var name = token.Split('=', 2)[0];
-            return name.Equals("--slice", StringComparison.OrdinalIgnoreCase);
-        }))
-        {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceOptionsRequireDeploy);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand,
+                string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy"));
         }
-        if (RequiresSliceDeployment(parseResult) && unmatchedTokens.Any(static token =>
+        if (scopedDeploy && unmatchedTokens.Any(static token =>
         {
             var key = token.Split('=', 2)[0].TrimStart('-', '/');
             return key.Equals("step", StringComparison.OrdinalIgnoreCase) || key.Equals("Pipeline:Step", StringComparison.OrdinalIgnoreCase);
@@ -330,7 +338,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 Debug = debugMode,
                 StartDebugSession = startDebugSession,
                 NoBuild = noBuild,
-                RequiresSliceDeployment = RequiresSliceDeployment(parseResult)
+                RequiresSliceDeployment = scopedDeploy
             };
 
             var runTask = project.PublishAsync(publishContext, cancellationToken);

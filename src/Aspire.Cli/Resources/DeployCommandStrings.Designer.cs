@@ -151,7 +151,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Deploy only these slices. Separate names with spaces or commas.
+        ///   Looks up a localized string similar to Deploy only these slices to Azure. Separate names with spaces or commas.
         /// </summary>
         internal static string SliceOptionDescription {
             get {
@@ -160,7 +160,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Slice deployment options must be passed directly to 'aspire deploy'..
+        ///   Looks up a localized string similar to Pass '{0}' directly to '{1}'..
         /// </summary>
         internal static string SliceOptionsRequireDeploy {
             get {
