@@ -52,12 +52,6 @@
     background-color: var(--resource-hidden-background);
 }
 
-::deep .resource-row-slice-status {
-    margin-inline-start: var(--aspire-space-2);
-    color: var(--colorNeutralForeground3);
-    font-size: var(--aspire-font-size-sm);
-}
-
 ::deep .resources-summary-layout {
     --resource-hidden-background: color-mix(in srgb, var(--colorNeutralBackground3) 50%, var(--aspire-page-background));
     display: grid;
@@ -218,7 +212,7 @@
     grid-area: resources-tab-content;
 }
 
-::deep .resource-tabs .resources-grid-container {
+::deep .resource-tabs-header-row + .resources-grid-container {
     margin-top: 10px;
 }
 
