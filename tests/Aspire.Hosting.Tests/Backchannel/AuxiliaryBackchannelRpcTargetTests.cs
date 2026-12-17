@@ -2997,6 +2997,20 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(".json", "data.JSON", true)]
+    [InlineData("application/json", "data.json", true)]
+    [InlineData("image/*", "photo.png", true)]
+    [InlineData(".json,image/*", "photo.png", true)]
+    [InlineData(".json,image/*", "data.json", true)]
+    [InlineData(".json,image/*", "data.txt", false)]
+    [InlineData("image/*", "data.unknown", false)]
+    [InlineData("application/json", "photo.png", false)]
+    public void ExecuteResourceCommandAsync_MatchesFileFilter(string filter, string fileName, bool expectedSuccess)
+    {
+        Assert.Equal(expectedSuccess, AuxiliaryBackchannelRpcTarget.MatchesFileFilter(fileName, filter));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ExecuteResourceCommandAsync_RejectsFilesForDisabledFileArgument(bool dynamicLoading)

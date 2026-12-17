@@ -852,6 +852,7 @@ public class TerminalCommandTests(ITestOutputHelper outputHelper)
         public bool SupportsTerminalsV1 => _inner.SupportsTerminalsV1;
         public bool SupportsResourceSnapshotVersionsV1 => _inner.SupportsResourceSnapshotVersionsV1;
         public bool SupportsResourceCommandFilesV1 => _inner.SupportsResourceCommandFilesV1;
+        public long? MaxResourceCommandFileUploadSize => _inner.MaxResourceCommandFileUploadSize;
 
         public Task<GetTerminalInfoResponse> GetTerminalInfoAsync(string resourceName, CancellationToken cancellationToken = default)
         {

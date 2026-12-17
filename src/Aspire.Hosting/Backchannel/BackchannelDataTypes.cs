@@ -229,6 +229,11 @@ internal sealed class GetCapabilitiesResponse
     /// Gets the list of supported capability versions (e.g., "aux.v1", "aux.v2").
     /// </summary>
     public required string[] Capabilities { get; init; }
+
+    /// <summary>
+    /// Gets the AppHost's effective aggregate limit for resource command file uploads.
+    /// </summary>
+    public long? MaxResourceCommandFileUploadSize { get; init; }
 }
 
 /// <summary>
@@ -1157,7 +1162,6 @@ internal sealed class PublishingPromptInput
 
     /// <summary>
     /// Gets the file type filter for File inputs. Uses the same format as the HTML accept attribute.
-    /// The CLI validates only dot-prefixed extension filters and does not validate MIME type patterns such as "image/*".
     /// </summary>
     public string? FileFilter { get; init; }
 

@@ -570,7 +570,7 @@ internal sealed class CreateInteractionInputOptions
 
     /// <summary>
     /// Gets or sets the file type filter for file inputs. Uses the same format as the HTML accept attribute.
-    /// The CLI validates only dot-prefixed extension filters and does not validate MIME type patterns such as "image/*".
+    /// For CLI resource commands, MIME types are inferred from file names.
     /// </summary>
     public string? FileFilter { get; init; }
 }

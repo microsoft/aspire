@@ -748,6 +748,34 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(1L, false)]
+    [InlineData(2L, true)]
+    [InlineData(200000000L, true)]
+    public async Task ResourceCommand_UsesAppHostUploadLimit(long? limit, bool expectedSuccess)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var filePath = Path.Combine(workspace.WorkspaceRoot.FullName, "squares.json");
+        await File.WriteAllTextAsync(filePath, "{}");
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            MaxResourceCommandFileUploadSize = limit,
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot("boardadmin", CreateCommand("import-squares", CreateArgument("file", inputType: "File", required: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+        var result = provider.GetRequiredService<RootCommand>().Parse(["resource", "boardadmin", "import-squares", "--file", filePath]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(expectedSuccess ? CliExitCodes.Success : CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(expectedSuccess ? 1 : 0, backchannel.ExecuteResourceCommandCallCount);
+    }
+
     [Fact]
     public async Task ResourceCommand_TransfersMultipleFileArguments()
     {

@@ -80,7 +80,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
                 AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1,
                 AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1
-            ]
+            ],
+            MaxResourceCommandFileUploadSize = FileUploadHelpers.GetMaxFileUploadSize(configuration)
         });
     }
 
@@ -582,18 +583,34 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
     }
 
-    private static bool MatchesFileFilter(string fileName, string? fileFilter)
+    internal static bool MatchesFileFilter(string fileName, string? fileFilter)
     {
         if (string.IsNullOrEmpty(fileFilter))
         {
             return true;
         }
 
-        var extensionFilters = fileFilter
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static filter => filter.StartsWith('.'));
-        return !extensionFilters.Any() ||
-            extensionFilters.Any(filter => fileName.EndsWith(filter, StringComparison.OrdinalIgnoreCase));
+        // HTML accept lists combine extensions and MIME types, e.g. ".pdf,image/*".
+        // MIME types are inferred from the file name, not from its untrusted contents.
+        var contentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        contentTypeProvider.TryGetContentType(fileName, out var contentType);
+        foreach (var filter in fileFilter.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (filter.StartsWith('.') && fileName.EndsWith(filter, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (contentType is not null &&
+                (string.Equals(filter, contentType, StringComparison.OrdinalIgnoreCase) ||
+                 (filter.EndsWith("/*", StringComparison.Ordinal) &&
+                  contentType.StartsWith(filter[..^1], StringComparison.OrdinalIgnoreCase))))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static ResourceCommandArgumentValidationError[] CreateValidationErrors(InteractionInputCollection? invalidArguments)

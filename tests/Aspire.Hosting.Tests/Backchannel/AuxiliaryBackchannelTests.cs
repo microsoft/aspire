@@ -753,6 +753,7 @@ public class AuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
     {
         // This test verifies that GetCapabilitiesAsync returns the current capabilities.
         using var builder = TestDistributedApplicationBuilder.CreateWithTestContainerRegistry(outputHelper);
+        builder.Configuration[KnownConfigNames.MaxFileUploadSize] = "1234";
 
         using var app = builder.Build();
 
@@ -789,6 +790,7 @@ public class AuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
             Assert.Contains(AuxiliaryBackchannelCapabilities.ResourceInventory_V1, response.Capabilities);
             Assert.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1, response.Capabilities);
             Assert.Contains(AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1, response.Capabilities);
+            Assert.Equal(1234, response.MaxResourceCommandFileUploadSize);
         }
 
         await app.StopAsync().DefaultTimeout();

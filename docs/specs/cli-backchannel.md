@@ -203,6 +203,8 @@ Older AppHosts omit `ResourceSnapshot.Version`, which deserializes as `0`. Witho
 
 When both sides advertise `resource-command-files.v1`, file-type resource command arguments are transferred in `ExecuteResourceCommandRequest.Files`. A CLI connected to an older AppHost rejects file arguments with an upgrade diagnostic instead of forwarding a path as a scalar value that the command cannot read as an uploaded file.
 
+The capabilities response includes the AppHost's effective aggregate upload limit as `MaxResourceCommandFileUploadSize`. The CLI requires this limit before reading files; an AppHost that does not advertise it must be upgraded. Files are buffered as byte arrays, so individual files cannot exceed the .NET array size limit even if the AppHost permits larger uploads. MIME filters are matched using the uploaded file name's inferred content type.
+
 ### Resource Inventory Compatibility
 
 Resource listings include only resources that have published a state, so a listing taken while the AppHost is starting can be partial. When the AppHost advertises `resource-inventory.v1`, `WaitForResourcesInitializedAsync(WaitForResourcesInitializedRequest)` completes once every resource in the application model has published its initial snapshot. `aspire wait --all` calls it before listing resources.

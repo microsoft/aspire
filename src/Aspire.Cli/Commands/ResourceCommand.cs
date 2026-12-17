@@ -14,7 +14,6 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Dashboard.Utils;
-using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 
@@ -28,7 +27,6 @@ internal sealed class ResourceCommand : BaseCommand
     private readonly IProjectLocator _projectLocator;
     private readonly AppHostConnectionResolver _connectionResolver;
     private readonly ILogger<ResourceCommand> _logger;
-    private readonly IEnvironment _environment;
 
     private static readonly Argument<string> s_resourceArgument = new("resource")
     {
@@ -83,7 +81,6 @@ internal sealed class ResourceCommand : BaseCommand
         IProjectLocator projectLocator,
         AppHostConnectionResolver connectionResolver,
         ILogger<ResourceCommand> logger,
-        IEnvironment environment,
         CommonCommandServices services)
         : base("resource", ResourceCommandStrings.CommandDescription, services)
     {
@@ -91,7 +88,6 @@ internal sealed class ResourceCommand : BaseCommand
         _projectLocator = projectLocator;
         _connectionResolver = connectionResolver;
         _logger = logger;
-        _environment = environment;
 
         Arguments.Add(s_resourceArgument);
         Arguments.Add(s_commandArgument);
@@ -180,7 +176,7 @@ internal sealed class ResourceCommand : BaseCommand
             }
         }
 
-        var fileArgumentsResult = await CreateFileArgumentsAsync(command, commandArguments, connection.SupportsResourceCommandFilesV1, cancellationToken).ConfigureAwait(false);
+        var fileArgumentsResult = await CreateFileArgumentsAsync(command, commandArguments, connection.SupportsResourceCommandFilesV1, connection.MaxResourceCommandFileUploadSize, cancellationToken).ConfigureAwait(false);
         if (fileArgumentsResult.ErrorMessage is { } fileErrorMessage)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, fileErrorMessage);
@@ -571,10 +567,11 @@ internal sealed class ResourceCommand : BaseCommand
         }
     }
 
-    private async Task<(ResourceCommandFileArgument[]? Files, string? ErrorMessage)> CreateFileArgumentsAsync(
+    private static async Task<(ResourceCommandFileArgument[]? Files, string? ErrorMessage)> CreateFileArgumentsAsync(
         ResourceSnapshotCommand? command,
         JsonNode? arguments,
         bool supportsFileArguments,
+        long? maxUploadFileSize,
         CancellationToken cancellationToken)
     {
         if (command?.ArgumentInputs is not { Length: > 0 } argumentInputs ||
@@ -583,11 +580,6 @@ internal sealed class ResourceCommand : BaseCommand
             return (null, null);
         }
 
-        // The AppHost is authoritative for file filters and per-input size limits. The CLI only
-        // enforces the aggregate upload limit so it never buffers more than the AppHost accepts.
-        var maxUploadFileSize = long.TryParse(_environment.GetEnvironmentVariable(KnownConfigNames.MaxFileUploadSize), out var configuredMaxUploadFileSize)
-            ? configuredMaxUploadFileSize
-            : FileUploadHelpers.DefaultMaxFileUploadSize;
         long totalFileSize = 0;
         var files = new List<ResourceCommandFileArgument>();
         foreach (var input in argumentInputs.Where(IsFileInput))
@@ -597,7 +589,7 @@ internal sealed class ResourceCommand : BaseCommand
                 continue;
             }
 
-            if (!supportsFileArguments)
+            if (!supportsFileArguments || maxUploadFileSize is null)
             {
                 return (null, "The running AppHost does not support file arguments for resource commands. Restart it with a compatible Aspire version.");
             }
@@ -623,17 +615,26 @@ internal sealed class ResourceCommand : BaseCommand
                     return (null, $"File '{path}' does not exist.");
                 }
 
-                totalFileSize += fileInfo.Length;
-                if (totalFileSize > maxUploadFileSize)
+                await using var stream = fileInfo.OpenRead();
+                var fileSize = stream.Length;
+                if (fileSize > maxUploadFileSize.Value - totalFileSize)
                 {
-                    return (null, $"Combined file size exceeds the maximum size of {FormatHelpers.FormatFileSize(maxUploadFileSize)}. To increase the limit, set the {KnownConfigNames.MaxFileUploadSize} environment variable.");
+                    return (null, $"Combined file size exceeds the AppHost limit of {FormatHelpers.FormatFileSize(maxUploadFileSize.Value)}.");
                 }
 
+                if (fileSize > Array.MaxLength)
+                {
+                    return (null, $"File '{path}' exceeds the maximum size supported by the file transfer protocol.");
+                }
+
+                totalFileSize += fileSize;
+                var data = new byte[(int)fileSize];
+                await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
                 files.Add(new ResourceCommandFileArgument
                 {
                     ArgumentName = input.Name,
                     FileName = fileInfo.Name,
-                    Data = await File.ReadAllBytesAsync(fileInfo.FullName, cancellationToken).ConfigureAwait(false)
+                    Data = data
                 });
             }
         }

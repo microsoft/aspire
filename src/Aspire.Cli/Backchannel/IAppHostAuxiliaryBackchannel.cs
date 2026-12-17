@@ -75,6 +75,11 @@ internal interface IAppHostAuxiliaryBackchannel : IDisposable
     bool SupportsResourceCommandFilesV1 { get; }
 
     /// <summary>
+    /// Gets the AppHost's effective aggregate limit for resource command file uploads.
+    /// </summary>
+    long? MaxResourceCommandFileUploadSize { get; }
+
+    /// <summary>
     /// Gets the Dashboard URLs from the AppHost.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
