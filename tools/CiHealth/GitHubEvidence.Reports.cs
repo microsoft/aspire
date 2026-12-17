@@ -201,7 +201,7 @@ internal static partial class GitHubEvidence
                     }
                 }
 
-                if (reader.LocalName == "testsuite" && (reader.Depth == 0 || _root == "testsuites"))
+                if (reader.LocalName == "testsuite")
                 {
                     _scopes.Add(new ReportScope(reader.Depth, _suiteIndex++, id: null));
                 }

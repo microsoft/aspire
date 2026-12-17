@@ -91,12 +91,15 @@ internal static partial class GitHubEvidence
         var evidence = await InspectArtifactsAsync(artifacts, window, downloadArtifact,
             timeProvider ?? TimeProvider.System, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        // Missing bytes cannot disprove a count verified for this same attempt.
-        if (evidence["incomplete_reasons"] is JsonArray { Count: > 0 } currentReasons &&
-            ReuseVerifiedFailure() is { } retained &&
+        var currentReasons = evidence["incomplete_reasons"]?.AsArray();
+        // A changed listing can omit an artifact entirely. A clean read of
+        // the surviving archives cannot disprove failures they don't contain.
+        if (ReuseVerifiedFailure() is { } retained &&
+            (currentReasons is { Count: > 0 } || !sameArtifacts || HasReason(retained, "missing_artifact")) &&
             Integer(retained["failed_test_cases"]) > Integer(evidence["failed_test_cases"]))
         {
-            var reasons = new SortedSet<string>(currentReasons.Select(node => node!.GetValue<string>()), StringComparer.Ordinal);
+            var reasons = new SortedSet<string>(currentReasons is { Count: > 0 }
+                ? currentReasons.Select(node => node!.GetValue<string>()) : ["missing_artifact"], StringComparer.Ordinal);
             if (retained["incomplete_reasons"] is JsonArray priorReasons)
             {
                 reasons.UnionWith(priorReasons.Select(node => node!.GetValue<string>()));

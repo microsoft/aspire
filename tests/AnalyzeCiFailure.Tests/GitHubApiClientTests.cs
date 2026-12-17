@@ -801,6 +801,31 @@ public sealed class GitHubApiClientTests
     }
 
     [Fact]
+    public async Task FileDownloadClassifiesBodyCancellationWhenCallerDidNotCancel()
+    {
+        var directory = Directory.CreateTempSubdirectory("github-http-tests-");
+        var path = Path.Combine(directory.FullName, "artifact.zip");
+        try
+        {
+            using var stream = new GitHubDownloadStream("partial", _ => Task.FromCanceled(new CancellationToken(canceled: true)));
+            using var handler = new GitHubHttpMessageHandler((_, _) =>
+                Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
+            using var http = new HttpClient(handler);
+            using var client = Create(http);
+            var token = TestContext.Current.CancellationToken;
+
+            var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, 100, token));
+
+            Assert.Equal(GitHubDownloadFailure.ResponseBody, error.DownloadFailure);
+            Assert.Equal("partial", await File.ReadAllTextAsync(path, token));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task FileDownloadCancellationRetainsBoundedIncompleteOutput()
     {
         var directory = Directory.CreateDirectory(Path.Combine(RepoRoot.Path, "artifacts", "github-http-tests", Guid.NewGuid().ToString("N")));

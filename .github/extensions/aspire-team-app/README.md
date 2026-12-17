@@ -288,10 +288,10 @@ The C# producer lives in `tools/CiHealth`. It discovers release branches for
 the workflows in `tools/CiHealth/config.json` and keeps quiet release lanes
 while their selector still matches and they have retained runs. It splits
 date ranges that hit GitHub's result cap or the client's pagination byte
-limit and checks each half before recording coverage. Partial
-artifact expiry or a truncated download cannot lower an already verified
-failure count for the same attempt. The collector retries a truncated
-download once, within the attempt's inspection deadline. A failed command
+limit and checks each half before recording coverage. Missing, expired, or
+incomplete artifacts cannot lower an already verified failure count for the
+same attempt and time window. The collector retries an interrupted artifact
+body once, within the attempt's inspection deadline. A failed command
 logs a bounded receipt with its stage, elapsed time, and request counts.
 Actions uploads the receipt when one is available.
 

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
@@ -213,6 +214,29 @@ public class GitHubEvidenceTests
         }
     }
 
+    [Fact]
+    public async Task ArtifactMissingFromNonemptyListingDoesNotLowerVerifiedCount()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var cached = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-first"), Artifact(2, "logs-second"))), Download, token));
+        Assert.Equal(2, cached["failed_test_cases"]!.GetValue<int>());
+
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), cached, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(2, "logs-second"))), Download, token));
+
+        Assert.Equal(2, result["failed_test_cases"]!.GetValue<int>());
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("missing_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+
+        static async Task<long> Download(long id, string path, long maximum, CancellationToken token)
+        {
+            var archive = Archive(("report.trx", $"""<TestRun id="{id}"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+            await File.WriteAllBytesAsync(path, archive, token);
+            return archive.LongLength;
+        }
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.Gone)]
@@ -362,6 +386,21 @@ public class GitHubEvidenceTests
     }
 
     [Fact]
+    public async Task CountsFailuresInNestedSuitesUnderASingleSuiteRoot()
+    {
+        var archive = Archive(("results.xml", $"""<testsuite><testsuite><testcase timestamp="{At}"><failure/></testcase></testsuite></testsuite>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))), async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
+    [Fact]
     public async Task StreamsLargeJUnitTextAndDeduplicatesEquivalentNestedSuites()
     {
         var longText = new string('x', 3 * 1024 * 1024) + "🙂";
@@ -418,14 +457,27 @@ public class GitHubEvidenceTests
         Assert.Equal("malformed_result", result["reason"]!.GetValue<string>());
     }
 
-    [Fact]
-    public async Task RejectsProvenFailureFromEntryWithInvalidCrc()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectsEvidenceFromDamagedZipEntry(bool corruptDeflate)
     {
         var archive = Archive(("report.trx", $"""<TestRun id="full"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
-        // Corrupt the CRC at offset 16 within the only central directory file header.
-        var header = archive.AsSpan().LastIndexOf("PK\u0001\u0002"u8);
-        Assert.InRange(header, 0, archive.Length - 17);
-        archive[header + 16] ^= 1;
+        if (corruptDeflate)
+        {
+            // After the fixed local header, filename and extra fields, set the
+            // first DEFLATE block's type bits to the reserved value 3.
+            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.AsSpan(26));
+            var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(archive.AsSpan(28));
+            archive[30 + nameLength + extraLength] |= 0b110;
+        }
+        else
+        {
+            // Corrupt the CRC at offset 16 within the central directory file header.
+            var header = archive.AsSpan().LastIndexOf("PK\u0001\u0002"u8);
+            Assert.InRange(header, 0, archive.Length - 17);
+            archive[header + 16] ^= 1;
+        }
 
         var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
             (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))), async (_, path, _, token) =>

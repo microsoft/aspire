@@ -507,6 +507,12 @@ public sealed class GitHubApiClient : IDisposable
                 {
                     read = await input.ReadAsync(buffer.AsMemory(start: 0, readSize), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
                 }
+                catch (OperationCanceledException ex)
+                {
+                    // Wrap still propagates caller cancellation; only a request-local
+                    // timeout reaches callers as a retryable body failure.
+                    throw BodyTimeout(method, original, ex);
+                }
                 catch (Exception ex) when (ex is IOException or HttpRequestException)
                 {
                     throw Error(method, original, ex is IOException ? "response body could not be read completely." : "request failed.",
@@ -540,11 +546,18 @@ public sealed class GitHubApiClient : IDisposable
         {
             return await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext: false);
         }
+        catch (OperationCanceledException ex)
+        {
+            throw BodyTimeout(method, original, ex);
+        }
         catch (Exception ex) when (ex is IOException or HttpRequestException)
         {
             throw Error(method, original, "request failed.", inner: ex, downloadFailure: GitHubDownloadFailure.ResponseBody);
         }
     }
+
+    private static GitHubApiException BodyTimeout(HttpMethod method, Uri original, OperationCanceledException error) =>
+        Error(method, original, "request timed out or was disposed.", inner: error, downloadFailure: GitHubDownloadFailure.ResponseBody);
 
     private Uri? GetNextPage(HttpResponseMessage response, Uri current, Uri original)
     {
