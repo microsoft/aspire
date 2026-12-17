@@ -1572,13 +1572,13 @@ def _is_sequence(value: typing.Any) -> bool:
     return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
-def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False) -> typing.Any:
+def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False, item_type: typing.Any = None) -> typing.Any:
     if copy_list and isinstance(value, AspireList):
         return value._to_array()
     # A value can be callable or implement both collection interfaces.
     is_collection = _is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)
     if is_collection:
-        return _TransportArgument(value, sequence)
+        return _TransportArgument(value, sequence, item_type=item_type)
     return value
 
 
@@ -1589,7 +1589,7 @@ def _as_dto_field_argument(value: typing.Any, field_type: typing.Any) -> typing.
     if origin is collections.abc.Mapping and isinstance(value, collections.abc.Mapping):
         return _TransportArgument(value, sequence=False, item_type=typing.get_args(field_type)[1])
     if typing.is_typeddict(field_type):
-        return _TransportArgument(value, dto_type=field_type)
+        return _TransportArgument(value, copy_collections=True, dto_type=field_type)
     return value
 
 
@@ -3383,7 +3383,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['name'] = name
         if choices is not None:
-            rpc_args['choices'] = _as_collection_argument(choices, sequence=True)
+            rpc_args['choices'] = _as_collection_argument(choices, sequence=True, item_type=InteractionChoiceOption)
         if options is not None:
             rpc_args['options'] = _TransportArgument(options, copy_collections=True, dto_type=CreateInteractionInputOptions)
         result = self._client.invoke_capability(
@@ -6066,7 +6066,7 @@ class InteractionInputBuilder:
     def with_choice_options(self, choices: typing.Sequence[InteractionChoiceOption]) -> InteractionInputBuilder:
         """Sets the choice options for the input."""
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
-        rpc_args['choices'] = _as_collection_argument(choices, sequence=True)
+        rpc_args['choices'] = _as_collection_argument(choices, sequence=True, item_type=InteractionChoiceOption)
         result = self._client.invoke_capability(
             'Aspire.Hosting.Ats/withChoiceOptions',
             rpc_args,
@@ -6217,7 +6217,7 @@ class InteractionLoadingInput:
     def set_choice_options(self, choices: typing.Sequence[InteractionChoiceOption]) -> None:
         """Sets the choice options for the input."""
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
-        rpc_args['choices'] = _as_collection_argument(choices, sequence=True)
+        rpc_args['choices'] = _as_collection_argument(choices, sequence=True, item_type=InteractionChoiceOption)
         self._client.invoke_capability(
             'Aspire.Hosting.Ats/setChoiceOptions',
             rpc_args
