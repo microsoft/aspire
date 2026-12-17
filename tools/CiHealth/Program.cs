@@ -20,6 +20,7 @@ internal static class Program
         var diagnostic = new Option<string?>("--diagnostics-file");
         var output = new Option<string>("--out-dir") { Required = true };
         var rebuild = new Option<bool>("--rebuild");
+        var sourceUrl = new Option<string?>("--source-url") { Description = "Assert the CI source URL; does not change the snapshot Git remote." };
         var file = new Option<string>("--seed-file") { Required = true };
         var head = new Option<string>("--expected-head") { Required = true };
         var collect = new Command("collect", "Collect a validated GitHub CI health snapshot without pushing.");
@@ -32,11 +33,12 @@ internal static class Program
         }
         collect.Options.Add(output);
         collect.Options.Add(rebuild);
+        collect.Options.Add(sourceUrl);
         publish.Options.Add(file);
         publish.Options.Add(head);
         collect.SetAction((parse, cancellationToken) => RunAsync("collect", parse.GetValue(diagnostic),
             progress => CollectAsync(parse.GetRequiredValue(config), parse.GetRequiredValue(remote), parse.GetRequiredValue(output),
-                parse.GetValue(rebuild), progress, cancellationToken)));
+                parse.GetValue(rebuild), parse.GetValue(sourceUrl), progress, cancellationToken)));
         publish.SetAction((parse, cancellationToken) => RunAsync("publish", parse.GetValue(diagnostic),
             progress => PublishAsync(parse.GetRequiredValue(config), parse.GetRequiredValue(remote), parse.GetRequiredValue(file),
                 parse.GetRequiredValue(head), progress, cancellationToken)));
@@ -47,7 +49,7 @@ internal static class Program
         return result.Action is ParseErrorAction ? 2 : code;
     }
 
-    private static async Task CollectAsync(string configPath, string remote, string output, bool rebuild,
+    private static async Task CollectAsync(string configPath, string remote, string output, bool rebuild, string? sourceUrl,
         Progress progress, CancellationToken cancellationToken)
     {
         var actions = CheckActionsRef(rebuild);
@@ -56,7 +58,7 @@ internal static class Program
         deadline.CancelAfter(duration);
         var token = deadline.Token;
         var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        var config = SeedConfig.Read(configPath);
+        var config = SeedConfig.Read(configPath, sourceUrl);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
         {
             throw new InvalidDataException("Output directory must be new or empty.");
@@ -90,36 +92,15 @@ internal static class Program
         progress.Quota = quota;
         using var http = new HttpClient(quota, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
         using var client = new GitHubApiClient(http, GitHubApiClient.GetDefaultTokenAsync, new Uri("https://api.github.com/"));
-        var source = new GitHubSource(client, quota);
-        progress.Stage = "discover-github-lanes";
-        var lanes = await source.DiscoverLanesAsync(config, now, prior, token).ConfigureAwait(false);
-        var plan = new RefreshPlan(config, lanes, prior, now);
-        var delivery = new List<JsonObject>();
-        var evidence = new JsonObject();
-        foreach (var lane in plan.Lanes)
-        {
-            progress.Stage = "collect-delivery-runs";
-            Console.Error.WriteLine($"Collecting {lane.Lane.Id}: {lane.Days.Count} days ({(lane.Reuse ? "incremental" : "new population")}).");
-            var observed = await source.CollectLaneAsync(lane, now, token).ConfigureAwait(false);
-            var runs = plan.MergeLane(lane, observed);
-            delivery.AddRange(runs);
-            if (lane.Lane.Diagnostics)
-            {
-                progress.Stage = "collect-failure-evidence";
-                await CollectEvidenceAsync(plan, lane, runs, evidence, source, now, token).ConfigureAwait(false);
-            }
-        }
-
-        progress.Stage = "collect-pr-runs";
-        var pullRequests = plan.MergeLane(plan.PullRequests,
-            await source.CollectLaneAsync(plan.PullRequests, now, token).ConfigureAwait(false));
+        var snapshot = await CiHealthCollector.CollectAsync(config, new GitHubSource(client, quota), prior, now,
+            stage => progress.Stage = stage, token).ConfigureAwait(false);
         progress.Stage = "validate-and-write-snapshot";
         token.ThrowIfCancellationRequested();
         Directory.CreateDirectory(output);
         var path = Path.Combine(output, SeedStore.FileName);
         using (var stream = File.Open(path, FileMode.CreateNew))
         {
-            SeedCodec.Write(stream, SeedConfig.Repository, now, plan.Build(delivery, pullRequests, evidence));
+            SeedCodec.Write(stream, SeedConfig.Repository, now, snapshot);
         }
         token.ThrowIfCancellationRequested();
         Console.WriteLine(JsonSerializer.Serialize(new
@@ -127,27 +108,10 @@ internal static class Program
             expected_head = expected, cutoff = SeedConfig.FormatTime(now), mode = rebuild ? "manual-rebuild" : prior is null ? "bootstrap" : "incremental",
             http_requests = quota.Requests, api_requests = quota.ApiRequests, gzip_bytes = new FileInfo(path).Length,
             seconds = Math.Round(progress.Elapsed.TotalSeconds, 1),
-            delivery_runs = delivery.Count, pr_runs = pullRequests.Count, evidence_attempts = evidence.Count,
+            delivery_runs = snapshot["state"]!["records"]!.AsArray().Count,
+            pr_runs = snapshot["state"]!["pr_ci_records"]!.AsArray().Count,
+            evidence_attempts = snapshot["state"]!["evidence"]!["attempts"]!.AsObject().Count,
         }));
-    }
-
-    private static async Task CollectEvidenceAsync(RefreshPlan plan, LaneRefresh lane, IReadOnlyList<JsonObject> runs, JsonObject output,
-        GitHubSource source, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        foreach (var run in runs.Where(run => run["counted"]!.GetValue<bool>() && run["initial_conclusion"]?.GetValue<string>() == "failure"))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var key = RefreshPlan.EvidenceKey(run);
-            var existing = plan.PriorEvidence[key]?.AsObject();
-            var untouched = lane.Reuse && !lane.Days.Contains(RefreshPlan.RunDay(run));
-            var record = untouched && existing is not null ? (JsonObject)existing.DeepClone() :
-                await GitHubEvidence.CollectAsync(run, existing, SeedConfig.FormatTime(now), source.ListArtifactsAsync,
-                    source.DownloadArtifactAsync, cancellationToken).ConfigureAwait(false);
-            if (record is not null)
-            {
-                output.Add(key, record);
-            }
-        }
     }
 
     private static async Task PublishAsync(string configPath, string remote, string file, string expectedHead,

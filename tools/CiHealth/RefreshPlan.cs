@@ -24,7 +24,8 @@ internal sealed class RefreshPlan
     public LaneRefresh PullRequests { get; }
     public JsonObject PriorEvidence { get; }
 
-    public RefreshPlan(SeedConfig config, IReadOnlyList<Population> lanes, JsonObject? priorEnvelope, DateTimeOffset cutoff)
+    public RefreshPlan(SeedConfig config, IReadOnlyList<Population> lanes, JsonObject? priorEnvelope, DateTimeOffset cutoff,
+        Func<JsonObject, JsonObject, DateTimeOffset, bool> shouldRetryEvidence)
     {
         _config = config;
         _cutoffText = SeedConfig.FormatTime(cutoff);
@@ -39,7 +40,9 @@ internal sealed class RefreshPlan
         var oldLanes = priorIdentity?["lanes"]?.AsArray().ToDictionary(row => row!["id"]!.GetValue<string>(), StringComparer.Ordinal);
         var fresh = _retained.TakeLast(OverlapDays).ToHashSet();
         fresh.UnionWith(Rows("records").Concat(Rows("pr_ci_records")).Where(row =>
-            Text(row, "final_status") != "completed" || RetryEvidence(row, cutoff)).Select(RunDay).Where(_retained.Contains));
+            Text(row, "final_status") != "completed" ||
+            (row["source_refresh"] is null && PriorEvidence[EvidenceKey(row)] is JsonObject item && shouldRetryEvidence(row, item, cutoff)))
+            .Select(RunDay).Where(_retained.Contains));
         if (today.DayNumber - priorFull.DayNumber >= RecheckIntervalDays)
         {
             fresh.UnionWith(recheck);
@@ -145,18 +148,6 @@ internal sealed class RefreshPlan
             .OrderBy(row => Text(row, "created_at"), StringComparer.Ordinal)
             .ThenBy(row => row["id"]!.ToJsonString(), StringComparer.Ordinal)
             .Select(row => row.DeepClone()).ToArray());
-    }
-
-    private bool RetryEvidence(JsonObject row, DateTimeOffset now)
-    {
-        if (row["source_refresh"] is not null || PriorEvidence[EvidenceKey(row)] is not JsonObject item)
-        {
-            return false;
-        }
-        return GitHubEvidence.NeedsRetry(item, item["retry_count"]!.GetValue<int>(),
-            row["initial_completed_at"] is { } completed
-                ? DateTimeOffset.Parse(completed.GetValue<string>(), CultureInfo.InvariantCulture)
-                : null, now);
     }
 
     internal static string EvidenceKey(JsonObject row) => $"{Text(row, "identity")}:{row["initial_attempt"]?.ToJsonString()}";

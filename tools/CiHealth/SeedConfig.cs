@@ -45,8 +45,9 @@ internal sealed record SeedConfig(int HistoryRetentionDays, Population PullReque
     public const string ReleaseSelector = "release/*";
     public int EffectiveRetention => Math.Max(HistoryRetentionDays, Math.Max(RollingWindowDays * 2, GraphHistoryDays + RollingWindowDays - 1));
 
-    public static SeedConfig Read(string path)
+    public static SeedConfig Read(string path, string? sourceUrl = null)
     {
+        SourceLocation.Validate(sourceUrl);
         var config = JsonNode.Parse(File.ReadAllText(path))?.AsObject() ?? throw new InvalidDataException("Missing CI health configuration.");
         if (config["schema_version"]?.GetValue<int>() != 1 || config["repository"]?.GetValue<string>() != Repository)
         {
@@ -64,12 +65,19 @@ internal sealed record SeedConfig(int HistoryRetentionDays, Population PullReque
         foreach (var source in Collection(config, "sources"))
         {
             var item = source?.AsObject() ?? throw new InvalidDataException("Missing workflow source.");
+            var provider = String(item, "provider");
+            if (provider == "azure-devops")
+            {
+                _ = SourceLocation.ReadAzure(item);
+                throw SourceLocation.AzureNotSupported();
+            }
+            SourceLocation.Validate(SourceLocation.OptionalString(item, "url"), provider);
             var id = String(item, "id");
             var workflow = String(item, "workflow");
             var @event = String(item, "event");
             var branches = ReadStrings(Collection(item, "branches"));
             var branchesWithDiagnostics = item["diagnostics_branches"] is JsonArray specified ? ReadStrings(specified) : [];
-            if (String(item, "provider") != "github-actions" || !Matches(id, "[a-z0-9]+(?:-[a-z0-9]+)*") ||
+            if (!Matches(id, "[a-z0-9]+(?:-[a-z0-9]+)*") ||
                 !IsWorkflow(workflow) || !Matches(@event, "[a-z_]+") || @event == "pull_request" || branches.Length == 0 ||
                 branches.Any(branch => branch != ReleaseSelector && !SeedValidation.ValidBranch(branch)) ||
                 branchesWithDiagnostics.Any(branch => !branches.Contains(branch) || branch == ReleaseSelector))

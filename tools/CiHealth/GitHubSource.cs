@@ -8,7 +8,7 @@ using Aspire.TestTools;
 
 namespace CiHealth;
 
-internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler quota)
+internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler quota) : ICiHealthProvider
 {
     private const string Actions = "repos/" + SeedConfig.Repository + "/actions";
 
@@ -138,14 +138,27 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
         return obj;
     }
 
-    public async Task<JsonArray> ListArtifactsAsync(long runId, CancellationToken cancellationToken)
+    bool ICiHealthProvider.ShouldRetryEvidence(JsonObject run, JsonObject prior, DateTimeOffset cutoff) =>
+        ShouldRetryEvidence(run, prior, cutoff);
+
+    internal static bool ShouldRetryEvidence(JsonObject run, JsonObject prior, DateTimeOffset cutoff) =>
+        GitHubEvidence.NeedsRetry(prior, prior["retry_count"]!.GetValue<int>(),
+            run["initial_completed_at"] is { } completed
+                ? DateTimeOffset.Parse(completed.GetValue<string>(), CultureInfo.InvariantCulture)
+                : null, cutoff);
+
+    public Task<JsonObject?> CollectFailureEvidenceAsync(JsonObject run, JsonObject? prior, DateTimeOffset cutoff,
+        CancellationToken cancellationToken) =>
+        GitHubEvidence.CollectAsync(run, prior, SeedConfig.FormatTime(cutoff), ListArtifactsAsync, DownloadArtifactAsync, cancellationToken);
+
+    internal async Task<JsonArray> ListArtifactsAsync(long runId, CancellationToken cancellationToken)
     {
         var endpoint = FormattableString.Invariant($"{Actions}/runs/{runId}/artifacts?per_page=100");
         var pages = await RequestAsync(ct => client.GetPagesAsync(endpoint, ct), cancellationToken).ConfigureAwait(false);
         return new JsonArray(CompletePageRows(pages, "artifacts", cap: null).Select(row => row.DeepClone()).ToArray());
     }
 
-    public Task<long> DownloadArtifactAsync(long artifactId, string path, long maximumBytes, CancellationToken cancellationToken)
+    private Task<long> DownloadArtifactAsync(long artifactId, string path, long maximumBytes, CancellationToken cancellationToken)
     {
         var endpoint = FormattableString.Invariant($"{Actions}/artifacts/{artifactId}/zip");
         return RequestAsync(ct => client.DownloadFileAsync(endpoint, path, maximumBytes, ct), cancellationToken);

@@ -298,6 +298,37 @@ dotnet run --project tools/CiHealth --configuration Release -- \
   collect --config tools/CiHealth/config.json --out-dir artifacts/ci-health-seed
 ```
 
+The optional `url` on a configured source and the collect-only `--source-url`
+both accept `https://github.com/microsoft/aspire`. The CLI option checks the
+source location; it does not replace configured lanes or change the snapshot
+Git `--remote`. An Azure source can be specified by a project URL, a build
+results URL (`/_build/results?buildId=123`), or a pipeline definition URL
+(`/_build?definitionId=123`) under `https://dev.azure.com/{org}/{project}`.
+Alternatively, a `provider: azure-devops` source can save `organization` and
+`project` alongside a numeric `build_id` or `definition_id`. These inputs are
+validated, but Azure collection stops before credential lookup or network I/O.
+
+#### Snapshot compatibility and Azure Pipelines
+
+The public seed is still envelope v2, state v5. Although lanes have a
+`provider` and rows have a `source`, the C# validator and Python reader only
+accept GitHub lanes in this seed. The Python canvas collects Azure DevOps
+locally through a separate path. Its Azure rows already use numeric build IDs,
+queue time, normalized branches, and a raw result and trigger reason.
+
+| Area | What a future mixed-provider snapshot must account for |
+|---|---|
+| Identity | Scope Azure build keys by organization and project; definition ID identifies the pipeline, not the build. Numeric IDs already fit. Normalize the existing local `dnceng/internal` identity before deduplication and don't key lanes by definition display name. |
+| Outcome | Preserve the raw result and trigger reason. For eligible completed builds, `succeeded` and `partiallySucceeded` are green, `failed` is red, and `canceled` is not counted. Normalize `refs/heads/` consistently and retain builds by UTC queue date. |
+| Attempts and evidence | GitHub uses run attempts, attempt windows, a bot rerun marker, and artifact digests. Azure retries may belong to a stage or job timeline record, not a new build. Use test runs/results and their attachments for evidence rather than treating a timeline retry as a build rerun. |
+| Coverage | Record observed dates and freshness per lane before mixing providers. A successful empty lane is covered; an incomplete query is not. Existing coverage applies only to the compatible GitHub lanes in the old seed. |
+
+`ICiHealthProvider` isolates discovery, complete per-lane reads, and evidence
+policy from refresh orchestration. Before enabling an Azure writer, update the
+reader and parity fixtures to handle both formats, and confirm the destination
+is authorized for the pipeline's data. Authenticated read access does not make
+pipeline metadata public.
+
 Normal PR CI runs the C# tests. To run the same suite locally:
 
 ```bash
