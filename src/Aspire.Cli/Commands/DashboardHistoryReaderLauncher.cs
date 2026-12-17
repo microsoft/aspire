@@ -94,6 +94,7 @@ internal sealed class DashboardHistoryReaderLauncher(
     internal static bool IsReaderEnvironmentVariable(string name) =>
         name.StartsWith("ASPIRE_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("DOTNET_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("LOGGING_", StringComparison.OrdinalIgnoreCase);
 }
 
