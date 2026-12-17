@@ -10,19 +10,21 @@ namespace Infrastructure.Tests;
 public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(null, false, false)]
-    [InlineData(null, true, false)]
-    [InlineData("-build", true, true)]
-    [InlineData("-build -res", true, true)]
-    [InlineData("-build -rest", true, true)]
-    [InlineData("-build -resto", true, true)]
-    [InlineData("-build -restor", true, true)]
-    [InlineData("-build -restore", true, true)]
-    [InlineData("-b", true, true)]
-    [InlineData("-b -r", true, true)]
-    [InlineData("-r", true, false)]
+    [InlineData(null, false, false, false)]
+    [InlineData(null, true, false, false)]
+    [InlineData("-build", true, true, false)]
+    [InlineData("-build -res", true, true, false)]
+    [InlineData("-build -rest", true, true, false)]
+    [InlineData("-build -resto", true, true, false)]
+    [InlineData("-build -restor", true, true, false)]
+    [InlineData("-build -restore", true, true, false)]
+    [InlineData("-b", true, true, false)]
+    [InlineData("-b -r", true, true, false)]
+    [InlineData("-r", true, false, false)]
+    [InlineData("-bu", true, true, true)]
+    [InlineData("-bundle", true, true, true)]
     [RequiresTools(["pwsh"])]
-    public async Task RestoreRunsMauiHookOnlyWhenRequested(string? buildArguments, bool restoreMaui, bool build)
+    public async Task RestoreRunsMauiHookOnlyWhenRequested(string? buildArguments, bool restoreMaui, bool build, bool bundle)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
@@ -34,6 +36,13 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         }
 
         await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), "<Solution />");
+        await File.WriteAllTextAsync(Path.Combine(eng, "Bundle.proj"), """
+            <Project DefaultTargets="Build">
+              <Target Name="Build">
+                <Touch Files="$(MSBuildProjectDirectory)/../bundle-executed" AlwaysCreate="true" />
+              </Target>
+            </Project>
+            """);
         if (OperatingSystem.IsMacOS())
         {
             var dotnet = Path.Combine(root, "dotnet.sh");
@@ -95,6 +104,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
         Assert.Equal(build, File.Exists(Path.Combine(root, "build-executed")));
+        Assert.Equal(bundle, File.Exists(Path.Combine(root, "bundle-executed")));
         var invocations = Path.Combine(root, "workload-invocations");
         if (restoreMaui && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
         {

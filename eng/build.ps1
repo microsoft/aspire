@@ -11,7 +11,7 @@ Param(
   [switch]$mauirestore,
   [switch][Alias('b')]$build,
   [switch][Alias('r')]$restore,
-  [switch]$bundle,
+  [switch][Alias('bu')]$bundle,
   [string]$runtimeVersion,
   [switch]$ci,
   [switch]$clean,
@@ -57,7 +57,7 @@ function Get-Help() {
   Write-Host "Libraries settings:"
   Write-Host "  -testnobuild            Skip building tests when invoking -test."
   Write-Host "  -buildExtension         Build the VS Code extension."
-  Write-Host "  -bundle                 Build the self-contained bundle (CLI + Runtime + Dashboard + DCP)."
+  Write-Host "  -bundle (-bu)           Build the self-contained bundle (CLI + Runtime + Dashboard + DCP)."
   Write-Host "  -runtimeVersion <ver>   .NET runtime version for bundle (default: from eng/Versions.props RuntimeVersion)."
   Write-Host ""
 
