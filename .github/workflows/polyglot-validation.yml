@@ -130,7 +130,6 @@ jobs:
       # Cache only the toolchain image layers (Go, apt packages and validation scripts).
       # The CLI bundle and NuGet packages built for this run are mounted from the
       # workspace at `docker run` time, so they are never part of the cached image.
-      # A cache miss or export failure falls back to a normal build.
       # `version=2` is required: with ACTIONS_CACHE_URL exported, buildx otherwise
       # selects the retired v1 cache service, which rejects every request with HTTP 400.
       # See https://docs.docker.com/build/cache/backends/gha/#version
@@ -138,14 +137,21 @@ jobs:
         run: |
           set -euo pipefail
 
-          docker buildx create --name polyglot-go-builder --use
-          docker buildx build \
-            --load \
-            --cache-from "type=gha,version=2,scope=polyglot-validation-go" \
-            --cache-to "type=gha,version=2,scope=polyglot-validation-go,mode=max,ignore-error=true" \
-            -f .github/workflows/polyglot-validation/Dockerfile.golang \
-            -t polyglot-go \
+          image_args=(
+            -f .github/workflows/polyglot-validation/Dockerfile.golang
+            -t polyglot-go
             .github/workflows/polyglot-validation/
+          )
+
+          # Cache export errors are ignored, but a cached layer download can still fail --load.
+          if ! docker buildx create --name polyglot-go-builder ||
+             ! docker buildx build --builder polyglot-go-builder --load \
+               --cache-from "type=gha,version=2,scope=polyglot-validation-go" \
+               --cache-to "type=gha,version=2,scope=polyglot-validation-go,mode=max,ignore-error=true" \
+               "${image_args[@]}"; then
+            echo "::warning::Cached Go image build failed; retrying without the GitHub Actions cache."
+            docker build "${image_args[@]}"
+          fi
 
       - name: Run Go SDK validation
         run: |
