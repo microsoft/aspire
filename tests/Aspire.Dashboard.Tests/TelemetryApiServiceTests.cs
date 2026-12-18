@@ -679,6 +679,61 @@ public class TelemetryApiServiceTests
     }
 
     [Theory]
+    // Span field names aren't log fields, so in a log search they are ordinary attribute names.
+    [InlineData("@trace.status:Okay")]
+    [InlineData("@trace.kind:custom")]
+    [InlineData("@trace.duration:100")]
+    [InlineData("@trace.timestamp:yesterday")]
+    public async Task GetLogs_WithSpanFieldAttributeSearch_MatchesAttribute(string search)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime, message: "log1", severity: SeverityNumber.Info,
+                attributes: [
+                    new KeyValuePair<string, string>("trace.status", "Okay"),
+                    new KeyValuePair<string, string>("trace.kind", "custom"),
+                    new KeyValuePair<string, string>("trace.duration", "100"),
+                    new KeyValuePair<string, string>("trace.timestamp", "yesterday")
+                ]),
+            CreateLogRecord(time: s_testTime.AddMinutes(1), message: "log2", severity: SeverityNumber.Info)
+        ]);
+
+        var service = CreateService(repository);
+
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+        Assert.Equal(1, result.ReturnedCount);
+    }
+
+    [Theory]
+    // Log field names aren't span fields, so in a span search they are ordinary attribute names.
+    [InlineData("@log.level:custom")]
+    [InlineData("@log.timestamp:yesterday")]
+    public async Task GetSpans_WithLogFieldAttributeSearch_MatchesAttribute(string search)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        await AddSpansToRepository(repository, [
+            CreateSpan(traceId: "trace1", spanId: "span1", startTime: s_testTime, endTime: s_testTime.AddMinutes(1),
+                attributes: [
+                    new KeyValuePair<string, string>("log.level", "custom"),
+                    new KeyValuePair<string, string>("log.timestamp", "yesterday")
+                ]),
+            CreateSpan(traceId: "trace1", spanId: "span2", startTime: s_testTime.AddMinutes(2), endTime: s_testTime.AddMinutes(3))
+        ]);
+
+        var service = CreateService(repository);
+
+        var result = await service.GetSpansAsync(resourceNames: null, traceId: null, hasError: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+        var spans = GetAllSpans(result);
+        Assert.Equal("span1", DecodeSpanId(Assert.Single(spans).SpanId));
+    }
+
+    [Theory]
     [InlineData("span1", 1)]
     [InlineData("nonexistent-xyz", 0)]
     public async Task GetTraces_WithSearch_FiltersTraces(string search, int expectedCount)

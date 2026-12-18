@@ -786,4 +786,36 @@ public class TelemetryCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
         Assert.Equal(CliExitCodes.DashboardFailure, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
     }
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_StalledProblemDetails_ReportsStatusCode()
+    {
+        // The pipe is never written to, so the body read waits until the timeout, like a server that stops sending.
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var response = CreateStalledProblemDetailsResponse(pipe);
+
+        var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, TimeSpan.FromMilliseconds(100), CancellationToken.None)).DefaultTimeout();
+
+        Assert.False(TelemetryCommandHelpers.TryGetInvalidRequestMessage(exception, out _));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(CliExitCodes.DashboardFailure, TelemetryCommandHelpers.GetTelemetryErrorExitCode(exception));
+    }
+
+    [Fact]
+    public async Task EnsureTelemetryApiResponseAsync_CanceledWhileReadingProblemDetails_ThrowsOperationCanceled()
+    {
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var response = CreateStalledProblemDetailsResponse(pipe);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, TimeSpan.FromMinutes(5), cts.Token)).DefaultTimeout();
+    }
+
+    private static HttpResponseMessage CreateStalledProblemDetailsResponse(System.IO.Pipelines.Pipe pipe)
+    {
+        var content = new StreamContent(pipe.Reader.AsStream());
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/problem+json");
+        return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = content };
+    }
 }

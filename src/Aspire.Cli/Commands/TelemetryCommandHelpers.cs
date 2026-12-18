@@ -43,6 +43,10 @@ internal static class TelemetryCommandHelpers
     private const int MaxProblemDetailsBytes = 16 * 1024;
     private const int MaxInvalidRequestMessageLength = 1000;
 
+    // Follow requests read only the response headers before returning, so HttpClient.Timeout doesn't cover reading the
+    // body of an error response. A server that stalls while sending it would otherwise make the command wait forever.
+    private static readonly TimeSpan s_problemDetailsReadTimeout = TimeSpan.FromSeconds(5);
+
     #region Shared Command Options
 
     /// <summary>
@@ -156,12 +160,16 @@ internal static class TelemetryCommandHelpers
     /// Thrown when the response indicates the API is not enabled (404 or HTML content type),
     /// when the response has a non-success status code, or when the content type is not JSON.
     /// </exception>
-    public static async Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    public static Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        EnsureTelemetryApiResponseAsync(response, s_problemDetailsReadTimeout, cancellationToken);
+
+    // Tests pass a short timeout to check that a stalled error body falls back to the status code.
+    internal static async Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, TimeSpan problemDetailsReadTimeout, CancellationToken cancellationToken)
     {
         // The dashboard explains a rejected request, such as a search filter that can't match anything, in a 400
         // response. Report that explanation instead of the status code, so the user can fix the request.
         if (response.StatusCode == HttpStatusCode.BadRequest &&
-            await TryReadProblemDetailAsync(response, cancellationToken).ConfigureAwait(false) is { } detail)
+            await TryReadProblemDetailAsync(response, problemDetailsReadTimeout, cancellationToken).ConfigureAwait(false) is { } detail)
         {
             throw new TelemetryApiResponseException(detail, response.StatusCode, isInvalidRequest: true);
         }
@@ -196,9 +204,10 @@ internal static class TelemetryCommandHelpers
     // Reads the "detail" of an RFC 9457 problem details response, as the dashboard telemetry API returns for a 400:
     //   { "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1", "title": "Invalid search", "status": 400,
     //     "detail": "The search filter 'duration:>abc' is not valid: 'abc' isn't a number of milliseconds, ..." }
-    // See https://www.rfc-editor.org/rfc/rfc9457. Returns null for any other content, a missing or empty detail, or a body
-    // that isn't valid JSON within the size limit, so the caller falls back to reporting the status code.
-    private static async Task<string?> TryReadProblemDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    // See https://www.rfc-editor.org/rfc/rfc9457. Returns null for any other content, a missing or empty detail, a body
+    // that isn't valid JSON within the size limit, or a body that isn't received within the timeout, so the caller falls
+    // back to reporting the status code.
+    private static async Task<string?> TryReadProblemDetailAsync(HttpResponseMessage response, TimeSpan timeout, CancellationToken cancellationToken)
     {
         if (response.Content.Headers.ContentType?.MediaType is not "application/problem+json")
         {
@@ -207,13 +216,21 @@ internal static class TelemetryCommandHelpers
 
         var buffer = new byte[MaxProblemDetailsBytes];
         var length = 0;
-        using (var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+        try
         {
+            using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
             int read;
-            while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false)) > 0)
+            while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length), timeoutCts.Token).ConfigureAwait(false)) > 0)
             {
                 length += read;
             }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Only the timeout elapsed. Ctrl+C still cancels the command, because the filter lets that exception through.
+            return null;
         }
 
         string? detail;

@@ -33,17 +33,19 @@ internal static class TelemetrySearchFilters
     /// </summary>
     /// <exception cref="InvalidTelemetrySearchException">A filter in <paramref name="search"/> can't match anything.</exception>
     public static string[]? AddLogFilters(string? search, List<TelemetryFilter> filters) =>
-        AddFilters(search, filters, ResolveLogFieldKey, comparableKeys: "severity and timestamp");
+        AddFilters(search, filters, TelemetrySignal.Logs);
 
     /// <summary>
     /// Adds the filters of a span or trace search to <paramref name="filters"/>, and returns its text fragments.
     /// </summary>
     /// <exception cref="InvalidTelemetrySearchException">A filter in <paramref name="search"/> can't match anything.</exception>
     public static string[]? AddSpanFilters(string? search, List<TelemetryFilter> filters) =>
-        AddFilters(search, filters, ResolveSpanFieldKey, comparableKeys: "duration and timestamp");
+        AddFilters(search, filters, TelemetrySignal.Spans);
 
-    private static string[]? AddFilters(string? search, List<TelemetryFilter> filters, Func<string, string?> resolveKey, string comparableKeys)
+    private static string[]? AddFilters(string? search, List<TelemetryFilter> filters, TelemetrySignal signal)
     {
+        Func<string, string?> resolveKey = signal == TelemetrySignal.Logs ? ResolveLogFieldKey : ResolveSpanFieldKey;
+
         if (string.IsNullOrEmpty(search))
         {
             return null;
@@ -58,26 +60,29 @@ internal static class TelemetrySearchFilters
 
         foreach (var qualifier in parsedSearch.Qualifiers)
         {
-            filters.Add(CreateFilter(qualifier, negated: false, resolveKey, comparableKeys));
+            filters.Add(CreateFilter(qualifier, negated: false, signal, resolveKey));
         }
 
         foreach (var qualifier in parsedSearch.NegatedQualifiers)
         {
-            filters.Add(CreateFilter(qualifier, negated: true, resolveKey, comparableKeys));
+            filters.Add(CreateFilter(qualifier, negated: true, signal, resolveKey));
         }
 
         return parsedSearch.TextFragments;
     }
 
-    private static FieldTelemetryFilter CreateFilter(SearchQualifier qualifier, bool negated, Func<string, string?> resolveKey, string comparableKeys)
+    private static FieldTelemetryFilter CreateFilter(SearchQualifier qualifier, bool negated, TelemetrySignal signal, Func<string, string?> resolveKey)
     {
         // Attributes are matched by name. A known key always resolves, because the parser only creates qualifiers for those.
         var field = qualifier.IsAttribute ? qualifier.Key : resolveKey(qualifier.Key)!;
         var isComparison = qualifier.Operator != ComparisonOperator.Contains;
+        var comparableKeys = signal == TelemetrySignal.Logs ? "severity and timestamp" : "duration and timestamp";
 
-        switch (field)
+        // A field is checked only for the signal whose repository reads it as that field. The other signal stores no such
+        // field, so it matches the name as an ordinary attribute: "@trace.status:Okay" in a log search is a text match.
+        switch (signal, field)
         {
-            case KnownStructuredLogFields.LevelField:
+            case (TelemetrySignal.Logs, KnownStructuredLogFields.LevelField):
                 if (isComparison)
                 {
                     // The level name is compared as text, so a comparison uses the numeric severity instead.
@@ -95,17 +100,17 @@ internal static class TelemetrySearchFilters
                 }
                 break;
 
-            case KnownTraceFields.StatusField:
+            case (TelemetrySignal.Spans, KnownTraceFields.StatusField):
                 EnsureNotComparison(qualifier, negated, isComparison, comparableKeys);
                 EnsurePartOfName(qualifier, negated, s_spanStatusNames, "status", s_spanStatusNames);
                 break;
 
-            case KnownTraceFields.KindField:
+            case (TelemetrySignal.Spans, KnownTraceFields.KindField):
                 EnsureNotComparison(qualifier, negated, isComparison, comparableKeys);
                 EnsurePartOfName(qualifier, negated, s_spanKindNames, "kind", s_spanKindNames);
                 break;
 
-            case KnownTraceFields.DurationField:
+            case (TelemetrySignal.Spans, KnownTraceFields.DurationField):
                 if (!isComparison)
                 {
                     throw Invalid(qualifier, negated, "duration needs a comparison operator (>, >=, < or <=), for example duration:>100.");
@@ -116,8 +121,8 @@ internal static class TelemetrySearchFilters
                 }
                 break;
 
-            case KnownTraceFields.TimestampField:
-            case KnownStructuredLogFields.TimestampField:
+            case (TelemetrySignal.Spans, KnownTraceFields.TimestampField):
+            case (TelemetrySignal.Logs, KnownStructuredLogFields.TimestampField):
                 if (!isComparison)
                 {
                     throw Invalid(qualifier, negated, "timestamp needs a comparison operator (>, >=, < or <=), for example timestamp:>=2026-01-15.");
@@ -228,4 +233,10 @@ internal static class TelemetrySearchFilters
         (ComparisonOperator.LessThanOrEqual, true) => FilterCondition.GreaterThan,
         _ => FilterCondition.Contains
     };
+
+    private enum TelemetrySignal
+    {
+        Logs,
+        Spans
+    }
 }
