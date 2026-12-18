@@ -1,0 +1,9 @@
+{
+  "author": "app/copilot-swe-agent",
+  "comment": "Dashboard bug fix: duplicate password reveal icon in Edge",
+  "mergedAt": "2026-12-18T07:31:34Z",
+  "number": 19894,
+  "runDate": "2026-12-18T12:06:00Z",
+  "status": "included",
+  "title": "Fix duplicate password reveal icon"
+}
