@@ -32,20 +32,22 @@ public sealed partial class SqliteResourceRepository
             isDeterministic: true);
         // Console timestamps are embedded in content, not separate schema columns:
         //   2026-10-12T03:00:00.123456789Z message
-        // Keep all nine fractional digits. Untimestamped lines inherit the preceding capture's
-        // time for ordering only; their output timestamp remains absent. Each running count group
-        // has at most one timestamp, so MAX carries that timestamp forward even when clocks go backwards.
-        // Group before filtering because a timestamp can come from a line outside the requested resources or search.
+        // Keep all nine fractional digits. Untimestamped lines (such as stack trace continuations) inherit
+        // the time of their own resource's preceding capture for ordering only; their output timestamp
+        // remains absent. Each running count group has at most one timestamp, so MAX carries that timestamp
+        // forward even when clocks go backwards. Group before search filtering because the timestamp can
+        // come from a line that doesn't match the search.
         var rows = connection.Query<ConsoleSnapshotRecord>("""
             WITH timestamps AS MATERIALIZED (
-                SELECT console_log_id, console_timestamp(content) AS timestamp_key
+                SELECT console_log_id, resource_name, console_timestamp(content) AS timestamp_key
                 FROM console_logs
+                WHERE resource_name IN @ResourceNames
             ), timestamp_groups AS (
-                SELECT console_log_id, timestamp_key,
-                    COUNT(timestamp_key) OVER (ORDER BY console_log_id ROWS UNBOUNDED PRECEDING) AS timestamp_group
+                SELECT console_log_id, resource_name, timestamp_key,
+                    COUNT(timestamp_key) OVER (PARTITION BY resource_name ORDER BY console_log_id ROWS UNBOUNDED PRECEDING) AS timestamp_group
                 FROM timestamps
             ), capture_sort_keys AS (
-                SELECT console_log_id, MAX(timestamp_key) OVER (PARTITION BY timestamp_group) AS sort_key
+                SELECT console_log_id, MAX(timestamp_key) OVER (PARTITION BY resource_name, timestamp_group) AS sort_key
                 FROM timestamp_groups
             )
             SELECT c.resource_name AS ResourceName, c.content AS Content, c.is_stderr AS IsError,
@@ -53,8 +55,7 @@ public sealed partial class SqliteResourceRepository
                 c.console_log_id AS CaptureId
             FROM capture_sort_keys s
             JOIN console_logs c ON c.console_log_id = s.console_log_id
-            WHERE c.resource_name IN @ResourceNames
-                AND CASE WHEN @HasSearch THEN console_matches(c.content, c.resource_name) ELSE 1 END
+            WHERE CASE WHEN @HasSearch THEN console_matches(c.content, c.resource_name) ELSE 1 END
             ORDER BY CASE WHEN @FromStart THEN SortKey END,
                 CASE WHEN @FromStart THEN CaptureId END,
                 SortKey DESC, CaptureId DESC

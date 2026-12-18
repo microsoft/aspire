@@ -38,12 +38,30 @@ public class DcpEnvironmentTests
     }
 
     [Theory]
+    [InlineData("DASHBOARD__RUN__RUNID")]
+    [InlineData("Dashboard__Run__RunId")]
+    [InlineData("ASPIRE_DASHBOARD__RUN__RUNID")]
+    [InlineData("DOTNET_DASHBOARD__RUN__RUNID")]
+    [InlineData("DASHBOARD__RUN__METADATA__appHostPath")]
+    [InlineData("DASHBOARD__RUN__METADATA__gitCommit")]
+    [InlineData("ASPIRE_DASHBOARD__RUN__METADATA__buildId")]
+    public void ExcludesInvocationSpecificDashboardRunSettings(string name)
+    {
+        // The AppHost passes these to its Dashboard explicitly; a nested AppHost must not inherit the parent's run identity.
+        Assert.True(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: false));
+        Assert.True(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true));
+    }
+
+    [Theory]
     [InlineData("PATH")]
     [InlineData("APPLICATION_SETTING")]
     [InlineData("ASPIRE_PARAMETER_PASSWORD")]
     [InlineData("ASPIRE_NATIVE_RPC_TOKEN")]
     [InlineData("ASPIRE_REMOTE_APPHOST_TOKEN")]
     [InlineData("AppHost__BrowserToken")]
+    [InlineData("DASHBOARD__RUN__RUNID_EXTRA")]
+    [InlineData("ASPIRE_DASHBOARD_PERSISTENCE_MODE")]
+    [InlineData("ASPIRE_DASHBOARD_DATA_DIRECTORY")]
     public void PreservesAmbientEnvironmentWithinTheSameUserTrustBoundary(string name)
     {
         Assert.False(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true));

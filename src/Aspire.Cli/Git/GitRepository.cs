@@ -24,7 +24,7 @@ internal sealed class GitRepository(CliExecutionContext executionContext, IEnvir
 
         try
         {
-            var startInfo = CreateGitStartInfo(executionContext.WorkingDirectory, ["rev-parse", "--show-toplevel"]);
+            var startInfo = GitProcess.CreateStartInfo(executionContext.WorkingDirectory, ["rev-parse", "--show-toplevel"]);
 
             using var activity = profilingTelemetry.StartGitCommand("rev-parse", startInfo.FileName, startInfo.ArgumentList, executionContext.WorkingDirectory);
             var result = await RunGitAsync(startInfo, activity, cancellationToken).ConfigureAwait(false);
@@ -81,7 +81,7 @@ internal sealed class GitRepository(CliExecutionContext executionContext, IEnvir
             // -z separates entries with NUL so paths containing newlines or spaces are unambiguous.
             // --cached: tracked files. --others: untracked files. --exclude-standard: respect .gitignore,
             // .git/info/exclude, and the user's global excludesfile. Submodule contents are not enumerated.
-            var startInfo = CreateGitStartInfo(searchRoot, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
+            var startInfo = GitProcess.CreateStartInfo(searchRoot, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
 
             using var activity = profilingTelemetry.StartGitCommand("ls-files", startInfo.FileName, startInfo.ArgumentList, searchRoot);
             var result = await RunGitAsync(startInfo, activity, cancellationToken).ConfigureAwait(false);
@@ -125,25 +125,9 @@ internal sealed class GitRepository(CliExecutionContext executionContext, IEnvir
         }
     }
 
-    private static ProcessStartInfo CreateGitStartInfo(DirectoryInfo workingDirectory, string[] arguments) =>
-        new("git", arguments)
-        {
-            WorkingDirectory = workingDirectory.FullName,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
     private async Task<ProcessTextOutput> RunGitAsync(ProcessStartInfo startInfo, ProfilingTelemetry.ActivityScope activity, CancellationToken cancellationToken)
     {
-        // Git can block on Windows if it inherits the MCP stdin pipe while the server is reading it.
-        // https://github.com/microsoft/aspire/issues/21877
-        using var standardInput = File.OpenNullHandle();
-        startInfo.StandardInputHandle = standardInput;
-
-        // RunAndCaptureTextAsync drains stdout and stderr concurrently, and kills git when
-        // cancellationToken fires so Ctrl+C doesn't leave `git ls-files` walking a large repo.
-        var result = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
+        var result = await GitProcess.RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
         logger.LogDebug("Git stdout: {Output}", result.StandardOutput.TrimEndLine());
         logger.LogDebug("Git stderr: {Output}", result.StandardError.TrimEndLine());
         activity.SetProcessId(result.ProcessId);
