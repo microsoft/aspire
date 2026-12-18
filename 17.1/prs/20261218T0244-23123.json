@@ -1,0 +1,9 @@
+{
+  "author": "danegsta",
+  "comment": "Internal refactor migrating Git capture onto IChildProcessFactory; no user-facing change",
+  "mergedAt": "2026-12-18T02:44:59Z",
+  "number": 23123,
+  "runDate": "2026-12-18T06:05:00Z",
+  "status": "excluded",
+  "title": "Migrate Hosting pipeline Git capture onto IChildProcessFactory"
+}
