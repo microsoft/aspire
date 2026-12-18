@@ -97,12 +97,15 @@ internal static class WslgX11ResourceBuilderExtensions
 
         // DCP reports the executable as running as soon as wsl.exe starts, before a stopped distribution finishes
         // booting. Probe the full path (TLS, token, and WSLg) so WaitFor holds the sidecar until X11 connections
-        // will succeed, and so the resource turns unhealthy if WSLg stops later.
+        // will succeed, and so the resource turns unhealthy if WSLg stops later. The timeout bounds the TLS handshake
+        // and X11 setup reply: a listener that accepts the connection but never answers (a hung Xwayland, or another
+        // user's listener on the port) is reported unhealthy instead of stalling health monitoring.
         builder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
             healthCheckKey,
             services => new X11BridgeHealthCheck(hostEndpoint, token, services.GetRequiredService<IDeveloperCertificateService>()),
             failureStatus: null,
-            tags: null));
+            tags: null,
+            timeout: TimeSpan.FromSeconds(10)));
 
         hostBridge.WithHealthCheck(healthCheckKey);
 
@@ -146,6 +149,10 @@ internal static class WslgX11ResourceBuilderExtensions
             throw new InvalidOperationException($"Resource '{x11.Resource.Name}' was not created with {nameof(AddWslgX11)}.");
         }
 
+        // The sidecar has no Aspire health check (its Dockerfile HEALTHCHECK doesn't gate WaitFor), so this waits only
+        // until the sidecar is running and its bridge dependency is healthy. The sidecar binds the socket within
+        // milliseconds of starting, well before a dependent container finishes starting, so no separate readiness
+        // probe is used.
         return builder
             .WithVolume(volumeAnnotation.VolumeName, X11SocketDirectory)
             .WithEnvironment("DISPLAY", ":0")
