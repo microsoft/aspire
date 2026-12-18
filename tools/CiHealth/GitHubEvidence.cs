@@ -155,11 +155,11 @@ internal static partial class GitHubEvidence
             return false;
         }
 
-        var reason = Text(cached["reason"]);
         return HasReason(cached, "collection_time_limit") || HasReason(cached, "malformed_archive") ||
             (completed is { } end && now - end < TimeSpan.FromHours(24) &&
-             (HasReason(cached, "missing_artifact") || reason is "expired_artifact" or "artifact_outside_attempt" or
-                 "unverifiable_provenance" or "missing_attempt_window"));
+             (HasReason(cached, "missing_artifact") || HasReason(cached, "expired_artifact") ||
+              HasReason(cached, "artifact_outside_attempt") || HasReason(cached, "unverifiable_provenance") ||
+              HasReason(cached, "missing_attempt_window")));
     }
 
     private static bool HasReason(JsonObject evidence, string reason) =>

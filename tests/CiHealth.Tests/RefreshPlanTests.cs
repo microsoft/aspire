@@ -39,7 +39,7 @@ public class RefreshPlanTests
     }
 
     [Fact]
-    public void RechecksThePreviousCutoffDayEvenAfterItLeavesTheOverlapWindow()
+    public void RechecksPreviousRerunWindowAfterLongGap()
     {
         var prior = Load();
         var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []);
@@ -48,8 +48,36 @@ public class RefreshPlanTests
         Assert.All(plan.Lanes.Append(plan.PullRequests), lane =>
         {
             Assert.Contains(new DateOnly(2026, 12, 14), lane.Days);
-            Assert.DoesNotContain(new DateOnly(2026, 12, 13), lane.Days);
+            Assert.Contains(new DateOnly(2026, 11, 13), lane.Days);
+            Assert.DoesNotContain(new DateOnly(2026, 11, 12), lane.Days);
         });
+    }
+
+    [Fact]
+    public void WeeklyReconciliationRechecksAnUncountedRunWithinThePreviousRerunHorizon()
+    {
+        var prior = Load();
+        var run = prior["state"]!["records"]![0]!.AsObject();
+        run["created_at"] = "2026-12-14T01:00:00Z";
+        run["final_status"] = "completed";
+        run["final_conclusion"] = "cancelled";
+        run["latest_attempt"] = 1;
+        run["initial_attempt"] = null;
+        run["initial_conclusion"] = null;
+        run["counted"] = false;
+
+        var laneId = run["lane_id"]!.GetValue<string>();
+        var coverage = prior["state"]!["coverage"]![laneId]!;
+        coverage["last_full_reconciliation"] = "2027-01-11";
+        coverage["date_observed_at"]!["2026-12-14"] = "2026-12-15T00:00:00Z";
+        var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []);
+
+        // The run was reconciled at age 28, then rerun successfully at age 29.
+        // At age 35 it is outside the current 30-day window but still retained.
+        var plan = new RefreshPlan(config, FixtureLanes(prior), prior, s_now.AddDays(35), GitHubSource.ShouldRetryEvidence);
+
+        var lane = Assert.Single(plan.Lanes, item => item.Lane.Id == laneId);
+        Assert.Contains(new DateOnly(2026, 12, 14), lane.Days);
     }
 
     [Fact]

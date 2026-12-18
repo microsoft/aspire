@@ -36,6 +36,7 @@ internal static partial class GitHubEvidence
         var inLogs = false;
         var failed = 0;
         var aggregateFailed = 0;
+        var aggregateComplete = false;
         var findings = new Findings();
         var seenFailures = new HashSet<CaseDigest>();
         DirectoryInfo? staging = null;
@@ -145,15 +146,14 @@ internal static partial class GitHubEvidence
 
                 if (isAggregate)
                 {
-                    if (result.ParsedFiles > 0 && result.Incomplete.Count == 0)
-                    {
-                        return WithCompleteness(Evidence(result.Reason, result.Failed), []);
-                    }
-
+                    aggregateComplete |= result.ParsedFiles > 0 && result.Incomplete.Count == 0;
                     aggregateFailed = Math.Max(aggregateFailed, result.Failed);
                     seenFailures.Clear();
-                    var reason = result.Incomplete.Order(StringComparer.Ordinal).FirstOrDefault() ?? result.Reason;
-                    findings.Add(reason, result.Incomplete);
+                    if (result.Failed == 0 || result.Incomplete.Count != 0)
+                    {
+                        var reason = result.Incomplete.Order(StringComparer.Ordinal).FirstOrDefault() ?? result.Reason;
+                        findings.Add(reason, result.Incomplete);
+                    }
                     continue;
                 }
 
@@ -169,6 +169,12 @@ internal static partial class GitHubEvidence
                 }
             }
 
+            // A successful aggregate upload can omit an OS whose artifact download
+            // failed; more log failures prove the aggregate was incomplete.
+            if (aggregateComplete && failed > aggregateFailed)
+            {
+                findings.Add("missing_artifact");
+            }
             failed = Math.Max(failed, aggregateFailed);
             return WithCompleteness(Evidence(failed > 0 ? "structured_failed_test" : findings.Best!, failed), findings.Incomplete);
         }

@@ -103,25 +103,86 @@ public class GitHubEvidenceTests
     }
 
     [Fact]
-    public async Task AuthoritativeAggregateDeduplicatesEquivalentNamespacedReportsAndSkipsLogs()
+    public async Task AggregateAndLogsDeduplicateWithinEachTierWithoutDoubleCounting()
     {
         var zip = Archive(
             ("results.trx", $"""<TestRun xmlns="urn:trx"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
             ("copy.xml", $"""<t:TestRun xmlns:t="urn:trx"><t:UnitTestResult outcome="Failed" startTime="{At}"></t:UnitTestResult></t:TestRun>"""));
         var logs = Artifact(1, "logs-linux");
         var aggregate = Artifact(2, "all-testresults");
+        var downloaded = new List<long>();
 
         var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
             (_, _) => Task.FromResult(new JsonArray(logs, aggregate)), async (id, path, _, cancellationToken) =>
             {
-                Assert.Equal(2L, id);
+                downloaded.Add(id);
                 await File.WriteAllBytesAsync(path, zip, cancellationToken);
                 return zip.LongLength;
             }, TestContext.Current.CancellationToken));
 
+        Assert.Equal([2L, 1L], downloaded);
         Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
         Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
         Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task PartialAggregateDoesNotHideMoreFailuresInLogs()
+    {
+        var aggregate = Archive(("report.trx", $"""<TestRun id="aggregate"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var log = Archive(("report.trx", $"""<TestRun id="logs"><UnitTestResult outcome="Failed" startTime="{At}"/><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-linux"))),
+            async (id, path, _, token) =>
+            {
+                var archive = id == 1 ? aggregate : log;
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, result["failed_test_cases"]!.GetValue<int>());
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("missing_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task LaterCompleteAggregateDoesNotDiscardEarlierIncompleteEvidence()
+    {
+        var failed = string.Concat(Enumerable.Range(0, 3).Select(i =>
+            $"""<UnitTestResult testName="{i}" outcome="Failed" startTime="{At}"/>"""));
+        var incomplete = Archive(("good.trx", $"<TestRun>{failed}</TestRun>"), ("bad.trx", "<TestRun>"));
+        var complete = Archive(("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "all-testresults"))),
+            async (id, path, _, token) =>
+            {
+                var archive = id == 1 ? incomplete : complete;
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(3, result["failed_test_cases"]!.GetValue<int>());
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("malformed_result", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("expired_artifact")]
+    [InlineData("artifact_outside_attempt")]
+    [InlineData("unverifiable_provenance")]
+    [InlineData("missing_attempt_window")]
+    public void RetriesIncompleteReasonsAlongsideVerifiedFailuresWithinRetryWindow(string reason)
+    {
+        var evidence = new JsonObject
+        {
+            ["reason"] = "structured_failed_test",
+            ["incomplete_reasons"] = new JsonArray(reason),
+        };
+        var now = DateTimeOffset.Parse(Now);
+
+        Assert.True(GitHubEvidence.NeedsRetry(evidence, 1, now.AddHours(-1), now));
+        Assert.False(GitHubEvidence.NeedsRetry(evidence, 3, now.AddHours(-1), now));
+        Assert.False(GitHubEvidence.NeedsRetry(evidence, 1, now.AddHours(-25), now));
     }
 
     [Fact]
@@ -162,6 +223,36 @@ public class GitHubEvidenceTests
 
         Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
         Assert.Equal("expired_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task RetriesUnavailableArtifactEvenWhenAnotherArchiveHasVerifiedFailures()
+    {
+        var artifacts = new JsonArray(Artifact(1, "logs-first"), Artifact(2, "logs-second"));
+        var unavailable = true;
+        var token = TestContext.Current.CancellationToken;
+        var first = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(artifacts), Download, token));
+        Assert.Equal(1, first["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("expired_artifact", Assert.Single(first["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+
+        unavailable = false;
+        var retry = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), first, Now,
+            (_, _) => Task.FromResult(artifacts), Download, token));
+        Assert.Equal(2, retry["failed_test_cases"]!.GetValue<int>());
+        Assert.Empty(retry["incomplete_reasons"]!.AsArray());
+        Assert.Equal(2, retry["retry_count"]!.GetValue<long>());
+
+        async Task<long> Download(long id, string path, long maximum, CancellationToken cancellationToken)
+        {
+            if (id == 1 && unavailable)
+            {
+                throw new GitHubApiException("gone", HttpStatusCode.NotFound);
+            }
+            var archive = Archive(("report.trx", $"""<TestRun id="{id}"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+            await File.WriteAllBytesAsync(path, archive, cancellationToken);
+            return archive.LongLength;
+        }
     }
 
     [Theory]

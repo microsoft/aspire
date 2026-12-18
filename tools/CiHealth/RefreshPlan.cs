@@ -70,6 +70,16 @@ internal sealed class RefreshPlan
             if (priorFull is null || today.DayNumber - priorFull.Value.DayNumber >= RecheckIntervalDays)
             {
                 fresh.UnionWith(recheck);
+                if (priorFull is { } previousReconciliation)
+                {
+                    // A rerun can update an otherwise completed, uncounted run after its
+                    // creation date leaves the current window. Revisit dates that were
+                    // still rerunnable at the previous reconciliation.
+                    var currentWindowStart = today.AddDays(-RecheckDays);
+                    var previousRerunHorizonStart = previousReconciliation.AddDays(-RecheckDays);
+                    fresh.UnionWith(_retained.Where(day =>
+                        day >= previousRerunHorizonStart && day < currentWindowStart));
+                }
             }
             var observations = coverage?["date_observed_at"];
             var days = _retained.Where(day => fresh.Contains(day) || !CoversWholeDay(observations, day)).ToHashSet();
