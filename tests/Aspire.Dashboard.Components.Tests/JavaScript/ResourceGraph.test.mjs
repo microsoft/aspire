@@ -73,6 +73,13 @@ function zoomTransform(x, y, k) {
 // layout is the arrangement the graph starts with. The returned graph's animation controls its animation frames: they
 // only run when advance(milliseconds) moves the clock on, and reducedMotion turns the animations off.
 function createGraph(environment = null, enableTagSelection = true, layout = undefined) {
+    const { ResourceGraph, animation } = loadGraphModule(environment);
+    const graph = new ResourceGraph({ invokeMethodAsync: async () => {} }, null, enableTagSelection, layout);
+    graph.animation = animation;
+    return graph;
+}
+
+function loadGraphModule(environment) {
     const animation = {
         now: 0,
         frames: [],
@@ -121,11 +128,14 @@ function createGraph(environment = null, enableTagSelection = true, layout = und
     // The browser module imports D3 for its global side effect, imports the graph game, the layout and the flow and exports interop
     // entry points. Supply only the D3 construction API here; the actual selection/highlight and sizing logic runs unchanged.
     let nextFrame = 1;
-    const ResourceGraph = runInNewContext(
+    const graphModule = runInNewContext(
         layoutSource.replace(/^export /gm, "") + "\n" +
             flowSource.replace(/^export /gm, "") + "\n" +
-            source.replace(/^import\s*(\{[^}]*\}\s*from\s*)?['"][^'"]+['"];?\r?$/gm, "").replace(/^export /gm, "") + "\nResourceGraph;",
+            source.replace(/^import\s*(\{[^}]*\}\s*from\s*)?['"][^'"]+['"];?\r?$/gm, "").replace(/^export /gm, "") +
+            "\n({ ResourceGraph, initializeResourcesGraph, disposeResourcesGraph });",
         {
+            ResizeObserver: environment?.ResizeObserver,
+            MutationObserver: environment?.MutationObserver,
             document: { fonts: { status: "loaded" } },
             window: { matchMedia: () => ({ matches: animation.reducedMotion }) },
             performance: { now: () => animation.now },
@@ -165,9 +175,7 @@ function createGraph(environment = null, enableTagSelection = true, layout = und
                 forceCenter: () => behavior,
             },
         });
-    const graph = new ResourceGraph({ invokeMethodAsync: async () => {} }, null, enableTagSelection, layout);
-    graph.animation = animation;
-    return graph;
+    return { ...graphModule, animation };
 }
 
 test("selection updates are safe before resources arrive and highlight them afterward", () => {
@@ -1260,6 +1268,33 @@ test("disposing a graph stops its simulation and layout animation and disconnect
     assert.equal(stops, 1);
     assert.deepEqual(disconnected, ["first", "second"]);
     assert.equal(graph.observers.length, 0);
+});
+
+test("replacing a graph disconnects its observers and late disposal leaves the replacement observing", () => {
+    const active = new Set();
+    class Observer {
+        observe() { active.add(this); }
+        disconnect() { active.delete(this); }
+    }
+    const { initializeResourcesGraph, disposeResourcesGraph } = loadGraphModule({
+        viewport: { clientWidth: 0, clientHeight: 0, querySelector: () => ({}) },
+        calls: [],
+        ResizeObserver: Observer,
+        MutationObserver: Observer
+    });
+
+    initializeResourcesGraph(null, "overview", null, false, "hierarchical");
+    const previous = [...active];
+    assert.ok(previous.length > 0);
+
+    initializeResourcesGraph(null, "dialog", null, false, "hierarchical");
+    assert.ok(previous.every(observer => !active.has(observer)));
+    assert.equal(active.size, previous.length);
+
+    disposeResourcesGraph("overview");
+    assert.equal(active.size, previous.length);
+    disposeResourcesGraph("dialog");
+    assert.equal(active.size, 0);
 });
 
 test("choosing a layout before the resources arrive arranges them that way without moving them", () => {

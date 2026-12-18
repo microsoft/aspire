@@ -71,6 +71,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private IReadOnlyList<string>? _scopedResourceNames;
     private bool _showHiddenGraphResources;
     private List<ResourceKey>? _scopedTelemetryKeys;
+    private readonly string _graphRegistrationId = Guid.NewGuid().ToString("N");
     private DotNetObjectReference<ApplicationSummaryInterop>? _resourcesInteropReference;
     private IJSObjectReference? _jsModule;
     private bool _graphInitializing;
@@ -291,7 +292,14 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         _graphInitializing = true;
         try
         {
-            _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+            if (_isDisposing)
+            {
+                await JSInteropHelpers.SafeDisposeAsync(module);
+                return;
+            }
+
+            _jsModule = module;
             _resourcesInteropReference = DotNetObjectReference.Create(new ApplicationSummaryInterop(this));
 
             var graphIcons = new GraphIconsDto(
@@ -305,7 +313,12 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                 ResourceGraphMapper.GetGameStrings(Loc));
 
             _graphLayout = ViewPreferences.GraphLayout;
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null, GetGraphLayoutName(_graphLayout));
+            await module.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, _graphRegistrationId, graphIcons, ResourceLayout is not null, GetGraphLayoutName(_graphLayout));
+            if (_isDisposing)
+            {
+                return;
+            }
+
             _graphInitialized = true;
             await UpdateResourceGraphResourcesAsync();
             UpdateFlowRefresh();
@@ -1265,10 +1278,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);
         await TaskHelpers.WaitIgnoreCancelAsync(_activityRefreshTask);
         _resourcesInteropReference?.Dispose();
-        if (_jsModule is not null)
-        {
-            await _jsModule.DisposeAsync().AsTask().ConfigureAwait(false);
-        }
+        await JSInteropHelpers.DisposeResourceGraphAsync(_jsModule, _graphRegistrationId);
+        _jsModule = null;
         _cts.Dispose();
     }
 

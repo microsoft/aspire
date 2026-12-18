@@ -68,34 +68,38 @@ const minimumHierarchicalFitScale = 0.45;
 
 // layout is the arrangement to start with: 'hierarchical' for layers that follow the references, anything else for the
 // force-directed arrangement.
-export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTagSelection, layout) {
-    resourceGraph = new ResourceGraph(resourcesInterop, graphIcons, enableTagSelection, layout);
-    resourceGraph.resize();
-    resourceGraph.watchFlowDetails();
+export function initializeResourcesGraph(resourcesInterop, registrationId, graphIcons, enableTagSelection, layout) {
+    resourceGraph?.dispose();
+    const graph = new ResourceGraph(resourcesInterop, graphIcons, enableTagSelection, layout);
+    graph.registrationId = registrationId;
+    resourceGraph = graph;
+    graph.resize();
+    graph.watchFlowDetails();
     // Pages that don't offer the Aspire Outage game (the previous dashboard experience) pass no game strings. Don't
     // attach it there: besides the Play button, it would also take the O key from the dashboard's global shortcuts.
     if (graphIcons?.game) {
-        attachResourceGraphGame(resourceGraph, graphIcons.game);
+        attachResourceGraphGame(graph, graphIcons.game);
     }
 
     const observer = new ResizeObserver(function () {
-        resourceGraph.resize();
+        if (resourceGraph === graph) {
+            graph.resize();
+        }
     });
 
     // Observe the element the graph is drawn in rather than the page layout around it. Its size also changes when
     // the surrounding chrome changes (for example the previous experience's tab header wrapping) and when the graph is
     // shown or hidden.
-    const viewport = resourceGraph.getViewportElement();
+    const viewport = graph.getViewportElement();
     if (viewport) {
         observer.observe(viewport);
     }
-    resourceGraph.observers.push(observer);
+    graph.observers.push(observer);
 }
 
-// Releases a graph that is leaving the page. A page keeps its graph for as long as it is open, but a dialog shows a graph
-// for a moment. The simulation would keep running and the observers would keep the removed graph alive.
-export function disposeResourcesGraph() {
-    if (resourceGraph) {
+// Navigation can initialize the next graph before the previous owner's asynchronous teardown reaches the browser.
+export function disposeResourcesGraph(registrationId) {
+    if (resourceGraph && resourceGraph.registrationId === registrationId) {
         resourceGraph.dispose();
         resourceGraph = null;
     }

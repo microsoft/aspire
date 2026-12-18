@@ -40,7 +40,7 @@ public class TraceGraphDialogTests : DashboardTestContext
 
         // The graph is for looking at a trace: it has layers that follow the calls, and no tags, game or icon menu.
         var initialize = Assert.Single(module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph");
-        Assert.Equal([null, false, "hierarchical"], initialize.Arguments.Skip(1));
+        Assert.Equal([null, false, "hierarchical"], initialize.Arguments.Skip(2));
         var resources = Assert.IsAssignableFrom<IReadOnlyList<ResourceDto>>(Assert.Single(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0]);
         // The app host has these as resources, so they are drawn the same as on the resource graph.
         Assert.Equal(["frontend-TestId", "api-TestId"], resources.Select(resource => resource.Name));
@@ -105,7 +105,9 @@ public class TraceGraphDialogTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
 
         // The graph script is shared by the page, so it only stops what this dialog started when it is told to.
-        Assert.Single(module.Invocations, invocation => invocation.Identifier == "disposeResourcesGraph");
+        var initialize = Assert.Single(module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph");
+        var dispose = Assert.Single(module.Invocations, invocation => invocation.Identifier == "disposeResourcesGraph");
+        Assert.Equal(Assert.IsType<string>(initialize.Arguments[1]), Assert.Single(dispose.Arguments));
     }
 
     [Fact]

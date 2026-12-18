@@ -121,6 +121,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private GridColumnManager _manager = null!;
     private int _maxHighlightedCount;
     private readonly List<MenuButtonItem> _resourcesMenuItems = new();
+    private readonly string _graphRegistrationId = Guid.NewGuid().ToString("N");
     private DotNetObjectReference<ResourcesInterop>? _resourcesInteropReference;
     private IJSObjectReference? _jsModule;
     private bool _graphInitializing;
@@ -378,8 +379,14 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 _graphInitializing = true;
                 try
                 {
-                    _jsModule = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+                    var module = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
+                    if (_isDisposing)
+                    {
+                        await JSInteropHelpers.SafeDisposeAsync(module);
+                        return;
+                    }
 
+                    _jsModule = module;
                     _resourcesInteropReference = DotNetObjectReference.Create(new ResourcesInterop(this));
 
                     // Static icons used by the graph that aren't tied to a specific resource. Converted to raw
@@ -395,7 +402,12 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                         // The Aspire Outage game is only offered by the new dashboard's overview graph.
                         Game: null);
 
-                    await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, false);
+                    await module.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, _graphRegistrationId, graphIcons, false);
+                    if (_isDisposing)
+                    {
+                        return;
+                    }
+
                     _graphInitialized = true;
                     await UpdateResourceGraphResourcesAsync();
                     await UpdateResourceGraphSelectedAsync();
@@ -1057,7 +1069,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         _cts.Cancel();
         _logsSubscription?.Dispose();
         TelemetryContext.Dispose();
-        await JSInteropHelpers.SafeDisposeAsync(_jsModule);
+        await JSInteropHelpers.DisposeResourceGraphAsync(_jsModule, _graphRegistrationId);
+        _jsModule = null;
 
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);
     }

@@ -1000,12 +1000,15 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task GraphFlow_DisposalStopsPeriodicRefresh()
+    public async Task GraphFlow_DisposalReleasesGraphAndStopsPeriodicRefresh()
     {
         var context = await RenderGraphFlowAsync();
         await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
 
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
+        var initialize = Assert.Single(context.Module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph");
+        var dispose = Assert.Single(context.Module.Invocations, invocation => invocation.Identifier == "disposeResourcesGraph");
+        Assert.Equal(Assert.IsType<string>(initialize.Arguments[1]), Assert.Single(dispose.Arguments));
         var requestCount = context.Requests.Count;
         context.Timers.Advance(TimeSpan.FromSeconds(30));
 

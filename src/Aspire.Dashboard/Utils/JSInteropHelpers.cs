@@ -7,6 +7,27 @@ namespace Aspire.Dashboard.Utils;
 
 internal static class JSInteropHelpers
 {
+    public static async Task DisposeResourceGraphAsync(IJSObjectReference? module, string registrationId)
+    {
+        if (module is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.InvokeVoidAsync("disposeResourcesGraph", registrationId).ConfigureAwait(false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit disconnected before the graph could release its browser observers.
+        }
+        finally
+        {
+            await SafeDisposeAsync(module).ConfigureAwait(false);
+        }
+    }
+
     public static async Task SafeDisposeAsync(IJSObjectReference? jsObjectReference)
     {
         if (jsObjectReference is not null)

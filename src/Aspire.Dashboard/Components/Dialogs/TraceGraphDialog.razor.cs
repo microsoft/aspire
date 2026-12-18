@@ -6,6 +6,7 @@ using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
@@ -19,6 +20,7 @@ public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
 {
     private readonly CancellationTokenSource _cts = new();
     private readonly object _graphLifecycleLock = new();
+    private readonly string _graphRegistrationId = Guid.NewGuid().ToString("N");
 
     private IJSObjectReference? _jsModule;
     private DotNetObjectReference<TraceGraphDialogInterop>? _interopReference;
@@ -120,7 +122,7 @@ public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
             var module = await JS.InvokeAsync<IJSObjectReference>("import", $"/{Assets["js/app-resourcegraph.js"]}");
             if (_isDisposing)
             {
-                await module.DisposeAsync().ConfigureAwait(false);
+                await JSInteropHelpers.SafeDisposeAsync(module).ConfigureAwait(false);
                 return;
             }
 
@@ -135,7 +137,7 @@ public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
             // The graph is laid out in layers that follow the calls, so that a trace reads from the resource that started
             // it to the ones it reached. It has no menus, tags or game: those are for working with the app host's
             // resources, not for looking at one trace.
-            await module.InvokeVoidAsync("initializeResourcesGraph", _interopReference, null, false, "hierarchical");
+            await module.InvokeVoidAsync("initializeResourcesGraph", _interopReference, _graphRegistrationId, null, false, "hierarchical");
             if (_isDisposing)
             {
                 return;
@@ -184,18 +186,8 @@ public partial class TraceGraphDialog : ComponentBase, IAsyncDisposable
         {
             try
             {
-                if (_jsModule is not null)
-                {
-                    // The graph script is shared by every graph on the page, so the graph of this dialog is released
-                    // explicitly. Otherwise its simulation would keep running after the dialog is gone.
-                    await _jsModule.InvokeVoidAsync("disposeResourcesGraph");
-                    await _jsModule.DisposeAsync().AsTask().ConfigureAwait(false);
-                    _jsModule = null;
-                }
-            }
-            catch (JSDisconnectedException ex)
-            {
-                Logger.LogDebug(ex, "Trace graph disposal stopped because the circuit disconnected.");
+                await JSInteropHelpers.DisposeResourceGraphAsync(_jsModule, _graphRegistrationId).ConfigureAwait(false);
+                _jsModule = null;
             }
             finally
             {
