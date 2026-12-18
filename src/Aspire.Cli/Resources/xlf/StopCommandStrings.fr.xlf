@@ -102,11 +102,6 @@
         <target state="translated">Plusieurs AppHosts sont en cours d’exécution. Utilisez {0} pour spécifier celui à arrêter, ou utilisez {1} pour tous les arrêter.</target>
         <note />
       </trans-unit>
-      <trans-unit id="MultipleAppHostsRunning">
-        <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">Plusieurs AppHosts sont en cours d’exécution. Utilisez --apphost pour spécifier celui à arrêter ou sélectionnez-en un :</target>
-        <note />
-      </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
         <target state="translated">Ressources persistantes pour {0} nettoyées.</target>
@@ -128,9 +123,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
-        <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">Le protocole expérimental « tray » requiert les arguments suivants : --protocol-version 1, --format json, --apphost (avec un chemin de fichier absolu), --pid (valeur positive) et --started-at (valeur positive en millisecondes Unix). Les options --all et --force ne sont pas autorisées.</target>
-        <note />
+        <source>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</source>
+        <target state="new">The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</target>
+        <note>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

@@ -761,7 +761,7 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(result.Errors);
 
         Assert.Equal(CliExitCodes.FailedToFindProject, await result.InvokeAsync().DefaultTimeout());
-        Assert.Equal(InteractionServiceStrings.ProjectOptionDoesntExist, Assert.Single(interaction.DisplayedErrors));
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"), Assert.Single(interaction.DisplayedErrors));
         Assert.Equal(0, git.Calls);
         Assert.Equal(0, git.CheckCalls);
         Assert.Equal(0, Assert.IsType<TestConfigSourceDetector>(provider.GetRequiredService<IInternalMicrosoftDetector>()).Calls);

@@ -290,11 +290,11 @@
       <trans-unit id="InputsMessage">
         <source>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
-To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</source>
-        <target state="translated">Wybierz dzierżawę, subskrypcję, grupę zasobów i lokalizację platformy Azure, które mają być używane do aprowizacji przez platformę Aspire.
+To learn more, see the [Azure provisioning docs]({0}).</source>
+        <target state="new">Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
-Aby dowiedzieć się więcej, zobacz [dokumentację aprowizacji platformy Azure](https://aka.ms/aspire/azure/provisioning).</target>
-        <note>Contains markdown</note>
+To learn more, see the [Azure provisioning docs]({0}).</target>
+        <note>Provisioning settings prompt. {0} is the documentation URL (https://aka.ms/aspire/azure/provisioning). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="InputsPrimaryButtonText">
         <source>Save</source>

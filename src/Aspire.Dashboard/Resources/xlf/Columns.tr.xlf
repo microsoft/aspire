@@ -24,10 +24,10 @@
       </trans-unit>
       <trans-unit id="StateColumnResourceContainerRuntimeUnhealthy">
         <source>Container runtime was found but appears to be unhealthy. Ensure that it is running.
-For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</source>
-        <target state="translated">Kapsayıcı çalışma zamanı bulundu ancak iyi durumda değil gibi görünüyor. Çalışır durumda olduğundan emin olun.
-Daha fazla bilgi için https://aka.ms/aspire/container-runtime-unhealthy sayfasına bakın.</target>
-        <note>Contains a new line</note>
+For more information, see {0}.</source>
+        <target state="new">Container runtime was found but appears to be unhealthy. Ensure that it is running.
+For more information, see {0}.</target>
+        <note>Tooltip for an unhealthy container runtime. Keep the line break. {0} is the troubleshooting URL (https://aka.ms/aspire/container-runtime-unhealthy).</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceExited">
         <source>{0} is no longer running.</source>

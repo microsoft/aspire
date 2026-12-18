@@ -79,7 +79,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Use &quot;aspire &lt;command&gt; --help&quot; for more information about a command..
+        ///   Looks up a localized string similar to Use &quot;{0}&quot; for more information about a command..
         /// </summary>
         internal static string HelpHint {
             get {

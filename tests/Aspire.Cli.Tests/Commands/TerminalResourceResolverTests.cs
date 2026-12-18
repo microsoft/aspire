@@ -229,7 +229,7 @@ public class TerminalResourceResolverTests
 
         Assert.Null(replica);
         Assert.Equal(
-            [string.Format(TerminalCommandStrings.InstanceTerminalUnavailable, "shell-def456")],
+            [string.Format(TerminalCommandStrings.InstanceTerminalUnavailable, "shell-def456", "aspire ps", "aspire describe")],
             interaction.DisplayedErrors);
     }
 
@@ -264,7 +264,7 @@ public class TerminalResourceResolverTests
 
         Assert.Null(replica);
         Assert.Equal(
-            [string.Format(TerminalCommandStrings.InstanceTerminalUnavailable, "shell-def456")],
+            [string.Format(TerminalCommandStrings.InstanceTerminalUnavailable, "shell-def456", "aspire ps", "aspire describe")],
             interaction.DisplayedErrors);
     }
 
@@ -291,7 +291,7 @@ public class TerminalResourceResolverTests
 
         Assert.Null(replica);
         Assert.Equal(
-            [string.Format(TerminalCommandStrings.InstanceTerminalUnavailable, "shell-def456")],
+            [string.Format(TerminalCommandStrings.InstanceTerminalUnavailable, "shell-def456", "aspire ps", "aspire describe")],
             interaction.DisplayedErrors);
     }
 
@@ -321,7 +321,7 @@ public class TerminalResourceResolverTests
 
         Assert.Null(replica);
         Assert.Equal(
-            [string.Format(TerminalCommandStrings.ResourceInstanceRequired, "shell")],
+            [string.Format(TerminalCommandStrings.ResourceInstanceRequired, "shell", "aspire ps", "aspire describe")],
             interaction.DisplayedErrors);
     }
 

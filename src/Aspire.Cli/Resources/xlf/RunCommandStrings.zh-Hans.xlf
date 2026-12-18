@@ -103,9 +103,9 @@
         <note />
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
-        <source>The --format option can only be used together with --detach.</source>
-        <target state="translated">--format 选项只能与 --detach 一起使用。</target>
-        <note />
+        <source>The {0} option can only be used together with {1}.</source>
+        <target state="new">The {0} option can only be used together with {1}.</target>
+        <note>Error when requesting an output format for a non-detached run. {0} and {1} are the fixed options --format and --detach.</note>
       </trans-unit>
       <trans-unit id="Health">
         <source>The health of the resource, eg Healthy</source>
@@ -148,14 +148,14 @@
         <note />
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
-        <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
-        <target state="translated">当 Aspire 通过 Aspire VS Code 扩展启动 AppHost 时，不支持 --no-build 选项。</target>
-        <note />
+        <source>The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</source>
+        <target state="new">The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</target>
+        <note>Error when skipping a build in the VS Code terminal. {0} is the fixed option --no-build. {1} is the command aspire run.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
-        <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
-        <target state="translated">按 [bold]CTRL+C[/] 以停止 AppHost 并退出。</target>
-        <note>[bold] should not be localized</note>
+        <source>Press {0} to stop the AppHost and exit.</source>
+        <target state="new">Press {0} to stop the AppHost and exit.</target>
+        <note>Keyboard instruction displayed while the AppHost is running. {0} is the shortcut (CTRL+C), already styled by the terminal renderer.</note>
       </trans-unit>
       <trans-unit id="ProcessId">
         <source>PID</source>
@@ -207,15 +207,15 @@
         <target state="translated">正在启动仪表板...</target>
         <note />
       </trans-unit>
-      <trans-unit id="StartingDebugSessionInExtension">
-        <source>Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code...</source>
-        <target state="translated">检测到 aspire {0} 在 Aspire 扩展内运行，正在 VS Code 中启动调试会话...</target>
-        <note />
+      <trans-unit id="StartingDebugSessionInExtensionWithCommand">
+        <source>Detected {0} inside the Aspire extension, starting a debug session in VS Code...</source>
+        <target state="new">Detected {0} inside the Aspire extension, starting a debug session in VS Code...</target>
+        <note>VS Code terminal status when starting debugging. {0} is the fixed CLI command (for example, aspire run).</note>
       </trans-unit>
       <trans-unit id="StartingRunSessionInExtension">
-        <source>Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session.</source>
-        <target state="translated">在 Aspire 扩展中检测到 aspire {0}，正在 VS Code 中运行应用。若要启动调试会话，请添加 --start-debug-session。</target>
-        <note />
+        <source>Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</source>
+        <target state="new">Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</target>
+        <note>VS Code terminal status when running without debugging. {0} is the fixed CLI command (for example, aspire run). {1} is the fixed debug option --start-debug-session.</note>
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>

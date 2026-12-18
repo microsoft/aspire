@@ -197,11 +197,6 @@
         <target state="translated">Omitir</target>
         <note />
       </trans-unit>
-      <trans-unit id="SourceOverrideNotPersistedWarning">
-        <source>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</source>
-        <target state="translated">[yellow]: el origen se usó solo para la restauración de scaffolding inicial y no se conserva. Posteriormente, los comandos "aspire restore" y "aspire add" utilizarán las fuentes de los canales configuradas para este proyecto.[/]</target>
-        <note>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language.</note>
-      </trans-unit>
       <trans-unit id="TemplateInstallationFailed">
         <source>The template installation failed with exit code {0}.</source>
         <target state="translated">Error en la instalación de la plantilla con el código de salida {0}.</target>
@@ -298,14 +293,14 @@
         <note />
       </trans-unit>
       <trans-unit id="RunAspireRun">
-        <source>Run 'aspire run' to start your AppHost.</source>
-        <target state="translated">Ejecute "aspire run" para iniciar el AppHost.</target>
-        <note />
+        <source>Run '{0}' to start your AppHost.</source>
+        <target state="new">Run '{0}' to start your AppHost.</target>
+        <note>Next step shown after scaffolding an AppHost in the current directory. {0} is the command to start it (aspire run).</note>
       </trans-unit>
       <trans-unit id="RunCdThenAspireRun">
-        <source>Run 'cd "{0}"' and then 'aspire run' to start your AppHost.</source>
-        <target state="translated">Ejecute "cd "{0}"" y a continuación, "aspire run" para iniciar el AppHost.</target>
-        <note>{0} is the relative path to the project directory</note>
+        <source>Run '{0}' and then '{1}' to start your AppHost.</source>
+        <target state="new">Run '{0}' and then '{1}' to start your AppHost.</target>
+        <note>Next steps shown after scaffolding an AppHost in a different directory. {0} changes to the project directory (for example, cd "My App"); {1} starts it (aspire run).</note>
       </trans-unit>
     </body>
   </file>

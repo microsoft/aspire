@@ -48,9 +48,9 @@
         <note />
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
-        <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="translated">应为一个源对象，包含绝对 "path"，或包含 "repository" 及可选的 "ref"/"path"。使用 "aspire template source add" 配置源。</target>
-        <note />
+        <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
+        <target state="new">Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</target>
+        <note>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
@@ -113,9 +113,9 @@
         <note />
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
-        <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="translated">在非交互模式下运行时，必须指定模板。使用 'aspire new &lt;template&gt;'。</target>
-        <note />
+        <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
+        <target state="new">A template must be specified when running in non-interactive mode. Use '{0}'.</target>
+        <note>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
@@ -247,10 +247,10 @@
         <target state="translated">已存在使用此名称的模板源。请先将其移除，再添加替换项。</target>
         <note />
       </trans-unit>
-      <trans-unit id="TemplateSourceCannotExtendString">
-        <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="translated">此源是字符串。在设置对象字段之前，请使用 "aspire config delete {0} --global" 将其删除。</target>
-        <note />
+      <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
+        <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
+        <target state="new">This source is a string. Delete it with '{0}' before setting object fields.</target>
+        <note>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
@@ -278,9 +278,9 @@
         <note />
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
-        <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="translated">模板源需要 aspire.config.json。运行 "aspire config info" 迁移旧版全局配置，然后重试。</target>
-        <note />
+        <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
+        <target state="new">Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</target>
+        <note>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>

@@ -116,7 +116,7 @@ public class GuestAppHostProjectTests : IDisposable
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             project.BuildAndGenerateSdkAsync(root, updateDependencies: false, cancellationToken: TestContext.Current.CancellationToken));
 
-        Assert.Equal(ErrorStrings.HostingIntegrationsFeatureNotEnabled, exception.Message);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"), exception.Message);
     }
 
     [Fact]

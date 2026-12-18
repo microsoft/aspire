@@ -502,7 +502,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option specified a project that does not exist..
+        ///   Looks up a localized string similar to The {0} option specified a project that does not exist..
         /// </summary>
         internal static string ProjectOptionDoesntExist {
             get {
@@ -511,7 +511,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option was not specified and multiple AppHost project files were detected..
+        ///   Looks up a localized string similar to The {0} option was not specified and multiple AppHost project files were detected..
         /// </summary>
         internal static string ProjectOptionNotSpecifiedMultipleAppHostsFound {
             get {
@@ -520,7 +520,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option was not specified and no AppHost project files were detected..
+        ///   Looks up a localized string similar to The {0} option was not specified and no AppHost project files were detected..
         /// </summary>
         internal static string ProjectOptionNotSpecifiedNoAppHostsFound {
             get {
@@ -529,7 +529,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option specified a directory that contains multiple AppHost project files..
+        ///   Looks up a localized string similar to The {0} option specified a directory that contains multiple AppHost project files..
         /// </summary>
         internal static string ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts {
             get {
@@ -538,7 +538,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --apphost option specified a directory that does not contain any AppHost project files..
+        ///   Looks up a localized string similar to The {0} option specified a directory that does not contain any AppHost project files..
         /// </summary>
         internal static string ProjectOptionSpecifiedDirectoryContainsNoAppHosts {
             get {

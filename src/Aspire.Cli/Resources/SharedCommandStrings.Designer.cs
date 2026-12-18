@@ -79,7 +79,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to No AppHost is currently running for &apos;{0}&apos;. Use &apos;aspire run&apos; to start it first..
+        ///   Looks up a localized string similar to No AppHost is currently running for &apos;{0}&apos;. Use &apos;{1}&apos; to start it first..
         /// </summary>
         internal static string AppHostNotRunningAtPath {
             get {
@@ -304,7 +304,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The {0} command requires --yes when the --non-interactive option is specified..
+        ///   Looks up a localized string similar to The {0} command requires {1} when the {2} option is specified..
         /// </summary>
         internal static string NonInteractiveRequiresYesFormat {
             get {

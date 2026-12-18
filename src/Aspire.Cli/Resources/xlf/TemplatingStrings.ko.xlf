@@ -197,11 +197,6 @@
         <target state="translated">건너뛰기</target>
         <note />
       </trans-unit>
-      <trans-unit id="SourceOverrideNotPersistedWarning">
-        <source>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</source>
-        <target state="translated">[yellow]--source는 초기 스캐폴드 복원에만 사용되었으며 유지되지 않습니다. 이후 'aspire restore' / 'aspire add'에서는 이 프로젝트에 대해 구성된 채널 피드를 사용합니다.[/]</target>
-        <note>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language.</note>
-      </trans-unit>
       <trans-unit id="TemplateInstallationFailed">
         <source>The template installation failed with exit code {0}.</source>
         <target state="translated">종료 코드 {0}(으)로 인해 템플릿 설치에 실패했습니다.</target>
@@ -298,14 +293,14 @@
         <note />
       </trans-unit>
       <trans-unit id="RunAspireRun">
-        <source>Run 'aspire run' to start your AppHost.</source>
-        <target state="translated">AppHost를 시작하려면 'aspire run'을 실행하세요.</target>
-        <note />
+        <source>Run '{0}' to start your AppHost.</source>
+        <target state="new">Run '{0}' to start your AppHost.</target>
+        <note>Next step shown after scaffolding an AppHost in the current directory. {0} is the command to start it (aspire run).</note>
       </trans-unit>
       <trans-unit id="RunCdThenAspireRun">
-        <source>Run 'cd "{0}"' and then 'aspire run' to start your AppHost.</source>
-        <target state="translated">AppHost를 시작하려면 'cd "{0}"'을(를) 실행한 다음 'aspire run'을 실행하세요.</target>
-        <note>{0} is the relative path to the project directory</note>
+        <source>Run '{0}' and then '{1}' to start your AppHost.</source>
+        <target state="new">Run '{0}' and then '{1}' to start your AppHost.</target>
+        <note>Next steps shown after scaffolding an AppHost in a different directory. {0} changes to the project directory (for example, cd "My App"); {1} starts it (aspire run).</note>
       </trans-unit>
     </body>
   </file>

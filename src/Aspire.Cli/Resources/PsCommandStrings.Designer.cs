@@ -70,7 +70,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with --output snapshot..
+        ///   Looks up a localized string similar to Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with {0}..
         /// </summary>
         internal static string FollowOptionDescription {
             get {
@@ -79,7 +79,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The --follow option only supports JSON output. Use --format json..
+        ///   Looks up a localized string similar to The {0} option only supports JSON output. Use {1}..
         /// </summary>
         internal static string FollowRequiresJson {
             get {
@@ -133,7 +133,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The --output option must be default or snapshot..
+        ///   Looks up a localized string similar to The {0} option must be {1} or {2}..
         /// </summary>
         internal static string InvalidOutputMode {
             get {
@@ -151,7 +151,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Output mode: default preserves the standard AppHost output; snapshot emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires --follow --format json..
+        ///   Looks up a localized string similar to Output mode: {0} preserves the standard AppHost output; {1} emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires {2}..
         /// </summary>
         internal static string OutputOptionDescription {
             get {
@@ -160,7 +160,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The --output snapshot option requires --follow --format json..
+        ///   Looks up a localized string similar to The {0} option requires {1}..
         /// </summary>
         internal static string SnapshotRequiresFollowJson {
             get {

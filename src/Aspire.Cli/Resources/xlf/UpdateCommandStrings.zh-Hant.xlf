@@ -47,11 +47,6 @@
         <target state="translated">正在套用更新...</target>
         <note />
       </trans-unit>
-      <trans-unit id="CentralPackageManagementNotSupported">
-        <source>Central package management is currently not supported by 'aspire update'.</source>
-        <target state="translated">中央套件管理目前不受 'aspire update' 支援。</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ChannelFeedAlreadyConfiguredFormat">
         <source>Cannot modify '{0}' because channel source '{1}' is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead.</source>
         <target state="translated">無法修改 '{0}'，因為通道來源 '{1}' 已停用，或是來源或其套件對應繼承或由使用者擁有。改為手動更新 NuGet 設定。</target>

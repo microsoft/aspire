@@ -8,14 +8,14 @@
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
-        <source>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with --output snapshot.</source>
-        <target state="translated">Continuare l'esecuzione e creare aggiornamenti man mano che cambiano gli AppHost in esecuzione. Per impostazione predefinita, l'output JSON usa record AppHost modificati, delimitati da caratteri di nuova riga, oppure snapshot completi con --output snapshot.</target>
-        <note />
+        <source>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with {0}.</source>
+        <target state="new">Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with {0}.</target>
+        <note>Help text for the process watch option. {0} is the fixed option and value, for example --output snapshot.</note>
       </trans-unit>
       <trans-unit id="FollowRequiresJson">
-        <source>The --follow option only supports JSON output. Use --format json.</source>
-        <target state="translated">L'opzione --follow supporta solo l'output JSON. Usare --format json.</target>
-        <note />
+        <source>The {0} option only supports JSON output. Use {1}.</source>
+        <target state="new">The {0} option only supports JSON output. Use {1}.</target>
+        <note>Error when watching processes without JSON output. {0} is the fixed option --follow. {1} is the fixed syntax --format json.</note>
       </trans-unit>
       <trans-unit id="HeaderCliPid">
         <source>CLI PID</source>
@@ -43,9 +43,9 @@
         <note />
       </trans-unit>
       <trans-unit id="InvalidOutputMode">
-        <source>The --output option must be default or snapshot.</source>
-        <target state="translated">L'opzione --output deve essere default o snapshot.</target>
-        <note />
+        <source>The {0} option must be {1} or {2}.</source>
+        <target state="new">The {0} option must be {1} or {2}.</target>
+        <note>Error for an invalid process output mode. {0} is the fixed option --output. {1} and {2} are the fixed values default and snapshot.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
@@ -53,14 +53,14 @@
         <note />
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
-        <source>Output mode: default preserves the standard AppHost output; snapshot emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires --follow --format json.</source>
-        <target state="translated">Modalità di output: per impostazione predefinita viene mantenuto l'output standard di AppHost; snapshot restituisce snapshot completi degli AppHost con lo stato di integrità delle risorse, i segnali heartbeat e gli errori. Snapshot richiede --follow --format json.</target>
-        <note />
+        <source>Output mode: {0} preserves the standard AppHost output; {1} emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires {2}.</source>
+        <target state="new">Output mode: {0} preserves the standard AppHost output; {1} emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires {2}.</target>
+        <note>Help text for the process output option. {0} and {1} are fixed option values, default and snapshot. {2} is fixed option syntax, --follow --format json.</note>
       </trans-unit>
       <trans-unit id="SnapshotRequiresFollowJson">
-        <source>The --output snapshot option requires --follow --format json.</source>
-        <target state="translated">L'opzione --output snapshot richiede --follow --format json.</target>
-        <note />
+        <source>The {0} option requires {1}.</source>
+        <target state="new">The {0} option requires {1}.</target>
+        <note>Error when selecting snapshot output without the required options. {0} is --output snapshot. {1} is --follow --format json. Both are fixed CLI syntax.</note>
       </trans-unit>
       <trans-unit id="UnknownPath">
         <source>Unknown</source>

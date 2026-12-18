@@ -174,6 +174,59 @@ public sealed class TestTriggerMapTests
         Assert.Contains("job:extension-e2e", result.Jobs);
     }
 
+    [Theory]
+    [InlineData("src/Aspire.Cli/Resources/xlf/InteractionServiceStrings.es.xlf", true)]
+    [InlineData("src/Aspire.Hosting.NewIntegration/Resources/xlf/Messages.ja.xlf", true)]
+    [InlineData("extension/loc/xlf/aspire-vscode.pl.xlf", true)]
+    [InlineData("src/Aspire.Cli/Resources/InteractionServiceStrings.Designer.cs", false)]
+    public void XlfHandbacksSelectionCoversTranslationOnlyChanges(string path, bool expected)
+    {
+        var result = SelectWithRealMap(path);
+
+        Assert.False(result.SelectsAll);
+        Assert.Empty(result.UnmatchedFiles);
+        Assert.Equal(expected, result.Jobs.Contains("job:xlf-handbacks"));
+    }
+
+    [Fact]
+    public void XlfHandbacksJobScriptsAreValidatedWhenTheyChange()
+    {
+        var workflow = new YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "tests.yml"))))
+        {
+            workflow.Load(reader);
+        }
+
+        var root = Assert.IsType<YamlMappingNode>(workflow.Documents[0].RootNode);
+        var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
+        var job = Assert.IsType<YamlMappingNode>(jobs.Children[new YamlScalarNode("xlf_handbacks")]);
+        var steps = Assert.IsType<YamlSequenceNode>(job.Children[new YamlScalarNode("steps")]);
+        // Collect every repository script the job runs, for example:
+        //   ./dotnet.sh run eng/scripts/check-xlf-handbacks.cs -- --base ...
+        //   comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh ...)
+        var scripts = steps.Children
+            .OfType<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .SelectMany(step => System.Text.RegularExpressions.Regex.Matches(
+                step.Children[new YamlScalarNode("run")].ToString(),
+                @"(?<![\w./-])(?:eng|tools|\.github)/[\w./-]+\.(?:cs|sh|ps1|py|js|ts)\b"))
+            .Select(match => match.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Contains("eng/scripts/check-xlf-handbacks.cs", scripts);
+        Assert.Contains("job:xlf-handbacks", SelectWithRealMap("eng/scripts/check-xlf-handbacks.cs").Jobs);
+        // The report-only job doesn't rerun for shared helpers such as resolve-comparison-base.sh;
+        // Infrastructure.Tests covers them, so a change to any script the job runs is still tested.
+        Assert.All(scripts, script =>
+        {
+            Assert.True(File.Exists(Path.Combine(RepoRoot.Path, script)), $"{script} does not exist.");
+            var result = SelectWithRealMap(script);
+            Assert.False(result.SelectsAll, $"{script} unexpectedly selected ALL: {result.EscalationReason}");
+            Assert.Contains("Infrastructure.Tests", result.TestProjects);
+        });
+    }
+
     // Repo-relative '/'-separated project paths listed in Aspire.slnx (the Layer 1 graph root).
     private static IReadOnlySet<string> LoadSolutionProjectPaths()
     {

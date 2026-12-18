@@ -106,7 +106,8 @@
     <value>Create apphost.cs in the current directory, skipping .NET solution discovery. Requires C#.</value>
   </data>
   <data name="FileBasedRequiresCSharp" xml:space="preserve">
-    <value>The --file-based option requires C#. Select --language csharp or omit --file-based.</value>
+    <value>The {0} option requires C#. Select {1} or omit {0}.</value>
+    <comment>Error selecting a file-based AppHost for a language other than C#. {0} is the file-based AppHost flag (--file-based). {1} is the option that selects C# (--language csharp).</comment>
   </data>
   <data name="UnknownLanguage" xml:space="preserve">
     <value>Unknown language '{0}'. Supported languages: {1}.</value>

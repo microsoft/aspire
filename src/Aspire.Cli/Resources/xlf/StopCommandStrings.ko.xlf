@@ -102,11 +102,6 @@
         <target state="translated">여러 AppHost가 실행 중입니다. {0}을(를) 사용하여 중지할 항목을 지정하거나 {1}을(를) 사용하여 모두 중지하세요.</target>
         <note />
       </trans-unit>
-      <trans-unit id="MultipleAppHostsRunning">
-        <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">여러 AppHost가 실행 중입니다. --apphost를 사용하여 중지할 항목을 지정하거나 다음을 선택합니다.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
         <target state="translated">{0}에 대한 영구 리소스를 정리했습니다.</target>
@@ -128,9 +123,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
-        <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">실험적 트레이 프로토콜을 사용하려면 절대 파일 경로가 포함된 --protocol-version 1 --format json --apphost와 양수인 --pid 및 Unix 밀리초 단위의 양수인 --started-at이 필요합니다. --all 및 --force는 허용되지 않습니다.</target>
-        <note />
+        <source>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</source>
+        <target state="new">The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</target>
+        <note>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

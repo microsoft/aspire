@@ -238,7 +238,7 @@ public sealed class AppHostSyntaxErrorOutputTests(ITestOutputHelper output)
         ],
         ForbiddenText:
         [
-            InteractionServiceStrings.ProjectOptionDoesntExist,
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"),
             InteractionServiceStrings.UnbuildableAppHostsDetected
         ]);
 

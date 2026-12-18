@@ -457,7 +457,7 @@ internal abstract class BaseCommand : Command
             var yes = result.GetValue(yesOption);
             if (nonInteractive && !yes)
             {
-                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, command.Name));
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, command.Name, "--yes", "--non-interactive"));
             }
         });
     }

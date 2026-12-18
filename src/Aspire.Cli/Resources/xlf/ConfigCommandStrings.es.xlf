@@ -223,9 +223,9 @@
         <note />
       </trans-unit>
       <trans-unit id="SetFeatureHint">
-        <source>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</source>
-        <target state="translated">Use 'aspire config set features.&lt;name&gt; true|false' para activar o desactivar una función.</target>
-        <note />
+        <source>Use '{0}' to enable or disable a feature.</source>
+        <target state="new">Use '{0}' to enable or disable a feature.</target>
+        <note>Hint in the feature flag listing. {0} is the example command to change a feature flag (aspire config set features.&lt;name&gt; true|false).</note>
       </trans-unit>
     </body>
   </file>

@@ -36,7 +36,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(EnvironmentCheckStatus.Warning, result.Status);
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath, "mcp start", "agent mcp"),
             result.Fix);
         Assert.Equal(original, await File.ReadAllTextAsync(path));
     }
@@ -96,7 +96,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, ".mcp.json"),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, ".mcp.json", "mcp start", "agent mcp"),
             result.Fix);
     }
 
@@ -127,7 +127,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath, "mcp start", "agent mcp"),
             result.Fix);
         Assert.Equal(original, await File.ReadAllTextAsync(path));
     }
@@ -151,7 +151,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         Assert.False(repair.Repaired);
         Assert.Equal(higherPath, repair.Path);
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc"),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc", "mcp start", "agent mcp"),
             result.Fix);
         Assert.Equal(original, await File.ReadAllTextAsync(path));
         Assert.Equal(higherConfig, await File.ReadAllTextAsync(higherPath));
@@ -174,7 +174,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc"),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc", "mcp start", "agent mcp"),
             result.Fix);
         if (repairable)
         {
@@ -216,7 +216,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var repair = await context.ConfigureMcpAsync(context.OpenCode, AgentConfigurationScope.Project);
 
         Assert.Equal(repairsNativeServer, repair.Repaired);
-        var manualFix = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc");
+        var manualFix = string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc", "mcp start", "agent mcp");
         Assert.Equal(manualFix, result.Fix);
         Assert.Equal(manualFix, Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken)).Fix);
     }
@@ -258,7 +258,7 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath, "mcp start", "agent mcp"),
             result.Fix);
     }
 

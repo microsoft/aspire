@@ -241,7 +241,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The --format option can only be used together with --detach..
+        ///   Looks up a localized string similar to The {0} option can only be used together with {1}..
         /// </summary>
         internal static string FormatRequiresDetach {
             get {
@@ -322,7 +322,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension..
+        ///   Looks up a localized string similar to The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension..
         /// </summary>
         internal static string NoBuildNotSupportedInExtensionTerminal {
             get {
@@ -331,7 +331,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Press [bold]CTRL+C[/] to stop the AppHost and exit..
+        ///   Looks up a localized string similar to Press {0} to stop the AppHost and exit..
         /// </summary>
         internal static string PressCtrlCToStopAppHost {
             get {
@@ -430,16 +430,16 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code....
+        ///   Looks up a localized string similar to Detected {0} inside the Aspire extension, starting a debug session in VS Code....
         /// </summary>
-        internal static string StartingDebugSessionInExtension {
+        internal static string StartingDebugSessionInExtensionWithCommand {
             get {
-                return ResourceManager.GetString("StartingDebugSessionInExtension", resourceCulture);
+                return ResourceManager.GetString("StartingDebugSessionInExtensionWithCommand", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session..
+        ///   Looks up a localized string similar to Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}..
         /// </summary>
         internal static string StartingRunSessionInExtension {
             get {

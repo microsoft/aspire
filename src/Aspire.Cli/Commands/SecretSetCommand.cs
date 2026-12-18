@@ -20,7 +20,7 @@ internal sealed class SecretSetCommand : BaseCommand
 
     private static readonly Argument<string> s_valueArgument = new("value")
     {
-        Description = SecretCommandStrings.ValueArgumentDescription,
+        Description = string.Format(CultureInfo.CurrentCulture, SecretCommandStrings.ValueArgumentDescription, "--envvar"),
         Arity = ArgumentArity.ZeroOrOne
     };
 
@@ -56,16 +56,16 @@ internal sealed class SecretSetCommand : BaseCommand
             var hasEnvvarSource = result.GetResult(s_envvarSourceOption) is { Implicit: false };
             if (hasValue && hasEnvvarSource)
             {
-                result.AddError(SecretCommandStrings.ConflictingValueSources);
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SecretCommandStrings.ConflictingValueSources, "--envvar"));
             }
             else if (!hasValue && !hasEnvvarSource && result.GetValue(RootCommand.NonInteractiveOption))
             {
-                result.AddError(SecretCommandStrings.ValueSourceRequired);
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SecretCommandStrings.ValueSourceRequired, "--envvar <variable-name>"));
             }
             else if (hasEnvvarSource && result.GetResult(s_envvarSourceOption)?.Tokens.Count > 0
                 && string.IsNullOrWhiteSpace(result.GetValue(s_envvarSourceOption)))
             {
-                result.AddError(SecretCommandStrings.EnvvarSourceNameRequired);
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SecretCommandStrings.EnvvarSourceNameRequired, "--envvar"));
             }
         });
     }

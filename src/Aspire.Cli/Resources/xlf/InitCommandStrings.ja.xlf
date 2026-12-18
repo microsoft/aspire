@@ -83,9 +83,9 @@
         <note />
       </trans-unit>
       <trans-unit id="FileBasedRequiresCSharp">
-        <source>The --file-based option requires C#. Select --language csharp or omit --file-based.</source>
-        <target state="translated">--file-based オプションには C# が必要です。--language csharp を選択するか、--file-based を省略してください。</target>
-        <note />
+        <source>The {0} option requires C#. Select {1} or omit {0}.</source>
+        <target state="new">The {0} option requires C#. Select {1} or omit {0}.</target>
+        <note>Error selecting a file-based AppHost for a language other than C#. {0} is the file-based AppHost flag (--file-based). {1} is the option that selects C# (--language csharp).</note>
       </trans-unit>
       <trans-unit id="FixOrRemoveConfigAndRerun">
         <source>Fix or remove {0} and re-run `aspire init`.</source>

@@ -166,8 +166,8 @@
     <value>Endpoints</value>
   </data>
   <data name="PressCtrlCToStopAppHost" xml:space="preserve">
-    <value>Press [bold]CTRL+C[/] to stop the AppHost and exit.</value>
-    <comment>[bold] should not be localized</comment>
+    <value>Press {0} to stop the AppHost and exit.</value>
+    <comment>Keyboard instruction displayed while the AppHost is running. {0} is the shortcut (CTRL+C), already styled by the terminal renderer.</comment>
   </data>
   <data name="ProjectCouldNotBeRun" xml:space="preserve">
     <value>The project could not be run. See logs at {0}</value>
@@ -187,11 +187,13 @@
   <data name="AppHost" xml:space="preserve">
     <value>AppHost</value>
   </data>
-  <data name="StartingDebugSessionInExtension" xml:space="preserve">
-    <value>Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code...</value>
+  <data name="StartingDebugSessionInExtensionWithCommand" xml:space="preserve">
+    <value>Detected {0} inside the Aspire extension, starting a debug session in VS Code...</value>
+    <comment>VS Code terminal status when starting debugging. {0} is the fixed CLI command (for example, aspire run).</comment>
   </data>
   <data name="StartingRunSessionInExtension" xml:space="preserve">
-    <value>Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session.</value>
+    <value>Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</value>
+    <comment>VS Code terminal status when running without debugging. {0} is the fixed CLI command (for example, aspire run). {1} is the fixed debug option --start-debug-session.</comment>
   </data>
   <data name="AgentConfigurationPrompt" xml:space="preserve">
     <value>Aspire has detected {0} agentic coding environment(s) to configure. Would you like to configure now?</value>
@@ -250,7 +252,8 @@
     <value>PID</value>
   </data>
   <data name="FormatRequiresDetach" xml:space="preserve">
-    <value>The --format option can only be used together with --detach.</value>
+    <value>The {0} option can only be used together with {1}.</value>
+    <comment>Error when requesting an output format for a non-detached run. {0} and {1} are the fixed options --format and --detach.</comment>
   </data>
   <data name="IsolatedArgumentDescription" xml:space="preserve">
     <value>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</value>
@@ -265,6 +268,7 @@
     <value>Do not build or restore the project before running</value>
   </data>
   <data name="NoBuildNotSupportedInExtensionTerminal" xml:space="preserve">
-    <value>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</value>
+    <value>The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</value>
+    <comment>Error when skipping a build in the VS Code terminal. {0} is the fixed option --no-build. {1} is the command aspire run.</comment>
   </data>
 </root>

@@ -8,9 +8,9 @@
         <note />
       </trans-unit>
       <trans-unit id="DocumentNotFound">
-        <source>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</source>
-        <target state="translated">설명서 페이지 '{0}'을(를) 찾을 수 없습니다. 사용 가능한 페이지를 보려면 'aspire docs list'를 사용하세요.</target>
-        <note />
+        <source>Documentation page '{0}' not found. Use '{1}' to see available pages.</source>
+        <target state="new">Documentation page '{0}' not found. Use '{1}' to see available pages.</target>
+        <note>Documentation lookup error. {0} is the requested page slug (for example, integrations/redis). {1} is the page list command (aspire docs list).</note>
       </trans-unit>
       <trans-unit id="DocumentSource">
         <source>Source: {0}</source>

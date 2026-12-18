@@ -239,7 +239,8 @@
     <value>Settings file properties</value>
   </data>
   <data name="SetFeatureHint" xml:space="preserve">
-    <value>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</value>
+    <value>Use '{0}' to enable or disable a feature.</value>
+    <comment>Hint in the feature flag listing. {0} is the example command to change a feature flag (aspire config set features.&lt;name&gt; true|false).</comment>
   </data>
   <data name="HeaderKey" xml:space="preserve">
     <value>Key</value>

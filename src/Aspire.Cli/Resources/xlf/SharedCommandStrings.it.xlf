@@ -53,9 +53,9 @@
         <note />
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPath">
-        <source>No AppHost is currently running for '{0}'. Use 'aspire run' to start it first.</source>
-        <target state="translated">Nessun AppHost è attualmente in esecuzione per '{0}'. Usare prima di tutto "aspire run" per avviarlo.</target>
-        <note>{0} is the AppHost project path.</note>
+        <source>No AppHost is currently running for '{0}'. Use '{1}' to start it first.</source>
+        <target state="new">No AppHost is currently running for '{0}'. Use '{1}' to start it first.</target>
+        <note>CLI message when the specified AppHost is not running. {0} is the AppHost path (for example, apphost.cs). {1} is the command that starts the AppHost (aspire run).</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunningInCurrentWorktree">
         <source>No running AppHost found in the current worktree. Use '--apphost &lt;path&gt;' to target one directly, or '--all' to include AppHosts from other worktrees.</source>
@@ -178,9 +178,9 @@
         <note />
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresYesFormat">
-        <source>The {0} command requires --yes when the --non-interactive option is specified.</source>
-        <target state="translated">Il comando {0} richiede --yes quando viene specificata l'opzione --non-interactive.</target>
-        <note>{0} is the command name.</note>
+        <source>The {0} command requires {1} when the {2} option is specified.</source>
+        <target state="new">The {0} command requires {1} when the {2} option is specified.</target>
+        <note>Error when a destructive command needs confirmation without prompts. {0} is the command name (for example, destroy). {1} is the confirmation flag (--yes). {2} is the option that disables prompts (--non-interactive).</note>
       </trans-unit>
       <trans-unit id="NuGetSearchLimitWarning">
         <source>NuGet search results may be incomplete because the limit of {0} packages per feed was reached. Use narrower integration source patterns.</source>

@@ -302,14 +302,11 @@
     <value>Configures whether to use *.dev.localhost URLs for local development.</value>
   </data>
   <data name="RunCdThenAspireRun" xml:space="preserve">
-    <value>Run 'cd "{0}"' and then 'aspire run' to start your AppHost.</value>
-    <comment>{0} is the relative path to the project directory</comment>
+    <value>Run '{0}' and then '{1}' to start your AppHost.</value>
+    <comment>Next steps shown after scaffolding an AppHost in a different directory. {0} changes to the project directory (for example, cd "My App"); {1} starts it (aspire run).</comment>
   </data>
   <data name="RunAspireRun" xml:space="preserve">
-    <value>Run 'aspire run' to start your AppHost.</value>
-  </data>
-  <data name="SourceOverrideNotPersistedWarning" xml:space="preserve">
-    <value>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</value>
-    <comment>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language.</comment>
+    <value>Run '{0}' to start your AppHost.</value>
+    <comment>Next step shown after scaffolding an AppHost in the current directory. {0} is the command to start it (aspire run).</comment>
   </data>
 </root>

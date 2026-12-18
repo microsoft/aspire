@@ -248,29 +248,29 @@
         <note />
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
-        <source>The --apphost option specified a project that does not exist.</source>
-        <target state="translated">Die Option „--apphost“ hat ein Projekt angegeben, das nicht vorhanden ist.</target>
-        <note />
+        <source>The {0} option specified a project that does not exist.</source>
+        <target state="new">The {0} option specified a project that does not exist.</target>
+        <note>Error when the selected AppHost project does not exist. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
-        <source>The --apphost option was not specified and multiple AppHost project files were detected.</source>
-        <target state="translated">Die Option „--apphost“ wurde nicht angegeben, und es wurden mehrere App-Hostprojektdateien erkannt.</target>
-        <note />
+        <source>The {0} option was not specified and multiple AppHost project files were detected.</source>
+        <target state="new">The {0} option was not specified and multiple AppHost project files were detected.</target>
+        <note>Error when automatic discovery finds multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
-        <source>The --apphost option was not specified and no AppHost project files were detected.</source>
-        <target state="translated">Die Option „--apphost“ wurde nicht angegeben, und es wurden keine App-Hostprojektdateien erkannt.</target>
-        <note />
+        <source>The {0} option was not specified and no AppHost project files were detected.</source>
+        <target state="new">The {0} option was not specified and no AppHost project files were detected.</target>
+        <note>Error when automatic discovery does not find an AppHost. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
-        <source>The --apphost option specified a directory that contains multiple AppHost project files.</source>
-        <target state="translated">Mit der Option „--apphost“ wurde ein Verzeichnis angegeben, das mehrere AppHost-Projektdateien enthält.</target>
-        <note />
+        <source>The {0} option specified a directory that contains multiple AppHost project files.</source>
+        <target state="new">The {0} option specified a directory that contains multiple AppHost project files.</target>
+        <note>Error when the specified directory contains multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsNoAppHosts">
-        <source>The --apphost option specified a directory that does not contain any AppHost project files.</source>
-        <target state="translated">Mit der Option „--apphost“ wurde ein Verzeichnis angegeben, das keine AppHost-Projektdateien enthält.</target>
-        <note />
+        <source>The {0} option specified a directory that does not contain any AppHost project files.</source>
+        <target state="new">The {0} option specified a directory that does not contain any AppHost project files.</target>
+        <note>Error when the specified directory contains no AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="RequiredCapability">
         <source>Required capability</source>
