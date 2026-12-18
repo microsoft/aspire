@@ -20,7 +20,7 @@ Do not make every subprocess `OwnedTree`. Build servers can intentionally outliv
 
 ## Components and ownership
 
-The types under [`src/Shared`](../../src/Shared) are compiled into the CLI, RemoteHost, and Aspire.Hosting. They share source and behavior, not a single object or process. Every host creates children through the same `IChildProcessFactory` shape and `ChildProcessOptions` record; hosts differ only in the launch policy their factory applies.
+The types under [`src/Shared`](../../src/Shared) are compiled into the CLI, RemoteHost, and Aspire.Hosting. They share source and behavior, not a single object or process. Every host creates children through the same `IChildProcessFactory` shape and `ChildProcessOptions` record; hosts differ only in the launch policy their factory applies. Aspire.Dashboard also compiles `IChildProcess`, `ChildProcess`, `ChildProcessOptions`, and `ProcessSupervisor`, but not the factory: its only `ChildProcess` is the internal-environment probe in the shared telemetry code, which constructs a `CallerManaged` `ChildProcess` directly.
 
 | Component | Responsibility |
 | --- | --- |
