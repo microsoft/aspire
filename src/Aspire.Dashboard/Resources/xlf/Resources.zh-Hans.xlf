@@ -364,32 +364,32 @@
       </trans-unit>
       <trans-unit id="ParameterValueSourceCode">
         <source>Code</source>
-        <target state="new">Code</target>
+        <target state="translated">代码</target>
         <note>The parameter value is supplied directly or explicitly set by AppHost code.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceCommandLine">
         <source>Command line</source>
-        <target state="new">Command line</target>
+        <target state="translated">命令行</target>
         <note>The parameter value comes from a command-line argument.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceConfigurationFile">
         <source>Configuration file</source>
-        <target state="new">Configuration file</target>
+        <target state="translated">配置文件</target>
         <note>The parameter value was read from a configuration file.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceDefaultValue">
         <source>Default value</source>
-        <target state="new">Default value</target>
+        <target state="translated">默认值</target>
         <note>The parameter value is the default value specified in AppHost code.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceEnvironmentVariable">
         <source>Environment variable</source>
-        <target state="new">Environment variable</target>
+        <target state="translated">环境变量</target>
         <note>The parameter value comes from an environment variable.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceGenerated">
         <source>Generated</source>
-        <target state="new">Generated</target>
+        <target state="translated">已生成</target>
         <note>The parameter value was generated, for example a random password.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceInMemoryConfiguration">
@@ -404,7 +404,7 @@
       </trans-unit>
       <trans-unit id="ParameterValueSourceUserInput">
         <source>User input</source>
-        <target state="new">User input</target>
+        <target state="translated">用户输入</target>
         <note>The parameter value was entered by a user, for example in the dashboard.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceUserSecrets">

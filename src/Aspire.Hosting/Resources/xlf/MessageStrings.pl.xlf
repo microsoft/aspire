@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueSourceDisplayName">
         <source>Value source</source>
-        <target state="new">Value source</target>
+        <target state="translated">Źródło wartości</target>
         <note>Parameter resource property label in the dashboard for the origin of the current value, such as a configuration file or user input.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueSourcePathDisplayName">
