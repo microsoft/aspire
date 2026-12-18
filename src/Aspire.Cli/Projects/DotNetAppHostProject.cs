@@ -1831,7 +1831,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         {
             foreach (var (key, value) in profileEnvironment)
             {
-                if (value is not null && AppHostServerEnvironment.IsSliceNameVariable(key))
+                if (value is not null && KnownConfigNames.IsSliceConfigurationKey(key))
                 {
                     profileSelectors[key] = Environment.ExpandEnvironmentVariables(value);
                 }

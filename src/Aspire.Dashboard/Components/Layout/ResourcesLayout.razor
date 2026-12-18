@@ -19,8 +19,9 @@
         TagStore.GetAllTags(_resourceByName.Values).Count == 0;
     var isDesktop = ViewportInformation.IsDesktop;
     var showCollapsedPane = isDesktop && _isPaneCollapsed && !_isPaneFullCanvas;
+    var showResourcePane = isDesktop || _isDrawerOpen || _isPaneFullCanvas;
 
-    RenderFragment resourcePane = @<aside class="resource-pane @(showCollapsedPane ? "resource-pane-popup" : null)" aria-label="@Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourcePaneLandmark) : nameof(Dashboard.Resources.Layout.NavMenuTelemetrySourcesTab)]" hidden="@(!isDesktop && !_isDrawerOpen && !_isPaneFullCanvas)">
+    RenderFragment resourcePane = @<aside class="resource-pane @(showCollapsedPane ? "resource-pane-popup" : null)" aria-label="@Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourcePaneLandmark) : nameof(Dashboard.Resources.Layout.NavMenuTelemetrySourcesTab)]" hidden="@(!showResourcePane)">
             <div class="resource-pane-contents">
             <div class="resource-pane-head">
                 <FluentTextInput TextInputType="TextInputType.Search"
@@ -75,7 +76,10 @@
                 }
             </div>
 
-            @{ RenderSliceBanner(__builder); }
+            @if (showResourcePane)
+            {
+                RenderSliceBanner(__builder);
+            }
 
             <nav class="resource-pane-list @(IsCompact ? "density-compact" : null)"
                  data-reorder-enabled="@CanReorderResources.ToString().ToLowerInvariant()"
@@ -233,6 +237,10 @@
                  tabindex="-1"
                  inert="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen))"
                  aria-hidden="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen) ? "true" : null)">
+            @if (!showResourcePane)
+            {
+                RenderSliceBanner(__builder);
+            }
             <div class="resource-tab-body" data-resource-tab="@CurrentTab">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
