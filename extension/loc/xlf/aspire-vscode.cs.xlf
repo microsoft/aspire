@@ -1323,9 +1323,61 @@
         <source xml:lang="en">The default launch profile '{0}' is an {2} profile, so {3} does not return the file-based app {1}; launching it with {4} without debugger attach. Breakpoints will not be hit for this resource.</source>
         <note>{0} is the launch profile name; {1} is the project path; {2} is a launch profile type; {3} and {4} are commands.</note>
       </trans-unit>
+      <trans-unit id="++CODE++3db689d74528f39b9ba7ac75ceb9a7633b51fc5ed9c4a28659dddc5dc7163a38">
+        <source xml:lang="en">Another running Azure Functions launch already uses the {0} "{1}". Launches that run at the same time, such as replicas, can't share this file. Remove {0} from the project's {2}, the launch profile, and the resource arguments, or run a single replica.</source>
+        <note>Error when an Azure Functions debug launch is rejected. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++a3e0c36d4dac61646959e170c6f73ba4b123ce1c95166faee6a107601284b623">
+        <source xml:lang="en">Azure Functions launch arguments containing "%" or "!" cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.</source>
+        <note>Error when Azure Functions Core Tools would be started through a Windows command-file shim. Keep "%", "!", .cmd and .bat unchanged.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++b054d586ecca580a0a0f8986cf5eefb2422602f6328faa49ef34e9d7ec5388f9">
+        <source xml:lang="en">Could not evaluate the prebuilt Azure Functions project {0} using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.</source>
+        <note>Error when an Azure Functions debug launch fails. {0} is the project file path.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++cb133d112f587db78ac41b78e5cd5c94808b8a7a70f3b243aec5a0ac93aeb6d7">
+        <source xml:lang="en">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</source>
+        <note>Error when an Azure Functions debug launch is rejected. {0} is a launch configuration setting and its required value.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++a44d716583a70fd3e3076c825f2a39760b8b439ec08810612291815459956cb6">
+        <source xml:lang="en">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
+        <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. An AppHost is the Aspire project that defines the app.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++a85eec8a1d3517bbcdd9d301e21ae96bd44dc92ab6199c7fe50ecb4d77e285ad">
+        <source xml:lang="en">The prebuilt Azure Functions project must use {0}, {1}, or {2} as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.</source>
+        <note>Error when an Azure Functions debug launch is rejected. {0}, {1} and {2} are commands.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++7e164a1e3260ba716e58114b002d4e02bffacb2d2054902aa3d0a56e8ed7f813">
+        <source xml:lang="en">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
+        <note>Error when an Azure Functions debug session can't start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep "%", "!", cmd.exe, .cmd and .bat unchanged.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++6c4a51e2c5ee1286c2910a3ce14b20f5fdb4321ab1861f2218a7d2f1dc4f1aac">
+        <source xml:lang="en">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can't separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
+        <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. {1}, {2} and {3} are Core Tools command-line options. An AppHost is the Aspire project that defines the app.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++891ce1722459d59bf04356042f94e659586bc5d7a3eaffb7c3c2b1816d7aa48a">
+        <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</source>
+        <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
+        <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
+        <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++ef8450e658541f6717ceae78f54fd36fbe07a158fa48822ff9e72605433ab8d0">
+        <source xml:lang="en">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</source>
+        <note>{0} is an example of Windows variable syntax; {1} and {2} are file extensions; {3} is the Windows shell executable; {4} is the setting ID; {5} is the Aspire CLI executable.</note>
+      </trans-unit>
       <trans-unit id="++CODE++23b451539f805b0f9cbed1220fd72b617370f892a51841632a9be626df2cdd78">
         <source xml:lang="en">Aspire launch configuration already exists in {0}.</source>
         <note>{0} is the launch configuration file name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++444d2f239989cac066f5f9193e5bdf9a66df7df47832e9667081650805d2738a">
+        <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</source>
+        <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++470f8cfef1322a0cc0b45c3eac90f05dc6267283f6249e3a7a216c7076e51934">
+        <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</source>
+        <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
       </trans-unit>
       <trans-unit id="++CODE++f626e93f37c2ef01062edb6440c67d888c62d0c40ff6c48222c31c2311934f58">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
@@ -1339,9 +1391,17 @@
         <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the exit code; {1} is the CLI command.</note>
       </trans-unit>
+      <trans-unit id="++CODE++00602b8fd62b2eb62d0dd270eb97592385583c094afd7839346cc76f279c4eea">
+        <source xml:lang="en">Failed to get {1}: {0}.</source>
+        <note>{0} is the error; {1} is the MSBuild property name.</note>
+      </trans-unit>
       <trans-unit id="++CODE++1a73bcd23912e4518e273cfe05429399569a82388765a9a96d0432734e6fa54e">
         <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the parse error; {1} is the CLI command.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++340b99488a9fdbf12315ca17a42294fa97d190af49619d35ea69a9482cef65d5">
+        <source xml:lang="en">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
+        <note>{0} is the setting ID; {1} is the environment variable name.</note>
       </trans-unit>
       <trans-unit id="++CODE++e5148ccd0cc6b089b0fa212d952d0cecc82540930bd0bb4fcb7ebda680f6f763">
         <source xml:lang="en">Launch profile '{0}' contains property values that {1} does not support.</source>
@@ -1367,6 +1427,10 @@
         <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.</source>
         <note>{0} is the configured path; {1} is the setting ID; {2} is the executable name.</note>
       </trans-unit>
+      <trans-unit id="++CODE++210ccb4b9d2ceb901be9671e86b2f199dd867aa11fddef8b2504e9b6a4774cfd">
+        <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</source>
+        <note>{0} is the setting ID; {1}, {2}, and {3} are shell names.</note>
+      </trans-unit>
       <trans-unit id="++CODE++25d94ce411a543f147ffc7a7513b0df917f2d65e70388537e323e6195556a483">
         <source xml:lang="en">Workspace view selected because {0} found one buildable AppHost.</source>
         <note>{0} is the CLI command.</note>
@@ -1386,30 +1450,6 @@
       <trans-unit id="++CODE++0fbcb1ffba9d5a4982a06a29f45591dce08b3aa9fa4d83fb9040ddf23940a363">
         <source xml:lang="en">{0} returned an invalid run-command response.</source>
         <note>{0} is the CLI command.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++ef8450e658541f6717ceae78f54fd36fbe07a158fa48822ff9e72605433ab8d0">
-        <source xml:lang="en">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</source>
-        <note>{0} is an example of Windows variable syntax; {1} and {2} are file extensions; {3} is the Windows shell executable; {4} is the setting ID; {5} is the Aspire CLI executable.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++444d2f239989cac066f5f9193e5bdf9a66df7df47832e9667081650805d2738a">
-        <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</source>
-        <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++470f8cfef1322a0cc0b45c3eac90f05dc6267283f6249e3a7a216c7076e51934">
-        <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</source>
-        <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++00602b8fd62b2eb62d0dd270eb97592385583c094afd7839346cc76f279c4eea">
-        <source xml:lang="en">Failed to get {1}: {0}.</source>
-        <note>{0} is the error; {1} is the MSBuild property name.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++340b99488a9fdbf12315ca17a42294fa97d190af49619d35ea69a9482cef65d5">
-        <source xml:lang="en">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
-        <note>{0} is the setting ID; {1} is the environment variable name.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++210ccb4b9d2ceb901be9671e86b2f199dd867aa11fddef8b2504e9b6a4774cfd">
-        <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</source>
-        <note>{0} is the setting ID; {1}, {2}, and {3} are shell names.</note>
       </trans-unit>
     </body>
   </file>
