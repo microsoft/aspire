@@ -284,12 +284,12 @@
       </trans-unit>
       <trans-unit id="NpmAuditRetryHint">
         <source>If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</source>
-        <target state="new">If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</target>
+        <target state="translated">如果此失败是由于 npm audit 服务不可用导致的，请仅在应急重试 Aspire 命令时设置环境变量 npm_config_audit=false。这将禁用漏洞审核。服务恢复后，请删除该变量并运行 'npm audit'。其他 npm 错误仍需修复。</target>
         <note>Do not translate 'npm_config_audit=false', 'Aspire', or 'npm audit'.</note>
       </trans-unit>
       <trans-unit id="NpmInstallTimedOut">
         <source>'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</source>
-        <target state="new">'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</target>
+        <target state="translated">'npm {0}' 未在 {1} 分钟内完成，已停止运行。请检查 npm 输出，确认是否存在包下载、生命周期脚本或审核服务问题。</target>
         <note>{0} is the npm command, either 'install' or 'ci'. {1} is the timeout in minutes. Do not translate 'npm'.</note>
       </trans-unit>
       <trans-unit id="NuGetSourceKeyAlreadyInUse">

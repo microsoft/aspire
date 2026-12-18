@@ -284,7 +284,7 @@
       </trans-unit>
       <trans-unit id="NpmAuditRetryHint">
         <source>If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</source>
-        <target state="new">If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</target>
+        <target state="translated">Si este error se debe a que el servicio de auditoría de npm no está disponible, establezca la variable de entorno npm_config_audit=false únicamente para un reintento de emergencia del comando Aspire. Esto deshabilita la auditoría de vulnerabilidades. Quite la variable y ejecute "npm audit" cuando el servicio se restablezca. Todavía es necesario corregir otros errores de npm.</target>
         <note>Do not translate 'npm_config_audit=false', 'Aspire', or 'npm audit'.</note>
       </trans-unit>
       <trans-unit id="NpmInstallTimedOut">
