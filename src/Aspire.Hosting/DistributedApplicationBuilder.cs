@@ -761,13 +761,19 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             {
                 // Logged under the resource-watch notice category and event ID, so that launchers can tell it apart
                 // from other AppHost logs. The localized text is formatted first because translations can reorder its
-                // placeholders, while logging templates bind arguments by position.
+                // placeholders, while logging templates bind arguments by position. The accepted values and the option's
+                // name are passed in, so that translations can't change them.
                 var logger = e.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ResourceWatch.NoticeCategory);
+#pragma warning disable ASPIREWATCH001 // The resource-watch default is experimental.
                 var message = string.Format(
                     CultureInfo.CurrentCulture,
                     MessageStrings.InvalidDefaultResourceWatchEnabled,
                     invalidDefaultResourceWatchEnabledValue,
-                    ResourceWatch.DefaultEnabledConfigurationKey);
+                    ResourceWatch.DefaultEnabledConfigurationKey,
+                    "true",
+                    "false",
+                    nameof(DistributedApplicationOptions.DefaultResourceWatchEnabled));
+#pragma warning restore ASPIREWATCH001
                 logger.LogWarning(ResourceWatch.GetEventId(ResourceWatchNotice.InvalidDefaultEnabled), "{Message}", message);
                 return Task.CompletedTask;
             });
