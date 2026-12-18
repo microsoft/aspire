@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using Aspire.Hosting.Dotnet.Watch;
@@ -908,23 +909,52 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
     [InlineData(11)]
     public async Task ProjectsThatUseAnMSBuildSdkFromNuGetEvaluate(int sdkMajor)
     {
-        // The repository's global.json pins Microsoft.Build.NoTargets, so a restored repository has it in the global
-        // packages folder, from which the NuGet SDK resolver resolves it without a feed (the fixture's NuGet.config has none).
-        const string Version = "3.7.134";
-        var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } configured
-            ? configured
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-        Assert.SkipUnless(
-            Directory.Exists(Path.Combine(packages, "microsoft.build.notargets", Version)),
-            $"Microsoft.Build.NoTargets {Version} is not in the global packages folder '{packages}'; restore the repository first.");
+        // The NuGet SDK resolver restores an MSBuild SDK that the global packages folder lacks from the configured feeds,
+        // then resolves it from that folder. The test builds the SDK package into a folder feed and gives the evaluation a
+        // global packages folder of its own (NuGet.config's globalPackagesFolder; NUGET_PACKAGES would take precedence, so
+        // the evaluation doesn't inherit it). It therefore needs no network access and no packages that other projects
+        // restored: CI test jobs restore only this test project's packages.
+        const string SdkId = "Aspire.Tests.MSBuildSdk";
+        const string SdkVersion = "1.0.0";
         using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);
-        var project = fixture.Project("NoTargets", sdk: $"Microsoft.Build.NoTargets/{Version}");
+        var feed = Directory.CreateDirectory(Path.Combine(fixture.Path, "feed")).FullName;
+        var packages = Path.Combine(fixture.Path, "packages");
+        CreateMSBuildSdkPackage(feed, SdkId, SdkVersion);
+        fixture.Write("NuGet.config", $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <config>
+                <add key="globalPackagesFolder" value="{packages}" />
+              </config>
+              <packageSources>
+                <clear />
+                <add key="local" value="{feed}" />
+              </packageSources>
+            </configuration>
+            """);
+        var project = fixture.Project("UsesNuGetSdk", sdk: $"{SdkId}/{SdkVersion}");
+        var request = fixture.CreateRequest(Watcher, [project], "Debug") with
+        {
+            RemovedEnvironmentVariables = [.. DotnetWatchEvaluationFixture.RemovedEnvironmentVariables, "NUGET_PACKAGES"],
+        };
+        // NuGet extracts the package into <global packages folder>/<lowercase id>/<lowercase version>/.
+        var sdkDirectory = Path.Combine(packages, SdkId.ToLowerInvariant(), SdkVersion, "Sdk");
 
-        var graph = await fixture.EvaluateAsync(project, Watcher, "Debug");
+        var restored = await fixture.EvaluateAsync(request);
 
-        Assert.Empty(graph.Projects[project].Issues);
-        Assert.Contains(graph.Projects[project].Imports, static import => import.Contains("microsoft.build.notargets", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(DotnetWatchEvaluationFixture.InProjectDirectory(project, "obj"), graph.Projects[project].Outputs);
+        Assert.Empty(restored.Projects[project].Issues);
+        Assert.Equal(
+            [Path.Combine(sdkDirectory, "Sdk.props"), Path.Combine(sdkDirectory, "Sdk.targets")],
+            restored.Projects[project].Imports.Where(path => path.StartsWith(packages, StringComparison.Ordinal)));
+        Assert.Contains(DotnetWatchEvaluationFixture.InProjectDirectory(project, "obj"), restored.Projects[project].Outputs);
+
+        // Without the feed, the SDK resolves from the global packages folder.
+        Directory.Delete(feed, recursive: true);
+
+        var cached = await fixture.EvaluateAsync(request);
+
+        Assert.Empty(cached.Projects[project].Issues);
+        Assert.Equal(restored.Projects[project].Imports, cached.Projects[project].Imports);
     }
 
     [Theory]
@@ -1299,6 +1329,36 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
         catch (Exception ex) when (OperatingSystem.IsWindows() && ex is UnauthorizedAccessException or IOException)
         {
             Assert.Skip($"This test needs a symbolic link, which could not be created: {ex.Message}");
+        }
+    }
+
+    // Writes <feed>/<id>.<version>.nupkg, an MSBuild SDK that wraps Microsoft.NET.Sdk. The NuGet SDK resolver resolves an
+    // SDK reference with a version (https://learn.microsoft.com/visualstudio/msbuild/how-to-use-project-sdk) to the Sdk
+    // folder of the package, from which MSBuild imports Sdk.props and Sdk.targets.
+    private static void CreateMSBuildSdkPackage(string feed, string id, string version)
+    {
+        using var archive = ZipFile.Open(Path.Combine(feed, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
+        Add($"{id}.nuspec", $$"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>{{id}}</id>
+                <version>{{version}}</version>
+                <authors>Aspire</authors>
+                <description>MSBuild SDK for project evaluation tests.</description>
+                <packageTypes>
+                  <packageType name="MSBuildSdk" />
+                </packageTypes>
+              </metadata>
+            </package>
+            """);
+        Add("Sdk/Sdk.props", """<Project><Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" /></Project>""");
+        Add("Sdk/Sdk.targets", """<Project><Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" /></Project>""");
+
+        void Add(string name, string content)
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+            writer.Write(content);
         }
     }
 }
