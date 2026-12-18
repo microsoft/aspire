@@ -81,6 +81,22 @@ public class RefreshPlanTests
     }
 
     [Fact]
+    public void WeeklyReconciliationIncludesThirtyDayBoundaryWithoutRefreshingOldestDay()
+    {
+        var prior = Load();
+        var lanes = FixtureLanes(prior);
+        var pr = new Population("github-pr-ci", "ci.yml", "pull_request", null, false);
+        var cutoff = s_now.AddDays(7);
+        var boundary = DateOnly.FromDateTime(cutoff.UtcDateTime).AddDays(-30);
+
+        var longer = new RefreshPlan(new SeedConfig(90, pr, []), lanes, prior, cutoff, GitHubSource.ShouldRetryEvidence);
+        Assert.All(longer.Lanes.Append(longer.PullRequests), lane => Assert.Contains(boundary, lane.Days));
+
+        var shortest = new RefreshPlan(new SeedConfig(31, pr, []), lanes, prior, cutoff, GitHubSource.ShouldRetryEvidence);
+        Assert.All(shortest.Lanes.Append(shortest.PullRequests), lane => Assert.DoesNotContain(boundary, lane.Days));
+    }
+
+    [Fact]
     public async Task OneLaneFillsItsCoverageGapWithoutRestampingOtherLanes()
     {
         const string missingDate = "2026-10-01";

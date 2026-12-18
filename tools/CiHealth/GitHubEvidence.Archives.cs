@@ -36,7 +36,7 @@ internal static partial class GitHubEvidence
         var inLogs = false;
         var failed = 0;
         var aggregateFailed = 0;
-        var aggregateComplete = false;
+        HashSet<CaseDigest>? completeAggregateFailures = null;
         var findings = new Findings();
         var seenFailures = new HashSet<CaseDigest>();
         DirectoryInfo? staging = null;
@@ -146,7 +146,11 @@ internal static partial class GitHubEvidence
 
                 if (isAggregate)
                 {
-                    aggregateComplete |= result.ParsedFiles > 0 && result.Incomplete.Count == 0;
+                    if (result.ParsedFiles > 0 && result.Incomplete.Count == 0 &&
+                        (completeAggregateFailures is null || seenFailures.Count > completeAggregateFailures.Count))
+                    {
+                        completeAggregateFailures = new HashSet<CaseDigest>(seenFailures);
+                    }
                     aggregateFailed = Math.Max(aggregateFailed, result.Failed);
                     seenFailures.Clear();
                     if (result.Failed == 0 || result.Incomplete.Count != 0)
@@ -169,9 +173,9 @@ internal static partial class GitHubEvidence
                 }
             }
 
-            // A successful aggregate upload can omit an OS whose artifact download
-            // failed; more log failures prove the aggregate was incomplete.
-            if (aggregateComplete && failed > aggregateFailed)
+            // Report identities can differ even for the same test. If a log failure
+            // isn't represented in the aggregate, their overlap is uncertain.
+            if (completeAggregateFailures is not null && !seenFailures.IsSubsetOf(completeAggregateFailures))
             {
                 findings.Add("missing_artifact");
             }

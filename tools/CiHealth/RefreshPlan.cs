@@ -78,7 +78,8 @@ internal sealed class RefreshPlan
                     var currentWindowStart = today.AddDays(-RecheckDays);
                     var previousRerunHorizonStart = previousReconciliation.AddDays(-RecheckDays);
                     fresh.UnionWith(_retained.Where(day =>
-                        day >= previousRerunHorizonStart && day < currentWindowStart));
+                        day >= previousRerunHorizonStart &&
+                        (day < currentWindowStart || day == currentWindowStart && day != _retained[0])));
                 }
             }
             var observations = coverage?["date_observed_at"];

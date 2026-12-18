@@ -146,6 +146,25 @@ public class GitHubEvidenceTests
     }
 
     [Fact]
+    public async Task EqualFailureCountsFromDifferentReportsAreIncomplete()
+    {
+        var aggregate = Archive(("report.trx", $"""<TestRun id="aggregate"><UnitTestResult testName="A" outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var log = Archive(("report.trx", $"""<TestRun id="logs"><UnitTestResult testName="B" outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-linux"))),
+            async (id, path, _, token) =>
+            {
+                var archive = id == 1 ? aggregate : log;
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("missing_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task LaterCompleteAggregateDoesNotDiscardEarlierIncompleteEvidence()
     {
         var failed = string.Concat(Enumerable.Range(0, 3).Select(i =>
