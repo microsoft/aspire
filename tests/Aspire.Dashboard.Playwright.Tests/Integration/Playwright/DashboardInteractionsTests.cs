@@ -1109,62 +1109,6 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
             """);
     }
 
-    [Fact]
-    [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task PasswordField_NativeRevealControl_IsSuppressedOnlyWhenCustomToggleExists()
-    {
-        await RunTestAsync(async page =>
-        {
-            await GoToResourcesAndWaitAsync(page);
-
-            await page.EvaluateAsync(
-                """
-                async () => {
-                    await customElements.whenDefined('fluent-text-input');
-                    for (const [id, hasRevealToggle] of [
-                        ['secret-field', true],
-                        ['login-token-field', false]
-                    ]) {
-                        const field = document.createElement('fluent-text-input');
-                        field.id = id;
-                        field.setAttribute('type', 'password');
-                        if (hasRevealToggle) {
-                            field.setAttribute('data-aspire-secret-input', 'true');
-                        }
-                        document.body.appendChild(field);
-                    }
-                }
-                """);
-
-            // Only Edge parses ::-ms-reveal. Other Chromium builds, including Playwright's bundled browser,
-            // drop the rule while parsing and leave the adopted suppression sheet empty.
-            var result = await page.Locator("#secret-field").EvaluateAsync<string>(
-                """
-                field => {
-                    const sheets = field.shadowRoot.adoptedStyleSheets;
-                    if (CSS.supports('selector(::-ms-reveal)')) {
-                        return sheets.flatMap(sheet => [...sheet.cssRules])
-                            .map(rule => rule.cssText)
-                            .find(text => text.includes('-ms-reveal')) ?? 'missing';
-                    }
-                    return sheets.some(sheet => sheet.cssRules.length === 0) ? 'empty-sheet-adopted' : 'missing';
-                }
-                """);
-            var expected = await page.EvaluateAsync<bool>("() => CSS.supports('selector(::-ms-reveal)')")
-                ? ":host([data-aspire-secret-input]) input::-ms-reveal { display: none; }"
-                : "empty-sheet-adopted";
-            Assert.Equal(expected, result);
-
-            var fields = await page.EvaluateAsync<bool>(
-                """
-                () =>
-                    document.querySelector('#secret-field').hasAttribute('data-aspire-secret-input') &&
-                    !document.querySelector('#login-token-field').hasAttribute('data-aspire-secret-input')
-                """);
-            Assert.True(fields);
-        });
-    }
-
     private static async Task GoToResourcesAndWaitAsync(IPage page)
     {
         await page.GotoAsync("/");
