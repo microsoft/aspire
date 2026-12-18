@@ -300,7 +300,7 @@ safe-outputs:
             sparse-checkout-cone-mode: false
         - name: Mint aspire-bot token
           id: approver-token
-          uses: actions/create-github-app-token@v3.2.0
+          uses: actions/create-github-app-token@v3.4.0
           with:
             client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
             private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}

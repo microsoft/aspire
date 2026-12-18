@@ -5,6 +5,7 @@ parameters:
     - linux-x64
   extraBuildArgs: ''
   codeSign: false
+  macOsCodeSignTimeoutInMinutes: 120
   teamName: ''
   # When non-empty, the per-RID job matching this RID runs an additional
   # `ComputeVars` step at the end that evaluates the three installer-pipeline
@@ -48,7 +49,7 @@ jobs:
         # Signing and notarization can push successful macOS jobs close to an hour.
         ${{ if eq(parameters.agentOs, 'macos') }}:
           # The unified signed build also signs/notarizes the component payload.
-          timeoutInMinutes: ${{ iif(eq(parameters.codeSign, true), 120, 90) }}
+          timeoutInMinutes: ${{ iif(eq(parameters.codeSign, true), parameters.macOsCodeSignTimeoutInMinutes, 90) }}
         ${{ else }}:
           timeoutInMinutes: 60
 

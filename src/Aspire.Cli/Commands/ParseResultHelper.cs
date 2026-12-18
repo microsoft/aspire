@@ -383,8 +383,7 @@ internal static class ParseResultHelper
                     return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionDidYouMeanFormat, optionName, correctName);
                 }
 
-                // An exact known option is unmatched only when its value also appears after "--"
-                // (e.g. "run --detach -- --detach"), so it belongs to the AppHost.
+                // An exact known option is not a typo.
                 continue;
             }
 
@@ -419,6 +418,8 @@ internal static class ParseResultHelper
     /// </summary>
     private static HashSet<string>? GetTokensBeforeDoubleDash(ParseResult parseResult)
     {
+        // A value the CLI consumed (e.g. "--launch-profile=--isol") must not make an equal token after "--" look like a typo.
+        var cliOwnedTokens = GetCliOwnedTokens(parseResult);
         HashSet<string>? result = null;
 
         foreach (var token in parseResult.Tokens)
@@ -429,8 +430,11 @@ internal static class ParseResultHelper
                 return result ?? [];
             }
 
-            result ??= new HashSet<string>(StringComparer.Ordinal);
-            result.Add(token.Value);
+            if (!cliOwnedTokens.Contains(token))
+            {
+                result ??= new HashSet<string>(StringComparer.Ordinal);
+                result.Add(token.Value);
+            }
         }
 
         // No "--" found — return null to signal that all tokens are candidates.

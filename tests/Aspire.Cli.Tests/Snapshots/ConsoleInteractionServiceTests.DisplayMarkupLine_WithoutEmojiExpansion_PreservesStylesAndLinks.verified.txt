@@ -1,0 +1,1 @@
+﻿[91mresource[0m [2mtimestamp[0m ]8;id=link-id;https://example.test/docs\docs]8;;\ :rocket:

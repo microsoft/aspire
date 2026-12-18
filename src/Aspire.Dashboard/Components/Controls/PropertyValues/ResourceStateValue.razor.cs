@@ -21,6 +21,9 @@ public partial class ResourceStateValue
     [Parameter, EditorRequired]
     public required ResourceViewModel Resource { get; set; }
 
+    [Parameter]
+    public bool ShowCustomProgress { get; set; }
+
     [Inject]
     public required IDashboardClient DashboardClient { get; init; }
 
@@ -29,6 +32,6 @@ public partial class ResourceStateValue
 
     protected override void OnParametersSet()
     {
-        _stateViewModel = ResourceStateViewModel.GetStateViewModel(Resource, Loc);
+        _stateViewModel = ResourceStateViewModel.GetStateViewModel(Resource, Loc, ShowCustomProgress);
     }
 }

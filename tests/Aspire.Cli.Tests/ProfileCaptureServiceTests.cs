@@ -8,7 +8,6 @@ using System.Text.Json;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Profiling;
@@ -75,10 +74,10 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(string.Empty, environmentVariables[KnownOtelConfigNames.ExporterOtlpProtocol]);
         Assert.Equal(string.Empty, environmentVariables[KnownOtelConfigNames.ExporterOtlpHeaders]);
         Assert.Equal(string.Empty, environmentVariables[KnownOtelConfigNames.BspScheduleDelay]);
-        Assert.NotNull(processFactory.LastProcessInvocationOptions?.StandardOutputCallback);
-        Assert.NotNull(processFactory.LastProcessInvocationOptions?.StandardErrorCallback);
+        Assert.NotNull(processFactory.LastOptions?.StandardOutputCallback);
+        Assert.NotNull(processFactory.LastOptions?.StandardErrorCallback);
 
-        var process = Assert.IsType<TestProcessExecution>(Assert.Single(processFactory.CreatedExecutions));
+        var process = Assert.IsType<TestChildProcess>(Assert.Single(processFactory.CreatedExecutions));
         Assert.True(process.Started);
     }
 
@@ -198,7 +197,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var fileLoggerProvider = CreateFileLoggerProvider(workspace);
         var managedPath = CreateFile(workspace, "aspire-managed");
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (_, _, _, _, _) => throw new InvalidOperationException("boom")
         };
@@ -221,12 +220,12 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         using var fileLoggerProvider = CreateFileLoggerProvider(workspace);
         var managedPath = CreateFile(workspace, "aspire-managed");
-        TestProcessExecution? process = null;
-        var processFactory = new TestProcessExecutionFactory
+        TestChildProcess? process = null;
+        var processFactory = new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, args, env, _, options) =>
             {
-                process = new TestProcessExecution(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                process = new TestChildProcess(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                 {
                     StartReturnValue = false
                 };
@@ -270,7 +269,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
             () => service.StartAsync(CreateOptions(workspace), s_testTimeout, s_testPollInterval, CancellationToken.None));
 
         Assert.Equal(DashboardCommandStrings.DashboardStartTimedOut, exception.Message);
-        var process = Assert.IsType<TestProcessExecution>(Assert.Single(processFactory.CreatedExecutions));
+        var process = Assert.IsType<TestChildProcess>(Assert.Single(processFactory.CreatedExecutions));
         Assert.Equal(1, process.KillCount);
         Assert.True(process.KilledEntireProcessTree);
         Assert.Equal(1, process.DisposeCount);
@@ -342,11 +341,11 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         var hangingExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         // Simulate a dashboard process that ignores Kill and never finishes WaitForExitAsync. Without
         // a bounded disposal timeout the CLI would hang on shutdown waiting on this task.
-        var process = new TestProcessExecution(
+        var process = new TestChildProcess(
             fileName: "aspire-managed",
             args: [],
             env: null,
-            options: new ProcessInvocationOptions(),
+            options: new ChildProcessOptions(),
             attemptCallback: (_, _, _) => Task.FromResult((0, (string?)null)),
             attemptCounter: () => 1)
         {
@@ -554,7 +553,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
 
     private static ProfileCaptureService CreateService(
         FileLoggerProvider fileLoggerProvider,
-        TestProcessExecutionFactory processFactory,
+        TestChildProcessFactory processFactory,
         HttpMessageHandler handler,
         IConfiguration configuration,
         IBundleService? bundleService = null,
@@ -572,9 +571,9 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
             NullLogger<ProfileCaptureService>.Instance);
     }
 
-    private static TestProcessExecutionFactory CreateRunningProcessFactory()
+    private static TestChildProcessFactory CreateRunningProcessFactory()
     {
-        return new TestProcessExecutionFactory
+        return new TestChildProcessFactory
         {
             CreateExecutionWithFileNameCallback = (fileName, args, env, _, options) => CreateRunningProcess(fileName, args, env, options)
         };
@@ -583,7 +582,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
     private static ProfileCaptureService.ProfileCaptureSession CreateSession(
         ProfileCaptureOptions options,
         HttpMessageHandler handler,
-        TestProcessExecution? process = null,
+        TestChildProcess? process = null,
         TestInteractionService? interactionService = null,
         TimeProvider? timeProvider = null,
         TimeSpan? profileDataTimeout = null,
@@ -592,7 +591,7 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
     {
         if (process is null)
         {
-            process = CreateRunningProcess("aspire-managed", [], env: null, new ProcessInvocationOptions());
+            process = CreateRunningProcess("aspire-managed", [], env: null, new ChildProcessOptions());
             Assert.True(process.StartAsync(CancellationToken.None).GetAwaiter().GetResult());
         }
 
@@ -608,13 +607,13 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
             profileDataQuietPolls);
     }
 
-    private static TestProcessExecution CreateStartedProcess(Func<ProcessInvocationOptions, CancellationToken, Task<int>> waitForExitAsync)
+    private static TestChildProcess CreateStartedProcess(Func<ChildProcessOptions, CancellationToken, Task<int>> waitForExitAsync)
     {
-        var process = new TestProcessExecution(
+        var process = new TestChildProcess(
             fileName: "aspire-managed",
             args: [],
             env: null,
-            options: new ProcessInvocationOptions(),
+            options: new ChildProcessOptions(),
             attemptCallback: (_, _, _) => Task.FromResult((0, (string?)null)),
             attemptCounter: () => 1)
         {
@@ -624,14 +623,14 @@ public class ProfileCaptureServiceTests(ITestOutputHelper outputHelper)
         return process;
     }
 
-    private static TestProcessExecution CreateRunningProcess(
+    private static TestChildProcess CreateRunningProcess(
         string fileName,
         string[] args,
         IDictionary<string, string>? env,
-        ProcessInvocationOptions options)
+        ChildProcessOptions options)
     {
         var exitCompletionSource = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        return new TestProcessExecution(
+        return new TestChildProcess(
             fileName,
             args,
             env,

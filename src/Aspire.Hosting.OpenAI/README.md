@@ -54,7 +54,7 @@ The OpenAI resources can be configured with the following options:
 
 ### API Key
 
-The API key is configured on the parent OpenAI resource via a parameter named `{resource_name}-openai-apikey` or the `OPENAI_API_KEY` environment variable.
+The parent OpenAI resource reads the API key from `Parameters:{resource_name}-openai-apikey` in AppHost configuration, falling back to the `OPENAI_API_KEY` environment variable. The dashboard shows which source supplied the key.
 
 From your AppHost directory, set the parameter value with `aspire secret set`:
 

@@ -8,6 +8,42 @@
 //------------------------------------------------------------------------------
 namespace Aspire.Hosting
 {
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static partial class DotnetCliToolResourceExtensions
+    {
+        [AspireExport]
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        public static ApplicationModel.IResourceBuilder<Dotnet.DotnetCliToolResource> AddDotnetCliTool(this IDistributedApplicationBuilder builder, string name, string packageId) { throw null; }
+
+        [AspireExportIgnore(Reason = "Open generic resource overload; polyglot hosts use name and packageId.")]
+        public static ApplicationModel.IResourceBuilder<T> AddDotnetCliTool<T>(this IDistributedApplicationBuilder builder, T resource)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolIgnoreExistingFeeds<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolIgnoreFailedSources<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolPackage<T>(this ApplicationModel.IResourceBuilder<T> builder, string packageId)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolPrerelease<T>(this ApplicationModel.IResourceBuilder<T> builder)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolSource<T>(this ApplicationModel.IResourceBuilder<T> builder, string source)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithToolVersion<T>(this ApplicationModel.IResourceBuilder<T> builder, string version)
+            where T : Dotnet.DotnetCliToolResource { throw null; }
+    }
+
     public static partial class DotnetProjectHostingExtensions
     {
         [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addDotnetProject dispatcher export.")]
@@ -49,6 +85,29 @@ namespace Aspire.Hosting
 
 namespace Aspire.Hosting.Dotnet
 {
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class DotnetCliToolAnnotation : ApplicationModel.IResourceAnnotation
+    {
+        public bool IgnoreExistingFeeds { get { throw null; } set { } }
+
+        public bool IgnoreFailedSources { get { throw null; } set { } }
+
+        public required string PackageId { get { throw null; } set { } }
+
+        public bool Prerelease { get { throw null; } set { } }
+
+        public System.Collections.Generic.List<string> Sources { get { throw null; } }
+
+        public string? Version { get { throw null; } set { } }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}, Tool = {ToolConfiguration?.PackageId}")]
+    public partial class DotnetCliToolResource : ApplicationModel.ExecutableResource, ApplicationModel.IToolResource, ApplicationModel.IResource
+    {
+        public DotnetCliToolResource(string name, string packageId) : base(default!, default!, default!) { }
+    }
+
     [AspireExport(ExposeProperties = true)]
     public partial class DotnetProjectResource : ApplicationModel.ExecutableResource, IResourceWithServiceDiscovery, ApplicationModel.IResourceWithEndpoints, ApplicationModel.IResource, ApplicationModel.IContainerFilesDestinationResource, ApplicationModel.IDotnetProgramResource
     {

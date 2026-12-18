@@ -26,6 +26,7 @@ using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -1309,6 +1310,114 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ChartContainer_TickPublishesAfterInitialFetchLosesRace_RendersInstrument()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var timeProvider = new SignalingFakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(timeProvider);
+
+        // Gate each fetch so the test controls the interleaving that a slow SQLite query causes in production:
+        // the initial fetch starts first, the tick's fetch starts while it is still running, and the initial
+        // fetch finishes first. The initial fetch is then stale and only the tick can publish the instrument.
+        var fetchCount = 0;
+        var initialFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseInitialFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tickFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseTickFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<ITelemetryRepository>(provider =>
+        {
+            var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
+            return new TestTelemetryRepository(inner)
+            {
+                GetInstrumentAsyncHandler = async (request, cancellationToken) =>
+                {
+                    switch (Interlocked.Increment(ref fetchCount))
+                    {
+                        case 1:
+                            initialFetchStarted.TrySetResult();
+                            await releaseInitialFetch.Task.WaitAsync(cancellationToken);
+                            break;
+                        case 2:
+                            tickFetchStarted.TrySetResult();
+                            await releaseTickFetch.Task.WaitAsync(cancellationToken);
+                            break;
+                    }
+
+                    return await inner.GetInstrumentAsync(request, cancellationToken);
+                }
+            };
+        });
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        // No attributes: an instrument with dimensions makes the tick re-render through the dimension filter
+        // change check, which would hide the missing re-render this test covers.
+        await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics =
+                        {
+                            CreateSumMetric(metricName: "test-instrument", startTime: DateTime.UtcNow)
+                        }
+                    }
+                }
+            }
+        });
+        var resource = telemetryRepository.GetResources().Single();
+
+        try
+        {
+            var cut = Render<ChartContainer>(builder =>
+            {
+                builder.Add(component => component.ResourceKey, resource.ResourceKey);
+                builder.Add(component => component.MeterName, "test-meter");
+                builder.Add(component => component.InstrumentName, "test-instrument");
+                builder.Add(component => component.Duration, TimeSpan.FromMinutes(5));
+                builder.Add(component => component.ActiveView, MetricViewKind.Graph);
+                builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
+                builder.Add(component => component.ShowRunningTotal, true);
+                builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
+                builder.Add(component => component.ShowChangePerIntervalOption, true);
+                builder.Add(component => component.Resources, [resource]);
+                builder.Add(component => component.PinResourceNames, [resource.ResourceName]);
+            });
+
+            // The initial fetch must stamp its version before the tick starts, or the tick takes the older
+            // version and the race runs the other way.
+            await initialFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
+            await timeProvider.TimerCreated.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
+            timeProvider.Advance(TimeSpan.FromMilliseconds(200));
+            await tickFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
+
+            // The markup shows "unable to display" both before and after the initial fetch, so the render count is
+            // the only sign that OnParametersSetAsync has finished and rendered without an instrument. Releasing the
+            // tick before that render would let the render pick up the tick's instrument and hide the bug.
+            var renderCountBeforeInitialFetchCompletes = cut.RenderCount;
+            releaseInitialFetch.TrySetResult();
+            cut.WaitForState(() => cut.RenderCount > renderCountBeforeInitialFetchCompletes);
+            Assert.Empty(cut.FindAll(".metrics-chart-title h3"));
+
+            releaseTickFetch.TrySetResult();
+
+            cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
+            Assert.Equal(2, Volatile.Read(ref fetchCount));
+        }
+        finally
+        {
+            // Unblock any fetch still waiting so disposing the component, which awaits the tick loop, cannot hang.
+            releaseInitialFetch.TrySetResult();
+            releaseTickFetch.TrySetResult();
+        }
+    }
+
+    [Fact]
     public async Task InitialLoad_SingleResource_RedirectToResource()
     {
         // Arrange
@@ -2224,6 +2333,59 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Metrics_DisposedDuringSplitterImport_DoesNotRegisterDetachedElement()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        await Services.GetRequiredService<SqliteTelemetryRepository>().AddMetricsAsync(new(),
+            [new ResourceMetrics
+            {
+                Resource = CreateResource("TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics = { CreateSumMetric(metricName: "test-instrument", startTime: s_testTime.AddMinutes(1)) }
+                    }
+                }
+            }]);
+        var import = TestJSObjectReference.SetupImport(this, "/Components/Pages/Metrics.razor.js");
+        var module = new TestJSObjectReference();
+        var cut = Render<Metrics>(builder => builder
+            .Add(c => c.ResourceName, "TestApp")
+            .AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+        cut.WaitForAssertion(() => Assert.NotEmpty(import.Invocations));
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
+        import.SetResult(module);
+
+        cut.WaitForAssertion(() => Assert.Equal(1, module.DisposeCount));
+        await cut.InvokeAsync(() => cut.Instance.SetMetricGroupsPaneSizeAsync(50));
+        Assert.Empty(module.Invocations);
+        Assert.False(Renderer.UnhandledException.IsCompleted);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MeterOverview_ImportFailureWhileActive_IsNotSuppressed(bool disconnected)
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var import = TestJSObjectReference.SetupImport(this, "/Components/Controls/Chart/MeterOverview.razor.js");
+        Render<MeterOverview>(builder => builder
+            .Add(c => c.Instruments, [])
+            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.ShowMeterName, false)
+            .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}"));
+        Exception failure = disconnected
+            ? new JSDisconnectedException("Metric observer import disconnected.")
+            : new JSException("Metric observer import failed.");
+        import.SetException(failure);
+
+        Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
+    }
+
+    [Fact]
     public async Task MeterOverview_VisibleCardsReported_RefreshesOnlyVisibleCardsUntilOthersAreShown()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2318,10 +2480,14 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}");
         });
         cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+        var overview = cut.Instance;
 
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
         import.SetResult(module);
         await Renderer.Dispatcher.InvokeAsync(() => { });
+
+        // A visibility report already queued by the browser can still reach the removed overview.
+        await Renderer.Dispatcher.InvokeAsync(() => overview.OnVisibleCardsChanged([]));
 
         // The module that arrived after disposal is released, and the removed cards aren't observed. In the browser, the
         // removed container reached observeCards as null, and the error it raised ended the circuit.
@@ -2514,6 +2680,13 @@ public partial class MetricsTests : DashboardTestContext
     public async Task InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
+        // Freeze the chart's background tick. With the real clock, a tick 200ms after the chart is
+        // created starts its own fetch; if that happens while the chart's initial fetch is still running
+        // (slow SQLite under CI load), the initial fetch is discarded as stale and the chart renders
+        // without an instrument. The tick then publishes the instrument without re-rendering, because
+        // only a change in dimension filters triggers a render from the tick, so the title never appears.
+        // This test only needs the initial fetch, so a clock that never advances makes it deterministic.
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider(DateTimeOffset.UtcNow));
         await Services.GetRequiredService<MetricPinStore>().SetPinnedAsync(new OtlpInstrumentKey("test-meter2", "queue.length"), ["TestApp"], pinned: true);
         await AddTwoMetersAsync();
 

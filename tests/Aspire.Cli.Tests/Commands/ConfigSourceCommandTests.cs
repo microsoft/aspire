@@ -18,6 +18,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.InternalTesting;
 using Spectre.Console;
@@ -858,13 +859,18 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, false, true)]
-    public async Task Update_OffersSourceForExistingAppHostAndRemembersChoice(bool accepted, bool employeeSource, bool explicitConsent)
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, true)]
+    public async Task Update_OffersSourceForExistingAppHostAndRemembersChoice(bool accepted, bool employeeSource, bool explicitConsent, bool invalidReadme)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostDirectory = workspace.CreateDirectory("AppHost");
@@ -901,14 +907,14 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
                 };
                 options.PackagingServiceFactory = _ => new TestPackagingService();
             });
-            if (!employeeSource)
+            services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
             {
-                services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
-                {
-                    [CliConfigNames.InitSourceUrl] = s_source.Repository
-                }));
-            }
+                [CliConfigNames.InitSourceUrl] = employeeSource ? null : s_source.Repository,
+                [CliConfigNames.InitSourceReadmeUrl] = invalidReadme ? "../invalid" : null
+            }));
             services.AddSingleton<IInternalMicrosoftDetector>(new TestConfigSourceDetector { IsInternal = employeeSource });
+            var logger = new CapturingLogger<ConfigSourceService>();
+            services.AddSingleton<ILogger<ConfigSourceService>>(logger);
             var git = new TestConfigSourceRepository
             {
                 ReadConfiguration = (_, _) => Task.FromResult(("version-1", new JsonObject
@@ -939,6 +945,15 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
             Assert.Equal("https://local.example/llms.txt", configuration["docs"]!["llmsTxtUrl"]!.GetValue<string>());
             Assert.Equal(accepted && attempt == 0 ? 1 : 0, git.Calls);
             Assert.False(File.Exists(Path.Combine(appHostDirectory.FullName, AspireConfigFile.FileName)));
+            if (invalidReadme && attempt == 0)
+            {
+                var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+                Assert.Contains(CliConfigNames.InitSourceReadmeUrl, warning.Message);
+                var expectedWarning = $"[yellow]{string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl).EscapeMarkup()}[/]";
+                var displayedWarning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
+                Assert.Equal(KnownEmojis.PoliceCarLight, displayedWarning.Emoji);
+                Assert.Equal(ConsoleOutput.Error, displayedWarning.ConsoleOverride);
+            }
         }
 
         Assert.Equal(explicitConsent ? 0 : 1, prompts);
@@ -1267,6 +1282,45 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(0, Assert.IsType<TestConfigSourceRepository>(provider.GetRequiredService<IGitClient>()).Calls);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Creation_InvalidReadmeWarnsAndCompletes(bool init, bool accepted)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectDirectory = init ? workspace.Path : Path.Combine(workspace.Path, "created-project");
+        var command = init
+            ? "init --file-based --language csharp"
+            : $"new aspire-empty --language csharp --version 17.0.0 --name CreatedProject --output \"{projectDirectory}\"";
+        var services = CreateCreationServices(workspace);
+        services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
+        {
+            [CliConfigNames.InitSourceUrl] = s_source.Repository,
+            [CliConfigNames.InitSourceReadmeUrl] = "../invalid"
+        }));
+        var logger = new CapturingLogger<ConfigSourceService>();
+        services.AddSingleton<ILogger<ConfigSourceService>>(logger);
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(
+            $"{command} --suppress-agent-init --use-config-source{(accepted ? "" : " false")} --non-interactive")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equivalent(accepted ? s_source : new ConfigSource { OptOut = true },
+            AspireConfigFile.Load(projectDirectory)!.ConfigSource, strict: true);
+        Assert.Equal(accepted ? 1 : 0, Assert.IsType<TestConfigSourceRepository>(provider.GetRequiredService<IGitClient>()).Calls);
+        var interaction = Assert.IsType<TestInteractionService>(provider.GetRequiredService<IInteractionService>());
+        Assert.Empty(interaction.DisplayedErrors);
+        var expectedWarning = $"[yellow]{string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl).EscapeMarkup()}[/]";
+        var warning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
+        Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
+        Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
+        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
     }
 
     [Theory]
@@ -1637,28 +1691,42 @@ public class ConfigSourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("README.md")]
-    [InlineData("https://docs.example/README.md\n")]
-    public async Task UpdateConfigSource_InvalidReadmeDoesNotReplaceAcquisitionFailure(string readmeUrl)
+    [InlineData("update --config-source --yes --non-interactive", "")]
+    [InlineData("update --config-source --yes --non-interactive", "README.md")]
+    [InlineData("update --config-source --yes --non-interactive", "https://docs.example/README.md\n")]
+    [InlineData("new aspire-empty --language csharp --use-config-source true --non-interactive", "README.md")]
+    [InlineData("init --language csharp --use-config-source true --non-interactive", "README.md")]
+    public async Task ConfigSource_InvalidReadmeWarnsOnceAndDoesNotReplaceAcquisitionFailure(string commandLine, string readmeUrl)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        await TestConfigSourceServices.SaveBindingAsync(s_source, workspace.WorkspaceRoot, TestContext.Current.CancellationToken);
+        if (commandLine.StartsWith("update", StringComparison.Ordinal))
+        {
+            await TestConfigSourceServices.SaveBindingAsync(s_source, workspace.WorkspaceRoot, TestContext.Current.CancellationToken);
+        }
         var services = CreateCreationServices(workspace);
         services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?>
         {
+            [CliConfigNames.InitSourceUrl] = s_source.Repository,
             [CliConfigNames.InitSourceReadmeUrl] = readmeUrl
         }));
+        var logger = new CapturingLogger<ConfigSourceService>();
+        services.AddSingleton<ILogger<ConfigSourceService>>(logger);
         using var provider = services.BuildServiceProvider();
         var git = Assert.IsType<TestConfigSourceRepository>(provider.GetRequiredService<IGitClient>());
         git.ReadConfiguration = (_, _) => throw new ConfigSourceException(ConfigSourceStrings.GitTimeout);
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("update --config-source --yes --non-interactive").InvokeAsync().DefaultTimeout();
+            .Parse(commandLine).InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var interaction = Assert.IsType<TestInteractionService>(provider.GetRequiredService<IInteractionService>());
         Assert.Equal(ConfigSourceStrings.GitTimeout, Assert.Single(interaction.DisplayedErrors));
+        var expectedWarning = $"[yellow]{string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl).EscapeMarkup()}[/]";
+        var displayedWarning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
+        Assert.Equal(KnownEmojis.PoliceCarLight, displayedWarning.Emoji);
+        Assert.Equal(ConsoleOutput.Error, displayedWarning.ConsoleOverride);
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(CliConfigNames.InitSourceReadmeUrl, warning.Message);
     }
 
     private static void AssertNoConfigSourceGit(ServiceProvider provider)

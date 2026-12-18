@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="BundleRequired">
         <source>The Aspire tray requires a CLI bundle. No usable bundle was found. Install an Aspire bundle that includes the tray companion for your desktop.</source>
-        <target state="needs-review-translation">Zasobnik zadań łańcucha narzędzi Aspire wymaga dzierżawionego pakietu interfejsu wiersza polecenia z wersją. Nie znaleziono użytecznego pakietu. Zainstaluj pakiet łańcucha narzędzi Aspire zawierający składnik pomocniczy zasobnika dla Twojego komputera.</target>
+        <target state="translated">Zasobnik Aspire wymaga pakietu interfejsu wiersza polecenia. Nie znaleziono użytecznego pakietu. Zainstaluj pakiet łańcucha narzędzi Aspire zawierający składnik pomocniczy zasobnika dla Twojego komputera.</target>
         <note />
       </trans-unit>
       <trans-unit id="Description">

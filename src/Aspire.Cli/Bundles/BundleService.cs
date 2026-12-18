@@ -69,6 +69,8 @@ internal sealed class BundleService(
     /// </summary>
     internal string? ProcessPathOverride { get; init; }
 
+    internal Func<string, bool> ExtractedLayoutValidator { get; init; } = IsVersionedLayoutValid;
+
     /// <summary>
     /// Well-known layout subdirectory that is exposed as a reparse point pointing
     /// at the active versioned bundle directory. Components (<c>managed/</c> and
@@ -88,13 +90,7 @@ internal sealed class BundleService(
         }
 
         logger.LogDebug("Ensuring bundle is extracted to {ExtractDir}.", extractDir);
-        var result = await ExtractAsync(extractDir, force: false, cancellationToken);
-
-        if (result is BundleExtractResult.ExtractionFailed)
-        {
-            throw new InvalidOperationException(
-                "Bundle extraction failed. Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.");
-        }
+        await ExtractAsync(extractDir, force: false, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -109,18 +105,12 @@ internal sealed class BundleService(
                 : new BundleLayoutLease(fallbackLayout, lease: null);
         }
 
-        var lockPath = Path.Combine(extractDir, ".aspire-bundle-lock");
-        using var fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireExtractionLockAsync(extractDir, cancellationToken).ConfigureAwait(false);
 
         // Extraction cleanup and lease acquisition must share the same critical section;
         // otherwise a concurrent upgrade can delete the just-resolved active version
         // before this process protects it with a lease.
-        var result = await ExtractAsyncCore(extractDir, force: false, cancellationToken).ConfigureAwait(false);
-        if (result is BundleExtractResult.ExtractionFailed)
-        {
-            throw new InvalidOperationException(
-                "Bundle extraction failed. Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.");
-        }
+        await ExtractAsyncCore(extractDir, force: false, cancellationToken).ConfigureAwait(false);
 
         var activeVersion = ResolveActiveVersionDirectory(extractDir);
         if (activeVersion is null)
@@ -153,13 +143,29 @@ internal sealed class BundleService(
             return BundleExtractResult.NoPayload;
         }
 
-        // Use a file lock for cross-process synchronization
+        using var fileLock = await AcquireExtractionLockAsync(destinationPath, cancellationToken).ConfigureAwait(false);
+        return await ExtractAsyncCore(destinationPath, force, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<FileLock> AcquireExtractionLockAsync(string destinationPath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var lockPath = Path.Combine(destinationPath, ".aspire-bundle-lock");
         logger.LogDebug("Acquiring bundle extraction lock at {LockPath}...", lockPath);
-        using var fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken).ConfigureAwait(false);
-        logger.LogDebug("Bundle extraction lock acquired.");
-
-        return await ExtractAsyncCore(destinationPath, force, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken).ConfigureAwait(false);
+            logger.LogDebug("Bundle extraction lock acquired.");
+            return fileLock;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Classify failures that escape immediately (such as creating the destination).
+            // If FileLock exhausts its retry window, preserve its timeout rather than treating it as Prepare.
+            var failure = new BundleExtractionException(BundleExtractionPhase.Prepare, ex);
+            LogExtractionFailure(destinationPath, failure);
+            throw failure;
+        }
     }
 
     private async Task<BundleExtractResult> ExtractAsyncCore(string destinationPath, bool force, CancellationToken cancellationToken)
@@ -167,28 +173,55 @@ internal sealed class BundleService(
         try
         {
             // Re-check after acquiring lock — another process may have already extracted
-            if (!force && layoutDiscovery.DiscoverLayout() is not null)
+            if (!force && IsExtractedAndUpToDate(destinationPath))
             {
-                var existingVersion = ReadVersionMarker(destinationPath);
-                var currentVersion = GetCurrentVersion(ProcessPathOverride);
-                if (existingVersion == currentVersion &&
-                    ResolveActiveVersionDirectory(destinationPath) is not null)
-                {
-                    logger.LogDebug("Bundle already extracted and up to date (version: {Version}).", existingVersion);
-                    return BundleExtractResult.AlreadyUpToDate;
-                }
-
-                logger.LogDebug("Version mismatch: existing={ExistingVersion}, current={CurrentVersion}. Re-extracting.", existingVersion, currentVersion);
+                return BundleExtractResult.AlreadyUpToDate;
             }
 
             return await ExtractCoreAsync(destinationPath, cancellationToken);
         }
-        catch (Exception ex)
+        catch (BundleExtractionException ex)
         {
-            logger.LogError(ex, "Failed to extract bundle to {Path}", destinationPath);
-            return BundleExtractResult.ExtractionFailed;
+            LogExtractionFailure(destinationPath, ex);
+            throw;
         }
     }
+
+    private void LogExtractionFailure(string destinationPath, BundleExtractionException ex)
+    {
+        // Keep the destination and underlying exception in the local log, not in telemetry.
+        logger.LogError(ex, "Failed to extract bundle to {Path} during {Phase} ({Reason}).", destinationPath, ex.Phase, ex.Reason);
+    }
+
+    private bool IsExtractedAndUpToDate(string destinationPath)
+    {
+        try
+        {
+            if (layoutDiscovery.DiscoverLayout() is null)
+            {
+                return false;
+            }
+
+            var existingVersion = ReadVersionMarker(destinationPath);
+            var currentVersion = GetCurrentVersion(ProcessPathOverride);
+            if (existingVersion == currentVersion &&
+                ResolveActiveVersionDirectory(destinationPath) is not null)
+            {
+                logger.LogDebug("Bundle already extracted and up to date (version: {Version}).", existingVersion);
+                return true;
+            }
+
+            logger.LogDebug("Version mismatch: existing={ExistingVersion}, current={CurrentVersion}. Re-extracting.", existingVersion, currentVersion);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            throw new BundleExtractionException(BundleExtractionPhase.Prepare, ex);
+        }
+    }
+
+    private static bool IsCancellation(Exception exception, CancellationToken cancellationToken)
+        => exception is OperationCanceledException && cancellationToken.IsCancellationRequested;
 
     private string? GetBundleExtractDirForCurrentProcess()
     {
@@ -232,73 +265,93 @@ internal sealed class BundleService(
     {
         logger.LogInformation("Extracting embedded bundle to {Path}...", destinationPath);
 
-        Directory.CreateDirectory(destinationPath);
-        var versionsRoot = Path.Combine(destinationPath, VersionsDirectoryName);
-        Directory.CreateDirectory(versionsRoot);
-
         var currentVersion = GetCurrentVersion(ProcessPathOverride);
         var versionId = ComputeVersionId(currentVersion);
+        var versionsRoot = Path.Combine(destinationPath, VersionsDirectoryName);
         var activeVersionDir = Path.Combine(versionsRoot, versionId);
 
-        // Reuse an already-extracted versioned directory if it passes validation.
-        // This handles the case where the marker / links were deleted but the
-        // payload is still intact on disk.
-        if (!IsVersionedLayoutValid(activeVersionDir))
+        var phase = BundleExtractionPhase.Prepare;
+        try
         {
-            logger.LogDebug("Versioned layout {Path} not valid or missing; extracting fresh.", activeVersionDir);
-            if (!await ExtractVersionedLayoutAsync(versionsRoot, versionId, activeVersionDir, cancellationToken).ConfigureAwait(false))
+            Directory.CreateDirectory(destinationPath);
+            Directory.CreateDirectory(versionsRoot);
+
+            // Reuse an already-extracted versioned directory if it passes validation.
+            // This handles the case where the marker / links were deleted but the
+            // payload is still intact on disk.
+            if (!IsVersionedLayoutValid(activeVersionDir))
             {
-                return BundleExtractResult.ExtractionFailed;
+                logger.LogDebug("Versioned layout {Path} not valid or missing; extracting fresh.", activeVersionDir);
+                phase = BundleExtractionPhase.Unpack;
+                await ExtractVersionedLayoutAsync(versionsRoot, versionId, activeVersionDir, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                logger.LogDebug("Reusing existing versioned layout at {Path}.", activeVersionDir);
+            }
+
+            // Capture prior link targets before flipping so we can roll back if the
+            // post-flip sanity check fails.
+            phase = BundleExtractionPhase.ActivateLink;
+            var priorTargets = CaptureLinkTargets(destinationPath);
+
+            // Migrate any legacy real directories (managed/, dashboard/, dcp/) and flip the public
+            // reparse points to point at the new versioned directory.
+            FlipLinks(destinationPath, activeVersionDir);
+
+            // Post-flip sanity check: confirm layout discovery resolves through the
+            // new reparse points. Roll back to the prior targets on failure.
+            phase = BundleExtractionPhase.ValidateLayout;
+            if (layoutDiscovery.DiscoverLayout() is null)
+            {
+                logger.LogError("Post-flip layout validation failed; attempting rollback.");
+                if (!TryRestoreLinks(destinationPath, priorTargets))
+                {
+                    logger.LogError("Rollback of bundle links failed; layout is in an inconsistent state.");
+                }
+                throw new BundleExtractionException(BundleExtractionPhase.ValidateLayout);
             }
         }
-        else
+        catch (Exception ex) when (ex is not BundleExtractionException && !IsCancellation(ex, cancellationToken))
         {
-            logger.LogDebug("Reusing existing versioned layout at {Path}.", activeVersionDir);
+            throw new BundleExtractionException(phase, ex);
         }
 
-        // Capture prior link targets before flipping so we can roll back if the
-        // post-flip sanity check fails.
-        var priorTargets = CaptureLinkTargets(destinationPath);
-
-        // Migrate any legacy real directories (managed/, dashboard/, dcp/) and flip the public
-        // reparse points to point at the new versioned directory.
-        if (!TryFlipLinks(destinationPath, activeVersionDir))
+        // The layout is usable from this point, so the remaining steps must not fail extraction.
+        // Without the marker the next run re-extracts, which reuses the valid versioned directory
+        // and only re-creates the link.
+        try
         {
-            logger.LogError("Failed to flip bundle links to {VersionDir}.", activeVersionDir);
-            return BundleExtractResult.ExtractionFailed;
+            WriteVersionMarker(destinationPath, currentVersion);
+            logger.LogDebug("Version marker written (version: {Version}).", currentVersion);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Failed to write the bundle version marker in {Path}.", destinationPath);
         }
 
-        // Post-flip sanity check: confirm layout discovery resolves through the
-        // new reparse points. Roll back to the prior targets on failure.
-        if (layoutDiscovery.DiscoverLayout() is null)
+        try
         {
-            logger.LogError("Post-flip layout validation failed; attempting rollback.");
-            if (!TryRestoreLinks(destinationPath, priorTargets))
+            // Best-effort cleanup of non-active versioned directories and any stale
+            // .tmp.*, .bad.*, .old.* siblings.
+            TryCleanupStaleVersions(versionsRoot, versionId);
+
+            // Best-effort cleanup of .old legacy directories created during this
+            // migration. These are safe to remove now that post-flip validation passed.
+            foreach (var dir in s_linkedLayoutDirectories)
             {
-                logger.LogError("Rollback of bundle links failed; layout is in an inconsistent state.");
+                FileDeleteHelper.TryCleanupOldItems(destinationPath, dir);
             }
-            return BundleExtractResult.ExtractionFailed;
+
+            // Best-effort cleanup of legacy top-level managed/, dashboard/, and dcp/ paths from
+            // the old layout (before the single bundle/ link was introduced). These
+            // are no longer needed now that layout discovery resolves through bundle/.
+            TryCleanupLegacyLayoutPaths(destinationPath);
         }
-
-        // Write version marker so subsequent runs can short-circuit.
-        WriteVersionMarker(destinationPath, currentVersion);
-        logger.LogDebug("Version marker written (version: {Version}).", currentVersion);
-
-        // Best-effort cleanup of non-active versioned directories and any stale
-        // .tmp.*, .bad.*, .old.* siblings.
-        TryCleanupStaleVersions(versionsRoot, versionId);
-
-        // Best-effort cleanup of .old legacy directories created during this
-        // migration. These are safe to remove now that post-flip validation passed.
-        foreach (var dir in s_linkedLayoutDirectories)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            FileDeleteHelper.TryCleanupOldItems(destinationPath, dir);
+            logger.LogWarning(ex, "Failed to clean up old bundle files in {Path}.", destinationPath);
         }
-
-        // Best-effort cleanup of legacy top-level managed/, dashboard/, and dcp/ paths from
-        // the old layout (before the single bundle/ link was introduced). These
-        // are no longer needed now that layout discovery resolves through bundle/.
-        TryCleanupLegacyLayoutPaths(destinationPath);
 
         logger.LogDebug("Bundle extraction verified successfully.");
         return BundleExtractResult.Extracted;
@@ -307,11 +360,11 @@ internal sealed class BundleService(
     /// <summary>
     /// Extracts the payload into a <c>.tmp.*</c> sibling of the target versioned
     /// directory, validates the result, and atomically renames it to
-    /// <paramref name="activeVersionDir"/>. Returns <see langword="false"/> if
-    /// verification fails (in which case the failed directory has been renamed
-    /// to <c>.bad.&lt;tick&gt;</c> and logged).
+    /// <paramref name="activeVersionDir"/>. Throws <see cref="BundleExtractionException"/>
+    /// if a step fails. A directory that fails verification is renamed to
+    /// <c>.bad.&lt;tick&gt;</c> so it is never promoted on a later run.
     /// </summary>
-    private async Task<bool> ExtractVersionedLayoutAsync(
+    private async Task ExtractVersionedLayoutAsync(
         string versionsRoot,
         string versionId,
         string activeVersionDir,
@@ -327,17 +380,21 @@ internal sealed class BundleService(
         {
             await ExtractPayloadAsync(tempDir, cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
             FileDeleteHelper.TryDeleteDirectory(tempDir);
-            throw;
+            if (IsCancellation(ex, cancellationToken))
+            {
+                throw;
+            }
+            throw new BundleExtractionException(BundleExtractionPhase.Unpack, ex);
         }
         sw.Stop();
         logger.LogDebug("Payload extraction into {Path} completed in {ElapsedMs}ms.", tempDir, sw.ElapsedMilliseconds);
 
         // Pre-flip verification: validate the freshly-unpacked bundle before it
         // can become the active version.
-        if (!IsVersionedLayoutValid(tempDir))
+        if (!VerifyExtractedLayout(tempDir, isTemporary: true, cancellationToken))
         {
             var badPath = $"{activeVersionDir}{BadSuffixPrefix}{Environment.TickCount64}";
             logger.LogError("Extracted bundle at {Path} failed verification; renaming to {BadPath}.", tempDir, badPath);
@@ -350,7 +407,7 @@ internal sealed class BundleService(
                 logger.LogWarning(ex, "Unable to preserve failed bundle at {BadPath}; deleting instead.", badPath);
                 FileDeleteHelper.TryDeleteDirectory(tempDir);
             }
-            return false;
+            throw new BundleExtractionException(BundleExtractionPhase.Verify);
         }
 
         // If a stale activeVersionDir exists (partial prior install), move it aside.
@@ -363,20 +420,18 @@ internal sealed class BundleService(
         {
             await MoveDirectoryWithRetryAsync(tempDir, activeVersionDir, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
             FileDeleteHelper.TryDeleteDirectory(tempDir);
-            throw;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogError(ex, "Failed to promote {TempDir} to {ActiveDir}.", tempDir, activeVersionDir);
-            FileDeleteHelper.TryDeleteDirectory(tempDir);
-            return false;
+            if (IsCancellation(ex, cancellationToken))
+            {
+                throw;
+            }
+            throw new BundleExtractionException(BundleExtractionPhase.Promote, ex);
         }
 
         // Re-validate after rename.
-        if (!IsVersionedLayoutValid(activeVersionDir))
+        if (!VerifyExtractedLayout(activeVersionDir, isTemporary: false, cancellationToken))
         {
             var badPath = $"{activeVersionDir}{BadSuffixPrefix}{Environment.TickCount64}";
             logger.LogError("Post-rename validation failed for {Path}; renaming to {BadPath}.", activeVersionDir, badPath);
@@ -388,10 +443,30 @@ internal sealed class BundleService(
             {
                 logger.LogWarning(ex, "Unable to preserve failed bundle at {BadPath}.", badPath);
             }
-            return false;
+            throw new BundleExtractionException(BundleExtractionPhase.Verify);
         }
+    }
 
-        return true;
+    private bool VerifyExtractedLayout(string path, bool isTemporary, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ExtractedLayoutValidator(path);
+        }
+        catch (Exception ex)
+        {
+            if (isTemporary)
+            {
+                FileDeleteHelper.TryDeleteDirectory(path);
+            }
+
+            if (IsCancellation(ex, cancellationToken))
+            {
+                throw;
+            }
+
+            throw new BundleExtractionException(BundleExtractionPhase.Verify, ex);
+        }
     }
 
     /// <summary>
@@ -512,7 +587,7 @@ internal sealed class BundleService(
     /// Migrates any legacy real directory sitting at the link path by renaming it
     /// to a <c>.old</c> sibling (preserved until post-flip validation succeeds).
     /// </summary>
-    private bool TryFlipLinks(string layoutPath, string activeVersionDir)
+    private void FlipLinks(string layoutPath, string activeVersionDir)
     {
         foreach (var dir in s_linkedLayoutDirectories)
         {
@@ -532,30 +607,12 @@ internal sealed class BundleService(
             {
                 var renamedPath = $"{linkPath}.old.{Environment.TickCount64}";
                 logger.LogDebug("Migrating legacy directory at {Path} to {Renamed}.", linkPath, renamedPath);
-                try
-                {
-                    Directory.Move(linkPath, renamedPath);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogError(ex, "Failed to rename legacy directory {Path}.", linkPath);
-                    return false;
-                }
+                Directory.Move(linkPath, renamedPath);
             }
 
-            try
-            {
-                ReparsePoint.CreateOrReplace(linkPath, target);
-                logger.LogDebug("Linked {Link} -> {Target}", linkPath, target);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogError(ex, "Failed to create reparse point at {Path} -> {Target}.", linkPath, target);
-                return false;
-            }
+            ReparsePoint.CreateOrReplace(linkPath, target);
+            logger.LogDebug("Linked {Link} -> {Target}", linkPath, target);
         }
-
-        return true;
     }
 
     /// <summary>
@@ -946,7 +1003,7 @@ internal sealed class BundleService(
             if (!fullPath.StartsWith(normalizedDestination + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
                 !fullPath.Equals(normalizedDestination, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException($"Tar entry '{entry.Name}' would extract outside the destination directory.");
+                throw new InvalidDataException($"Tar entry '{entry.Name}' would extract outside the destination directory.");
             }
 
             switch (entry.EntryType)
@@ -980,7 +1037,7 @@ internal sealed class BundleService(
                     if (!linkTarget.StartsWith(normalizedDestination + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
                         !linkTarget.Equals(normalizedDestination, StringComparison.Ordinal))
                     {
-                        throw new InvalidOperationException($"Symlink '{entry.Name}' targets '{entry.LinkName}' which resolves outside the destination directory.");
+                        throw new InvalidDataException($"Symlink '{entry.Name}' targets '{entry.LinkName}' which resolves outside the destination directory.");
                     }
                     var linkDir = Path.GetDirectoryName(fullPath);
                     if (linkDir is not null)

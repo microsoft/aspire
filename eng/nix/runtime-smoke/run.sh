@@ -2,7 +2,8 @@
 set -euo pipefail
 
 expected_commit="${1:?Expected checkout commit is required}"
-packages="${2:?PR NuGet package directory is required}"
+packages="${2:?NuGet package directory is required}"
+build_event="${3:?Build event is required}"
 fixture_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 diagnostics="$PWD/diagnostics"
 app_root="$PWD/NixSmoke"
@@ -41,9 +42,36 @@ jq -e '.source == "nix"' "$package_root/.aspire-install.json" >/dev/null
 
 cli_version="$(aspire --version)"
 printf '%s\n' "$cli_version" | tee "$diagnostics/version.txt"
-case "$cli_version" in
-    *"${expected_commit:0:7}"*) ;;
-    *) echo "ERROR: Installed CLI does not match checkout $expected_commit." >&2; exit 1 ;;
+template_version="${cli_version%%+*}"
+# Both artifacts come from this workflow run. Main builds use a shared -ci
+# version without a commit suffix, so also require the matching template package.
+if [[ ! -f "$packages/Aspire.ProjectTemplates.${template_version}.nupkg" ]]; then
+    echo "ERROR: No template package matching CLI version $template_version in $packages." >&2
+    exit 1
+fi
+case "$build_event" in
+    pull_request)
+        # The PR suffix uses the head SHA; build metadata can use a merge SHA.
+        case "$template_version" in
+            *-pr.*.g"${expected_commit:0:8}") ;;
+            *) echo "ERROR: Installed CLI does not match checkout $expected_commit." >&2; exit 1 ;;
+        esac
+        ;;
+    push)
+        case "$template_version" in
+            *-pr.*) echo "ERROR: A push build must not use a PR CLI version: $template_version." >&2; exit 1 ;;
+        esac
+        if [[ "$cli_version" == *+* ]]; then
+            # Informational versions can include a commit, e.g. 17.1.0-ci+abcdef01;
+            # other SemVer build metadata is not necessarily a commit.
+            metadata="${cli_version#*+}"
+            if [[ "$metadata" =~ ^[[:xdigit:]]{7,64}$ && "$expected_commit" != "$metadata"* ]]; then
+                echo "ERROR: Installed CLI does not match checkout $expected_commit." >&2
+                exit 1
+            fi
+        fi
+        ;;
+    *) echo "ERROR: Unsupported build event: $build_event." >&2; exit 1 ;;
 esac
 dotnet --info > "$diagnostics/dotnet-info.txt"
 
@@ -60,8 +88,7 @@ if [[ "$control_status" != 127 ]]; then
     exit 1
 fi
 
-template_version="${cli_version%%+*}"
-# Use the project-mode empty template from the PR's template package so both
+# Use the project-mode empty template from the current build's package so both
 # the AppHost and its service build with the Nix-provided SDK.
 features__showAllTemplates=true aspire new aspire --name NixSmoke --output "$app_root" \
     --source "$packages" --version "$template_version" --localhost-tld false \

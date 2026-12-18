@@ -25,6 +25,7 @@ internal sealed class TestAuxiliaryBackchannelMonitor : IAuxiliaryBackchannelMon
 
     public bool? LastPruneOrphanedSockets { get; private set; }
     public bool? LastThrowOnDiscoveryFailure { get; private set; }
+    public bool? LastRequireIdentifiedLiveAppHosts { get; private set; }
     public bool? LastWatchReadOnly { get; private set; }
     public Func<CancellationToken, IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>>>? WatchConnectionsHandler { get; set; }
 
@@ -33,11 +34,12 @@ internal sealed class TestAuxiliaryBackchannelMonitor : IAuxiliaryBackchannelMon
     /// <summary>
     /// Triggers an immediate scan. In the test implementation, this just increments ScanCallCount.
     /// </summary>
-    public Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false)
+    public Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false, bool requireIdentifiedLiveAppHosts = false)
     {
         ScanCallCount++;
         LastPruneOrphanedSockets = pruneOrphanedSockets;
         LastThrowOnDiscoveryFailure = throwOnDiscoveryFailure;
+        LastRequireIdentifiedLiveAppHosts = requireIdentifiedLiveAppHosts;
         return ScanAsyncCallback?.Invoke(cancellationToken) ?? Task.CompletedTask;
     }
 

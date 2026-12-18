@@ -36,8 +36,20 @@ public partial class AIAgentsHelp
     private const string InstallCliUrl = "https://aka.ms/aspire/install-cli";
 
     private string Description => DashboardClient.IsEnabled
-        ? string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogAppHostDescription)], AppHostLearnMoreUrl, InstallCliUrl)
-        : string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)], GetDashboardUrl(), StandaloneLearnMoreUrl, InstallCliUrl);
+        ? FormatAppHostDescription(Loc)
+        : FormatStandaloneDescription(Loc, GetDashboardUrl());
+
+    internal static string FormatAppHostDescription(IStringLocalizer<DialogsLoc> loc)
+    {
+        return string.Format(CultureInfo.CurrentCulture, loc[nameof(DialogsLoc.AIAgentsDialogAppHostDescription)],
+            AppHostLearnMoreUrl, InstallCliUrl, "aspire agent init");
+    }
+
+    internal static string FormatStandaloneDescription(IStringLocalizer<DialogsLoc> loc, string dashboardUrl)
+    {
+        return string.Format(CultureInfo.CurrentCulture, loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)],
+            $"aspire otel logs --dashboard-url {dashboardUrl}", StandaloneLearnMoreUrl, InstallCliUrl);
+    }
 
     private string GetDashboardUrl()
     {

@@ -61,14 +61,25 @@ public class TextVisualizerDialogTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task Render_TextVisualizerDialog_MaskedSecretHidesWordWrapAsync()
+    public async Task Render_TextVisualizerDialog_WordWrapCanBeDisabledBeforeRevealingSecretAsync()
     {
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(
             new TextVisualizerDialogViewModel("Text", "Text", ContainsSecret: true), new DialogParameters());
         var cut = getCut();
 
-        Assert.Empty(cut.FindAll(".text-visualizer-word-wrap"));
+        var wrapButton = cut.Find(".text-visualizer-word-wrap");
+        Assert.Equal("false", wrapButton.GetAttribute("aria-pressed"));
+
+        wrapButton.Click();
+
+        Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.Single(cut.FindAll(".block-warning"));
+        Assert.False(cut.HasComponent<TextVisualizer>());
+
+        cut.Find(".text-visualizer-unmask-content").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap")));
     }
 
     [Fact]
