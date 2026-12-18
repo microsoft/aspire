@@ -111,6 +111,25 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
         });
     }
 
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Picker_ScrollsToSelectedRowOnOpenInShortViewport()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 360);
+            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
+            await page.GotoAsync("/resources/api-key");
+
+            await page.Locator("#resourcePanePickerButton").ClickAsync();
+            var popup = page.Locator(".resource-picker-popover:popover-open");
+            var parameter = popup.Locator("[data-resource-name='api-key'] .resource-row-link");
+            await Assertions.Expect(parameter).ToHaveAttributeAsync("aria-current", "page");
+            await Assertions.Expect(popup.GetByRole(AriaRole.Searchbox)).ToBeFocusedAsync();
+            await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+        });
+    }
+
     [Theory]
     [InlineData(320, 740)]
     [InlineData(390, 844)]

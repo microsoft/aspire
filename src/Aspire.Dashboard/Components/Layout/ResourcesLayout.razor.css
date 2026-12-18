@@ -171,6 +171,8 @@
 .resource-pane.resource-pane-popup {
     flex: 0 1 auto;
     width: 100%;
+    /* Let the list scroll inside the anchored popup instead of clipping the pane. */
+    min-height: 0;
     max-height: min(600px, calc(100dvh - 120px));
     border-right: 0;
 }
