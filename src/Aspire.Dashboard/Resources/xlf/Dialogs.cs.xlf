@@ -25,7 +25,7 @@ This command configures skill files for your AI agent. The skill files tell the 
 Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
 
 For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</source>
-        <target state="needs-review-translation">Aspire umožňuje AI agentům pro programování podrobně sledovat fungování vaší aplikace pomocí stejných informací, které jsou dostupné v řídicím panelu. Agenti pomocí telemetrických dat rychleji diagnostikují problémy a spolehlivě ověřují opravy. 🚀
+        <target state="translated">Aspire umožňuje agentům AI pro psaní kódu podrobně sledovat fungování vaší aplikace na základě stejných informací, které se zobrazují na řídicím panelu. Agenti pomocí telemetrických dat rychleji diagnostikují problémy a spolehlivě ověřují opravy. 🚀
 
 - 📦 Stav prostředků, kontroly stavu a vztahy
 - 🖥️ Protokoly konzoly
@@ -68,14 +68,14 @@ Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
 This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
 For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</source>
-        <target state="needs-review-translation">Aspire umožňuje AI agentům pro programování podrobně sledovat fungování vaší aplikace pomocí stejných informací, které jsou dostupné v řídicím panelu. Agenti pomocí telemetrických dat rychleji diagnostikují problémy a spolehlivě ověřují opravy. 🚀
+        <target state="translated">Aspire umožňuje agentům AI pro psaní kódu podrobně sledovat fungování vaší aplikace na základě stejných informací, které se zobrazují na řídicím panelu. Agenti pomocí telemetrických dat rychleji diagnostikují problémy a spolehlivě ověřují opravy. 🚀
 
 - 📊 Distribuované trasování
 - 🔗 Rozsahy trasování
 - 🪵 Strukturované protokoly
-- 🗂️ Export souboru ZIP
+- 🗂️ Export do souboru ZIP
 
-AI agenti získávají přístup k telemetrickým datům řídicího panelu pomocí rozhraní Aspire CLI. [Nainstalujte rozhraní Aspire CLI]({2}), pokud ho ještě nemáte nainstalované.
+Agenti AI získávají přístup k telemetrickým datům řídicího panelu pomocí rozhraní Aspire CLI. [Nainstalujte rozhraní Aspire CLI]({2}), pokud ho ještě nemáte nainstalované.
 
 Pomocí příkazů rozhraní Aspire CLI načtěte telemetrická data přímo v terminálu:
 
@@ -83,9 +83,9 @@ Pomocí příkazů rozhraní Aspire CLI načtěte telemetrická data přímo v t
 {0}
 ```
 
-Toto je jeden z příkladů, jak můžou AI agenti získat přístup k telemetrickým datům vaší aplikace. Podívejte se na [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) a [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
+Toto je jeden z příkladů, jak můžou agenti AI získat přístup k telemetrickým datům vaší aplikace. Podívejte se na [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) a [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
-Další informace o používání agentů AI s řídicím panelem včetně nastavení dovedností najdete v článku [Samostatný řídicí panel a AI agenti pro psaní kódu]({1}).</target>
+Další informace o používání agentů AI s řídicím panelem včetně nastavení dovedností najdete v článku [Samostatný řídicí panel a agenti AI pro psaní kódu]({1}).</target>
         <note>Help → AI agents in the standalone dashboard. {0} is the full CLI command (for example, aspire otel logs --dashboard-url https://dashboard.example); keep it on its own line inside the bash block. {1} is the learn more URL (https://aka.ms/aspire/dashboard-ai-standalone). {2} is the install CLI URL (https://aka.ms/aspire/install-cli). Do not translate the inline CLI command names.</note>
       </trans-unit>
       <trans-unit id="AIAgentsDialogTitle">

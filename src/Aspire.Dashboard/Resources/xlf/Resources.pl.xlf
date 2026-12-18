@@ -364,27 +364,27 @@
       </trans-unit>
       <trans-unit id="ParameterValueSourceCode">
         <source>Code</source>
-        <target state="new">Code</target>
+        <target state="translated">Kod</target>
         <note>The parameter value is supplied directly or explicitly set by AppHost code.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceCommandLine">
         <source>Command line</source>
-        <target state="new">Command line</target>
+        <target state="translated">Wiersz polecenia</target>
         <note>The parameter value comes from a command-line argument.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceConfigurationFile">
         <source>Configuration file</source>
-        <target state="new">Configuration file</target>
+        <target state="translated">Plik konfiguracji</target>
         <note>The parameter value was read from a configuration file.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceDefaultValue">
         <source>Default value</source>
-        <target state="new">Default value</target>
+        <target state="translated">Wartość domyślna</target>
         <note>The parameter value is the default value specified in AppHost code.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceEnvironmentVariable">
         <source>Environment variable</source>
-        <target state="new">Environment variable</target>
+        <target state="translated">Zmienna środowiskowa</target>
         <note>The parameter value comes from an environment variable.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceGenerated">

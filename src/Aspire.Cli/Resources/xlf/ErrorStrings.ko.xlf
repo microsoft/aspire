@@ -284,12 +284,12 @@
       </trans-unit>
       <trans-unit id="NpmAuditRetryHint">
         <source>If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</source>
-        <target state="new">If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</target>
+        <target state="translated">이 오류가 npm 감사 서비스를 사용할 수 없어서 발생하는 경우, Aspire 명령을 긴급하게 다시 시도할 때만 환경 변수 npm_config_audit=false를 설정하세요. 이렇게 하면 취약성 감사가 사용 중지됩니다. 서비스가 복구되면 변수를 제거하고 'npm audit'를 실행하세요. 다른 npm 오류도 계속해서 해결해야 합니다.</target>
         <note>Do not translate 'npm_config_audit=false', 'Aspire', or 'npm audit'.</note>
       </trans-unit>
       <trans-unit id="NpmInstallTimedOut">
         <source>'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</source>
-        <target state="new">'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</target>
+        <target state="translated">'npm {0}' 명령이 {1}분 이내에 완료되지 않아 중지되었습니다. npm 출력에서 패키지 다운로드, 수명 주기 스크립트 또는 감사 서비스에 문제가 있는지 확인하세요.</target>
         <note>{0} is the npm command, either 'install' or 'ci'. {1} is the timeout in minutes. Do not translate 'npm'.</note>
       </trans-unit>
       <trans-unit id="NuGetSourceKeyAlreadyInUse">

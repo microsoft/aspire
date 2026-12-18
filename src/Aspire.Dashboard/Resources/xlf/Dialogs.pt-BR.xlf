@@ -25,14 +25,14 @@ This command configures skill files for your AI agent. The skill files tell the 
 Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
 
 For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</source>
-        <target state="needs-review-translation">O Aspire oferece aos agentes de codificação com IA uma observabilidade detalhada do seu aplicativo, usando as mesmas informações visíveis no painel. Os agentes usam telemetria para diagnosticar problemas mais rapidamente e verificar correções com confiança. 🚀
+        <target state="translated">O Aspire oferece aos agentes de programação com IA uma observabilidade profunda do seu aplicativo, utilizando as mesmas informações visíveis no painel. Os agentes usam telemetria para diagnosticar problemas mais rapidamente e verificar correções com confiança. 🚀
 
 - 📦 Estado dos recursos, verificações de integridade e relacionamentos
 - 🖥️ Logs do console
 - 📊 Rastreamentos distribuídos
 - 🪵 Logs estruturados
 
-## Introdução
+## Guia de Introdução
 
 Os agentes de IA acessam a telemetria do painel através da CLI do Aspire. Se você ainda não a instalou, [instale a CLI do Aspire]({1}).
 
@@ -68,7 +68,7 @@ Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
 This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
 For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</source>
-        <target state="needs-review-translation">O Aspire oferece aos agentes de codificação com IA uma observabilidade detalhada do seu aplicativo, usando as mesmas informações visíveis no painel. Os agentes usam telemetria para diagnosticar problemas mais rapidamente e verificar correções com confiança. 🚀
+        <target state="translated">O Aspire oferece aos agentes de programação com IA uma observabilidade profunda do seu aplicativo, utilizando as mesmas informações visíveis no painel. Os agentes usam telemetria para diagnosticar problemas mais rapidamente e verificar correções com confiança. 🚀
 
 - 📊 Rastreamentos distribuídos
 - 🔗 Intervalos de rastreamento
@@ -77,7 +77,7 @@ For more information about using AI agents with the dashboard, including setting
 
 Os agentes de IA acessam a telemetria do painel usando a CLI do Aspire. [Instale a CLI do Aspire]({2}) caso ainda não tenha feito isso.
 
-Use os comandos da CLI do Aspire para recuperar os dados de telemetria diretamente no terminal:
+Use os comandos da CLI do Aspire para recuperar os dados de telemetria diretamente no seu terminal:
 
 ```bash
 {0}
@@ -85,7 +85,7 @@ Use os comandos da CLI do Aspire para recuperar os dados de telemetria diretamen
 
 Este é um exemplo de como os agentes de IA podem acessar a telemetria do seu aplicativo. Confira [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) e [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
-Para saber mais sobre como usar os agentes de IA com o painel, incluindo como configurar habilidades, confira [Painel autônomo e agentes de codificação com IA]({1}).</target>
+Para saber mais sobre como usar os agentes de IA com o painel, incluindo como configurar habilidades, confira [Painel autônomo e agentes de programação com IA]({1}).</target>
         <note>Help → AI agents in the standalone dashboard. {0} is the full CLI command (for example, aspire otel logs --dashboard-url https://dashboard.example); keep it on its own line inside the bash block. {1} is the learn more URL (https://aka.ms/aspire/dashboard-ai-standalone). {2} is the install CLI URL (https://aka.ms/aspire/install-cli). Do not translate the inline CLI command names.</note>
       </trans-unit>
       <trans-unit id="AIAgentsDialogTitle">

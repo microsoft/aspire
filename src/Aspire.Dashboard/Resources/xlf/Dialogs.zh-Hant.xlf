@@ -25,7 +25,7 @@ This command configures skill files for your AI agent. The skill files tell the 
 Once connected, agents can start your app, check resource health, fetch logs and traces, and more.
 
 For more information about using AI agents with Aspire, such as setting up skills, see [AI coding agents]({0}).</source>
-        <target state="needs-review-translation">Aspire 使用儀表板中可見的相同資訊，讓 AI 編碼代理程式深度觀測您的應用程式。代理程式會使用遙測更快速地診斷問題，並自信地驗證修正程式。🚀
+        <target state="translated">Aspire 使用儀表板中可見的相同資訊，讓 AI 編碼代理程式深度觀測您的應用程式。代理程式會使用遙測更快速地診斷問題，並自信地驗證修正程式。🚀
 
 - 📦 資源狀態、健康情況檢查和關係
 - 🖥️ 主控台記錄
@@ -68,7 +68,7 @@ Use Aspire CLI commands to retrieve telemetry data directly in your terminal:
 This is one example of how AI agents can access telemetry for your app. See [`aspire otel`](https://aspire.dev/reference/cli/commands/aspire-otel/) and [`aspire export`](https://aspire.dev/reference/cli/commands/aspire-export/).
 
 For more information about using AI agents with the dashboard, including setting up skills, see [Standalone dashboard and AI coding agents]({1}).</source>
-        <target state="needs-review-translation">Aspire 使用儀表板中可見的相同資訊，讓 AI 編碼代理程式深度觀測您的應用程式。代理程式會使用遙測更快速地診斷問題，並自信地驗證修正程式。🚀
+        <target state="translated">Aspire 使用儀表板中可見的相同資訊，讓 AI 編碼代理程式深度觀測您的應用程式。代理程式會使用遙測更快速地診斷問題，並自信地驗證修正程式。🚀
 
 - 📊 分散式追蹤
 - 🔗 追蹤範圍

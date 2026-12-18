@@ -4,12 +4,12 @@
     <body>
       <trans-unit id="AppHostDisconnectedBeforeCommand">
         <source>{0} Command '{1}' on resource '{2}' was not run.</source>
-        <target state="new">{0} Command '{1}' on resource '{2}' was not run.</target>
+        <target state="translated">リソース '{2}' で {0} コマンド '{1}' が実行されませんでした。</target>
         <note>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</note>
       </trans-unit>
       <trans-unit id="AppHostDisconnectedDuringCommand">
         <source>{0} Command '{1}' on resource '{2}' may not have completed.</source>
-        <target state="new">{0} Command '{1}' on resource '{2}' may not have completed.</target>
+        <target state="translated">リソース '{2}' に対する {0} コマンド '{1}' は完了していない可能性があります。</target>
         <note>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</note>
       </trans-unit>
       <trans-unit id="ArgumentRequired">

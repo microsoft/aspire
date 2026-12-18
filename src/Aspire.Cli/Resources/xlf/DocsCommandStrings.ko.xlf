@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="DocumentSource">
         <source>Source: {0}</source>
-        <target state="new">Source: {0}</target>
+        <target state="translated">원본: {0}</target>
         <note>{0} is the canonical URL of the documentation page.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -104,7 +104,7 @@
       </trans-unit>
       <trans-unit id="SlugArgumentDescription">
         <source>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</source>
-        <target state="new">The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</target>
+        <target state="translated">설명서 페이지의 슬러그, 페이지 URL 또는 사이트 경로(예: 'redis-integration' 또는 '/integrations/caching/redis/')</target>
         <note>Help text for the 'docs get' command argument. Do not translate the example values 'redis-integration' and '/integrations/caching/redis/'.</note>
       </trans-unit>
     </body>

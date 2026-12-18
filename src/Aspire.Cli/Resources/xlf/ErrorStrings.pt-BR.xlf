@@ -284,12 +284,12 @@
       </trans-unit>
       <trans-unit id="NpmAuditRetryHint">
         <source>If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</source>
-        <target state="new">If this failure is caused by an unavailable npm audit service, set the environment variable npm_config_audit=false only for a break-glass retry of the Aspire command. This disables vulnerability auditing. Remove the variable and run 'npm audit' once the service recovers. Other npm errors still need to be fixed.</target>
+        <target state="translated">Se essa falha for causada pela indisponibilidade do serviço de auditoria do npm, defina a variável de ambiente npm_config_audit=false somente para uma tentativa emergencial do comando Aspire. Isso desabilita a auditoria de vulnerabilidades. Remova a variável e execute 'npm audit' assim que o serviço voltar. Ainda será necessário corrigir outros erros do npm.</target>
         <note>Do not translate 'npm_config_audit=false', 'Aspire', or 'npm audit'.</note>
       </trans-unit>
       <trans-unit id="NpmInstallTimedOut">
         <source>'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</source>
-        <target state="new">'npm {0}' did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems.</target>
+        <target state="translated">'NPM {0}' não foi concluído em {1} minutos e foi interrompido. Verifique a saída do npm para download de pacote, script de ciclo de vida ou problemas de serviço de auditoria.</target>
         <note>{0} is the npm command, either 'install' or 'ci'. {1} is the timeout in minutes. Do not translate 'npm'.</note>
       </trans-unit>
       <trans-unit id="NuGetSourceKeyAlreadyInUse">

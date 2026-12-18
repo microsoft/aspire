@@ -54,12 +54,12 @@
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
         <source>Run '{0}' interactively, select {1}, and enable MCP configuration</source>
-        <target state="new">Run '{0}' interactively, select {1}, and enable MCP configuration</target>
+        <target state="translated">Führen Sie „{0}“ interaktiv aus, wählen Sie {1} aus und aktivieren Sie die MCP-Konfiguration.</target>
         <note>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigManualFix">
         <source>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</source>
-        <target state="new">Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</target>
+        <target state="translated">Aktualisieren Sie „mcp start“ in „{0}“ manuell auf „agent mcp“, und behalten Sie dabei Ihre benutzerdefinierten Befehle, Argumente und Einstellungen bei.</target>
         <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json). Keep the command names 'mcp start' and 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
