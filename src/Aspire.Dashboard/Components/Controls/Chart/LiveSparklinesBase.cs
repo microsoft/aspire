@@ -6,8 +6,10 @@ using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Localization;
 
 namespace Aspire.Dashboard.Components;
 
@@ -67,6 +69,9 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
     [Inject]
     public required IInstrumentUnitResolver InstrumentUnitResolver { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<MetricUnits> UnitsLoc { get; init; }
 
     [Inject]
     public required PauseManager PauseManager { get; init; }
@@ -384,22 +389,25 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         return new SparklineData(latestValue, SparklineKind.Line, line, area);
     }
 
-    internal static string FormatCompactValue(double value, CultureInfo culture)
+    protected string FormatCompactValue(double value) => FormatCompactValue(value, CultureInfo.CurrentCulture, UnitsLoc);
+
+    internal static string FormatCompactValue(double value, CultureInfo culture, IStringLocalizer<MetricUnits> loc)
     {
-        // Cards have limited room, so large values use a short suffix, e.g. 125300000 -> "125.3M".
+        // Cards have limited room, so large values use a short form from resources, e.g. 125300000 -> "125.3M".
+        // .NET has no compact number format, so each language supplies its own abbreviations.
         // Small values keep their decimals because durations such as 0.004 seconds are meaningful.
         var abs = Math.Abs(value);
-        var (scaled, suffix) = abs switch
+        var (scaled, format) = abs switch
         {
-            >= 1e12 => (value / 1e12, "T"),
-            >= 1e9 => (value / 1e9, "B"),
-            >= 1e6 => (value / 1e6, "M"),
-            >= 1e4 => (value / 1e3, "K"),
-            _ => (value, string.Empty)
+            >= 1e12 => (value / 1e12, nameof(MetricUnits.CompactNumberTrillions)),
+            >= 1e9 => (value / 1e9, nameof(MetricUnits.CompactNumberBillions)),
+            >= 1e6 => (value / 1e6, nameof(MetricUnits.CompactNumberMillions)),
+            >= 1e4 => (value / 1e3, nameof(MetricUnits.CompactNumberThousands)),
+            _ => (value, null)
         };
 
-        return suffix.Length > 0
-            ? FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 1, culture) + suffix
+        return format is not null
+            ? string.Format(culture, loc[format], FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 1, culture))
             : FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 3, culture);
     }
 

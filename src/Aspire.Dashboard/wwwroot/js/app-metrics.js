@@ -337,7 +337,7 @@ function registerLocale(serverLocale) {
     // Right now necessary changes are to:
     // -Update AM/PM
     // -Update time format to 12/24 hour.
-    // -Use the user's culture for day and month names and number separators.
+    // -Use the user's culture for day and month names, date order and number separators.
     var locale = {
         moduleType: 'locale',
         name: 'en',
@@ -350,17 +350,17 @@ function registerLocale(serverLocale) {
             months: serverLocale.months,
             shortMonths: serverLocale.shortMonths,
             periods: serverLocale.periods,
-            dateTime: '%a %b %e %X %Y',
-            date: '%d/%m/%Y',
+            dateTime: serverLocale.dateTime,
+            date: serverLocale.date,
             time: serverLocale.time,
             decimal: serverLocale.decimal,
             thousands: serverLocale.thousands,
             grouping: [3],
             currency: ['$', ''],
             year: '%Y',
-            month: '%b %Y',
-            dayMonth: '%b %-d',
-            dayMonthYear: '%b %-d, %Y'
+            month: serverLocale.month,
+            dayMonth: serverLocale.dayMonth,
+            dayMonthYear: serverLocale.date
         }
     };
     Plotly.register(locale);

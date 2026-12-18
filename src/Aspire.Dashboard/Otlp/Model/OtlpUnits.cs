@@ -7,29 +7,6 @@ namespace Aspire.Dashboard.Otlp.Model;
 
 public static class OtlpUnits
 {
-    public static (string Unit, bool IsRateUnit, bool StartsWithExpandedUnit) GetUnit(string unit)
-    {
-        // Dropping the portions of the Unit within brackets (e.g. {packet}). Brackets MUST NOT be included in the resulting unit. A "count of foo" is considered unitless in Prometheus.
-        // https://github.com/open-telemetry/opentelemetry-specification/blob/b2f923fb1650dde1f061507908b834035506a796/specification/compatibility/prometheus_and_openmetrics.md#L238
-        var updatedUnit = RemoveAnnotations(unit);
-
-        // Converting "foo/bar" to "foo_per_bar".
-        // https://github.com/open-telemetry/opentelemetry-specification/blob/b2f923fb1650dde1f061507908b834035506a796/specification/compatibility/prometheus_and_openmetrics.md#L240C3-L240C41
-        var slashIndex = updatedUnit.IndexOf('/');
-        if (slashIndex >= 0 && slashIndex < updatedUnit.Length - 1)
-        {
-            var numerator = updatedUnit.AsSpan(0, slashIndex);
-            var expandedNumerator = MapUnit(numerator);
-            var denominator = MapPerUnit(updatedUnit.AsSpan(slashIndex + 1));
-            return (expandedNumerator + " per " + denominator, true, !numerator.SequenceEqual(expandedNumerator));
-        }
-
-        // Converting from abbreviations to full words (e.g. "ms" to "milliseconds").
-        // https://github.com/open-telemetry/opentelemetry-specification/blob/b2f923fb1650dde1f061507908b834035506a796/specification/compatibility/prometheus_and_openmetrics.md#L237
-        var expandedUnit = MapUnit(updatedUnit);
-        return (expandedUnit, false, expandedUnit != updatedUnit);
-    }
-
     public static string RemoveAnnotations(string unit)
     {
         // UCUM standard says the curly braces shouldn't be nested:
@@ -77,67 +54,63 @@ public static class OtlpUnits
     // OTLP metrics use the c/s notation as specified at https://ucum.org/ucum.html
     // (See also https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/semantic_conventions/README.md#instrument-units)
     // OpenMetrics specification for units: https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md#units-and-base-units
-    public static string MapUnit(ReadOnlySpan<char> unit)
+    // Returns the MetricUnits resource name prefix for a known unit, e.g. "ms" -> "UnitMilliseconds",
+    // or null when the unit should be shown as written. Callers append "One" or "Other".
+    public static string? GetUnitResourceName(ReadOnlySpan<char> unit)
     {
         return unit switch
         {
             // Time
-            "d" => "days",
-            "h" => "hours",
-            "min" => "minutes",
-            "s" => "seconds",
-            "ms" => "milliseconds",
-            "us" => "microseconds",
-            "ns" => "nanoseconds",
+            "d" => "UnitDays",
+            "h" => "UnitHours",
+            "min" => "UnitMinutes",
+            "s" => "UnitSeconds",
+            "ms" => "UnitMilliseconds",
+            "us" => "UnitMicroseconds",
+            "ns" => "UnitNanoseconds",
 
             // Bytes
-            "By" => "bytes",
-            "KiBy" => "kibibytes",
-            "MiBy" => "mebibytes",
-            "GiBy" => "gibibytes",
-            "TiBy" => "tibibytes",
-            "KBy" => "kilobytes",
-            "MBy" => "megabytes",
-            "GBy" => "gigabytes",
-            "TBy" => "terabytes",
-            "B" => "bytes",
-            "KB" => "kilobytes",
-            "MB" => "megabytes",
-            "GB" => "gigabytes",
-            "TB" => "terabytes",
+            "By" or "B" => "UnitBytes",
+            "KiBy" => "UnitKibibytes",
+            "MiBy" => "UnitMebibytes",
+            "GiBy" => "UnitGibibytes",
+            "TiBy" => "UnitTebibytes",
+            "KBy" or "KB" => "UnitKilobytes",
+            "MBy" or "MB" => "UnitMegabytes",
+            "GBy" or "GB" => "UnitGigabytes",
+            "TBy" or "TB" => "UnitTerabytes",
 
             // SI
-            "m" => "meters",
-            "V" => "volts",
-            "A" => "amperes",
-            "J" => "joules",
-            "W" => "watts",
-            "g" => "grams",
+            "m" => "UnitMeters",
+            "V" => "UnitVolts",
+            "A" => "UnitAmperes",
+            "J" => "UnitJoules",
+            "W" => "UnitWatts",
+            "g" => "UnitGrams",
 
             // Misc
-            "Cel" => "celsius",
-            "Hz" => "hertz",
-            "1" => string.Empty,
-            "%" => "percent",
-            "$" => "dollars",
-            _ => unit.ToString(),
+            "Cel" => "UnitDegreesCelsius",
+            "Hz" => "UnitHertz",
+            "%" => "UnitPercent",
+            "$" => "UnitDollars",
+            _ => null,
         };
     }
 
-    // The map that translates the "per" unit
-    // Example: s => per second (singular)
-    public static string MapPerUnit(ReadOnlySpan<char> perUnit)
+    // Returns the MetricUnits resource name for the time unit after "per", e.g. "s" -> "PerUnitSecond",
+    // or null when the unit should be shown as written.
+    public static string? GetPerUnitResourceName(ReadOnlySpan<char> perUnit)
     {
         return perUnit switch
         {
-            "s" => "second",
-            "m" => "minute",
-            "h" => "hour",
-            "d" => "day",
-            "w" => "week",
-            "mo" => "month",
-            "y" => "year",
-            _ => perUnit.ToString(),
+            "s" => "PerUnitSecond",
+            "m" => "PerUnitMinute",
+            "h" => "PerUnitHour",
+            "d" => "PerUnitDay",
+            "w" => "PerUnitWeek",
+            "mo" => "PerUnitMonth",
+            "y" => "PerUnitYear",
+            _ => null,
         };
     }
 }

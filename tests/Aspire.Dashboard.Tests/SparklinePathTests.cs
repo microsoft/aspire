@@ -5,6 +5,10 @@ using System.Globalization;
 using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Resources;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aspire.Dashboard.Tests;
@@ -139,6 +143,17 @@ public class SparklinePathTests
     [InlineData(3e12, "3T")]
     public void FormatCompactValue_FormatsWithSuffix(double value, string expected)
     {
-        Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture));
+        var loc = new StringLocalizer<MetricUnits>(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
+
+        Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture, loc));
+    }
+
+    [Fact]
+    public void FormatCompactValue_UsesLocalizedAbbreviation()
+    {
+        var loc = new TestStringLocalizer<MetricUnits>();
+        loc.Overrides[nameof(MetricUnits.CompactNumberMillions)] = "{0} mln";
+
+        Assert.Equal("125,3 mln", LiveSparklinesBase.FormatCompactValue(125300000, CultureInfo.GetCultureInfo("pl-PL"), loc));
     }
 }

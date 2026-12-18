@@ -4,11 +4,16 @@
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Resources;
+using Aspire.TestUtilities;
 using Aspire.Tests.Shared.Telemetry;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aspire.Dashboard.Tests.Model;
 
+[UseCulture("en-US")]
 public sealed class DefaultInstrumentUnitResolverTests
 {
     [Theory]
@@ -27,17 +32,50 @@ public sealed class DefaultInstrumentUnitResolverTests
     [InlineData("mV/s", "instrument_name", true, true, "mV per second")]
     [InlineData("By/MV", "instrument_name", true, true, "Bytes per MV")]
     [InlineData("1", "instrument_name", true, true, "")]
+    [InlineData("s", "instrument_name", false, false, "second")]
+    [InlineData("s", "instrument_name", false, true, "seconds")]
+    [InlineData("TiBy", "instrument_name", true, true, "Tebibytes")]
+    [InlineData("Cel", "instrument_name", true, false, "Degree Celsius")]
+    [InlineData("By/w", "instrument_name", false, true, "bytes per week")]
     [InlineData("", "instrument_name", true, true, "Localized:PlotlyChartValue")]
     [InlineData("", "instrument_name.count", true, true, "Localized:PlotlyChartCount")]
     [InlineData("", "instrument_name.length", true, true, "Localized:PlotlyChartLength")]
     public void ResolveDisplayedUnit(string unit, string name, bool capitalize, bool pluralize, string expected)
     {
-        var localizer = new TestStringLocalizer<ControlsStrings>();
-        var resolver = new DefaultInstrumentUnitResolver(localizer);
+        var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), CreateMetricUnitsLocalizer());
+
+        var result = resolver.ResolveDisplayedUnit(CreateInstrument(unit, name), capitalize, pluralize);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("s", false, "sekunda")]
+    [InlineData("s", true, "sekundy")]
+    [InlineData("By/s", true, "bajty na sekundę")]
+    [InlineData("mV/s", true, "mV na sekundę")]
+    public void ResolveDisplayedUnit_UsesLocalizedUnitWords(string unit, bool pluralize, string expected)
+    {
+        var unitsLoc = new TestStringLocalizer<MetricUnits>();
+        unitsLoc.Overrides[nameof(MetricUnits.UnitSecondsOne)] = "sekunda";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitSecondsOther)] = "sekundy";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOther)] = "bajty";
+        unitsLoc.Overrides[nameof(MetricUnits.PerUnitSecond)] = "sekundę";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitRateFormat)] = "{0} na {1}";
+        var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), unitsLoc);
+
+        Assert.Equal(expected, resolver.ResolveDisplayedUnit(CreateInstrument(unit, "instrument_name"), capitalize: false, pluralize));
+    }
+
+    private static StringLocalizer<MetricUnits> CreateMetricUnitsLocalizer() =>
+        new(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
+
+    private static OtlpInstrumentSummary CreateInstrument(string unit, string name)
+    {
         var context = TelemetryTestHelpers.CreateContext();
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
 
-        var otlpInstrumentSummary = new OtlpInstrumentSummary
+        return new OtlpInstrumentSummary
         {
             Description = "Description!",
             Name = name,
@@ -48,9 +86,5 @@ public sealed class DefaultInstrumentUnitResolverTests
             IsMonotonic = false,
             ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
         };
-
-        var result = resolver.ResolveDisplayedUnit(otlpInstrumentSummary, capitalize, pluralize);
-
-        Assert.Equal(expected, result);
     }
 }
