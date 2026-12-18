@@ -258,7 +258,7 @@ path_rules:
 
   - paths:
       - build.cmd
-    targets: [test:Aspire.Cli.EndToEnd.Tests, test:Aspire.Templates.Tests, job:cli-starter-validation, job:extension-e2e, job:native-dashboard-validation, job:winget-installer]
+    targets: [test:Aspire.Templates.Tests, job:cli-starter-validation, job:extension-e2e, job:native-dashboard-validation, job:winget-installer]
     reason: Bundle.proj invokes build.cmd to produce the Windows CLI archives consumed by these tests and jobs
 
   # --- convention misses: integration dirs whose covering test is NOT the same-named one ------

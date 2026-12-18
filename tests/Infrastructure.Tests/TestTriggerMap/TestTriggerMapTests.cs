@@ -1184,8 +1184,7 @@ public sealed class TestTriggerMapTests
     [Theory]
     [InlineData(".github/workflows/build-packages.yml")]
     [InlineData(".github/workflows/build-cli-native-archives.yml")]
-    [InlineData("build.cmd")]
-    public void ArtifactProducerInputSelectsEveryArtifactConsumingTestProject(string path)
+    public void ArtifactProducerWorkflowSelectsEveryArtifactConsumingTestProject(string path)
     {
         // The narrowed routing above is only safe while the producer consumer groups still list every test
         // project that consumes a produced artifact in regular PR CI. Those projects declare artifact
@@ -1205,6 +1204,23 @@ public sealed class TestTriggerMapTests
         {
             Assert.Contains(consumer, result.TestProjects, StringComparer.Ordinal);
         }
+    }
+
+    [Fact]
+    public void WindowsBuildLauncherSelectsWindowsArchiveConsumingTestProjects()
+    {
+        GraphAffectedProjects.EnsureMSBuildRegistered();
+        // The Windows package-test bucket depends on the Windows archive. The
+        // separate RequiresCliArchive bucket depends on the Linux archive.
+        var consumers = LoadArtifactConsumingTestProjectMetadata(Path.Combine(RepoRoot.Path, "Aspire.slnx"))
+            .Where(project => !project.SkipTests && project.RunsOnWindows && project.RequiresNugets && !project.RequiresCliArchive)
+            .Select(project => project.Name)
+            .ToArray();
+        Assert.NotEmpty(consumers);
+
+        var result = SelectWithRealMap("build.cmd");
+
+        Assert.Equal(consumers.Append("Infrastructure.Tests").Order(StringComparer.Ordinal), result.TestProjects.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -1430,12 +1446,14 @@ public sealed class TestTriggerMapTests
             .Select(node => new ArtifactConsumingTestProject(
                 Path.GetFileNameWithoutExtension(node.ProjectInstance.FullPath)!,
                 IsTrue(node.ProjectInstance.GetPropertyValue("SkipTests")),
-                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets"))))
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresCliArchive")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsWindows"))))
             .GroupBy(project => project.Name, StringComparer.Ordinal)
             .Select(group => group.First());
     }
 
-    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets);
+    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets, bool RequiresCliArchive, bool RunsOnWindows);
 
     private static bool IsMatrixTestProject(string projectPath)
     {
