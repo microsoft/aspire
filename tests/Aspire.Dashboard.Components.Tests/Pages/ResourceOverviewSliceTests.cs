@@ -22,7 +22,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
 {
     private static readonly (string Name, string Value)[] s_expectedStatusSliceValues =
     [
-        ("Slices", "Web, Shared"),
+        ("Slices", "Web frontend, Shared"),
         ("Inherited from", "parent"),
         ("Explicit start", "Yes")
     ];
@@ -66,7 +66,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             Assert.Equal(
                 ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Slices"],
                 status.Keys);
-            Assert.Equal([("Shared", "api, cache")], GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
+            Assert.Equal([("Shared", "Members: api, cache")], GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
             Assert.Empty(GetPropertyValues(cut));
         });
     }
@@ -115,7 +115,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
                     Assert.Equal(expectedDescription, status["State details"]);
                 }
                 Assert.Equal(
-                    [("Web", "api, worker"), ("Shared", "api, cache")],
+                    [("Web frontend", "Members: api, worker"), ("Shared", "Members: api, cache")],
                     GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
             });
         }
@@ -170,7 +170,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             var status = GetStatusValues(cut);
             Assert.Equal("Running", status["State"]);
             Assert.Equal("Slices", status.Keys.Last());
-            Assert.Equal("Web", status["Slices"]);
+            Assert.Equal("Web frontend", status["Slices"]);
         });
     }
 
@@ -194,13 +194,13 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
         cut.WaitForAssertion(() => Assert.Equal(
-            [("Web", "api, worker"), ("Shared", "api, cache")],
+            [("Web frontend", "Members: api, worker"), ("Shared", "Members: api, cache")],
             GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']"))));
 
         await cut.InvokeAsync(() => cut.Instance.ShowHiddenResourcesChanged.InvokeAsync(true));
 
         cut.WaitForAssertion(() => Assert.Equal(
-            [("Web", "api, api-rebuilder, worker"), ("Shared", "api, cache")],
+            [("Web frontend", "Members: api, api-rebuilder, worker"), ("Shared", "Members: api, cache")],
             GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']"))));
     }
 
@@ -249,7 +249,8 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         var channel = resourceChannel ?? Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
         IDashboardClient client = withSlices
             ? new SliceTestDashboardClient(
-                SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]),
+                SliceTestHelpers.CreateInformation(selectedSlices: ["Web"],
+                    metadata: [SliceTestHelpers.CreateMetadata("Web", displayName: "Web frontend")]),
                 resources,
                 () => channel)
             : new TestDashboardClient(isEnabled: true, initialResources: resources, resourceChannelProvider: () => channel);

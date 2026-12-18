@@ -1195,6 +1195,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Members: {0}.
+        /// </summary>
+        public static string ResourceSlicesMembers {
+            get {
+                return ResourceManager.GetString("ResourceSlicesMembers", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Yes.
         /// </summary>
         public static string ResourceSlicesYes {

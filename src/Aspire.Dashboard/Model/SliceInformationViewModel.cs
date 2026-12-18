@@ -28,8 +28,9 @@ public sealed class SliceInformationViewModel
     internal ImmutableArray<string> SelectedSlices { get; }
     internal ImmutableDictionary<string, SliceMetadataViewModel> Metadata { get; }
 
-    internal IEnumerable<string> SelectedSliceDisplayNames =>
-        SelectedSlices.Select(slice => Metadata.GetValueOrDefault(slice)?.DisplayName ?? slice);
+    internal IEnumerable<string> SelectedSliceDisplayNames => SelectedSlices.Select(GetDisplayName);
+
+    internal string GetDisplayName(string slice) => Metadata.GetValueOrDefault(slice)?.DisplayName ?? slice;
 
     // Descriptions are only shown for a single selected slice. Several descriptions don't fit in the banner.
     internal string? SelectedSliceDescription =>
@@ -153,7 +154,10 @@ internal static class SliceDisplayHelpers
 
     internal static string MembershipPropertyKey => KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice;
 
-    internal static IEnumerable<ResourcePropertyViewModel> GetProperties(ResourceSliceViewModel? slice, IStringLocalizer<Resources.Resources> loc)
+    internal static IEnumerable<ResourcePropertyViewModel> GetProperties(
+        ResourceSliceViewModel? slice,
+        SliceInformationViewModel? information,
+        IStringLocalizer<Resources.Resources> loc)
     {
         if (slice is null)
         {
@@ -163,7 +167,7 @@ internal static class SliceDisplayHelpers
         var sortOrder = int.MaxValue - 7;
         var properties = new List<ResourcePropertyViewModel>
         {
-            CreateProperty(MembershipPropertyKey, nameof(Resources.Resources.ResourceSlicesHeader), GetGroupsText(slice, loc), sortOrder++)
+            CreateProperty(MembershipPropertyKey, nameof(Resources.Resources.ResourceSlicesHeader), GetGroupsText(slice, information, loc), sortOrder++)
         };
         if (slice.InheritedFrom is { Length: > 0 } inheritedFrom)
         {
@@ -207,10 +211,13 @@ internal static class SliceDisplayHelpers
             isHighlighted: false);
     }
 
-    internal static string GetGroupsText(ResourceSliceViewModel slice, IStringLocalizer<Resources.Resources> loc)
+    private static string GetGroupsText(
+        ResourceSliceViewModel slice,
+        SliceInformationViewModel? information,
+        IStringLocalizer<Resources.Resources> loc)
     {
         return slice.Slices.IsEmpty
             ? loc[nameof(Resources.Resources.ResourceSlicesNone)]
-            : string.Join(", ", slice.Slices);
+            : string.Join(", ", slice.Slices.Select(name => information?.GetDisplayName(name) ?? name));
     }
 }

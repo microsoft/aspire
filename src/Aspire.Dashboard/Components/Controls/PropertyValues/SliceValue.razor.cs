@@ -51,6 +51,7 @@ public partial class SliceValue
             ? layout.ResourceByName.Values
             : DashboardClient.GetResources();
         var members = SliceInformationViewModel.GetMembers(group, resources, ResourcesLayout?.ShowHiddenResources ?? ShowHiddenResources).ToArray();
-        return members.Length == 0 ? Loc[nameof(Resources.Resources.ResourceSlicesNone)] : string.Join(", ", members);
+        var names = members.Length == 0 ? Loc[nameof(Resources.Resources.ResourceSlicesNone)].Value : string.Join(", ", members);
+        return Loc[nameof(Resources.Resources.ResourceSlicesMembers), names];
     }
 }

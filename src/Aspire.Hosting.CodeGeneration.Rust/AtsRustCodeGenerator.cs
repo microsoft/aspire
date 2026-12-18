@@ -471,12 +471,8 @@ internal sealed class AtsRustCodeGenerator : ICodeGenerator
             return;
         }
 
-        var returnTypeRef = capability.ReturnType;
-        // ATS maps a fluent generic builder return to its constraint, not the concrete receiver.
-        var returnsReceiver = capability.ReturnsBuilder && IsHandleType(returnTypeRef) &&
-            string.Equals(returnTypeRef.TypeId, capability.TargetTypeId, StringComparison.Ordinal);
-        var returnType = returnsReceiver ? structName : MapTypeRefToRust(returnTypeRef, false);
-        var hasReturn = returnTypeRef.TypeId != AtsConstants.Void;
+        var returnType = MapTypeRefToRust(capability.ReturnType, false);
+        var hasReturn = capability.ReturnType.TypeId != AtsConstants.Void;
 
         // Build parameter list
         var paramList = new StringBuilder();
@@ -604,11 +600,14 @@ internal sealed class AtsRustCodeGenerator : ICodeGenerator
 
         if (hasReturn)
         {
+            var returnTypeRef = capability.ReturnType;
+
             // Generate conversion based on return type
             if (IsHandleType(returnTypeRef))
             {
+                var wrappedType = MapHandleType(returnTypeRef.TypeId);
                 WriteLine($"        let handle: Handle = serde_json::from_value(result)?;");
-                WriteLine($"        Ok({returnType}::new(handle, self.client.clone()))");
+                WriteLine($"        Ok({wrappedType}::new(handle, self.client.clone()))");
             }
             else if (returnTypeRef?.TypeId == AtsConstants.CancellationToken)
             {

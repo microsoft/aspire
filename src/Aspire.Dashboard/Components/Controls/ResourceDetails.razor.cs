@@ -64,6 +64,9 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
     [Inject]
     public required ResourceMenuBuilder ResourceMenuBuilder { get; init; }
 
+    [Inject]
+    public required IDashboardClient DashboardClient { get; init; }
+
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
@@ -174,7 +177,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 _displayedResourcePropertyViewModels.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
             }
             AddStateDescriptionProperty(_resource);
-            _displayedResourcePropertyViewModels.AddRange(SliceDisplayHelpers.GetProperties(_resource.Slice, Loc)
+            _displayedResourcePropertyViewModels.AddRange(SliceDisplayHelpers.GetProperties(_resource.Slice, DashboardClient.Slices, Loc)
                 .Select(property => new DisplayedResourcePropertyViewModel(property, Loc, TimeProvider)));
 
             // Collapse details sections when they have no data.

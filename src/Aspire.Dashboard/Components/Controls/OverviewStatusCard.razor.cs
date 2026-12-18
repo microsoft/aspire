@@ -33,6 +33,9 @@ public partial class OverviewStatusCard
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
 
+    [Inject]
+    public required IDashboardClient DashboardClient { get; init; }
+
     [Parameter]
     public ResourceViewModel? Resource { get; set; }
 
@@ -140,7 +143,7 @@ public partial class OverviewStatusCard
         }
         if (resource.Slice is { } slice)
         {
-            foreach (var property in SliceDisplayHelpers.GetProperties(slice, Loc))
+            foreach (var property in SliceDisplayHelpers.GetProperties(slice, DashboardClient.Slices, Loc))
             {
                 var isMembership = property.Name == SliceDisplayHelpers.MembershipPropertyKey;
                 _properties.Add(new(property.Name, property.KnownProperty!.GetDisplayName(Loc), property.Value.StringValue,
