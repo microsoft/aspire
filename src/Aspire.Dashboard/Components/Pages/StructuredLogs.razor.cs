@@ -298,6 +298,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
 
     protected override async Task OnParametersSetAsync()
     {
+        var location = NavigationManager.Uri;
         if (await this.InitializeViewModelAsync())
         {
             return;
@@ -317,7 +318,8 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             // Navigate to remove ?logEntryId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(ResourcesLayout?.GetTabUrl(ResourceTab.StructuredLogs) ?? DashboardUrls.StructuredLogsUrl(), new NavigationOptions { ReplaceHistoryEntry = true });
+            var logsUrl = ResourcesLayout?.GetTabUrl(ResourceTab.StructuredLogs) ?? DashboardUrls.StructuredLogsUrl();
+            await JS.InvokeVoidAsync("replaceUrlIfCurrent", _cts.Token, location, logsUrl);
         }
     }
 

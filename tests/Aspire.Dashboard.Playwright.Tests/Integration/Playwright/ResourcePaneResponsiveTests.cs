@@ -2129,6 +2129,50 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task BrowserBackReturnsToOverviewFromErrorLink(bool useHotspot)
+    {
+        await AddErrorLogsAsync("api");
+        try
+        {
+            await RunTestAsync(async page =>
+            {
+                await page.SetViewportSizeAsync(1440, 900);
+                await page.GotoAsync("/resources");
+                var link = useHotspot
+                    ? page.Locator(".home-insight-list a[href*='/structuredlogs/resource/api?logLevel=error']")
+                    : page.Locator(".home-event-list a[href*='/structuredlogs/resource/api?logEntryId=']");
+                await link.ClickAsync();
+                await Assertions.Expect(page.Locator(".resource-title")).ToHaveTextAsync("api");
+                await page.WaitForFunctionAsync("key => sessionStorage.getItem(key) !== null", BrowserStorageKeys.LastSelectedResources);
+
+                await page.GoBackAsync();
+                await Assertions.Expect(page.Locator(".home-hero-headline")).ToBeVisibleAsync();
+                Assert.Equal("/resources", new Uri(page.Url).PathAndQuery);
+
+                // Open the same link again from the returned overview. When the user stays on a log entry,
+                // the dashboard removes its query parameter and keeps the details visible.
+                await link.ClickAsync();
+                var expectedPath = useHotspot ? "/structuredlogs/resource/api?logLevel=error" : "/structuredlogs/resource/api";
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex(Regex.Escape(expectedPath) + "$"));
+                if (!useHotspot)
+                {
+                    await Assertions.Expect(page.Locator(".pane-details-title")).ToBeVisibleAsync();
+                }
+
+                await page.GoBackAsync();
+                await Assertions.Expect(page.Locator(".resource-title")).ToHaveTextAsync(Dashboard.Resources.Layout.ResourceHeaderAllResources);
+            });
+        }
+        finally
+        {
+            await ClearErrorLogsAsync();
+        }
+    }
+
     // Unviewed error logs give the resources' rows an error badge.
     private async Task AddErrorLogsAsync(params string[] resourceNames)
     {
@@ -2141,7 +2185,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 return new ResourceLogs
                 {
                     Resource = resource,
-                    ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(message: $"{name} failed", severity: SeverityNumber.Error) } } }
+                    ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(time: DateTime.UtcNow.AddSeconds(-5), message: $"{name} failed", severity: SeverityNumber.Error) } } }
                 };
             })
         });

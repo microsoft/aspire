@@ -609,6 +609,44 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Landing_NavigationDuringSelectionReadKeepsDestination()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var readingSelection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storedSelection = new TaskCompletionSource<(bool, object?)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetTaskAsync = key =>
+            {
+                if (key == BrowserStorageKeys.LastSelectedResources)
+                {
+                    readingSelection.SetResult();
+                    return storedSelection.Task;
+                }
+
+                return Task.FromResult<(bool, object?)>((false, null));
+            }
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<ISessionStorage>(sessionStorage));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        await readingSelection.Task.DefaultTimeout();
+
+        navigation.NavigateTo(DashboardUrls.TracesUrl());
+        cut.Render();
+        var initializationFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        cut.Instance.ResourcesChanged += () => initializationFinished.TrySetResult();
+        storedSelection.SetResult((true, new List<string> { "api" }));
+        await initializationFinished.Task.DefaultTimeout();
+
+        Assert.Equal(DashboardUrls.TracesUrl(), new Uri(navigation.Uri).PathAndQuery);
+    }
+
+    [Fact]
     public async Task TabOverflowRegistration_UsesStableLayoutIdForCleanup()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
