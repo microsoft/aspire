@@ -118,6 +118,7 @@ resource script_sql_db 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param userPrincipalId string = ''
 
 param tags object = { }
@@ -393,6 +394,7 @@ output name string = pesubnet_sql_pe.name
 
 // Resource: privatelink-database-windows-net
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param myvnet_outputs_id string
@@ -426,6 +428,7 @@ output name string = 'privatelink.database.windows.net'
 
 // Resource: privatelink-file-core-windows-net
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param myvnet_outputs_id string
@@ -509,6 +512,7 @@ output sqlServerAdminName string = sql.properties.administrators.login
 
 // Resource: sql-admin-identity
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param sql_outputs_sqlserveradminname string
@@ -529,6 +533,7 @@ output name string = sql_admin_identity.name
 
 // Resource: sql-admin-identity-roles-sql-store
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param sql_store_outputs_name string

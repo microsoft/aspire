@@ -1,5 +1,6 @@
 ﻿// Resource: apim
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param apim_existing_identity_outputs_clientid string
@@ -315,6 +316,7 @@ output id string = apim.id
 
 // Resource: apim-existing-identity
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 resource apim_existing_identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = {
@@ -333,6 +335,7 @@ output name string = apim_existing_identity.name
 
 // Resource: apim-existing-identity-roles-vault
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param principalId string
@@ -353,6 +356,7 @@ resource vault_KeyVaultSecretsUser 'Microsoft.Authorization/roleAssignments@2022
 
 // Resource: vault
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 resource vault 'Microsoft.KeyVault/vaults@2024-11-01' existing = {

@@ -43,6 +43,7 @@ output name string = vnet.name
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param userPrincipalId string = ''
 
 param tags object = { }
@@ -194,6 +195,7 @@ output AZURE_APP_SERVICE_DASHBOARD_URI string = 'https://${take('${toLower('env'
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param env_outputs_azure_container_registry_endpoint string
 
 param env_outputs_planid string

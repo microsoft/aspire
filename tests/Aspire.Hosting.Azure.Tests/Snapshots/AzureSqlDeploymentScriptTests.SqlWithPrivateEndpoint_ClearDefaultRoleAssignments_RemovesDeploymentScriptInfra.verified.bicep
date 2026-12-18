@@ -2,6 +2,7 @@
 @description('The location for the resource(s) to be deployed.')
 param location string = resourceGroup().location
 
+#disable-next-line no-unused-params
 param userPrincipalId string = ''
 
 param tags object = { }
@@ -199,6 +200,7 @@ output name string = pesubnet_sql_pe.name
 
 // Resource: privatelink-database-windows-net
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param myvnet_outputs_id string

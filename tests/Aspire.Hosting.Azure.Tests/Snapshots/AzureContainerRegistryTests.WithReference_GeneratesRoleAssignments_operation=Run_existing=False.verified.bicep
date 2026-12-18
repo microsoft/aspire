@@ -21,6 +21,7 @@ output id string = registry.id
 
 // Resource: registry-roles
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param registry_outputs_name string

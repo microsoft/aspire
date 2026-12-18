@@ -1,4 +1,5 @@
 ﻿@description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 resource kv 'Microsoft.KeyVault/vaults@2024-11-01' existing = {

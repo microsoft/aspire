@@ -3,6 +3,7 @@ param location string = resourceGroup().location
 
 param deploymentSlot string
 
+#disable-next-line no-unused-params
 param env_outputs_azure_container_registry_endpoint string
 
 param env_outputs_planid string

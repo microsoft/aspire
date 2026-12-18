@@ -82,6 +82,7 @@ public class AzureOpenAIExtensionsTests(ITestOutputHelper output)
         var openaiRolesManifest = await GetManifestWithBicep(openaiRoles, skipPreparer: true);
         var expectedBicep = """
             @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
             param location string = resourceGroup().location
 
             param openai_outputs_name string

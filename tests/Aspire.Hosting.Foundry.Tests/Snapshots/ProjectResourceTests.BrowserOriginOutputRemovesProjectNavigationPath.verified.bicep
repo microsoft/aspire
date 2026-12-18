@@ -3,6 +3,7 @@ param location string = resourceGroup().location
 
 param tags object = { }
 
+#disable-next-line no-unused-params
 param userPrincipalId string = ''
 
 param account_outputs_name string

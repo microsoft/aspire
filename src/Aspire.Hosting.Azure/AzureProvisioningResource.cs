@@ -126,7 +126,7 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
             ArgumentException.ThrowIfNullOrWhiteSpace(reference, nameof(AzureResourceInfrastructure.BicepExtensions));
             source.Append("extension ").Append(new StringLiteralExpression(reference)).Append(" as ").AppendLine(alias).AppendLine();
         }
-        source.Append(compiledBicep.Value);
+        source.Append(SuppressUnusedAzdParameters(compiledBicep.Value));
 
         var generationPath = s_temporaryStorage.CreateTempSubdirectory("aspire").FullName;
         var moduleSourcePath = Path.Combine(generationPath, "main.bicep");
@@ -380,6 +380,285 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
             {
                 Parameters.TryAdd(infrastructureParameter.BicepIdentifier, null);
             }
+        }
+    }
+
+    // Aspire emits certain parameters unconditionally for azd compatibility and Azure.Provisioning's
+    // LocationPropertyResolver even when a generated module does not reference them:
+    //   - `location` (AzureResourceInfrastructure, required by azd for every module)
+    //   - `userPrincipalId` (Container Apps / App Service / Foundry environments, required by azd)
+    //   - `*_azure_container_apps_environment_default_domain` (Container Apps / Jobs, azd Dashboard URL workaround #8449)
+    //   - `*_azure_container_registry_endpoint` (App Service websites, azd container registry lookup)
+    //
+    // Insert `#disable-next-line no-unused-params` immediately before each unused azd-compatibility `param`
+    // declaration (after any `@description(...)` decorator, since Bicep applies `#disable-next-line` strictly
+    // to the next line):
+    //   @description('The location for the resource(s) to be deployed.')
+    //   #disable-next-line no-unused-params
+    //   param location string = resourceGroup().location
+    //
+    // Non-azd parameters are left untouched so real `no-unused-params` warnings still surface.
+    // The scanner skips comments and non-interpolated string text (while still inspecting `${...}` expressions),
+    // and ignores member access (`.location`), declaration names (`param location`, `output location`), and
+    // object property keys (`location: 'Global'`, unless following `?` in a ternary expression).
+    internal static string SuppressUnusedAzdParameters(string bicep)
+    {
+        Dictionary<string, int>? candidateParamLineStarts = null;
+        HashSet<string>? referencedCandidates = null;
+        var inString = false;
+        Stack<int>? interpolationBraceDepths = null;
+        string? previousWord = null;
+        var previousWasDot = false;
+        var previousWasQuestion = false;
+
+        var i = 0;
+        while (i < bicep.Length)
+        {
+            if (inString)
+            {
+                var ch = bicep[i];
+                if (ch == '\\')
+                {
+                    i += 2;
+                    continue;
+                }
+
+                if (ch == '$' && i + 1 < bicep.Length && bicep[i + 1] == '{')
+                {
+                    interpolationBraceDepths ??= new Stack<int>();
+                    interpolationBraceDepths.Push(0);
+                    inString = false;
+                    previousWord = null;
+                    previousWasDot = false;
+                    previousWasQuestion = false;
+                    i += 2;
+                    continue;
+                }
+
+                if (ch == '\'')
+                {
+                    inString = false;
+                }
+
+                i++;
+                continue;
+            }
+
+            var current = bicep[i];
+
+            if (char.IsWhiteSpace(current))
+            {
+                i++;
+                continue;
+            }
+
+            if (current == '/' && i + 1 < bicep.Length && bicep[i + 1] == '/')
+            {
+                i = SkipToEndOfLine(bicep, i + 2);
+                continue;
+            }
+
+            if (current == '/' && i + 1 < bicep.Length && bicep[i + 1] == '*')
+            {
+                var end = bicep.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = end < 0 ? bicep.Length : end + 2;
+                continue;
+            }
+
+            if (current == '#')
+            {
+                i = SkipToEndOfLine(bicep, i + 1);
+                continue;
+            }
+
+            if (current == '\'' && i + 2 < bicep.Length && bicep[i + 1] == '\'' && bicep[i + 2] == '\'')
+            {
+                var end = bicep.IndexOf("'''", i + 3, StringComparison.Ordinal);
+                i = end < 0 ? bicep.Length : end + 3;
+                previousWord = null;
+                previousWasDot = false;
+                previousWasQuestion = false;
+                continue;
+            }
+
+            if (current == '\'')
+            {
+                inString = true;
+                previousWord = null;
+                previousWasDot = false;
+                previousWasQuestion = false;
+                i++;
+                continue;
+            }
+
+            if (current == '{' && interpolationBraceDepths is { Count: > 0 })
+            {
+                interpolationBraceDepths.Push(interpolationBraceDepths.Pop() + 1);
+                previousWord = null;
+                previousWasDot = false;
+                previousWasQuestion = false;
+                i++;
+                continue;
+            }
+
+            if (current == '}' && interpolationBraceDepths is { Count: > 0 })
+            {
+                var depth = interpolationBraceDepths.Pop();
+                if (depth == 0)
+                {
+                    inString = true;
+                }
+                else
+                {
+                    interpolationBraceDepths.Push(depth - 1);
+                }
+
+                previousWord = null;
+                previousWasDot = false;
+                previousWasQuestion = false;
+                i++;
+                continue;
+            }
+
+            if (IsIdentifierStart(current))
+            {
+                var start = i;
+                i++;
+                while (i < bicep.Length && IsIdentifierPart(bicep[i]))
+                {
+                    i++;
+                }
+
+                var identifier = bicep[start..i];
+                if (IsAzdCompatibilityParameter(identifier))
+                {
+                    if (string.Equals(previousWord, "param", StringComparison.Ordinal))
+                    {
+                        candidateParamLineStarts ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                        if (!candidateParamLineStarts.ContainsKey(identifier))
+                        {
+                            var lineStart = bicep.LastIndexOf('\n', start);
+                            candidateParamLineStarts[identifier] = lineStart < 0 ? 0 : lineStart + 1;
+                        }
+                    }
+                    else if (!previousWasDot &&
+                        !IsDeclarationKeyword(previousWord) &&
+                        (previousWasQuestion || !IsFollowedByColon(bicep, i)))
+                    {
+                        referencedCandidates ??= new HashSet<string>(StringComparer.Ordinal);
+                        referencedCandidates.Add(identifier);
+                    }
+                }
+
+                previousWord = identifier;
+                previousWasDot = false;
+                previousWasQuestion = false;
+                continue;
+            }
+
+            if (current == '?' && i + 1 < bicep.Length && bicep[i + 1] == '.')
+            {
+                previousWord = null;
+                previousWasDot = true;
+                previousWasQuestion = false;
+                i += 2;
+                continue;
+            }
+
+            previousWord = null;
+            previousWasDot = current == '.';
+            previousWasQuestion = current == '?';
+            i++;
+        }
+
+        if (candidateParamLineStarts is null)
+        {
+            return bicep;
+        }
+
+        List<int>? insertionPoints = null;
+        foreach (var (name, lineStart) in candidateParamLineStarts)
+        {
+            if (referencedCandidates is not null && referencedCandidates.Contains(name))
+            {
+                continue;
+            }
+
+            if (HasUnusedParamsDisableDirectiveOnPreviousLine(bicep, lineStart))
+            {
+                continue;
+            }
+
+            insertionPoints ??= [];
+            insertionPoints.Add(lineStart);
+        }
+
+        if (insertionPoints is null)
+        {
+            return bicep;
+        }
+
+        insertionPoints.Sort();
+        var newLine = bicep.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var directive = $"#disable-next-line no-unused-params{newLine}";
+        var builder = new StringBuilder(bicep.Length + directive.Length * insertionPoints.Count);
+        var position = 0;
+
+        foreach (var point in insertionPoints)
+        {
+            builder.Append(bicep, position, point - position);
+            builder.Append(directive);
+            position = point;
+        }
+
+        builder.Append(bicep, position, bicep.Length - position);
+        return builder.ToString();
+
+        static bool IsAzdCompatibilityParameter(string parameterName) =>
+            string.Equals(parameterName, KnownParameters.Location, StringComparison.Ordinal) ||
+            string.Equals(parameterName, KnownParameters.UserPrincipalId, StringComparison.Ordinal) ||
+            parameterName.EndsWith("_azure_container_apps_environment_default_domain", StringComparison.Ordinal) ||
+            parameterName.EndsWith("_azure_container_registry_endpoint", StringComparison.Ordinal);
+
+        static int SkipToEndOfLine(string text, int index)
+        {
+            var nextNewLine = text.IndexOf('\n', index);
+            return nextNewLine < 0 ? text.Length : nextNewLine + 1;
+        }
+
+        static bool IsIdentifierStart(char ch) => char.IsAsciiLetter(ch) || ch == '_';
+
+        static bool IsIdentifierPart(char ch) => char.IsAsciiLetterOrDigit(ch) || ch == '_';
+
+        static bool IsDeclarationKeyword(string? keyword) => keyword is "param" or "var" or "output" or "resource" or "module" or "type" or "func" or "as";
+
+        static bool IsFollowedByColon(string text, int index)
+        {
+            while (index < text.Length && (text[index] == ' ' || text[index] == '\t'))
+            {
+                index++;
+            }
+
+            return index < text.Length && text[index] == ':';
+        }
+
+        static bool HasUnusedParamsDisableDirectiveOnPreviousLine(string text, int lineStart)
+        {
+            if (lineStart <= 0)
+            {
+                return false;
+            }
+
+            var prevLineEnd = lineStart - 1;
+            if (prevLineEnd > 0 && text[prevLineEnd - 1] == '\r')
+            {
+                prevLineEnd--;
+            }
+
+            var prevLineStart = prevLineEnd == 0 ? 0 : text.LastIndexOf('\n', prevLineEnd - 1) + 1;
+            var prevLine = text.AsSpan(prevLineStart, prevLineEnd - prevLineStart).Trim();
+            return prevLine.StartsWith("#disable-next-line", StringComparison.Ordinal) &&
+                prevLine.Contains("no-unused-params", StringComparison.Ordinal);
         }
     }
 }
