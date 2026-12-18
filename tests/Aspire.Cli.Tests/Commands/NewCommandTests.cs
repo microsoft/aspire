@@ -1753,7 +1753,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         var services = CreateServiceCollection(workspace, options =>
         {
             options.InteractionServiceFactory = _ => interactionService;
-            options.CommandLocatorFactory = _ => new TestCommandLocator { MissingCommands = [missingCommand] };
+            options.CommandResolver = command => command == missingCommand ? null : command;
         });
 
         using var provider = services.BuildServiceProvider();
@@ -1779,7 +1779,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         var services = CreateServiceCollection(workspace, options =>
         {
             options.InteractionServiceFactory = _ => interactionService;
-            options.CommandLocatorFactory = _ => new TestCommandLocator { MissingCommands = ["gofmt"] };
+            options.CommandResolver = static command => command == "gofmt" ? null : command;
         });
 
         using var provider = services.BuildServiceProvider();

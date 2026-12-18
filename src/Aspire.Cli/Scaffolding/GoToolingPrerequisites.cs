@@ -4,8 +4,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Aspire.Cli.Resources;
-using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Shared;
 
 namespace Aspire.Cli.Scaffolding;
 
@@ -21,11 +21,11 @@ internal static class GoToolingPrerequisites
     // AppHost. Both ship with Go, but a PATH that only contains a copied `go` binary exposes one without the other.
     private static readonly string[] s_requiredCommands = ["go", "gofmt"];
 
-    internal static bool TryGetMissingToolMessage(ICommandLocator commandLocator, [NotNullWhen(true)] out string? message)
+    internal static bool TryGetMissingToolMessage(Func<string, string?> commandResolver, [NotNullWhen(true)] out string? message)
     {
         foreach (var command in s_requiredCommands)
         {
-            if (commandLocator.FindCommand(command) is null)
+            if (!CommandPathResolver.TryResolveCommand(command, commandResolver, out _, out _))
             {
                 message = string.Format(
                     CultureInfo.CurrentCulture,

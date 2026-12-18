@@ -204,7 +204,7 @@ public class DefaultHostingPackagesTests(ITestOutputHelper outputHelper)
             profilingTelemetry: new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             features: new TestFeatures(),
             childProcessFactory: new TestChildProcessFactory(),
-            commandLocator: new TestCommandLocator());
+            commandResolver: static command => command);
 
         var context = new ScaffoldContext(
             Language: language,

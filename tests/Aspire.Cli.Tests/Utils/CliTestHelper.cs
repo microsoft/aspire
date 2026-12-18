@@ -168,7 +168,18 @@ internal static class CliTestHelper
         // Template registration checks the real PATH, independently of command-specific environment fakes.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateFactory, DotNetTemplateFactory>(sp =>
             ActivatorUtilities.CreateInstance<DotNetTemplateFactory>(sp, new HostEnvironment())));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateFactory, CliTemplateFactory>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateFactory, CliTemplateFactory>(sp => new CliTemplateFactory(
+            sp.GetRequiredService<ILanguageDiscovery>(),
+            sp.GetRequiredService<IAppHostProjectFactory>(),
+            sp.GetRequiredService<IScaffoldingService>(),
+            sp.GetRequiredService<INewCommandPrompter>(),
+            sp.GetRequiredService<CliExecutionContext>(),
+            sp.GetRequiredService<IInteractionService>(),
+            sp.GetRequiredService<ICliHostEnvironment>(),
+            sp.GetRequiredService<IEnvironment>(),
+            sp.GetRequiredService<TemplateNuGetConfigService>(),
+            sp.GetRequiredService<ILogger<CliTemplateFactory>>(),
+            options.CommandResolver)));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITemplateFactory, TemplateEngineFactory>());
         services.AddSingleton(options.ConfigurationServiceFactory);
         services.AddSingleton(options.FeatureFlagsFactory);
@@ -203,7 +214,6 @@ internal static class CliTestHelper
         services.AddSingleton<IAgentClient, OpenCodeAgentClient>();
         services.AddSingleton(options.TelemetryHookConfiguratorFactory);
         services.AddSingleton(options.ScaffoldingServiceFactory);
-        services.AddSingleton(options.CommandLocatorFactory);
         services.AddSingleton<IAppHostServerProjectFactory, AppHostServerProjectFactory>();
         services.AddSingleton<IAppHostServerSessionFactory, AppHostServerSessionFactory>();
         services.AddSingleton<ILanguageDiscovery, DefaultLanguageDiscovery>();
@@ -584,18 +594,23 @@ internal sealed class CliServiceCollectionTestOptions
         return new CertificateService(certificateToolRunner, interactiveService, telemetry, hostEnvironment, environment, executionContext, logger);
     };
 
-    public Func<IServiceProvider, IScaffoldingService> ScaffoldingServiceFactory { get; set; } = (IServiceProvider serviceProvider) =>
+    public Func<IServiceProvider, IScaffoldingService> ScaffoldingServiceFactory
     {
-        var appHostServerProjectFactory = serviceProvider.GetRequiredService<IAppHostServerProjectFactory>();
-        var serverSessionFactory = serviceProvider.GetRequiredService<IAppHostServerSessionFactory>();
-        var languageDiscovery = serviceProvider.GetRequiredService<ILanguageDiscovery>();
-        var interactionService = serviceProvider.GetRequiredService<IInteractionService>();
-        var logger = serviceProvider.GetRequiredService<ILogger<ScaffoldingService>>();
-        var executionContext = serviceProvider.GetRequiredService<CliExecutionContext>();
-        return new ScaffoldingService(appHostServerProjectFactory, serverSessionFactory, languageDiscovery, interactionService, serviceProvider.GetRequiredService<IEnvironment>(), logger, executionContext, serviceProvider.GetRequiredService<ProfilingTelemetry>(), serviceProvider.GetRequiredService<IFeatures>(), serviceProvider.GetRequiredService<IChildProcessFactory>(), serviceProvider.GetRequiredService<ICommandLocator>());
-    };
+        get => field ??= serviceProvider =>
+        {
+            var appHostServerProjectFactory = serviceProvider.GetRequiredService<IAppHostServerProjectFactory>();
+            var serverSessionFactory = serviceProvider.GetRequiredService<IAppHostServerSessionFactory>();
+            var languageDiscovery = serviceProvider.GetRequiredService<ILanguageDiscovery>();
+            var interactionService = serviceProvider.GetRequiredService<IInteractionService>();
+            var logger = serviceProvider.GetRequiredService<ILogger<ScaffoldingService>>();
+            var executionContext = serviceProvider.GetRequiredService<CliExecutionContext>();
+            return new ScaffoldingService(appHostServerProjectFactory, serverSessionFactory, languageDiscovery, interactionService, serviceProvider.GetRequiredService<IEnvironment>(), logger, executionContext, serviceProvider.GetRequiredService<ProfilingTelemetry>(), serviceProvider.GetRequiredService<IFeatures>(), serviceProvider.GetRequiredService<IChildProcessFactory>(), CommandResolver);
+        };
+        set;
+    }
 
-    public Func<IServiceProvider, ICommandLocator> CommandLocatorFactory { get; set; } = _ => new TestCommandLocator();
+    // Reports every command as found so tests do not depend on the tools on the machine's PATH.
+    public Func<string, string?> CommandResolver { get; set; } = static command => command;
 
     public Func<IServiceProvider, IChildProcessFactory> DotNetCliExecutionFactoryFactory { get; set; } = (IServiceProvider serviceProvider) =>
     {

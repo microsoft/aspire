@@ -81,7 +81,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
     private readonly ICliHostEnvironment _hostEnvironment;
     private readonly IEnvironment _environment;
     private readonly TemplateNuGetConfigService _templateNuGetConfigService;
-    private readonly ICommandLocator _commandLocator;
+    private readonly Func<string, string?> _commandResolver;
     private readonly ILogger<CliTemplateFactory> _logger;
 
     public CliTemplateFactory(
@@ -94,8 +94,34 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         ICliHostEnvironment hostEnvironment,
         IEnvironment environment,
         TemplateNuGetConfigService templateNuGetConfigService,
-        ICommandLocator commandLocator,
         ILogger<CliTemplateFactory> logger)
+        : this(
+            languageDiscovery,
+            projectFactory,
+            scaffoldingService,
+            prompter,
+            executionContext,
+            interactionService,
+            hostEnvironment,
+            environment,
+            templateNuGetConfigService,
+            logger,
+            PathLookupHelper.FindFullPathFromPath)
+    {
+    }
+
+    internal CliTemplateFactory(
+        ILanguageDiscovery languageDiscovery,
+        IAppHostProjectFactory projectFactory,
+        IScaffoldingService scaffoldingService,
+        INewCommandPrompter prompter,
+        CliExecutionContext executionContext,
+        IInteractionService interactionService,
+        ICliHostEnvironment hostEnvironment,
+        IEnvironment environment,
+        TemplateNuGetConfigService templateNuGetConfigService,
+        ILogger<CliTemplateFactory> logger,
+        Func<string, string?> commandResolver)
     {
         _languageDiscovery = languageDiscovery;
         _projectFactory = projectFactory;
@@ -106,7 +132,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         _hostEnvironment = hostEnvironment;
         _environment = environment;
         _templateNuGetConfigService = templateNuGetConfigService;
-        _commandLocator = commandLocator;
+        _commandResolver = commandResolver;
         _logger = logger;
     }
 

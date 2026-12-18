@@ -30,7 +30,7 @@ internal sealed partial class CliTemplateFactory
         var aspireVersion = inputs.Version;
 
         // Report a missing Go tool before prompting for an output path or writing any files.
-        if (GoToolingPrerequisites.TryGetMissingToolMessage(_commandLocator, out var missingGoToolMessage))
+        if (GoToolingPrerequisites.TryGetMissingToolMessage(_commandResolver, out var missingGoToolMessage))
         {
             _interactionService.DisplayError(missingGoToolMessage);
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
