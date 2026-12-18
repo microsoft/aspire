@@ -262,6 +262,8 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
     [InlineData("DASHBOARD__OTLP__AUTHMODE", true)]
     [InlineData("dashboard__otlp__primaryapikey", true)]
     [InlineData("DOTNET_DASHBOARD_CONFIG_FILE_PATH", true)]
+    [InlineData("ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL", true)]
+    [InlineData("DOTNET_RESOURCE_SERVICE_ENDPOINT_URL", true)]
     [InlineData("Kestrel__Endpoints__Extra__Url", true)]
     [InlineData("ASPIRE_CLI_PID", true)]
     [InlineData("ASPIRE_DASHBOARD_TELEMETRY_OPTOUT", false)]

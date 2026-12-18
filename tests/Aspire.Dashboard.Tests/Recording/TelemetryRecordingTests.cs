@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Aspire.Dashboard.Configuration;
@@ -20,6 +23,7 @@ using Microsoft.Extensions.Options;
 using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Metrics.V1;
+using OpenTelemetry.Proto.Resource.V1;
 using OpenTelemetry.Proto.Trace.V1;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
@@ -135,6 +139,62 @@ public sealed class TelemetryRecordingTests
     }
 
     [Fact]
+    public async Task Rolling_EvictingAllTelemetryOfAResource_RemovesTheResource()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        // Short-lived processes, as in a build: each instance is its own resource, with a log and a metric instrument.
+        const int jobCount = 20;
+        for (var i = 0; i < jobCount; i++)
+        {
+            await AddJobTelemetryAsync(writer, $"instance-{i}");
+        }
+        Assert.Equal(jobCount, context.Repository.GetResources().Count(resource => resource.ResourceName == "job"));
+
+        // A long-running service fills the store, and eviction removes the oldest telemetry, eventually all the jobs'.
+        for (var batch = 0; budget.EvictedLogs < jobCount || budget.EvictedMetricPoints < jobCount; batch++)
+        {
+            Assert.True(batch < 1_000, "Not all job telemetry was evicted.");
+            await writer.AddTracesAsync(new AddContext(), CreateTraceBatch(batch, traceCount: 5));
+        }
+
+        Assert.Equal(["app"], context.Repository.GetResources().Select(resource => resource.ResourceName));
+
+        // The caches were cleared with the deleted rows, so a new instance is added as a new resource.
+        await AddJobTelemetryAsync(writer, "instance-new");
+        Assert.Equal(
+            [("app", "TestId"), ("job", "instance-new")],
+            context.Repository.GetResources().Select(resource => (resource.ResourceName, resource.InstanceId)).Order());
+        var job = context.Repository.GetResources().Single(resource => resource.ResourceName == "job");
+        Assert.Single(context.Repository.GetInstrumentSummaries(job.ResourceKey));
+
+        static async Task AddJobTelemetryAsync(ITelemetryRepositoryWriter writer, string instanceId)
+        {
+            var logs = new AddContext();
+            await writer.AddLogsAsync(logs,
+            [
+                new ResourceLogs
+                {
+                    Resource = CreateResource(name: "job", instanceId: instanceId),
+                    ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(time: s_testTime, message: "done") } } }
+                }
+            ]);
+            var metrics = new AddContext();
+            await writer.AddMetricsAsync(metrics,
+            [
+                new ResourceMetrics
+                {
+                    Resource = CreateResource(name: "job", instanceId: instanceId),
+                    ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "meter"), Metrics = { CreateSumMetric("requests", s_testTime.AddSeconds(1)) } } }
+                }
+            ]);
+            Assert.Equal((1, 1), (logs.SuccessCount, metrics.SuccessCount));
+        }
+    }
+
+    [Fact]
     public async Task FinalizeAsync_OutputWithTrailingSeparator_WritesBesideItAndLeavesOtherDirectoriesAlone()
     {
         using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
@@ -172,6 +232,25 @@ public sealed class TelemetryRecordingTests
             ["recording", "recording.tmp"],
             root.EnumerateDirectories().Select(directory => directory.Name).Order(StringComparer.Ordinal));
         Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(unrelated.FullName, "keep.txt")));
+
+        // On Windows, the recording doesn't inherit its parent's ACL: only the current user has access.
+        if (OperatingSystem.IsWindows())
+        {
+            AssertOnlyCurrentUserHasAccess(outputPath);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AssertOnlyCurrentUserHasAccess(string path)
+    {
+        var security = new DirectoryInfo(path).GetAccessControl();
+        using var identity = WindowsIdentity.GetCurrent();
+        Assert.True(security.AreAccessRulesProtected);
+        Assert.Equal(
+            [identity.User],
+            security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Select(rule => rule.IdentityReference));
     }
 
     [Fact]
@@ -243,6 +322,39 @@ public sealed class TelemetryRecordingTests
         await context.Repository.AsWriter().AddTracesAsync(addContext, CreateSpans("trace", ("child", "root")));
 
         Assert.Equal(1, addContext.FailureCount);
+        Assert.Single(context.Repository.GetTrace(GetHexId("trace"))!.Spans);
+    }
+
+    [Fact]
+    public async Task Close_WhileWritesWaitForTheWriteLock_DropsThem()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Stop);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+        await writer.AddTracesAsync(new AddContext(), CreateSpans("trace", ("root", null)));
+
+        // Each write passes the admission check, which runs before the lock, then waits for the lock held here. The
+        // store is closed while they wait, as finalization does.
+        var logsContext = new AddContext();
+        var metricsContext = new AddContext();
+        var tracesContext = new AddContext();
+        Task logs, metrics, traces;
+        using (await context.Database.WriteLock.LockAsync())
+        {
+            logs = writer.AddLogsAsync(logsContext, CreateLogs(count: 2));
+            metrics = writer.AddMetricsAsync(metricsContext, CreateMetrics());
+            // A late span of a recorded trace, which a store that is only nearly full would still accept.
+            traces = writer.AddTracesAsync(tracesContext, CreateSpans("trace", ("child", "root")));
+            budget.Close();
+        }
+        await Task.WhenAll(logs, metrics, traces);
+
+        Assert.Equal((0, 2), (logsContext.SuccessCount, logsContext.FailureCount));
+        Assert.Equal((0, 1), (metricsContext.SuccessCount, metricsContext.FailureCount));
+        Assert.Equal((0, 1), (tracesContext.SuccessCount, tracesContext.FailureCount));
+        Assert.Equal((2, 1, 1), (budget.DroppedLogs, budget.DroppedMetricPoints, budget.DroppedSpans));
+        Assert.Empty((await context.Repository.GetLogsAsync(CreateLogsContext(), CancellationToken.None)).Items);
+        Assert.Empty(context.Repository.GetResources().SelectMany(resource => context.Repository.GetInstrumentSummaries(resource.ResourceKey)));
         Assert.Single(context.Repository.GetTrace(GetHexId("trace"))!.Spans);
     }
 
@@ -421,6 +533,62 @@ public sealed class TelemetryRecordingTests
     }
 
     [Fact]
+    public async Task JsonLinesRecording_ServiceWithAndWithoutInstanceId_ExportsEachPointOnceUnderItsResource()
+    {
+        var directory = Directory.CreateTempSubdirectory("aspire-tests-recording-");
+        try
+        {
+            using var source = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+            // A resource key without an instance ID also matches every instance of the service in most reads.
+            foreach (var (instanceId, value) in new[] { ((string?)null, 1), ("instance-1", 2) })
+            {
+                var resource = new Resource { Attributes = { new KeyValue { Key = "service.name", Value = new AnyValue { StringValue = "app" } } } };
+                if (instanceId is not null)
+                {
+                    resource.Attributes.Add(new KeyValue { Key = "service.instance.id", Value = new AnyValue { StringValue = instanceId } });
+                }
+                await source.Repository.AsWriter().AddMetricsAsync(new AddContext(),
+                [
+                    new ResourceMetrics
+                    {
+                        Resource = resource,
+                        ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "meter"), Metrics = { CreateSumMetric("requests", s_testTime.AddSeconds(1), value: value) } } }
+                    }
+                ]);
+            }
+
+            await RecordingJsonLinesWriter.WriteAsync(source.Repository, directory.FullName, new RecordingManifest
+            {
+                AspireVersion = "1.0.0",
+                StartedAt = s_testTime,
+                EndedAt = s_testTime,
+                WhenFull = nameof(RecordingWhenFull.Rolling),
+                MaxSizeBytes = RecordingOptions.DefaultMaxSizeBytes,
+                Statistics = new RecordingStatistics()
+            }, CancellationToken.None);
+
+            var exported = ReadJsonLines(directory, RecordingConstants.MetricsFileName)
+                .SelectMany(line => line.GetProperty("resourceMetrics").EnumerateArray())
+                .SelectMany(resourceMetrics => resourceMetrics.GetProperty("scopeMetrics").EnumerateArray()
+                    .SelectMany(scopeMetrics => scopeMetrics.GetProperty("metrics").EnumerateArray())
+                    .SelectMany(metric => metric.GetProperty("sum").GetProperty("dataPoints").EnumerateArray())
+                    .Select(point => (
+                        InstanceId: resourceMetrics.GetProperty("resource").GetProperty("attributes").EnumerateArray()
+                            .Where(attribute => attribute.GetProperty("key").GetString() == "service.instance.id")
+                            .Select(attribute => attribute.GetProperty("value").GetProperty("stringValue").GetString())
+                            .SingleOrDefault(),
+                        Value: point.GetProperty("asInt").ToString())))
+                .OrderBy(point => point.Value, StringComparer.Ordinal)
+                .ToList();
+            Assert.Equal([((string?)null, "1"), ("instance-1", "2")], exported);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ImportFile_JsonLines_SkipsBlankAndInvalidLines()
     {
         var directory = Directory.CreateTempSubdirectory("aspire-tests-recording-");
@@ -432,6 +600,9 @@ public sealed class TelemetryRecordingTests
                 """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"app"}}]},"scopeSpans":[{"scope":{"name":"s"},"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","name":"first","startTimeUnixNano":"1","endTimeUnixNano":"2"}]}]}]}""",
                 "",
                 "not json",
+                // Valid JSON with null entries, which deserialize as null elements.
+                """{"resourceSpans":[null]}""",
+                """{"resourceSpans":[{"scopeSpans":[{"spans":[null]}]}]}""",
                 // Valid JSON, but the trace ID isn't hex. Only the conversion to protobuf finds that.
                 """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"app"}}]},"scopeSpans":[{"scope":{"name":"s"},"spans":[{"traceId":"x","spanId":"eee19b7ec3c1b176","name":"invalid","startTimeUnixNano":"1","endTimeUnixNano":"2"}]}]}]}""",
                 """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"app"}}]},"scopeSpans":[{"scope":{"name":"s"},"spans":[{"traceId":"5b8efff798038103d269b633813fc60d","spanId":"eee19b7ec3c1b175","name":"second","startTimeUnixNano":"1","endTimeUnixNano":"2"}]}]}]}"""

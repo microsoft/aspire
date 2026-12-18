@@ -2,8 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Configuration;
+using Aspire.Dashboard.Otlp.Model;
 using Dapper;
+using Google.Protobuf.Collections;
 using Microsoft.Data.Sqlite;
+using OpenTelemetry.Proto.Logs.V1;
+using OpenTelemetry.Proto.Metrics.V1;
 
 namespace Aspire.Dashboard.Otlp.Storage;
 
@@ -30,6 +34,70 @@ public sealed partial class SqliteTelemetryRepository
             : null;
 
     /// <summary>
+    /// Deletes instruments without dimensions, then resources without telemetry. Must be called while holding the
+    /// write lock, in the eviction transaction.
+    /// </summary>
+    /// <remarks>
+    /// Every process instance is its own resource (a distinct <c>service.instance.id</c>), with its own views and
+    /// instruments. A recording of many short-lived processes, such as a build, would otherwise keep their metadata
+    /// after evicting their telemetry until it filled the budget. Resources also count towards
+    /// <see cref="Configuration.TelemetryLimitOptions.MaxResourceCount"/>, past which new ones are refused.
+    /// Deleting a resource cascades to its views. Scopes are kept: there's one per instrumentation library, not per
+    /// process, and checking whether one is unused scans the log and span tables.
+    /// Each check below is an indexed lookup: dimensions by instrument, logs, spans and instruments by resource, and
+    /// spans by uninstrumented peer. A resource that a trace summary still lists is kept, so traces stay complete.
+    /// </remarks>
+    /// <returns>The number of rows deleted.</returns>
+    private static int DeleteUnreferencedMetadata(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var instruments = connection.Execute("""
+            DELETE FROM telemetry_metric_instruments
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM telemetry_metric_dimensions d
+                WHERE d.instrument_id = telemetry_metric_instruments.instrument_id
+            );
+            """, transaction: transaction);
+        var resources = connection.Execute("""
+            DELETE FROM telemetry_resources
+            WHERE NOT EXISTS (SELECT 1 FROM telemetry_logs l WHERE l.resource_id = telemetry_resources.resource_id)
+              AND NOT EXISTS (SELECT 1 FROM telemetry_spans s WHERE s.resource_id = telemetry_resources.resource_id)
+              AND NOT EXISTS (SELECT 1 FROM telemetry_spans s WHERE s.uninstrumented_peer_resource_id = telemetry_resources.resource_id)
+              AND NOT EXISTS (SELECT 1 FROM telemetry_metric_instruments i WHERE i.resource_id = telemetry_resources.resource_id)
+              AND resource_id NOT IN (SELECT resource_id FROM telemetry_trace_resources);
+            """, transaction: transaction);
+        return instruments + resources;
+    }
+
+    /// <summary>
+    /// Drops a write that was admitted before it waited for the database write lock, when the budget now rejects it.
+    /// Must be called while holding the write lock.
+    /// </summary>
+    /// <remarks>
+    /// Admission is checked before the lock so that a full recording rejects telemetry without waiting for writes in
+    /// progress. A write that passed that check can then wait behind another one that fills the store, or behind
+    /// finalization closing it, so the check is repeated once the lock is held, before anything is written.
+    /// </remarks>
+    /// <returns><see langword="true"/> when the write was dropped and counted as failed and dropped.</returns>
+    private bool DropsWaitingWrite(AddContext context, Func<TelemetryStorageBudget, bool> rejects, int count, Action<TelemetryStorageBudget, int> recordDropped)
+    {
+        if (StorageBudget is not { } budget || !rejects(budget))
+        {
+            return false;
+        }
+
+        context.FailureCount += count;
+        recordDropped(budget, count);
+        return true;
+    }
+
+    private static int CountLogRecords(RepeatedField<ResourceLogs> resourceLogs) =>
+        resourceLogs.Sum(resource => resource.ScopeLogs.Sum(scope => scope.LogRecords.Count));
+
+    private static int CountMetricDataPoints(RepeatedField<ResourceMetrics> resourceMetrics) =>
+        resourceMetrics.Sum(resource => resource.ScopeMetrics.Sum(scope => scope.Metrics.Sum(OtlpHelpers.GetMetricDataPointCount)));
+
+    /// <summary>
     /// Measures the store after a committed write and applies the budget's policy. Must be called while holding the
     /// database write lock.
     /// </summary>
@@ -53,14 +121,14 @@ public sealed partial class SqliteTelemetryRepository
     {
         var targetBytes = (long)(budget.MaxBytes * TelemetryStorageBudget.RollingTargetRatio);
         var metricStateChanged = false;
+        var metadataDeleted = false;
 
         for (var pass = 0; pass < MaxEvictionPasses && usedBytes > targetBytes; pass++)
         {
             using var transaction = connection.BeginTransaction();
 
             // Deleting a trace cascades to its spans, attributes, events and links; deleting a metric point cascades to
-            // its exemplars. Resource, scope and instrument rows stay, so later telemetry keeps its identities. Their
-            // number grows with services and instruments, not with the volume of telemetry, so they stay small.
+            // its exemplars. Resources and instruments are removed below once nothing refers to them.
             var traces = connection.Execute("""
                 DELETE FROM telemetry_traces
                 WHERE trace_id IN (
@@ -101,13 +169,16 @@ public sealed partial class SqliteTelemetryRepository
                     WHERE p.dimension_id = telemetry_metric_dimensions.dimension_id
                 );
                 """, transaction: transaction);
+
+            var metadata = DeleteUnreferencedMetadata(connection, transaction);
             transaction.Commit();
 
             metricStateChanged |= metricPoints > 0 || dimensions > 0;
+            metadataDeleted |= metadata > 0;
 
-            if (traces + logs + metricPoints + dimensions == 0)
+            if (traces + logs + metricPoints + dimensions + metadata == 0)
             {
-                // Only resource, scope and instrument metadata is left. Nothing else can be evicted, so accept being
+                // Only metadata that telemetry still refers to is left, so nothing else can be evicted. Accept being
                 // over budget.
                 break;
             }
@@ -116,7 +187,13 @@ public sealed partial class SqliteTelemetryRepository
             usedBytes = TelemetryStorageBudget.MeasureUsedBytes(connection);
         }
 
-        if (metricStateChanged)
+        if (metadataDeleted)
+        {
+            // Resources, their views and scopes, and instruments are cached by ID. Clear every ingestion cache, as
+            // deleting a resource does, so rows that were just deleted aren't reused. Writes reload what they need.
+            ClearIngestionCaches();
+        }
+        else if (metricStateChanged)
         {
             // The metric ingestion state caches each instrument's dimensions, with their point counts and latest
             // points. Clear it so they are reloaded from the store instead of describing rows that were just deleted.

@@ -143,7 +143,8 @@ internal static class TelemetryRecordHelpers
     /// The recorder is the dashboard, so it would otherwise read the user's own dashboard settings from the
     /// environment. Some break recording: <c>ASPIRE_DASHBOARD_PERSISTENCE_MODE=Run</c> fails validation,
     /// <c>DASHBOARD__OTLP__AUTHMODE=ApiKey</c> rejects the recorded app's exports, and a config file or Kestrel
-    /// settings can add endpoints or change the store. The CLI supplies every setting the recorder needs, so inherited
+    /// settings can add endpoints or change the store, and a resource service URL without its client settings fails
+    /// validation. The CLI supplies every setting the recorder needs, so inherited
     /// dashboard and Kestrel settings are dropped. Telemetry opt-outs are kept: dropping them would turn usage
     /// telemetry back on. Inherited CLI parent identity is dropped too, so the recorder's parent-liveness watchdog
     /// never watches another CLI process, which would stop a detached recorder when that process exits.
@@ -160,6 +161,10 @@ internal static class TelemetryRecordHelpers
             name.StartsWith("DOTNET_DASHBOARD_", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("DASHBOARD__", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
+            // The resource service URL has no dashboard prefix. Left in place without its client settings (dropped
+            // above), it would make the recorder fail validation for an unconfigured resource service client.
+            string.Equals(name, KnownConfigNames.ResourceServiceEndpointUrl, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, KnownConfigNames.Legacy.ResourceServiceEndpointUrl, StringComparison.OrdinalIgnoreCase) ||
             name is KnownConfigNames.CliProcessId or KnownConfigNames.CliProcessStarted or KnownConfigNames.CliProcessStartedStable;
     }
 

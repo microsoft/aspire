@@ -26,6 +26,11 @@ public sealed partial class SqliteTelemetryRepository
         var addedLogs = new List<OtlpLogEntry>();
         using (await _database.WriteLock.LockAsync().ConfigureAwait(false))
         {
+            if (DropsWaitingWrite(context, budget => budget.RejectsNewTelemetry, CountLogRecords(resourceLogs), (budget, count) => budget.RecordDroppedLogs(count)))
+            {
+                return addedLogs;
+            }
+
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
             var pendingLogs = new List<PendingLog>();

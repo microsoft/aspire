@@ -122,7 +122,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
 
         if (StorageBudget is { } budget)
         {
-            var count = resourceLogs.Sum(resource => resource.ScopeLogs.Sum(scope => scope.LogRecords.Count));
+            var count = CountLogRecords(resourceLogs);
             budget.RecordReceivedLogs(count);
             if (budget.RejectsNewTelemetry)
             {
@@ -162,7 +162,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
 
         if (StorageBudget is { } budget)
         {
-            var count = resourceMetrics.Sum(resource => resource.ScopeMetrics.Sum(scope => scope.Metrics.Sum(OtlpHelpers.GetMetricDataPointCount)));
+            var count = CountMetricDataPoints(resourceMetrics);
             budget.RecordReceivedMetricPoints(count);
             if (budget.RejectsNewTelemetry)
             {

@@ -32,6 +32,11 @@ public sealed partial class SqliteTelemetryRepository
     {
         using (await _database.WriteLock.LockAsync().ConfigureAwait(false))
         {
+            if (DropsWaitingWrite(context, budget => budget.RejectsNewTelemetry, CountMetricDataPoints(resourceMetrics), (budget, count) => budget.RecordDroppedMetricPoints(count)))
+            {
+                return;
+            }
+
             _metricIngestionState.DimensionsToTrim.Clear();
             _metricIngestionState.PendingDimensions.Clear();
             _metricIngestionState.PendingDimensionAttributes.Clear();

@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Otlp.Storage;
@@ -119,8 +122,8 @@ internal sealed class RecordingSession
             }
 
             // Recordings can hold sensitive telemetry (headers, connection details, log messages), so keep them
-            // owner-only like the dashboard's own data directory. Users who share a recording can widen access.
-            DirectoryHelper.CreateWithOwnerOnlyPermissions(temporaryPath);
+            // owner-only. Users who share a recording can widen access.
+            CreateOwnerOnlyDirectory(temporaryPath);
             createdTemporaryDirectory = true;
             await RecordingJsonLinesWriter.WriteAsync(GetRepository(lease), temporaryPath, CreateManifest(budget), cancellationToken).ConfigureAwait(false);
 
@@ -217,6 +220,46 @@ internal sealed class RecordingSession
             // The state file only helps the CLI follow the recording. Failing to write it mustn't lose the recording.
             _logger.LogWarning(ex, "Failed to write the recording state file {StateFilePath}.", Options.StateFilePath);
         }
+    }
+
+    /// <summary>
+    /// Creates a directory only the current user can access, on every platform.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DirectoryHelper.CreateWithOwnerOnlyPermissions"/> only restricts access on Unix: on Windows the
+    /// directory inherits its parent's ACL. That suits directories under the user's profile, but a recording goes
+    /// wherever the user points it, which can be a shared folder such as <c>C:\Users\Public</c>. The files written into
+    /// the directory inherit its ACL, and moving the directory into place keeps it.
+    /// </remarks>
+    private static void CreateOwnerOnlyDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            CreateWindowsOwnerOnlyDirectory(path);
+        }
+        else
+        {
+            DirectoryHelper.CreateWithOwnerOnlyPermissions(path);
+        }
+    }
+
+    // A protected DACL (no inherited entries) that grants only the current user full control, inherited by the
+    // directory's files and subdirectories. It is applied as the directory is created, so there's no moment where the
+    // parent's ACL applies. The same rule as Aspire's private temporary storage (src/Shared/PrivateTemporaryStorage.cs).
+    [SupportedOSPlatform("windows")]
+    private static void CreateWindowsOwnerOnlyDirectory(string path)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = identity.User ?? throw new UnauthorizedAccessException("Cannot determine the current Windows user.");
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(
+            user,
+            FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+        new DirectoryInfo(path).Create(security);
     }
 
     private static void DeleteDirectoryIfExists(string path)

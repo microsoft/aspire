@@ -29,6 +29,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var rs in json.ResourceSpans)
             {
+                ThrowIfNullEntry(rs, nameof(json.ResourceSpans));
                 request.ResourceSpans.Add(ToProtobuf(rs));
             }
         }
@@ -45,6 +46,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var rl in json.ResourceLogs)
             {
+                ThrowIfNullEntry(rl, nameof(json.ResourceLogs));
                 request.ResourceLogs.Add(ToProtobuf(rl));
             }
         }
@@ -61,6 +63,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var rm in json.ResourceMetrics)
             {
+                ThrowIfNullEntry(rm, nameof(json.ResourceMetrics));
                 request.ResourceMetrics.Add(ToProtobuf(rm));
             }
         }
@@ -78,6 +81,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var ss in json.ScopeSpans)
             {
+                ThrowIfNullEntry(ss, nameof(json.ScopeSpans));
                 resourceSpans.ScopeSpans.Add(ToProtobuf(ss));
             }
         }
@@ -99,6 +103,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var s in json.Spans)
             {
+                ThrowIfNullEntry(s, nameof(json.Spans));
                 scopeSpans.Spans.Add(ToProtobuf(s));
             }
         }
@@ -152,6 +157,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 span.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -160,6 +166,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var evt in json.Events)
             {
+                ThrowIfNullEntry(evt, nameof(json.Events));
                 span.Events.Add(ToProtobuf(evt));
             }
         }
@@ -168,6 +175,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var link in json.Links)
             {
+                ThrowIfNullEntry(link, nameof(json.Links));
                 span.Links.Add(ToProtobuf(link));
             }
         }
@@ -194,6 +202,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 evt.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -220,6 +229,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 link.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -256,6 +266,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var sl in json.ScopeLogs)
             {
+                ThrowIfNullEntry(sl, nameof(json.ScopeLogs));
                 resourceLogs.ScopeLogs.Add(ToProtobuf(sl));
             }
         }
@@ -277,6 +288,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var lr in json.LogRecords)
             {
+                ThrowIfNullEntry(lr, nameof(json.LogRecords));
                 scopeLogs.LogRecords.Add(ToProtobuf(lr));
             }
         }
@@ -314,6 +326,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 logRecord.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -345,6 +358,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var sm in json.ScopeMetrics)
             {
+                ThrowIfNullEntry(sm, nameof(json.ScopeMetrics));
                 resourceMetrics.ScopeMetrics.Add(ToProtobuf(sm));
             }
         }
@@ -366,6 +380,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var m in json.Metrics)
             {
+                ThrowIfNullEntry(m, nameof(json.Metrics));
                 scopeMetrics.Metrics.Add(ToProtobuf(m));
             }
         }
@@ -415,6 +430,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var kv in json.Metadata)
             {
+                ThrowIfNullEntry(kv, nameof(json.Metadata));
                 metric.Metadata.Add(ToProtobuf(kv));
             }
         }
@@ -428,6 +444,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var dp in json.DataPoints)
             {
+                ThrowIfNullEntry(dp, nameof(json.DataPoints));
                 gauge.DataPoints.Add(ToProtobuf(dp));
             }
         }
@@ -441,6 +458,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var dp in json.DataPoints)
             {
+                ThrowIfNullEntry(dp, nameof(json.DataPoints));
                 sum.DataPoints.Add(ToProtobuf(dp));
             }
         }
@@ -459,6 +477,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var dp in json.DataPoints)
             {
+                ThrowIfNullEntry(dp, nameof(json.DataPoints));
                 histogram.DataPoints.Add(ToProtobuf(dp));
             }
         }
@@ -476,6 +495,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var dp in json.DataPoints)
             {
+                ThrowIfNullEntry(dp, nameof(json.DataPoints));
                 histogram.DataPoints.Add(ToProtobuf(dp));
             }
         }
@@ -493,6 +513,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var dp in json.DataPoints)
             {
+                ThrowIfNullEntry(dp, nameof(json.DataPoints));
                 summary.DataPoints.Add(ToProtobuf(dp));
             }
         }
@@ -506,6 +527,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 dataPoint.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -529,6 +551,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var ex in json.Exemplars)
             {
+                ThrowIfNullEntry(ex, nameof(json.Exemplars));
                 dataPoint.Exemplars.Add(ToProtobuf(ex));
             }
         }
@@ -543,6 +566,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 dataPoint.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -580,6 +604,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var ex in json.Exemplars)
             {
+                ThrowIfNullEntry(ex, nameof(json.Exemplars));
                 dataPoint.Exemplars.Add(ToProtobuf(ex));
             }
         }
@@ -602,6 +627,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 dataPoint.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -639,6 +665,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var ex in json.Exemplars)
             {
+                ThrowIfNullEntry(ex, nameof(json.Exemplars));
                 dataPoint.Exemplars.Add(ToProtobuf(ex));
             }
         }
@@ -675,6 +702,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 dataPoint.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -695,6 +723,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var qv in json.QuantileValues)
             {
+                ThrowIfNullEntry(qv, nameof(json.QuantileValues));
                 dataPoint.QuantileValues.Add(ToProtobuf(qv));
             }
         }
@@ -717,6 +746,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.FilteredAttributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.FilteredAttributes));
                 exemplar.FilteredAttributes.Add(ToProtobuf(attr));
             }
         }
@@ -750,6 +780,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 resource.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -772,6 +803,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var attr in json.Attributes)
             {
+                ThrowIfNullEntry(attr, nameof(json.Attributes));
                 scope.Attributes.Add(ToProtobuf(attr));
             }
         }
@@ -834,6 +866,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var v in json.Values)
             {
+                ThrowIfNullEntry(v, nameof(json.Values));
                 arrayValue.Values.Add(ToProtobuf(v));
             }
         }
@@ -847,6 +880,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             foreach (var kv in json.Values)
             {
+                ThrowIfNullEntry(kv, nameof(json.Values));
                 kvList.Values.Add(ToProtobuf(kv));
             }
         }
@@ -878,6 +912,19 @@ internal static class OtlpJsonToProtobufConverter
             bytes[i] = byte.Parse(hexSpan.Slice(i * 2, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
         }
         return ByteString.CopyFrom(bytes);
+    }
+
+    /// <summary>
+    /// Rejects a null entry in a JSON array, such as <c>{"resourceSpans":[null]}</c>. Deserialization accepts it, so
+    /// without this check the conversion fails with a <see cref="NullReferenceException"/> instead of reporting invalid
+    /// input that callers can handle.
+    /// </summary>
+    private static void ThrowIfNullEntry<T>(T? entry, string arrayName) where T : class
+    {
+        if (entry is null)
+        {
+            throw new ArgumentException($"The '{arrayName}' array contains a null entry.", arrayName);
+        }
     }
 }
 

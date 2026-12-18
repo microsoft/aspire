@@ -54,6 +54,8 @@ public sealed partial class SqliteTelemetryRepository
 
     /// <summary>
     /// Reads all of an instrument's data at full fidelity, in pages of at most <paramref name="maxPointsPerPage"/> points.
+    /// Only the resource that exactly matches <paramref name="resourceKey"/> is read, including its instance ID when
+    /// that is <see langword="null"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -82,7 +84,15 @@ public sealed partial class SqliteTelemetryRepository
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxPointsPerPage, 1);
 
-        var instruments = GetCachedInstruments(resourceKey, meterName, instrumentName);
+        // Look the resource up exactly. Elsewhere a key without an instance ID matches every instance of the service,
+        // which would export each instance's points under the first one's identity, and again for each instance.
+        var instruments = ReadCache(() => _cachedResourcesByKey.TryGetValue(resourceKey, out var resource)
+            ? resource.Scopes.Values
+                .Where(scope => string.Equals(scope.Scope.Scope.Name, meterName, StringComparison.Ordinal))
+                .SelectMany(scope => scope.Instruments.Values)
+                .Where(instrument => string.Equals(instrument.Summary.Name, instrumentName, StringComparison.Ordinal))
+                .ToList()
+            : []);
         if (instruments.Count == 0)
         {
             yield break;

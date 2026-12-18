@@ -91,8 +91,11 @@ public sealed partial class SqliteTelemetryRepository
                     {
                         // A stop-mode recording that is nearly full keeps completing the traces it already has, but
                         // doesn't start new ones. ExistingTraces holds the incoming trace IDs already in the store.
-                        if (StorageBudget is { RejectsNewTelemetry: true } budget &&
-                            !ingestionState.ExistingTraces.ContainsKey(span.TraceId.ToHexString()))
+                        // The hard limit and finalization are checked again here, under the write lock: the check before
+                        // the lock can pass, then another write fills the store while this one waits.
+                        if (StorageBudget is { } budget &&
+                            (budget.RejectsAllTelemetry ||
+                             (budget.RejectsNewTelemetry && !ingestionState.ExistingTraces.ContainsKey(span.TraceId.ToHexString()))))
                         {
                             context.FailureCount++;
                             budget.RecordDroppedSpans(1);
