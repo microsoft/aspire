@@ -793,7 +793,12 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                 }
                 else
                 {
-                    WriteLine($"        map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", AspireClient.serializeValue({fieldName}));");
+                    // Unset fields are omitted: the host replaces C# property initializers (such as `= []`) with an explicit null.
+                    var put = $"map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", AspireClient.serializeValue({fieldName}));";
+                    // Java primitives are never null and cannot be compared with it.
+                    WriteLine(MapDtoFieldTypeToJava(property) is "double" or "boolean"
+                        ? $"        {put}"
+                        : $"        if ({fieldName} != null) {put}");
                 }
             }
             WriteLine("        return map;");
@@ -2001,7 +2006,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         var callbackParameter = property.CallbackParameters is { Count: 1 } ? property.CallbackParameters[0] : null;
         var invocationArguments = new List<string>();
 
-        WriteLine($"        map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", {fieldName} == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {{");
+        WriteLine($"        if ({fieldName} != null) map.put(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\", (java.util.function.Function<Object, Object>) (transportArg -> {{");
         if (callbackParameter is not null)
         {
             var callbackParameterName = ToCamelCase(callbackParameter.Name);
