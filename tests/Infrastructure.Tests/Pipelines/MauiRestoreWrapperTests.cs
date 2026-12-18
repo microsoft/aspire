@@ -41,6 +41,27 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
     public Task RestoreContinuesAfterMauiWorkloadInstallFails() =>
         VerifyWrapperAsync(null, restoreMaui: true, restore: true, build: false, bundle: false, splat: false, workloadExitCode: 1);
 
+    [Theory]
+    [InlineData("restore.cmd -mauirestore -restore")]
+    [InlineData("build.cmd -mauirestore -restore -r")]
+    public async Task WindowsLauncherFailsWhenPowerShellRejectsArguments(string command)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The batch launchers require Windows.");
+
+        using var workspace = TemporaryWorkspace.Create(output);
+        var root = workspace.CreateDirectory("repository with spaces").FullName;
+        Directory.CreateDirectory(Path.Combine(root, "eng"));
+        foreach (var path in new[] { "restore.cmd", "build.cmd", "eng/build.ps1" })
+        {
+            File.Copy(Path.Combine(RepoRoot.Path, path), Path.Combine(root, path));
+        }
+
+        var result = await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", command], root);
+
+        Assert.Contains("ParameterAlreadyBound", result.Output);
+        Assert.True(result.ExitCode == 1, result.Output);
+    }
+
     private async Task VerifyWrapperAsync(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle, bool splat, int workloadExitCode)
     {
         using var workspace = TemporaryWorkspace.Create(output);
