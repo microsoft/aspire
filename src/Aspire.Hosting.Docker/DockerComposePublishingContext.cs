@@ -101,6 +101,14 @@ internal sealed class DockerComposePublishingContext(
                 var composeService = await serviceResource.BuildComposeServiceAsync(
                     executionContext.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()).ConfigureAwait(false);
 
+                // Labels set with WithLabel and its overloads, after suppression. They are added before the
+                // PublishAsDockerComposeService customizations below run, so a customization can still change them.
+                var labels = await serviceResource.TargetResource.GetContainerLabelsAsync(executionContext, logger, cancellationToken).ConfigureAwait(false);
+                foreach (var (key, value) in labels)
+                {
+                    composeService.Labels[key] = value;
+                }
+
                 HandleComposeFileVolumes(serviceResource, composeFile);
 
                 composeService.Networks =
