@@ -20,15 +20,12 @@ RUN apt-get update \
         xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --chmod=755 x11-display.sh /usr/local/bin/x11-display.sh
-
 # WSLc containers run on the WSL kernel, so the `code` launcher detects WSL and blocks on a
 # "install VS Code on Windows instead?" [y/N] prompt. This variable is the launcher's opt-out.
 ENV DONT_PROMPT_WSL_INSTALL=1
 
 USER vscode
 WORKDIR /home/vscode
-ENTRYPOINT ["/usr/local/bin/x11-display.sh"]
 # --wait keeps the launcher in the foreground until the window closes, so the container lifetime
 # tracks the VS Code window. The container has no Chromium sandbox support or GPU, hence
 # --no-sandbox and --disable-gpu.

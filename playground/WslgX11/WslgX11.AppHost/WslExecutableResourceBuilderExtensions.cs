@@ -11,6 +11,8 @@ internal static class WslExecutableResourceBuilderExtensions
     // Linux starts, even when wsl.exe also writes non-fatal configuration or proxy warnings to stderr.
     private const string RequirementFailedMarker = "__ASPIRE_WSL_REQUIREMENT_FAILED__";
 
+    private const string WslEnvVariableName = "WSLENV";
+
     // Distribution boot dominates the check: a stopped distribution takes several seconds to start.
     private static readonly TimeSpan s_requirementCheckTimeout = TimeSpan.FromMinutes(1);
 
@@ -118,6 +120,35 @@ internal static class WslExecutableResourceBuilderExtensions
         }
 
         return builder.WithAnnotation(new WslRequirementAnnotation(script, [], failureMessage));
+    }
+
+    /// <summary>
+    /// Sets an environment variable on a resource created by <see cref="AddWslExecutable"/> and forwards it into the
+    /// WSL distribution.
+    /// </summary>
+    /// <param name="builder">The WSL executable resource builder.</param>
+    /// <param name="name">The environment variable name.</param>
+    /// <param name="value">The environment variable value.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    [AspireExportIgnore(Reason = "WSLg playground helper; not intended for ATS export.")]
+    public static IResourceBuilder<ExecutableResource> WithWslEnvironment(this IResourceBuilder<ExecutableResource> builder, string name, IValueProvider value)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(value);
+
+        return builder.WithEnvironment(context =>
+        {
+            context.EnvironmentVariables[name] = value;
+
+            // wsl.exe only passes Windows environment variables named in the colon-separated WSLENV list to Linux.
+            // Append to any WSLENV set by an earlier call or inherited from the AppHost rather than replacing it.
+            // See https://learn.microsoft.com/windows/wsl/filesystems#share-environment-variables-between-windows-and-wsl-with-wslenv.
+            var existing = context.EnvironmentVariables.TryGetValue(WslEnvVariableName, out var current) && current is string currentValue
+                ? currentValue
+                : Environment.GetEnvironmentVariable(WslEnvVariableName);
+            context.EnvironmentVariables[WslEnvVariableName] = string.IsNullOrEmpty(existing) ? name : $"{existing}:{name}";
+        });
     }
 
     private static async Task<RequiredCommandValidationResult> ValidateRequirementsAsync(
