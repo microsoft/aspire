@@ -42,7 +42,7 @@ internal sealed class DotNetAppHostUpdateTransaction : IAsyncDisposable
             if (!supportsInteractiveInput || !await interactionService.PromptConfirmAsync(
                 UpdateCommandStrings.DryRunReplaceBackupsPrompt, PromptBinding.CreateDefault(false), cancellationToken))
             {
-                throw new ProjectUpdaterException(UpdateCommandStrings.DryRunBackupsNotReplaced);
+                throw new ProjectUpdaterException(UpdateCommandStrings.DryRunBackupsNotReplaced, ProjectUpdaterFailureReason.Transaction);
             }
         }
 
