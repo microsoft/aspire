@@ -127,7 +127,8 @@ internal static class RecordingStateFile
                 File.Move(temporaryPath, path, overwrite: true);
                 return;
             }
-            catch (IOException) when (attempt < MaxReplaceAttempts)
+            // Windows reports a replace blocked by an open handle as either exception, depending on how it was opened.
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < MaxReplaceAttempts)
             {
                 Thread.Sleep(s_replaceRetryDelay);
             }

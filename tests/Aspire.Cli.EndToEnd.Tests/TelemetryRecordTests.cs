@@ -43,10 +43,11 @@ public sealed class TelemetryRecordTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter);
 
-        await auto.TypeAsync("echo \"OTLP_STATUS=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data @span.json http://localhost:14318/v1/traces)\"");
+        // Assertions use exit statuses, which the prompt shows as `[N OK]` or `[N ERR:code]`, rather than echoed
+        // markers: the terminal also shows the typed command, so a marker in it would match before the command ran.
+        await auto.TypeAsync("test \"$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data @span.json http://localhost:14318/v1/traces)\" = 200");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("OTLP_STATUS=200", timeout: TimeSpan.FromSeconds(30));
-        await auto.WaitForSuccessPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(30));
 
         // A trailing separator names the same recording as the path it was started with.
         await auto.TypeAsync("aspire otel record stop --output recording/");
@@ -54,10 +55,9 @@ public sealed class TelemetryRecordTests(ITestOutputHelper output)
         await auto.WaitUntilTextAsync("Recording saved", timeout: TimeSpan.FromMinutes(2));
         await auto.WaitForSuccessPromptAsync(counter);
 
-        await auto.TypeAsync("ls recording; grep -q 'recorded-span' recording/traces.jsonl && echo RECORDED_SPAN_PRESENT || echo RECORDED_SPAN_MISSING");
+        await auto.TypeAsync("ls recording && grep -q 'recorded-span' recording/traces.jsonl");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("RECORDED_SPAN_PRESENT", timeout: TimeSpan.FromSeconds(10));
-        await auto.WaitForAnyPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter);
 
         // Open the recording in a dashboard. A known browser token lets the test build the dashboard URL.
         var browserToken = "testtoken1234567890abcdef12345678";
@@ -76,10 +76,9 @@ public sealed class TelemetryRecordTests(ITestOutputHelper output)
 
         // The recording is imported in the background after the dashboard starts, so poll until the span shows up.
         var dashboardUrl = $"http://localhost:18888/login?t={browserToken}";
-        await auto.TypeAsync($"for i in $(seq 1 60); do aspire otel spans --format json --dashboard-url \"{dashboardUrl}\" 2>/dev/null | grep -q 'recorded-span' && break; sleep 1; done; aspire otel spans --format json --dashboard-url \"{dashboardUrl}\" | grep -q 'recorded-span' && echo DASHBOARD_SPAN_PRESENT || echo DASHBOARD_SPAN_MISSING");
+        await auto.TypeAsync($"for i in $(seq 1 60); do aspire otel spans --format json --dashboard-url \"{dashboardUrl}\" 2>/dev/null | grep -q 'recorded-span' && break; sleep 1; done; aspire otel spans --format json --dashboard-url \"{dashboardUrl}\" | grep -q 'recorded-span'");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("DASHBOARD_SPAN_PRESENT", timeout: TimeSpan.FromMinutes(3));
-        await auto.WaitForAnyPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(3));
 
         await auto.TypeAsync("kill $DASHBOARD_PID 2>/dev/null; wait $DASHBOARD_PID 2>/dev/null; true");
         await auto.EnterAsync();
@@ -104,27 +103,27 @@ public sealed class TelemetryRecordTests(ITestOutputHelper output)
         await auto.InstallAspireCliAsync(strategy, counter);
 
         // The recorded command's exit code becomes the CLI's, and the recording is still saved.
-        await auto.TypeAsync("aspire otel record --output exit-code -- sh -c 'exit 3'; echo \"RECORD_EXIT=$?\"");
+        // Assertions use exit statuses, which the prompt shows as `[N OK]` or `[N ERR:code]`, rather than echoed
+        // markers: the terminal also shows the typed command, so a marker in it would match before the command ran.
+        await auto.TypeAsync("aspire otel record --output exit-code -- sh -c 'exit 3'; test $? -eq 3");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("RECORD_EXIT=3", timeout: TimeSpan.FromMinutes(2));
-        await auto.WaitForAnyPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
 
-        await auto.TypeAsync("test -f exit-code/recording.json && echo EXIT_CODE_RECORDING_SAVED || echo EXIT_CODE_RECORDING_MISSING");
+        await auto.TypeAsync("test -f exit-code/recording.json");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("EXIT_CODE_RECORDING_SAVED", timeout: TimeSpan.FromSeconds(10));
-        await auto.WaitForAnyPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter);
 
         // Ctrl+C reaches both the CLI and the command. The command stops, and the recording is saved.
-        await auto.TypeAsync("aspire otel record --output interrupted -- sh -c 'echo COMMAND_STARTED; sleep 600'; echo \"RECORD_EXIT=$?\"");
+        // The quotes split the marker in the typed command, so only the command's own output matches it. Waiting for it
+        // makes Ctrl+C arrive while the command runs, not while the recorder is still starting.
+        await auto.TypeAsync("aspire otel record --output interrupted -- sh -c 'echo COMMAND_\"STARTED\"; sleep 600'; test $? -eq 130");
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("COMMAND_STARTED", timeout: TimeSpan.FromMinutes(2));
         await auto.Ctrl().KeyAsync(Hex1bKey.C);
-        await auto.WaitUntilTextAsync("RECORD_EXIT=130", timeout: TimeSpan.FromMinutes(2));
-        await auto.WaitForAnyPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
 
-        await auto.TypeAsync("test -f interrupted/recording.json && echo INTERRUPTED_RECORDING_SAVED || echo INTERRUPTED_RECORDING_MISSING");
+        await auto.TypeAsync("test -f interrupted/recording.json");
         await auto.EnterAsync();
-        await auto.WaitUntilTextAsync("INTERRUPTED_RECORDING_SAVED", timeout: TimeSpan.FromSeconds(10));
-        await auto.WaitForAnyPromptAsync(counter);
+        await auto.WaitForSuccessPromptAsync(counter);
     }
 }
