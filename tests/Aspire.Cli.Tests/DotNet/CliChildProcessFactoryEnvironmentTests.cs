@@ -244,7 +244,10 @@ public sealed class CliChildProcessFactoryEnvironmentTests(ITestOutputHelper out
             "DOTNET_Dashboard__Data__PersistenceMode",
             "ASPNETCORE_ASPIRE_DASHBOARD_FUTURE_SETTING",
             "ASPNETCORE_Logging__LogLevel__Default",
-            "ASPNETCORE_AllowedHosts"
+            "ASPNETCORE_AllowedHosts",
+            "ASPNETCORE_URLS",
+            "DOTNET_URLS",
+            "ASPNETCORE_HTTP_PORTS"
         ];
         var overrides = inheritedNames
             .Select(name => new EnvVarOverride(lowerCase ? name.ToLowerInvariant() : name, "inherited"))
@@ -275,7 +278,7 @@ public sealed class CliChildProcessFactoryEnvironmentTests(ITestOutputHelper out
                     .Select(e => new KeyValuePair<string, string?>(e.Key, e.Value))
                     .OrderBy(e => e.Key, StringComparer.Ordinal),
                 execution.EnvironmentVariables
-                    .Where(e => DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable(e.Key) || e.Key == "ASPNETCORE_URLS")
+                    .Where(e => DashboardHistoryReaderLauncher.IsReaderEnvironmentVariable(e.Key))
                     .OrderBy(e => e.Key, StringComparer.Ordinal));
             Assert.Equal("preserved", execution.EnvironmentVariables[readerControlEnvVarName]);
             Assert.Equal(runtimeRootPath, execution.EnvironmentVariables["DOTNET_ROOT"]);

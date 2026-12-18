@@ -177,6 +177,43 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         Assert.IsType<UnauthorizedAccessException>(exception.InnerException);
     }
 
+    [Theory]
+    [InlineData(DashboardPersistenceMode.None)]
+    [InlineData(DashboardPersistenceMode.Resume)]
+    public async Task UnreservedCurrentRun_FindApiRun_PrefersRetainedRunWithSameTimestampId(DashboardPersistenceMode persistenceMode)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        // These modes name the current run after its start time without reserving the ID, so a clock change
+        // can repeat a retained run's ID.
+        var timeProvider = new FixedTimeProvider(new DateTimeOffset(2026, 7, 20, 12, 34, 56, 789, TimeSpan.Zero));
+        string retainedRunDirectory;
+        using (var retainedRunStore = CreateRunStore(CreateOptions(workspace), timeProvider))
+        {
+            retainedRunDirectory = retainedRunStore.CurrentWorkingDirectory;
+            await InitializeAndPublishRunAsync(retainedRunStore);
+        }
+
+        using var currentRunStore = CreateRunStore(CreateOptions(workspace, persistenceMode: persistenceMode), timeProvider);
+        var retainedRun = currentRunStore.FindApiRun(currentRunStore.RunId);
+
+        Assert.NotNull(retainedRun);
+        Assert.False(retainedRun.IsCurrent);
+        Assert.Equal(Path.Combine(retainedRunDirectory, DashboardRunStore.DatabaseFileName), retainedRun.DatabasePath);
+    }
+
+    [Fact]
+    public void NoneMode_FindApiRun_ReturnsCurrentRunWhenNoRetainedRunMatches()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        using var runStore = CreateRunStore(CreateOptions(workspace, persistenceMode: DashboardPersistenceMode.None));
+
+        var run = runStore.FindApiRun(runStore.RunId);
+
+        Assert.NotNull(run);
+        Assert.True(run.IsCurrent);
+        Assert.Equal(runStore.DatabasePath, run.DatabasePath);
+    }
+
     [Fact]
     public async Task RunMetadata_IsPublishedAfterApplicationStarted()
     {

@@ -124,6 +124,13 @@ internal sealed class DashboardHistoryReaderLauncher(
             // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/endpoints#configure-endpoints
             key.StartsWith("Kestrel__", StringComparison.OrdinalIgnoreCase) ||
             key.StartsWith("Kestrel:", StringComparison.OrdinalIgnoreCase) ||
+            // The reader's ASPNETCORE_URLS is set explicitly after filtering. Unix environment names are case-sensitive,
+            // so an inherited aspnetcore_urls would otherwise sit beside it, and configuration keys aren't case-sensitive:
+            // whichever the environment provider read last would win. HTTP_PORTS and HTTPS_PORTS are the other listener settings.
+            // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/endpoints#configure-endpoints
+            string.Equals(key, "URLS", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(key, "HTTP_PORTS", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(key, "HTTPS_PORTS", StringComparison.OrdinalIgnoreCase) ||
             // Host filtering rejects requests whose Host header isn't listed, including the CLI's 127.0.0.1 requests.
             // https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel/host-filtering
             string.Equals(key, "AllowedHosts", StringComparison.OrdinalIgnoreCase) ||

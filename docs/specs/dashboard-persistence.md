@@ -236,6 +236,8 @@ SQLite can also create `dashboard.db-wal` and `dashboard.db-shm` beside a writab
 
 Each working directory has an adjacent lock file held open with exclusive sharing and `DeleteOnClose`. For `Run` mode, an adjacent lock lets a cooperating process hold the lock while deleting the run directory on Windows. A second Dashboard cannot use the same `Run` directory or `Resume` application database while its owner holds the lock.
 
+For a run reserved by its host, the AppHost holds the lock and the Dashboard opens the run without taking it. The AppHost releases the lock when it stops orchestration. By default it doesn't wait for DCP to confirm the Dashboard has exited, and a crashed AppHost releases the lock when its process ends. So the Dashboard can briefly keep writing, and rewrite `run.json` as it shuts down, after the run looks unowned. This window is accepted as a known limitation. Pruning removes the oldest unpinned runs first, so it doesn't select the run that just stopped. Another Dashboard can lease the run to read it, which SQLite supports alongside the remaining writer. Only explicitly resuming that run ID during the window can give the database two writers.
+
 Historical discovery only includes directories that:
 
 - are not the current run;
