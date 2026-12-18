@@ -43,15 +43,18 @@ internal sealed class OrchestratorHostService : IHostedLifecycleService, IAsyncD
         {
             await _appOrchestrator.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (DashboardRunStartupException ex)
+        catch (Exception ex)
         {
-            if (ex.ErrorCode == "run_id_already_exists")
+            if (ex is DashboardRunStartupException { ErrorCode: "run_id_already_exists" })
             {
                 Environment.ExitCode = Aspire.Cli.CliExitCodes.RunIdAlreadyExists;
             }
 
-            // Startup did not complete, so the host may not invoke our StopAsync. Use a separate
-            // cleanup budget to tear down this launch's Dashboard and DCP objects before returning.
+            // Startup did not complete, so the host may not invoke our StopAsync, and AppHosts commonly
+            // call builder.Build().Run() without disposing the application. Stop here, with a separate
+            // cleanup budget, for every failure: once the Dashboard run is reserved, a later failure such
+            // as an AfterResourcesCreatedEvent subscriber throwing would otherwise leave the unpublished
+            // run directory behind and reject a retry with the same run ID. Stopping is idempotent.
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try
             {
@@ -59,7 +62,7 @@ internal sealed class OrchestratorHostService : IHostedLifecycleService, IAsyncD
             }
             catch (Exception cleanupException)
             {
-                _logger.LogError(cleanupException, "Failed to clean up the rejected Dashboard run.");
+                _logger.LogError(cleanupException, "Failed to clean up after the application failed to start.");
             }
             throw;
         }
