@@ -383,7 +383,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     {
                         Path = endpointProbeAnnotation.Path,
                         Port = GetEndpointValue(endpointMapping, EndpointProperty.TargetPort),
-                        Scheme = endpointMapping.Scheme,
+                        Scheme = endpointMapping.Scheme.ToUpperInvariant(),
                     },
                 };
             }
