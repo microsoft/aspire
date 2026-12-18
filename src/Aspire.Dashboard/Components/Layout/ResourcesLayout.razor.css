@@ -1534,6 +1534,10 @@
         grid-area: 2 / 1;
     }
 
+    .resource-content > .resource-slice-banner {
+        padding-block-start: var(--aspire-space-2);
+    }
+
     .resource-pane {
         grid-area: 2 / 1;
         position: relative;

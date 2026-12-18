@@ -3010,10 +3010,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(savedOrder, (await storage.GetAsync<List<RelativeOrderMove>>(orderKey)).Value);
     }
 
-    [Fact]
-    public void SelectedSlice_BannerShowsDescription()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectedSlice_BannerShowsDescription(bool isDesktop)
     {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new SliceTestDashboardClient(
             SliceTestHelpers.CreateInformation(
                 selectedSlices: ["Web"],
@@ -3026,10 +3028,20 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Slice:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
-            Assert.Equal("Web", cut.Find(".resource-slice-banner .resource-slice-name").TextContent);
-            Assert.Equal("Frontend and API resources", cut.Find(".resource-slice-banner .resource-slice-description").TextContent);
+            var container = isDesktop ? ".resource-pane" : ".resource-content";
+            var banner = Assert.Single(cut.FindAll($"{container} .resource-slice-banner"));
+            Assert.Equal("Slice:", banner.QuerySelector(".resource-slice-label")!.TextContent);
+            Assert.Equal("Web", banner.QuerySelector(".resource-slice-name")!.TextContent);
+            Assert.Equal("Frontend and API resources", banner.QuerySelector(".resource-slice-description")!.TextContent);
         });
+
+        if (!isDesktop)
+        {
+            await cut.Find(".resource-pane-open-button").ClickAsync(new MouseEventArgs());
+
+            Assert.Single(cut.FindAll(".resource-pane .resource-slice-banner"));
+            Assert.Single(cut.FindAll(".resource-slice-banner"));
+        }
     }
 
     [Fact]
