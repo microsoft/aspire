@@ -22,7 +22,7 @@ var orders = builder.AddSlice("orders")
     .WithDescription("Order processor and messaging.");
 var orderWorker = builder.AddSlice("order-worker")
     .WithDisplayName("Order worker only")
-    .WithDescription("Start messaging separately to let the order processor run.");
+    .WithDescription("The order processor waits for messaging.");
 
 // Parameters have the same two tags as the resource that uses them, so grouping the dashboard by tags shows them
 // together: Frontend/Storefront for the frontend, Backend/API for the catalog service, and Backend/Checkout for the

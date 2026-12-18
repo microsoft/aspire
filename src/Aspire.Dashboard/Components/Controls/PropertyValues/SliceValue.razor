@@ -11,10 +11,10 @@ else
         {
             <text>, </text>
         }
-        @if (DashboardClient.Slices is not null)
+        @if (DashboardClient.Slices is { } information)
         {
             var members = GetMembersText(group);
-            <span class="slice-value" tabindex="0" data-tooltip="@members" aria-description="@members"><FluentHighlighter HighlightedText="@HighlightText" Text="@group" /></span>
+            <span class="slice-value" tabindex="0" data-tooltip="@members" aria-description="@members"><FluentHighlighter HighlightedText="@HighlightText" Text="@information.GetDisplayName(group)" /></span>
         }
         else
         {

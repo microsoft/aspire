@@ -463,7 +463,8 @@ public class ResourceDetailsTests : DashboardTestContext
             exclusion: ResourceSliceViewModel.NotInSelectedSlices,
             state: KnownResourceState.NotStarted);
         var client = new SliceTestDashboardClient(
-            SliceTestHelpers.CreateInformation(selectedSlices: ["Data"]),
+            SliceTestHelpers.CreateInformation(selectedSlices: ["Data"],
+                metadata: [SliceTestHelpers.CreateMetadata("Web", displayName: "Web frontend")]),
             [
                 resource,
                 SliceTestHelpers.CreateResource("worker", slices: ["Web"], inheritedFrom: "app1"),
@@ -486,7 +487,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Equal(
             ["Explicit start", "Inherited from", "Slices", "State details"],
             properties.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal("Web, Shared", properties["Slices"]);
+        Assert.Equal("Web frontend, Shared", properties["Slices"]);
         Assert.Equal("parent", properties["Inherited from"]);
         Assert.Equal("Yes", properties["Explicit start"]);
         Assert.Equal("Not in slice", properties["State details"]);
@@ -500,7 +501,7 @@ public class ResourceDetailsTests : DashboardTestContext
                 Assert.Equal(members, element.GetAttribute("aria-description"));
                 return (element.TextContent.Trim(), members);
             });
-            Assert.Equal([("Web", "app1, worker"), ("Shared", "app1, cache")], groupValues);
+            Assert.Equal([("Web frontend", "Members: app1, worker"), ("Shared", "Members: app1, cache")], groupValues);
         });
 
         cut.Render(builder => builder.Add(component => component.ShowHiddenResources, true));
@@ -509,7 +510,7 @@ public class ResourceDetailsTests : DashboardTestContext
         {
             var groupValues = cut.FindAll(".slice-value")
                 .Select(element => (element.TextContent.Trim(), element.GetAttribute("data-tooltip")));
-            Assert.Equal([("Web", "app1, app1-rebuilder, worker"), ("Shared", "app1, cache")], groupValues);
+            Assert.Equal([("Web frontend", "Members: app1, app1-rebuilder, worker"), ("Shared", "Members: app1, cache")], groupValues);
         });
 
         // Slice properties describe the initial selection. Once the resource is started, its state describes it.
@@ -527,7 +528,7 @@ public class ResourceDetailsTests : DashboardTestContext
             property => property.Value.StringValue);
         Assert.Equal(properties.Keys.Order(StringComparer.Ordinal), updatedProperties.Keys.Order(StringComparer.Ordinal));
         Assert.Equal($"{startedResource.ResourceTypeDisplayName} failed to start.", updatedProperties["State details"]);
-        Assert.Equal(["Web", "Shared"], cut.FindAll(".slice-value").Select(element => element.TextContent.Trim()));
+        Assert.Equal(["Web frontend", "Shared"], cut.FindAll(".slice-value").Select(element => element.TextContent.Trim()));
     }
 
     [Fact]

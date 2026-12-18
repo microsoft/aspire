@@ -75,9 +75,10 @@ marked with `WithExplicitStart` still needs an explicit start. Resources outside
 the selection stay in the application model but do not start automatically.
 
 Children inherit slice membership from structural parents and
-`WithParentRelationship` parents. A child's own memberships are added to the
-inherited memberships. References and waits do not add membership, so shared or
-required resources should use `WithSlices` explicitly.
+`WithParentRelationship` parents, not the other way around. Add a database's
+server to the slice if it should start automatically; selecting only the
+database doesn't start the server. References and waits don't add membership
+either.
 
 Use `ExcludeFromSlices()` for a shared support resource that should keep its normal
 startup behavior for every selection:

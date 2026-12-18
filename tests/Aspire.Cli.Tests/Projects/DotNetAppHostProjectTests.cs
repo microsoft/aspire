@@ -2013,23 +2013,27 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData("Aspire__Slice__0", "catalog", false, false)]
-    [InlineData("Aspire__Slice__0", "catalog", true, false)]
-    [InlineData("ASPIRE:SLICE:1", "catalog", false, false)]
-    [InlineData("Aspire__Slice", "catalog", false, true)]
-    [InlineData("Aspire__Slice", "catalog", true, true)]
-    public async Task RunAsync_ProfileScalarDoesNotHideInheritedIndexedSelectorFromOlderHosting(
-        string inheritedName, string inheritedValue, bool sdkLaunch, bool expectedSuccess)
+    [InlineData("Aspire__Slice__0", "Aspire__Slice", "", false, false)]
+    [InlineData("Aspire__Slice__0", "Aspire__Slice", "", true, false)]
+    [InlineData("ASPIRE:SLICE:1", "Aspire__Slice", "", false, false)]
+    [InlineData("Aspire__Slice", "Aspire__Slice", "", false, true)]
+    [InlineData("Aspire__Slice", "Aspire__Slice", "", true, true)]
+    [InlineData("ASPIRE_Aspire__Slice__0", "Aspire__Slice", "", false, false)]
+    [InlineData("DOTNET_Aspire__Slice__0", "Aspire__Slice", "", true, false)]
+    [InlineData("ASPIRE_Aspire__Slice", "ASPIRE_Aspire__Slice", "", true, true)]
+    [InlineData("Aspire__SliceOther", "DOTNET_Aspire__Slice", "catalog", false, false)]
+    public async Task RunAsync_RejectsEffectiveEnvironmentSliceDefaultsWithOlderHosting(
+        string inheritedName, string profileName, string profileValue, bool sdkLaunch, bool expectedSuccess)
     {
         var appHostFile = CreateProjectAppHost();
         var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
         Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
-        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), """
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), $$"""
             {
               "profiles": {
                 "E2E": {
                   "commandName": "Project",
-                  "environmentVariables": { "Aspire__Slice": "" }
+                  "environmentVariables": { "{{profileName}}": "{{profileValue}}" }
                 }
               }
             }
@@ -2060,7 +2064,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         // the profile's empty scalars clear only the same-named inherited scalar.
         var project = CreateDotNetAppHostProject(runner, environment: new TestEnvironment(new Dictionary<string, string?>
         {
-            [inheritedName] = inheritedValue
+            [inheritedName] = "catalog"
         }));
 
         var exitCode = await project.RunAsync(new AppHostProjectContext
