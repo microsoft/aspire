@@ -74,7 +74,8 @@ internal sealed class DashboardHistoryReaderLauncher(
                     if (endpointCompletion.Task.IsCompleted)
                     {
                         var endpoint = await endpointCompletion.Task.ConfigureAwait(false);
-                        return new DashboardHistorySession(endpoint, apiKey, dashboard);
+                        // The temporary reader exits after the query, so its UI links would be dead.
+                        return new DashboardHistorySession(endpoint, apiKey, displayUrl: null, dashboard);
                     }
                     await Task.WhenAny(endpointCompletion.Task, Task.Delay(50, startup.Token)).ConfigureAwait(false);
                 }
@@ -135,12 +136,14 @@ internal sealed class DashboardHistoryReaderLauncher(
 internal sealed class DashboardHistorySession(
     string baseUrl,
     string? apiToken,
+    string? displayUrl,
     DashboardLauncher? dashboard = null) : IAsyncDisposable
 {
     private int _disposed;
     public string BaseUrl { get; } = baseUrl;
     public string? ApiToken { get; } = apiToken;
-    public string? DisplayUrl => dashboard is null ? BaseUrl : null;
+    // Null when Dashboard UI links would not show the queried run, so output omits them.
+    public string? DisplayUrl { get; } = displayUrl;
     public string? RunId { get; set; }
 
     public async ValueTask DisposeAsync()

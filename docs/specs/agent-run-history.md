@@ -474,7 +474,9 @@ Clients use the new discovery/detail contract as a support check. Missing discov
 
 ## Temporary Dashboard lifecycle
 
-For local run-scoped telemetry, the CLI first resolves the retained run and root. Prefer a Dashboard on that root whose reported active run ID matches the requested run. Same-root Dashboards share a catalog, but only the owner can read an active run. If no matching Dashboard is reachable, try other Dashboards on that root, which can serve stopped runs. Wait up to five seconds for each AppHost to return its Dashboard information, then skip unresponsive AppHosts. If no suitable Dashboard is found, start a temporary Dashboard; do not start the AppHost.
+For local run-scoped telemetry, the CLI first resolves the retained run and root. Prefer a Dashboard on that root whose reported active run ID matches the requested run. Compare data roots after resolving symbolic links and filesystem casing, so aliases such as macOS `/tmp` and `/private/tmp`, a symlinked home directory, or a Windows junction identify the same root. Same-root Dashboards share a catalog, but only the owner can read an active run. If no matching Dashboard is reachable, try other Dashboards on that root, which can serve stopped runs. Wait up to five seconds for each AppHost to return its Dashboard information, then skip unresponsive AppHosts. If no suitable Dashboard is found, start a temporary Dashboard; do not start the AppHost.
+
+Dashboard UI links in run-scoped output, such as `dashboardUrl` on log entries and traces, always open the Dashboard's current run, because the UI has no URL parameter that selects a retained run. Emit them only when the serving Dashboard owns the requested run. Omit them when another same-root Dashboard or a temporary Dashboard serves the query. An explicit `--dashboard-url` keeps its links because the user chose that Dashboard.
 
 Share bundle acquisition, binary selection, process launching, authentication setup, and layout leases with `aspire dashboard run`, rather than maintaining a second launcher. The automatic invocation differs from the user-facing foreground command:
 

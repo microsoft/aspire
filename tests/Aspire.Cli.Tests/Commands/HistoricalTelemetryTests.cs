@@ -12,6 +12,7 @@ using Aspire.Cli.DotNet;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
@@ -318,6 +319,8 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal(firstAppHostDoesNotReply ? 2 : 1, probeCount);
         Assert.Equal("before", session.RunId);
         Assert.Equal("http://localhost:18888", session.BaseUrl);
+        // This Dashboard is live on another run, so its UI links would open that run's data.
+        Assert.Null(session.DisplayUrl);
     }
 
     [Theory]
@@ -387,6 +390,7 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         {
             await using var session = await resolver.ResolveAsync("before", null, root, cancellationToken);
             Assert.Equal(ownerStatusCode is null ? peer.ApiBaseUrl : owner.ApiBaseUrl, session.BaseUrl);
+            Assert.Equal(ownerStatusCode is null ? null : owner.ApiBaseUrl, session.DisplayUrl);
             Assert.Equal("before", session.RunId);
         }
         Assert.Equal(ownerStatusCode is null ? [28888, 18888] : new[] { 28888 }, requestedPorts);
@@ -434,6 +438,60 @@ public class HistoricalTelemetryTests(ITestOutputHelper outputHelper)
         Assert.Equal("before", session.RunId);
         Assert.Equal(1, requests);
         Assert.Empty(factory.CreatedExecutions);
+    }
+
+    [Fact]
+    public async Task HistoricalResolutionMatchesOwnerThroughSymlinkedDataDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var realRoot = workspace.WorkspaceRoot.CreateSubdirectory("real").FullName;
+        var linkedRoot = Path.Combine(workspace.WorkspaceRoot.FullName, "linked");
+        // Falls back to a junction on Windows when symlink creation is not permitted; both are aliases the CLI must see through.
+        ReparsePoint.CreateOrReplace(linkedRoot, realRoot);
+        try
+        {
+            WriteRun(realRoot, "before", null);
+            var monitor = new TestAuxiliaryBackchannelMonitor();
+            // The AppHost reports the real directory while the CLI is configured through the alias.
+            monitor.AddConnection("owner", new TestAppHostAuxiliaryBackchannel
+            {
+                GetDashboardInfoV2Handler = _ => Task.FromResult<GetDashboardInfoResponse?>(new GetDashboardInfoResponse
+                {
+                    ApiBaseUrl = "http://localhost:28888",
+                    ApiToken = "owner-key",
+                    DashboardUrls = ["http://localhost:28888"],
+                    DataDirectory = realRoot,
+                    RunId = "before"
+                })
+            });
+            var requests = 0;
+            using var handler = new MockHttpMessageHandler(request =>
+            {
+                requests++;
+                Assert.Equal("http://localhost:28888/api/telemetry/runs/before", request.RequestUri!.ToString());
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"runId":"before"}""", Encoding.UTF8, "application/json")
+                };
+            });
+            var factory = new TestChildProcessFactory();
+            var launcher = new DashboardHistoryReaderLauncher(new TestBundleService(true), new LayoutProcessRunner(factory));
+            var resolver = new DashboardHistoryResolver(monitor, launcher,
+                new MockHttpClientFactory(handler), DataDirectoryEnvironment(linkedRoot), NullLogger<DashboardHistoryResolver>.Instance);
+
+            await using var session = await resolver.ResolveAsync("before", null, workspace.WorkspaceRoot.FullName, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Equal("http://localhost:28888", session.BaseUrl);
+            Assert.Equal("http://localhost:28888", session.DisplayUrl);
+            Assert.Equal(1, requests);
+            Assert.Empty(factory.CreatedExecutions);
+        }
+        finally
+        {
+            // Remove the link before workspace disposal so recursive deletion cannot traverse into the target.
+            ReparsePoint.RemoveIfExists(linkedRoot);
+        }
     }
 
     [Theory]

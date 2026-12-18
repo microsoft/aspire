@@ -168,7 +168,9 @@ internal static class TelemetryCommandHelpers
             {
                 return null;
             }
-            var session = new DashboardHistorySession(api.BaseUrl!, api.ApiToken);
+            // An explicit --dashboard-url keeps its links even though the CLI cannot tell whether that
+            // Dashboard's current run is the queried one; the user chose that Dashboard directly.
+            var session = new DashboardHistorySession(api.BaseUrl!, api.ApiToken, displayUrl: api.BaseUrl);
             await resolver.CheckSupportAsync(session, runId, cancellationToken).ConfigureAwait(false);
             return session;
         }

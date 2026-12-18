@@ -43,6 +43,12 @@ internal sealed class DashboardHistoryResolver(
         var metadata = DashboardRunHistory.ReadRun(root, runId, appHostPath, PathNormalizer.ResolveToFilesystemPath)
             ?? throw new HistoricalTelemetryException("run_not_found", HttpStatusCode.NotFound);
 
+        // The CLI and each AppHost resolve the data directory independently, so the same directory can
+        // arrive through different aliases (macOS /tmp vs /private/tmp, a symlinked home, a Windows junction,
+        // or different casing). Compare canonical paths so the Dashboard that owns an active run is found;
+        // otherwise a temporary reader starts and fails with run_in_use because the owner holds the run lock.
+        var canonicalRoot = PathNormalizer.ResolveToFilesystemPath(root);
+
         // Enumerate all connections, not the workspace-scoped or currently selected AppHost.
         await monitor.ScanAsync(cancellationToken, pruneOrphanedSockets: false).ConfigureAwait(false);
         var otherDashboards = new List<(string ApiBaseUrl, string? ApiToken)>();
@@ -60,7 +66,7 @@ internal sealed class DashboardHistoryResolver(
             }
             // A null API token means the AppHost runs the Dashboard API unsecured, so requests need no key.
             if (info?.DataDirectory is null || info.ApiBaseUrl is null ||
-                !string.Equals(Path.GetFullPath(info.DataDirectory), root,
+                !string.Equals(PathNormalizer.ResolveToFilesystemPath(Path.GetFullPath(info.DataDirectory)), canonicalRoot,
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 continue;
@@ -69,7 +75,7 @@ internal sealed class DashboardHistoryResolver(
             // Same-root Dashboards share a catalog, but only the owner can serve an active run.
             if (string.Equals(info.RunId, metadata.RunId, StringComparison.OrdinalIgnoreCase))
             {
-                if (await TryUseDashboardAsync(info.ApiBaseUrl, info.ApiToken).ConfigureAwait(false) is { } owner)
+                if (await TryUseDashboardAsync(info.ApiBaseUrl, info.ApiToken, isOwner: true).ConfigureAwait(false) is { } owner)
                 {
                     return owner;
                 }
@@ -82,7 +88,7 @@ internal sealed class DashboardHistoryResolver(
 
         foreach (var (apiBaseUrl, apiToken) in otherDashboards)
         {
-            if (await TryUseDashboardAsync(apiBaseUrl, apiToken).ConfigureAwait(false) is { } session)
+            if (await TryUseDashboardAsync(apiBaseUrl, apiToken, isOwner: false).ConfigureAwait(false) is { } session)
             {
                 return session;
             }
@@ -100,10 +106,13 @@ internal sealed class DashboardHistoryResolver(
             throw;
         }
 
-        async Task<DashboardHistorySession?> TryUseDashboardAsync(string apiBaseUrl, string? apiToken)
+        async Task<DashboardHistorySession?> TryUseDashboardAsync(string apiBaseUrl, string? apiToken, bool isOwner)
         {
-            var session = new DashboardHistorySession(
-                DashboardUrls.NormalizeDashboardRequestUrl(apiBaseUrl, stripLoginPath: false)!, apiToken);
+            var baseUrl = DashboardUrls.NormalizeDashboardRequestUrl(apiBaseUrl, stripLoginPath: false)!;
+            // Dashboard UI links (/structuredlogs?logEntryId=5, /traces/detail/<id>) always open the Dashboard's
+            // current run; the UI has no URL parameter that selects a retained run. Log IDs are numbered per run,
+            // so a link from another Dashboard's run would open an unrelated entry. Only the owner's links are valid.
+            var session = new DashboardHistorySession(baseUrl, apiToken, displayUrl: isOwner ? baseUrl : null);
             try
             {
                 await CheckSupportAsync(session, metadata.RunId, cancellationToken).ConfigureAwait(false);
