@@ -42,7 +42,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     // the type column narrows and the lowest-priority row actions give way first. It opens wider, at the default.
     internal const int MinimumPaneWidthPx = 300;
     internal const int MaximumPaneWidthPx = 560;
-    internal const int DefaultPaneWidthPx = 420;
+    // Target a 420px pane when the browser viewport spans a 1920px-wide display.
+    internal const double DefaultPaneWidthFraction = 420d / 1920;
     private const string ResourcesSectionKey = "section:resources";
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
@@ -130,7 +131,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
     private string? _selectionAnchor;
-    private int? _paneWidth;
+    private double? _paneWidthPreference;
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
     private bool _isTabOverflowRegistered;
@@ -380,10 +381,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _isPaneCollapsed = paneCollapsedResult.Value;
         }
 
-        var paneWidthResult = panePreferences.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneWidth);
-        if (paneWidthResult.Success)
+        var paneWidthResult = panePreferences.GetUnprotected<double>(BrowserStorageKeys.ResourcePaneWidth);
+        if (paneWidthResult.Success && double.IsFinite(paneWidthResult.Value) && paneWidthResult.Value > 0)
         {
-            _paneWidth = Math.Clamp(paneWidthResult.Value, MinimumPaneWidthPx, MaximumPaneWidthPx);
+            _paneWidthPreference = paneWidthResult.Value;
         }
         // The URL selects the mode when navigating from the main navigation. Other resource URLs, such as a row's
         // link, don't include it, so the last mode is remembered.
@@ -751,7 +752,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
             if (registrationChanged && showResizer)
             {
-                await _jsModule.InvokeVoidAsync("registerPaneResizer", _layoutElement, _selfRef, MinimumPaneWidthPx, MaximumPaneWidthPx, DefaultPaneWidthPx);
+                await _jsModule.InvokeVoidAsync("registerPaneResizer", _layoutElement, _selfRef, MinimumPaneWidthPx, MaximumPaneWidthPx, DefaultPaneWidthFraction);
             }
             else if (registrationChanged)
             {
@@ -809,18 +810,29 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Called by the pane resizer after the user resizes the resource list.
     /// </summary>
     [JSInvokable]
-    public async Task SetPaneWidthAsync(int widthPx)
+    public async Task SetPaneWidthFractionAsync(double fraction)
     {
+        if (!double.IsFinite(fraction) || fraction is <= 0 or > 1)
+        {
+            Logger.LogWarning("Cannot save invalid resource pane width fraction {Fraction}.", fraction);
+            return;
+        }
+
         _animatePaneTransition = false;
         CancelPaneSelectionReveal();
-        _paneWidth = Math.Clamp(widthPx, MinimumPaneWidthPx, MaximumPaneWidthPx);
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, _paneWidth.Value);
+        _paneWidthPreference = fraction;
+        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, fraction);
         StateHasChanged();
     }
 
-    private string? GetLayoutStyle() => _paneWidth is { } width && ViewportInformation.IsDesktop
-        ? string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {width}px")
-        : null;
+    private string GetLayoutStyle()
+    {
+        var width = _paneWidthPreference ?? DefaultPaneWidthFraction;
+        // Older versions saved pixels. Keep that width until the user next resizes the pane.
+        return width > 1
+            ? string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {width:R}px")
+            : string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {width * 100:R}vw");
+    }
 
     /// <summary>
     /// Gets whether a location is the dashboard's home, "/", where the resource list fills the page as a table.

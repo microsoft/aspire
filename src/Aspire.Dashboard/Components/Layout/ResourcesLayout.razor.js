@@ -564,7 +564,7 @@ export function unregisterTabOverflow(registrationId) {
     document.removeEventListener("click", state.onTabClick, true);
 }
 
-export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maximumWidth, defaultWidth) {
+export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maximumWidth, defaultFraction) {
     unregisterPaneResizer(layoutElement);
 
     const pane = layoutElement.querySelector(':scope > .resource-pane');
@@ -576,50 +576,49 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     let pointerId = null;
     let startX = 0;
     let startWidth = 0;
-    // Use the saved logical width while a full-canvas return is still animating.
-    let width = Number(handle.getAttribute('aria-valuenow'));
+    let startPreference;
+    let dragged = false;
+    let fraction;
     let pendingCommits = 0;
     let disposed = false;
 
-    // The page header's brand sits on top of the list's column and follows its width (see MainLayout.razor.css).
-    // The header is outside the layout element, so the width is also applied to the root element they share.
-    const shellElement = layoutElement.closest('.layout');
+    const widthProperty = '--resource-pane-expanded-width';
+    const clampWidth = width => Math.max(minimumWidth, Math.min(maximumWidth, Math.round(width)));
+    const readWidth = () => {
+        // Read the preferred width (e.g. "21.875vw" or a legacy "440px"), not the animating grid track.
+        const preferred = layoutElement.style.getPropertyValue(widthProperty).trim();
+        return clampWidth(preferred.endsWith('px')
+            ? Number.parseFloat(preferred)
+            : window.innerWidth * (Number.parseFloat(preferred) / 100));
+    };
+    const updateAria = () => {
+        handle.setAttribute('aria-valuenow', `${readWidth()}`);
+    };
     const applyWidth = () => {
-        for (const element of [layoutElement, shellElement]) {
-            if (element && element.style.getPropertyValue('--resource-pane-expanded-width') !== `${width}px`) {
-                element.style.setProperty('--resource-pane-expanded-width', `${width}px`);
-            }
+        const preferred = `${fraction * 100}vw`;
+        if (layoutElement.style.getPropertyValue(widthProperty) !== preferred) {
+            layoutElement.style.setProperty(widthProperty, preferred);
         }
-        if (handle.getAttribute('aria-valuenow') !== `${width}`) {
-            handle.setAttribute('aria-valuenow', `${width}`);
-        }
+        updateAria();
     };
 
     // A render acknowledging 430px can arrive after the next key already requested
     // 440px. Keep that in-flight client width visible without issuing another save.
     const widthObserver = new MutationObserver(() => {
-        if (pendingCommits > 0) {
+        if (pendingCommits > 0 || dragged) {
             applyWidth();
+        } else {
+            updateAria();
         }
     });
     widthObserver.observe(layoutElement, { attributes: true, attributeFilter: ['style'] });
-    widthObserver.observe(handle, { attributes: true, attributeFilter: ['aria-valuenow'] });
-
-    // The pane never takes more than half of the window, so the content next to it stays usable.
-    const bounds = () => {
-        const max = Math.max(minimumWidth, Math.min(maximumWidth, Math.floor(window.innerWidth / 2)));
-        return { min: minimumWidth, max };
-    };
 
     const resizeTo = requestedWidth => {
-        const { min, max } = bounds();
-        const nextWidth = Math.max(min, Math.min(max, Math.round(requestedWidth)));
-        if (nextWidth === width &&
-            handle.getAttribute('aria-valuenow') === `${nextWidth}` &&
-            layoutElement.style.getPropertyValue('--resource-pane-expanded-width') === `${nextWidth}px`) {
+        const nextWidth = clampWidth(requestedWidth);
+        if (nextWidth === readWidth()) {
             return false;
         }
-        width = nextWidth;
+        fraction = nextWidth / window.innerWidth;
         applyWidth();
         return true;
     };
@@ -629,7 +628,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
             return;
         }
         pendingCommits++;
-        dotNetRef.invokeMethodAsync('SetPaneWidthAsync', width).catch(error => {
+        dotNetRef.invokeMethodAsync('SetPaneWidthFractionAsync', fraction).catch(error => {
             if (!disposed) {
                 console.error('Failed to save the resource list width.', error);
             }
@@ -648,8 +647,9 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         pointerId = e.pointerId;
         handle.focus({ preventScroll: true });
         startX = e.clientX;
-        startWidth = pendingCommits > 0 ? width : Number(handle.getAttribute('aria-valuenow'));
-        width = startWidth;
+        startWidth = readWidth();
+        startPreference = layoutElement.style.getPropertyValue(widthProperty);
+        dragged = false;
         handle.setPointerCapture(e.pointerId);
         handle.classList.add('resizing');
         document.body.style.userSelect = 'none';
@@ -660,7 +660,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         if (pointerId !== e.pointerId) {
             return;
         }
-        resizeTo(startWidth + e.clientX - startX);
+        dragged = resizeTo(startWidth + e.clientX - startX) || dragged;
     };
 
     const onPointerEnd = e => {
@@ -673,8 +673,13 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         }
         handle.classList.remove('resizing');
         document.body.style.userSelect = '';
-        if (width !== startWidth) {
-            commit();
+        if (dragged) {
+            dragged = false;
+            if (readWidth() !== startWidth) {
+                commit();
+            } else {
+                layoutElement.style.setProperty(widthProperty, startPreference);
+            }
         }
     };
 
@@ -685,12 +690,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
             return;
         }
         const step = e.shiftKey ? 50 : 10;
-        const { min, max } = bounds();
-        // With no outstanding saves, a changed DOM value is an intentional restored
-        // preference. While saving, it can instead be an older render acknowledgement.
-        if (pendingCommits === 0) {
-            width = Number(handle.getAttribute('aria-valuenow'));
-        }
+        const width = readWidth();
         let nextWidth;
         switch (e.key) {
             case 'ArrowLeft':
@@ -700,10 +700,10 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
                 nextWidth = width + step;
                 break;
             case 'Home':
-                nextWidth = min;
+                nextWidth = minimumWidth;
                 break;
             case 'End':
-                nextWidth = max;
+                nextWidth = maximumWidth;
                 break;
             default:
                 return;
@@ -718,8 +718,9 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     const onDoubleClick = e => {
         e.preventDefault();
         handle.focus({ preventScroll: true });
-        // Double-click restores the default width, which is wider than the minimum the pane can be dragged to.
-        resizeTo(defaultWidth);
+        // Save the default fraction even when the current viewport clamps its rendered width.
+        fraction = defaultFraction;
+        applyWidth();
         commit();
     };
 
@@ -729,6 +730,8 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     handle.addEventListener('pointercancel', onPointerEnd);
     handle.addEventListener('keydown', onKeyDown);
     handle.addEventListener('dblclick', onDoubleClick);
+    window.addEventListener('resize', updateAria);
+    updateAria();
     // The separator can render before its module has loaded, or be recreated on
     // full-canvas return. Expose keyboard interaction only after handlers are ready.
     handle.tabIndex = 0;
@@ -738,6 +741,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         unregister: () => {
             disposed = true;
             widthObserver.disconnect();
+            window.removeEventListener('resize', updateAria);
             handle.tabIndex = -1;
             handle.setAttribute('aria-disabled', 'true');
             handle.removeEventListener('pointerdown', onPointerDown);

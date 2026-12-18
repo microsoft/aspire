@@ -1053,7 +1053,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(440));
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.25));
         ResourceSetupHelpers.ToggleResourceList(cut);
         Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
 
@@ -1063,7 +1063,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal(initiallyCollapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal("--resource-pane-expanded-width: 440px", cut.Find(".resources-layout").GetAttribute("style"));
+        Assert.Equal("--resource-pane-expanded-width: 25vw", cut.Find(".resources-layout").GetAttribute("style"));
         Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
         Assert.Empty(JSInterop.Invocations["startPaneSelectionReveal"]);
         cut.Render();
@@ -1171,7 +1171,7 @@ public class ResourcesLayoutTests : DashboardTestContext
                 ResourceSetupHelpers.ToggleResourceList(cut);
                 break;
             case "resize":
-                await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(440));
+                await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.25));
                 break;
         }
 
@@ -4199,7 +4199,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         localStorage.OnGetUnprotectedAsync = key => key switch
         {
             BrowserStorageKeys.ResourcePaneCollapsed => (true, true),
-            BrowserStorageKeys.ResourcePaneWidth => (true, 320),
+            BrowserStorageKeys.ResourcePaneWidth => (true, 320d),
             BrowserStorageKeys.ResourcePaneGrouping => (true, nameof(ResourcePaneGrouping.State)),
             _ => (false, null)
         };

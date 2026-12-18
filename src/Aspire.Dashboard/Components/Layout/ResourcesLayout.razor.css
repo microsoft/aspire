@@ -3,8 +3,8 @@
    resource rows keys to that class. Rules that also style the list's other rows, which both views share (All
    resources, group headers, telemetry sources), keep the layout's .pane-full-canvas state instead. */
 .resources-layout {
-    /* --resource-pane-expanded-width is set inline once the user resizes the pane. */
-    --resource-pane-width: var(--resource-pane-expanded-width, 420px);
+    /* The server calculates and always sets --resource-pane-expanded-width on the layout. */
+    --resource-pane-width: clamp(300px, var(--resource-pane-expanded-width), 560px);
     --resource-row-height: var(--aspire-density-resource-row-height, 52px);
     --resource-row-icon-size: 32px;
     --resource-row-font-size: var(--aspire-font-size-body);
