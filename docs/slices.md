@@ -47,6 +47,10 @@ or repeated options; Aspire runs the union of their members.
 override an explicit `--slice`. Set `Aspire:Slice` when you want a default. Its
 value is one string containing slice names separated by spaces or commas.
 
+Resources launched by an AppHost don't inherit its slice selection or default
+slice environment variables. A nested AppHost can choose its own slice, for
+example by setting `Aspire__Slice` on that resource with `WithEnvironment`.
+
 The CLI checks that the AppHost supports slices before using `--slice`. An unknown
 slice fails before resources start rather than falling back to a full run.
 

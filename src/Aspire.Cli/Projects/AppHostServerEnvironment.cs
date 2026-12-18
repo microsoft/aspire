@@ -27,10 +27,10 @@ internal static class AppHostServerEnvironment
     // launch environment sets any spelling of a key (see Apply). Used for AppHost server launches.
     internal static string? GetSliceOption(IReadOnlyDictionary<string, string> environment, IEnvironment inheritedEnvironment)
     {
-        var local = environment.Where(pair => IsSliceNameVariable(pair.Key)).ToArray();
+        var local = environment.Where(pair => KnownConfigNames.IsSliceConfigurationKey(pair.Key)).ToArray();
         var hasSelection = local.Length > 0
             ? local.Any(pair => IsSelector(pair.Key, pair.Value))
-            : inheritedEnvironment.GetEnvironmentVariables().Any(pair => IsSliceNameVariable(pair.Name) && IsSelector(pair.Name, pair.Value));
+            : inheritedEnvironment.GetEnvironmentVariables().Any(pair => KnownConfigNames.IsSliceConfigurationKey(pair.Name) && IsSelector(pair.Name, pair.Value));
         return hasSelection ? "--slice" : null;
     }
 
@@ -47,7 +47,7 @@ internal static class AppHostServerEnvironment
             inheritedEnvironment.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var (name, value) in inheritedEnvironment.GetEnvironmentVariables())
         {
-            if (IsSliceNameVariable(name))
+            if (KnownConfigNames.IsSliceConfigurationKey(name))
             {
                 effective[name] = value;
             }
@@ -57,7 +57,7 @@ internal static class AppHostServerEnvironment
         {
             foreach (var (name, value) in layer)
             {
-                if (IsSliceNameVariable(name))
+                if (KnownConfigNames.IsSliceConfigurationKey(name))
                 {
                     effective[name] = value;
                 }
@@ -96,7 +96,7 @@ internal static class AppHostServerEnvironment
                 continue;
             }
 
-            if (IsSliceNameVariable(key) && IsSelector(key, value))
+            if (KnownConfigNames.IsSliceConfigurationKey(key) && IsSelector(key, value))
             {
                 return "--slice";
             }
@@ -109,16 +109,8 @@ internal static class AppHostServerEnvironment
     // Aspire__Slice__0, counts as a selection even when empty: slice-aware Hosting rejects it,
     // and an AppHost that predates slices must not silently start every resource.
     private static bool IsSelector(string name, string? value) =>
-        !NormalizeKey(name).Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(value);
-
-    // Matches the key and its indexed or nested children in either separator form:
-    //   Aspire__Slice, Aspire:Slice, Aspire__Slice__0, Aspire:Slice:1
-    internal static bool IsSliceNameVariable(string name)
-    {
-        var normalized = NormalizeKey(name);
-        return normalized.Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase) ||
-            normalized.StartsWith("Aspire:Slice:", StringComparison.OrdinalIgnoreCase);
-    }
+        !KnownConfigNames.NormalizeConfigurationKey(name).Equals(KnownConfigNames.SliceConfigurationKey, StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrWhiteSpace(value);
 
     internal static void Apply(
         IDictionary<string, string?> environment,
@@ -131,9 +123,9 @@ internal static class AppHostServerEnvironment
 
         // Replace an inherited selection as a whole, including its indexed entries and aliases,
         // so a stale ambient entry cannot reach the AppHost alongside the launch selection.
-        if (overrides.Keys.Any(IsSliceNameVariable))
+        if (overrides.Keys.Any(KnownConfigNames.IsSliceConfigurationKey))
         {
-            foreach (var inheritedKey in environment.Keys.Where(IsSliceNameVariable).ToArray())
+            foreach (var inheritedKey in environment.Keys.Where(KnownConfigNames.IsSliceConfigurationKey).ToArray())
             {
                 environment.Remove(inheritedKey);
             }
@@ -143,11 +135,11 @@ internal static class AppHostServerEnvironment
         {
             // Overrides can contain several spellings of one key, such as Aspire__Slice and
             // ASPIRE:SLICE. Configuration treats them as one key, so the last spelling wins.
-            if (IsSliceNameVariable(key))
+            if (KnownConfigNames.IsSliceConfigurationKey(key))
             {
-                var normalizedKey = NormalizeKey(key);
+                var normalizedKey = KnownConfigNames.NormalizeConfigurationKey(key);
                 foreach (var alias in environment.Keys.Where(name =>
-                    string.Equals(NormalizeKey(name), normalizedKey, StringComparison.OrdinalIgnoreCase)).ToArray())
+                    string.Equals(KnownConfigNames.NormalizeConfigurationKey(name), normalizedKey, StringComparison.OrdinalIgnoreCase)).ToArray())
                 {
                     environment.Remove(alias);
                 }
@@ -156,6 +148,4 @@ internal static class AppHostServerEnvironment
             environment[key] = value;
         }
     }
-
-    private static string NormalizeKey(string name) => name.Replace("__", ":", StringComparison.Ordinal);
 }

@@ -15,7 +15,6 @@ namespace Aspire.Hosting.ApplicationModel;
 /// </summary>
 internal static class SliceMembership
 {
-    private const string SelectionKey = "Aspire:Slice";
     private static readonly char[] s_separators = [',', ' ', '\t', '\r', '\n'];
 
     internal static SliceSelection Resolve(DistributedApplicationModel model, IConfiguration configuration)
@@ -33,7 +32,7 @@ internal static class SliceMembership
             return ResolveMembership(model, slices);
         }
 
-        return ResolveMembership(model, ReadSliceNames(configuration.GetSection(SelectionKey)));
+        return ResolveMembership(model, ReadSliceNames(configuration.GetSection(KnownConfigNames.SliceConfigurationKey)));
     }
 
     // Accepts one string and splits it on whitespace and commas:
