@@ -468,12 +468,16 @@ public class AzureFunctionsV2Tests(ITestOutputHelper outputHelper)
         Assert.Equal(buildEnvironment ? 1 : 0, evaluations);
         await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
         {
-            State = KnownResourceStates.Finished,
+            State = KnownResourceStates.Running,
             ExitCode = null
         });
         Assert.False(launch.IsCompleted);
 
-        await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with { ExitCode = 0 });
+        await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0
+        });
         var configuration = builder.Configuration["AppHost:BuildConfiguration"];
         var payload = await launch.WaitAsync(TestContext.Current.CancellationToken);
         await Verify(JsonSerializer.Serialize(payload), "json").UseParameters(buildEnvironment)

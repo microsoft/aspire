@@ -285,6 +285,20 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         catch (Exception ex)
         {
             activity.SetError(ex);
+            // A start command can already have a resource reference even if shared prerequisites
+            // failed before initial workload creation reached that resource.
+            foreach (var resource in _appResources.Get())
+            {
+                if (resource is RenderedModelResource<Executable> executable)
+                {
+                    executable.FailInitialization(ex);
+                }
+                else if (resource is RenderedModelResource<Container> container)
+                {
+                    container.FailInitialization(ex);
+                }
+            }
+
             _shutdownCancellation.Cancel();
             _containerNetworkEndpointContextSource.TrySetException(ex);
             throw;
@@ -636,26 +650,19 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             return;
         }
 
-        try
+        using var currentActivity = ProfilingTelemetry.CurrentActivity(_configuration);
+        var tasks = new List<Task>();
+        foreach (var rtc in toCreate)
         {
-            using var currentActivity = ProfilingTelemetry.CurrentActivity(_configuration);
-            var tasks = new List<Task>();
-            foreach (var rtc in toCreate)
+            currentActivity.AnnotateTraceContext(rtc.Annotate);
+            tasks.Add(Task.Run(async () =>
             {
-                currentActivity.AnnotateTraceContext(rtc.Annotate);
-                tasks.Add(Task.Run(async () =>
-                {
-                    await _kubernetesService.CreateAsync(rtc, cancellationToken).ConfigureAwait(false);
-                }, cancellationToken));
-            }
-            await Task.WhenAll(tasks).WaitAsync(cancellationToken).ConfigureAwait(false);
+                await _kubernetesService.CreateAsync(rtc, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken));
         }
-        catch (OperationCanceledException ex)
-        {
-            // We catch and suppress the OperationCancelledException because the user may CTRL-C
-            // during start up of the resources.
-            _logger.LogDebug(ex, "Cancellation during creation of resources.");
-        }
+
+        // Let the start path publish FailedToStart rather than leaving a canceled workload in Starting.
+        await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1093,6 +1100,22 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         return matchingResource;
     }
 
+    public IResourceReference GetResource(IResource modelResource)
+    {
+        var matchingResources = _appResources.Get()
+            .OfType<RenderedModelResource<Executable>>()
+            .Where(r => ReferenceEquals(r.ModelResource, modelResource))
+            .Cast<IResourceReference>()
+            .ToArray();
+        if (matchingResources.Length != 1)
+        {
+            throw new InvalidOperationException(
+                $"Expected one DCP resource for model resource '{modelResource.Name}', found {matchingResources.Length}.");
+        }
+
+        return matchingResources[0];
+    }
+
     public async Task StopResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken)
     {
         _logger.LogDebug("Stopping resource '{ResourceName}'...", resourceReference.DcpResourceName);
@@ -1172,6 +1195,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         var resourceLogger = _loggerService.GetLogger(resourceReference.DcpResourceName);
         using var activity = ProfilingTelemetry.StartResourceStart(_configuration, resourceReference.ModelResource, appResource.DcpResourceKind, appResource.DcpResourceName, resourceType);
 
+        IDisposable? startLease = null;
         try
         {
             _logger.LogDebug("Starting {ResourceType} '{ResourceName}'.", appResource.DcpResourceKind, resourceReference.DcpResourceName);
@@ -1191,7 +1215,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                 await appResource.Initialized.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            using var _ = await ConcurrencyUtils.AcquireAllAsync([appResource.SerializedOpSemaphore], cancellationToken).ConfigureAwait(false);
+            startLease = await ConcurrencyUtils.AcquireAllAsync([appResource.SerializedOpSemaphore], cancellationToken).ConfigureAwait(false);
 
             // For resources that need delete/recreate startup, raise the starting event after deletion. This is required because
             // deleting the existing DCP object temporarily overrides the status with a terminal state, such as "Exited".
@@ -1243,10 +1267,19 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                     throw new InvalidOperationException($"Unexpected resource type: {appResource.DcpResourceKind}");
             }
         }
+        catch (OperationCanceledException) when (startLease is null && cancellationToken.IsCancellationRequested)
+        {
+            // This caller never owned the start; changing the state could settle a different attempt.
+            throw;
+        }
         catch (Exception ex)
         {
             activity.SetError(ex);
-            if (ex is not FailedToApplyEnvironmentException)
+            if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Canceled start of resource {ResourceName}", resourceReference.ModelResource.Name);
+            }
+            else if (ex is not FailedToApplyEnvironmentException)
             {
                 // FailedToApplyEnvironmentException is logged with actionable details where it is detected,
                 // so avoid duplicating that entry with a generic stack trace.
@@ -1255,6 +1288,11 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
 
             await _executorEvents.PublishAsync(new OnResourceFailedToStartContext(cancellationToken, resourceType, resourceReference.ModelResource, resourceReference.DcpResourceName, ex.Message)).ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            // Publish failure before another start can replace this attempt's state.
+            startLease?.Dispose();
         }
 
         Task PublishStartingStateAsync()

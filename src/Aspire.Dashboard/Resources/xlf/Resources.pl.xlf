@@ -822,6 +822,36 @@
         <target state="translated">{0} (trwały)</target>
         <note>{0} is the resource type, for example Container. Persistence describes the container lifetime, not durable data.</note>
       </trans-unit>
+      <trans-unit id="ResourceSlicesBuild">
+        <source>Build</source>
+        <target state="new">Build</target>
+        <note>Property name in resource details. Its value says when the AppHost builds the resource's .NET project while slices are selected. A slice is a named group of resources that the AppHost starts together. Don't translate "AppHost".</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesBuildAtStartup">
+        <source>At startup</source>
+        <target state="new">At startup</target>
+        <note>Value for the "Build" property in resource details. The resource's .NET project is built before the selected resources start.</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesBuildAtStartupPersistent">
+        <source>At startup (persistent)</source>
+        <target state="new">At startup (persistent)</target>
+        <note>Value for the "Build" property in resource details. The project is built at startup because the resource is persistent. "persistent" refers to a resource that keeps running after the AppHost stops. Don't translate "AppHost".</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesBuildAtStartupShared">
+        <source>At startup (shared with {0})</source>
+        <target state="new">At startup (shared with {0})</target>
+        <note>Value for the "Build" property in resource details. {0} is the name of another resource whose startup build also builds this resource's project.</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesBuildAtStartupSharedUnknown">
+        <source>At startup (shared build)</source>
+        <target state="new">At startup (shared build)</target>
+        <note>Value for the "Build" property in resource details. The project is built at startup because another resource uses the same project build.</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesBuildOnFirstStart">
+        <source>On first start</source>
+        <target state="new">On first start</target>
+        <note>Value for the "Build" property in resource details. The resource's .NET project is built the first time the resource is started, not at AppHost startup. Don't translate "AppHost".</note>
+      </trans-unit>
       <trans-unit id="ResourceSlicesExplicitStart">
         <source>Explicit start</source>
         <target state="new">Explicit start</target>

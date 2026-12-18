@@ -114,6 +114,13 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     {
         if (resource.IsFailedToStart())
         {
+            // A deferred .NET build failed before the resource could start. The build helper has the compiler output.
+            if (resource.Properties.TryGetValue(KnownProperties.Resource.SliceBuildFailedIn, out var buildFailedIn) &&
+                buildFailedIn.Value is { HasStringValue: true, StringValue.Length: > 0 } buildResource)
+            {
+                return loc.GetString(nameof(Columns.StateColumnResourceBuildFailed), buildResource.StringValue);
+            }
+
             return loc.GetString(nameof(Columns.StateColumnResourceFailedToStart), resource.ResourceTypeDisplayName);
         }
         else if (resource.IsStopped())

@@ -117,4 +117,47 @@ public class SliceMetadataTests
             ],
             sink.Writes.Select(write => write.Message));
     }
+
+    [Fact]
+    public async Task BuildPlanLogsTimingAndPublishesSharedBuildOwner()
+    {
+        var sink = new TestSink();
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var frontend = builder.AddSlice("frontend");
+        var backend = builder.AddSlice("backend");
+        builder.Configuration["Aspire:Slice"] = frontend.Name;
+        builder.Services.AddSingleton<ILogger<SliceService>>(
+            new TestLogger<SliceService>(new TestLoggerFactory(sink, enabled: true)));
+        var api = builder.AddExecutable("api", "unused", ".").WithSlices(frontend).Resource;
+        var cache = builder.AddExecutable("cache", "unused", ".").WithSlices(backend).Resource;
+        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices(backend).Resource;
+        var worker = builder.AddExecutable("worker", "unused", ".").WithSlices(backend).Resource;
+        var buildHelper = builder.AddExecutable("build-projects", "unused", ".").ExcludeFromSlices().Resource;
+        builder.Services.AddKeyedSingleton<Func<DistributedApplicationModel, Task>>(
+            SliceService.BuildPlanFinalizerKey,
+            (services, _) => _ =>
+            {
+                var report = services.GetRequiredKeyedService<Action<IResource, bool, bool, bool, string?>>(SliceService.BuildPlanReporterKey);
+                report(api, true, false, false, null);
+                report(cache, true, true, false, null);
+                report(shared, true, false, false, api.Name);
+                report(worker, false, false, false, null);
+                report(buildHelper, true, false, true, null);
+                return Task.CompletedTask;
+            });
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                "Slice 'frontend': starts automatically: api; not in slice: cache, shared, worker.",
+                "Project builds: at startup: api; at startup (persistent): cache; at startup (shared build): shared (shared with api); on first start: worker."
+            ],
+            sink.Writes.Select(write => write.Message));
+        Assert.Collection(SliceSnapshotProperties.AddSliceProperties(shared, []),
+            exclusion => Assert.Equal(new ResourcePropertySnapshot(KnownProperties.Resource.SliceExclusion, "not-in-selected-slices"), exclusion),
+            timing => Assert.Equal(new ResourcePropertySnapshot(KnownProperties.Resource.SliceBuild, "at-startup-shared"), timing),
+            sharedWith => Assert.Equal(new ResourcePropertySnapshot(KnownProperties.Resource.SliceBuildSharedWith, "api"), sharedWith));
+    }
 }

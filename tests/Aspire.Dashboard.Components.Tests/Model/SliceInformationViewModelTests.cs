@@ -5,7 +5,9 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Tests;
 using Aspire.DashboardService.Proto.V1;
+using Google.Protobuf.WellKnownTypes;
 using Aspire.Tests.Shared.DashboardModel;
 using Xunit;
 
@@ -58,6 +60,38 @@ public class SliceInformationViewModelTests
         Assert.True(slice.ExplicitStart);
         Assert.Equal(ResourceSliceViewModel.ExcludedFromSlices, slice.Exclusion);
         Assert.False(SliceInformationViewModel.IsExcludedFromSelection(resource));
+    }
+
+    [Theory]
+    [InlineData(ResourceSliceViewModel.BuildAtStartup, null, "Localized:ResourceSlicesBuildAtStartup")]
+    [InlineData(ResourceSliceViewModel.BuildAtStartupPersistent, null, "Localized:ResourceSlicesBuildAtStartupPersistent")]
+    [InlineData(ResourceSliceViewModel.BuildAtStartupShared, "frontend", "Localized:ResourceSlicesBuildAtStartupShared:frontend")]
+    [InlineData(ResourceSliceViewModel.BuildAtStartupShared, null, "Localized:ResourceSlicesBuildAtStartupSharedUnknown")]
+    [InlineData(ResourceSliceViewModel.BuildOnFirstStart, null, "Localized:ResourceSlicesBuildOnFirstStart")]
+    [InlineData("fromNewerAppHost", null, null)]
+    public void GetProperties_ShowsBuildFromResourceProperties(string build, string? sharedWith, string? expected)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.SliceBuild] = CreateProperty(KnownProperties.Resource.SliceBuild, build)
+        };
+        if (sharedWith is not null)
+        {
+            properties[KnownProperties.Resource.SliceBuildSharedWith] = CreateProperty(KnownProperties.Resource.SliceBuildSharedWith, sharedWith);
+        }
+        var resource = SliceTestHelpers.CreateResource("api", slices: ["Web"], properties: properties);
+
+        var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+        var buildRows = SliceDisplayHelpers.GetProperties(slice, information: null, new TestStringLocalizer<Resources.Resources>())
+            .Where(property => property.Name == KnownProperties.Resource.SliceBuild)
+            .Select(property => property.Value.StringValue);
+
+        Assert.Equal(expected is null ? [] : [expected], buildRows);
+        Assert.True(SliceDisplayHelpers.IsSliceProperty(KnownProperties.Resource.SliceBuild));
+        Assert.True(SliceDisplayHelpers.IsSliceProperty(KnownProperties.Resource.SliceBuildSharedWith));
+
+        static ResourcePropertyViewModel CreateProperty(string name, string value) =>
+            new(name, Value.ForString(value), isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false);
     }
 
     [Fact]

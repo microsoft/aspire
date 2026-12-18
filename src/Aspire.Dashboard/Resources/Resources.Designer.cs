@@ -1078,6 +1078,60 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Build.
+        /// </summary>
+        public static string ResourceSlicesBuild {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuild", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup.
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartup {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup (persistent).
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartupPersistent {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartupPersistent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup (shared with {0}).
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartupShared {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartupShared", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup (shared build).
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartupSharedUnknown {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartupSharedUnknown", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to On first start.
+        /// </summary>
+        public static string ResourceSlicesBuildOnFirstStart {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildOnFirstStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Explicit start.
         /// </summary>
         public static string ResourceSlicesExplicitStart {
