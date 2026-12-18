@@ -116,16 +116,23 @@ var api = builder.AddDotnetProject("api", "../Api/Api.csproj");
 var apiMigrations = api.AddEFMigrations("api-migrations", "MyApp.Data.MyDbContext")
     .RunDatabaseUpdateOnStart();
 
+api.WaitFor(apiMigrations);
+
 // Other resources can wait for migrations to complete
 var worker = builder.AddDotnetProject("worker", "../Worker/Worker.csproj")
                     .WaitForCompletion(apiMigrations);
 ```
 
-When `RunDatabaseUpdateOnStart()` is called, a health check is automatically registered for the migration resource. This enables other resources to use `.WaitFor()` to wait until migrations complete before starting. The resource transitions through the following states:
+In run mode, `WaitFor(apiMigrations)` waits for the automatic update to finish successfully. Restarting a dependent after a successful update does not rerun the migration.
 
-- **Pending** - Initial state before migrations start
+If the update fails, `WaitFor` follows the configured wait behavior. With `WaitBehavior.WaitOnResourceUnavailable` (the default with the dashboard enabled), the dependent keeps waiting for a successful retry. With `WaitBehavior.StopOnResourceUnavailable` (the default with the dashboard disabled), the dependent fails to start. Use `WaitForCompletion(apiMigrations)` to fail on an unsuccessful update regardless of the default.
+
+The migration resource reports these states during startup.
+
+- **NotStarted** - The update has not started
+- **Waiting** - Waiting for dependencies such as the database
 - **Running** - Migrations are being applied
-- **Active** - Migrations completed successfully
+- **Finished** - Migrations completed successfully
 - **FailedToStart** - Migration failed
 
 ### Migration Configuration Options

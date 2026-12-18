@@ -340,9 +340,9 @@ public class ResourceNotificationService : IDisposable
             _ => throw new DistributedApplicationException($"Unexpected wait behavior: {waitBehavior}")
         };
 
-    private async Task WaitUntilCompletionAsync(IResource resource, IResource dependency, int exitCode, CancellationToken cancellationToken, Func<string, Task>? onDependencyReady = null)
+    private async Task WaitUntilCompletionAsync(IResource resource, IResource dependency, int exitCode, WaitBehavior? waitBehavior, CancellationToken cancellationToken, Func<string, Task>? onDependencyReady = null)
     {
-        using var activity = ProfilingTelemetry.StartResourceWaitForDependency(Configuration, resource, dependency, WaitType.WaitForCompletion, waitBehavior: null);
+        using var activity = ProfilingTelemetry.StartResourceWaitForDependency(Configuration, resource, dependency, WaitType.WaitForCompletion, waitBehavior);
         activity.SetResourceWaitExpectedExitCode(exitCode);
 
         var names = dependency.GetResolvedResourceNames();
@@ -371,13 +371,13 @@ public class ResourceNotificationService : IDisposable
         {
             var resourceEvent = await WaitForResourceCoreAsync(
                 dependency.Name,
-                re => re.ResourceId == resourceId && IsKnownTerminalState(re.Snapshot),
+                re => re.ResourceId == resourceId && ShouldCompleteWait(re.Snapshot),
                 $"Resource '{displayName}' failed to reach a terminal state before the operation was cancelled.",
                 waitCondition: "terminal",
                 cancellationToken: cancellationToken).ConfigureAwait(false);
-            var snapshot = resourceEvent.Snapshot;
+            var (state, actualExitCode) = GetCompletion(resourceEvent.Snapshot);
 
-            if (snapshot.State?.Text == KnownResourceStates.FailedToStart)
+            if (state == KnownResourceStates.FailedToStart)
             {
                 resourceLogger.LogError(
                     "Dependency resource '{ResourceName}' failed to start.",
@@ -386,18 +386,18 @@ public class ResourceNotificationService : IDisposable
 
                 throw new DistributedApplicationException($"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it failed to start.");
             }
-            else if ((snapshot.State!.Text == KnownResourceStates.Finished || snapshot.State!.Text == KnownResourceStates.Exited) && snapshot.ExitCode is not null && snapshot.ExitCode != exitCode)
+            else if ((state == KnownResourceStates.Finished || state == KnownResourceStates.Exited) && actualExitCode is not null && actualExitCode != exitCode)
             {
                 resourceLogger.LogError(
                     "Resource '{ResourceName}' has entered the '{State}' state with exit code '{ExitCode}' expected '{ExpectedExitCode}'.",
                     displayName,
-                    snapshot.State.Text,
-                    snapshot.ExitCode,
+                    state,
+                    actualExitCode,
                     exitCode
                     );
 
                 throw new DistributedApplicationException(
-                    $"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it entered the '{snapshot.State.Text}' state with exit code '{snapshot.ExitCode}', expected '{exitCode}'."
+                    $"Resource '{resource.Name}' stopped waiting for dependency resource '{displayName}' because it entered the '{state}' state with exit code '{actualExitCode}', expected '{exitCode}'."
                     );
             }
 
@@ -408,9 +408,32 @@ public class ResourceNotificationService : IDisposable
                 await onDependencyReady(resourceId).ConfigureAwait(false);
             }
 
-            static bool IsKnownTerminalState(CustomResourceSnapshot snapshot) =>
-                KnownResourceStates.TerminalStates.Contains(snapshot.State?.Text) ||
-                snapshot.ExitCode is not null;
+            (string? State, int? ExitCode) GetCompletion(CustomResourceSnapshot snapshot)
+            {
+                // WaitForCompletion observes the command itself. WaitFor observes the startup
+                // task even if another command has since changed the resource's state.
+                if (waitBehavior is not null && snapshot.StartupTaskState is { } startupState)
+                {
+                    return (startupState, null);
+                }
+
+                return (snapshot.State?.Text, snapshot.ExitCode);
+            }
+
+            bool ShouldCompleteWait(CustomResourceSnapshot snapshot)
+            {
+                var (state, actualExitCode) = GetCompletion(snapshot);
+
+                // WaitFor can stay pending while the user retries a failed startup task.
+                // Explicit WaitForCompletion always reports the first terminal result.
+                if (waitBehavior is WaitBehavior.WaitOnResourceUnavailable)
+                {
+                    return (state == KnownResourceStates.Finished || state == KnownResourceStates.Exited) &&
+                        (actualExitCode is null || actualExitCode == exitCode);
+                }
+
+                return KnownResourceStates.TerminalStates.Contains(state) || actualExitCode is not null;
+            }
         }
     }
 
@@ -605,8 +628,12 @@ public class ResourceNotificationService : IDisposable
             var pendingDependencies = waitAnnotationsToProcess
                 .Select(waitAnnotation => waitAnnotation.WaitType switch
                 {
+                    // Resolve this at startup so WaitFor can be configured before the dependency
+                    // opts into completion and can observe an already finished task on restart.
+                    WaitType.WaitUntilHealthy when waitAnnotation.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>() =>
+                        WaitUntilCompletionAsync(resource, waitAnnotation.Resource, exitCode: 0, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnDependencyReadyAsync),
                     WaitType.WaitUntilHealthy => WaitUntilHealthyAsync(resource, waitAnnotation.Resource, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnDependencyReadyAsync),
-                    WaitType.WaitForCompletion => WaitUntilCompletionAsync(resource, waitAnnotation.Resource, waitAnnotation.ExitCode, cancellationToken, OnDependencyReadyAsync),
+                    WaitType.WaitForCompletion => WaitUntilCompletionAsync(resource, waitAnnotation.Resource, waitAnnotation.ExitCode, waitBehavior: null, cancellationToken, OnDependencyReadyAsync),
                     WaitType.WaitUntilStarted => WaitUntilStartedAsync(resource, waitAnnotation.Resource, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnDependencyReadyAsync),
                     _ => throw new DistributedApplicationException($"Unexpected wait type: {waitAnnotation.WaitType}")
                 })

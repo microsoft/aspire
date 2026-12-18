@@ -4,6 +4,7 @@
 #pragma warning disable CS0618 // Retains legacy project migration wait behavior.
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.EntityFrameworkCore.Tests.TestServices;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,6 +27,7 @@ public class EFMigrationWaitForTests
         var waitAnnotation = anotherProject.Resource.Annotations.OfType<WaitAnnotation>().FirstOrDefault();
         Assert.NotNull(waitAnnotation);
         Assert.Equal(migrations.Resource, waitAnnotation.Resource);
+        Assert.False(migrations.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>());
     }
 
     [Fact]
@@ -65,18 +67,136 @@ public class EFMigrationWaitForTests
         Assert.Contains(waitAnnotations, w => w.Resource == migrations2.Resource);
     }
 
-    [Fact]
-    public void WaitForWithRunDatabaseUpdateOnStartConfigurationWorks()
+    [Theory(Timeout = 30_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WaitForAutomaticMigrationWaitsForSuccessAndAllowsRestart(bool configureWaitFirst)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        var project = builder.AddProject<Projects.ServiceA>("myproject");
-        var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!)
-            .RunDatabaseUpdateOnStart();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations");
 
-        var anotherProject = builder.AddProject<Projects.ServiceB>("anotherproject")
-            .WaitFor(migrations);
+        if (configureWaitFirst)
+        {
+            project.WaitFor(migrations);
+        }
 
-        Assert.NotNull(anotherProject.Resource.Annotations.OfType<WaitAnnotation>().FirstOrDefault());
+        migrations.RunDatabaseUpdateOnStart();
+
+        if (!configureWaitFirst)
+        {
+            project.WaitFor(migrations);
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tool = new TestEfTool { EmitArtifactAsync = _ => finish.Task.WaitAsync(token) };
+        migrations.Resource.ToolResource = tool.Resource;
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await notifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.Running, token);
+
+        // A running resource without health checks becomes ready while dotnet-ef is still working.
+        await notifications.PublishUpdateAsync(migrations.Resource, snapshot => snapshot with
+        {
+            ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
+        });
+
+        var startup = notifications.WaitForDependenciesAsync(project.Resource, token);
+        var startedEarly = startup.IsCompleted;
+        finish.SetResult();
+
+        await startup.WaitAsync(token);
+        Assert.False(startedEarly);
+        Assert.True(notifications.TryGetCurrentState(migrations.Resource.Name, out var state));
+        Assert.Equal(KnownResourceStates.Finished, state.Snapshot.State?.Text);
+
+        // Restarting the dependent must not require another transition to Running.
+        await notifications.WaitForDependenciesAsync(project.Resource, token);
+        Assert.Single(tool.Invocations);
+    }
+
+    [Theory(Timeout = 30_000)]
+    [InlineData("ef-database-status", "ef-database-update")]
+    [InlineData("ef-database-drop", "ef-database-reset")]
+    public async Task WaitForAutomaticMigrationRespectsWaitBehaviorAcrossRetries(string otherCommand, string retryCommand)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Services.Configure<ResourceNotificationServiceOptions>(options =>
+            options.DefaultWaitBehavior = WaitBehavior.WaitOnResourceUnavailable);
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        project.WaitFor(migrations);
+        var worker = builder.AddContainer("worker", "image").WaitFor(migrations, WaitBehavior.WaitOnResourceUnavailable);
+        var stop = builder.AddContainer("stop", "image").WaitFor(migrations, WaitBehavior.StopOnResourceUnavailable);
+        var completion = builder.AddContainer("completion", "image").WaitForCompletion(migrations);
+        var tool = new TestEfTool { Result = CommandResults.Failure("Database unavailable") };
+        migrations.Resource.ToolResource = tool.Resource;
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await notifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.FailedToStart, token);
+
+        var startup = notifications.WaitForDependenciesAsync(project.Resource, token);
+        await Assert.ThrowsAsync<DistributedApplicationException>(() => notifications.WaitForDependenciesAsync(stop.Resource, token));
+        await Assert.ThrowsAsync<DistributedApplicationException>(() => notifications.WaitForDependenciesAsync(completion.Resource, token));
+        Assert.False(startup.IsCompleted);
+
+        tool.Result = CommandResults.Success();
+        var commands = app.Services.GetRequiredService<ResourceCommandService>();
+        var other = await commands.ExecuteCommandAsync(migrations.Resource, otherCommand, token);
+        Assert.True(other.Success, other.Message);
+
+        // A command can finish with exit code zero without applying the migrations.
+        // A dependent starting now must keep waiting just like the original dependent.
+        var lateStartup = notifications.WaitForDependenciesAsync(worker.Resource, token);
+        Assert.False(lateStartup.IsCompleted);
+
+        var retry = await commands.ExecuteCommandAsync(migrations.Resource, retryCommand, token);
+        Assert.True(retry.Success, retry.Message);
+        await startup.WaitAsync(token);
+        await lateStartup.WaitAsync(token);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task AutomaticMigrationPreservesExplicitWaitOptions()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        project.WaitFor(migrations);
+        var onStart = builder.AddContainer("on-start", "image").WaitForStart(migrations);
+        var onExit = builder.AddContainer("on-exit", "image").WaitForCompletion(migrations, exitCode: 2);
+        var retry = builder.AddContainer("retry", "image").WaitFor(migrations, WaitBehavior.WaitOnResourceUnavailable);
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+
+        await notifications.PublishUpdateAsync(migrations.Resource, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Running
+        });
+        await notifications.WaitForDependenciesAsync(onStart.Resource, token);
+
+        await notifications.PublishUpdateAsync(migrations.Resource, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 2
+        });
+        await notifications.WaitForDependenciesAsync(onExit.Resource, token);
+        await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => notifications.WaitForDependenciesAsync(project.Resource, token));
+
+        var startup = notifications.WaitForDependenciesAsync(retry.Resource, token);
+        Assert.False(startup.IsCompleted);
+        await notifications.PublishUpdateAsync(migrations.Resource, snapshot => snapshot with { ExitCode = 0 });
+        await startup.WaitAsync(token);
     }
 
     [Fact]
