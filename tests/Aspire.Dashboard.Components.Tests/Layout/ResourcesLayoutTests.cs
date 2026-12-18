@@ -2958,7 +2958,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public void SelectedSlices_BannerLeavesAllResourcesVisible()
+    public async Task SelectedSlices_ShowSelectedResourcesFirstWithoutChangingSavedOrder()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var resources = new List<ResourceViewModel>
@@ -2984,8 +2984,14 @@ public class ResourcesLayoutTests : DashboardTestContext
             this,
             viewport,
             new SliceTestDashboardClient(information, resources, Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Services.GetRequiredService<ILocalStorage>();
+        var applicationName = Services.GetRequiredService<IOptions<DashboardOptions>>().Value.GetApplicationNameOrDefault();
+        var orderKey = BrowserStorageKeys.ResourceOrderKey(applicationName);
+        List<RelativeOrderMove> savedOrder = [new("added-later", PreviousKey: null, NextKey: "api", PreferNext: true)];
+        await storage.SetAsync(orderKey, savedOrder);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
 
+        Render<FluentToastProvider>();
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
         cut.WaitForAssertion(() =>
@@ -2997,6 +3003,11 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.StartsWith("Not in slice;", cut.Find("[data-resource-name='mail'] .resource-row-link").GetAttribute("aria-description"));
             Assert.Equal("Running; Parameter; Health state: Healthy", cut.Find("[data-resource-name='setting'] .resource-row-link").GetAttribute("aria-description"));
         });
+
+        Assert.Empty(cut.FindAll("[data-resource-drag-handle]"));
+        Assert.False(await cut.InvokeAsync(() => cut.Instance.ReorderResourceAsync("mail", "api", after: false)));
+        Assert.Equal(["api", "worker-host", "worker", "added-later", "mail", "setting"], GetVisibleResourceNames(cut));
+        Assert.Equal(savedOrder, (await storage.GetAsync<List<RelativeOrderMove>>(orderKey)).Value);
     }
 
     [Fact]
