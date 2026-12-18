@@ -52,6 +52,11 @@ namespace Aspire.Hosting
         [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addDotnetProject dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> AddDotnetProject(this IDistributedApplicationBuilder builder, string name, string path) { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        [AspireExportIgnore(Reason = "Integration-authoring API with resource-factory and configuration delegates; not an AppHost SDK export.")]
+        public static ApplicationModel.IResourceBuilder<TResource> AddDotnetProject<TResource>(this IDistributedApplicationBuilder builder, string name, string path, System.Func<string, string, TResource> resourceFactory, string externalBuildCapability, System.Action<ApplicationModel.IResourceBuilder<TResource>> configureResource, System.Func<TResource, string, System.Collections.Generic.IReadOnlyList<string>, System.Collections.Generic.IReadOnlyList<string>> transformRunArguments)
+            where TResource : Dotnet.DotnetProjectResource { throw null; }
+
         [AspireExport("disableDotnetProjectForwardedHeaders", MethodName = "disableForwardedHeaders")]
         public static ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> DisableForwardedHeaders(this ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> builder) { throw null; }
 
@@ -66,6 +71,9 @@ namespace Aspire.Hosting
 
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> WithBuildEnvironment(this ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> builder, string name, string value) { throw null; }
+
+        [AspireExport]
+        public static IDistributedApplicationBuilder WithDotnetBuildEnvironment(this IDistributedApplicationBuilder builder, string name, string value) { throw null; }
 
         [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool>; polyglot AppHosts use the endpoint-name dispatcher.")]
         public static ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> WithEndpointsInEnvironment(this ApplicationModel.IResourceBuilder<Dotnet.DotnetProjectResource> builder, System.Func<ApplicationModel.EndpointAnnotation, bool> filter) { throw null; }
@@ -85,6 +93,11 @@ namespace Aspire.Hosting
 
 namespace Aspire.Hosting.Dotnet
 {
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREPROJECTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class DisableMSBuildNodeReuseAnnotation : ApplicationModel.IResourceAnnotation
+    {
+    }
+
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREDOTNETCLITOOL001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class DotnetCliToolAnnotation : ApplicationModel.IResourceAnnotation
     {
