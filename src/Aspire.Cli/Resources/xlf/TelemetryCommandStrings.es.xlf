@@ -167,6 +167,16 @@
         <target state="translated">Marca de tiempo</target>
         <note />
       </trans-unit>
+      <trans-unit id="HistoricalError">
+        <source>Historical telemetry request failed [{0}].</source>
+        <target state="new">Historical telemetry request failed [{0}].</target>
+        <note>{0} is the machine-readable error code returned by the Dashboard API.</note>
+      </trans-unit>
+      <trans-unit id="HistoricalQueryFailed">
+        <source>Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</source>
+        <target state="new">Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</target>
+        <note>Error when the CLI cannot resolve a retained run for a telemetry query.</note>
+      </trans-unit>
       <trans-unit id="InvalidDashboardUrlDisplayValue">
         <source>not an absolute HTTP(S) URL</source>
         <target state="translated">no es una dirección URL HTTP(S) absoluta</target>
@@ -196,6 +206,11 @@
         <source>Filter by resource name</source>
         <target state="translated">Filtrar por el nombre de recurso</target>
         <note />
+      </trans-unit>
+      <trans-unit id="RunIdOptionDescription">
+        <source>Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</source>
+        <target state="new">Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</target>
+        <note>Help text for the --run-id option of telemetry and console-log queries. Keep --follow unchanged.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details</source>

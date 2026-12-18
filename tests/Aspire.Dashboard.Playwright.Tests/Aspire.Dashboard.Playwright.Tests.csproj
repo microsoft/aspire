@@ -33,7 +33,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Aspire.Dashboard.Tests\Model\MockKnownPropertyLookup.cs" Link="Shared\MockKnownPropertyLookup.cs" />
     <Compile Include="..\Aspire.Dashboard.Tests\Shared\MockDashboardClient.cs" Link="Integration\Playwright\Infrastructure\MockDashboardClient.cs" />
+    <Compile Include="..\Aspire.Dashboard.Tests\Shared\SqliteRepositoryTestHelpers.cs" Link="Shared\SqliteRepositoryTestHelpers.cs" />
     <Compile Include="..\Aspire.Dashboard.Tests\Shared\TerminalTestProducer.cs" Link="Shared\TerminalTestProducer.cs" />
     <Compile Include="$(TestsSharedDir)TestStringLocalizer.cs" Link="shared\TestStringLocalizer.cs" />
     <Compile Include="$(TestsSharedDir)TestDialogService.cs" Link="shared\TestDialogService.cs" />
@@ -51,6 +53,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="Aspire.Dashboard.Data" />
     <Using Include="Aspire.Dashboard.ServiceClient" />
     <Using Include="Aspire.Tests.Utils" />
   </ItemGroup>

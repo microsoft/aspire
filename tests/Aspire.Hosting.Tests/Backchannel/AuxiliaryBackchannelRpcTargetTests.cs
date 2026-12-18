@@ -5,8 +5,10 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
@@ -2707,13 +2709,16 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     {
         var activities = new List<Activity>();
         using var listener = ActivityListenerHelper.Create(ProfilingTelemetry.ActivitySource, onActivityStopped: activities.Add);
+        using var dataDirectory = new FileSystemService(new ConfigurationBuilder().Build(), new TemporaryStorage()).TempDirectory.CreateTempSubdirectory("dashboard-data");
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false,
             outputHelper,
             $"{KnownAspNetCoreConfigNames.Urls}=http://localhost",
             $"{KnownConfigNames.DashboardOtlpGrpcEndpointUrl}=http://localhost",
             $"{KnownConfigNames.DashboardUnsecuredAllowAnonymous}=true",
-            $"{KnownConfigNames.ProfilingEnabled}=true");
+            $"{KnownConfigNames.ProfilingEnabled}=true",
+            $"{DashboardConfigNames.DashboardRunIdName.EnvVarName}=test-run",
+            $"{DashboardConfigNames.DashboardDataDirectoryName.EnvVarName}={dataDirectory.Path}");
 
         using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(default).DefaultTimeout();
@@ -2731,6 +2736,8 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             ResourceReadyEvent = new EventSnapshot(Task.CompletedTask)
         }).DefaultTimeout();
 
+        app.Services.GetRequiredService<DashboardRunState>().ReserveRun();
+
         var target = new AuxiliaryBackchannelRpcTarget(
             NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
             app.Services.GetRequiredService<IConfiguration>(),
@@ -2742,6 +2749,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.True(result.DashboardHealthy);
         Assert.Equal("http://localhost:18888", result.BaseUrlWithLoginToken);
         Assert.Null(result.CodespacesUrlWithLoginToken);
+        Assert.Equal("test-run", result.RunId);
 
         var dashboardActivityNames = activities.Select(activity => activity.OperationName).ToArray();
         Assert.Contains(ProfilingTelemetry.Activities.JsonRpcServerCall, dashboardActivityNames);

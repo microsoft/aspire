@@ -1,0 +1,16 @@
+﻿[
+  {
+    "runId": "first-run",
+    "applicationName": "Shop",
+    "startedAtUtc": "2026-01-01T01:00:00+00:00",
+    "endedAtUtc": null,
+    "cleanShutdown": false,
+    "isCompatible": true,
+    "isPinned": false,
+    "metadata": {
+      "appHostPath": "APPHOST_PATH",
+      "gitCommit": "0123456789012345678901234567890123456789",
+      "gitIsDirty": "true"
+    }
+  }
+]

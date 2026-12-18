@@ -15,8 +15,21 @@ namespace Aspire.Dashboard.Api;
 /// <summary>
 /// Handles telemetry API requests, returning data in OTLP JSON format.
 /// </summary>
-internal sealed class TelemetryApiService(ITelemetryRepository telemetryRepository)
+internal sealed class TelemetryApiService
 {
+    private readonly Func<ITelemetryRepository> _repository;
+    private ITelemetryRepository telemetryRepository => _repository();
+
+    public TelemetryApiService(ITelemetryRepository repository)
+        : this(() => repository)
+    {
+    }
+
+    public TelemetryApiService(Func<ITelemetryRepository> repository)
+    {
+        _repository = repository;
+    }
+
     private const int DefaultLimit = 200;
     private const int DefaultTraceLimit = 100;
 
@@ -138,7 +151,11 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             return null;
         }
 
-        var spans = trace.Spans.ToList();
+        var spans = trace.Spans;
+        if (spans.Count == 0)
+        {
+            return null;
+        }
 
         var otlpData = TelemetryExportService.ConvertSpansToOtlpJson(spans);
 

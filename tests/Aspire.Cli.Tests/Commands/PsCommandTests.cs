@@ -649,6 +649,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         monitor.AddConnection("socket.hash1", new TestAppHostAuxiliaryBackchannel
         {
             IsInScope = true,
+            DashboardUrlsState = new DashboardUrlsState { RunId = "retained-run" },
             AppHostInfo = new AppHostInformation
             {
                 AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "App1", "App1.AppHost.csproj"),
@@ -674,6 +675,7 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(ConsoleOutput.Standard, consoleOverride);
         var document = JsonDocument.Parse(json);
         Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
+        Assert.Equal("retained-run", Assert.Single(document.RootElement.EnumerateArray()).GetProperty("runId").GetString());
     }
 
     [Fact]

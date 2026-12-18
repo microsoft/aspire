@@ -23,6 +23,7 @@ using Aspire.Hosting.Testing.Tests;
 using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using k8s.Models;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
@@ -214,6 +215,35 @@ public class DistributedApplicationTests
         Assert.Contains(messagesAtBeforeStart, m => m.StartsWith("Aspire AppHost version: ", StringComparison.Ordinal));
         Assert.Contains("Distributed application starting.", messagesAtBeforeStart);
         Assert.Contains(messagesAtBeforeStart, m => m.StartsWith("Application host directory is: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StartupFailureAfterDashboardRunReservation_ReleasesReservation()
+    {
+        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
+        using var dataDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
+
+        string? runDirectory = null;
+        builder.Eventing.Subscribe<AfterResourcesCreatedEvent>((e, _) =>
+        {
+            var runId = Assert.IsType<string>(e.Services.GetRequiredService<DashboardRunState>().RunId);
+            runDirectory = Path.Combine(dataDirectory.Path, "runs", runId);
+            Assert.True(Directory.Exists(runDirectory));
+            throw new InvalidOperationException("Fail startup after the Dashboard run is reserved.");
+        });
+
+        // Deliberately not disposed before asserting: AppHosts commonly run without disposing the application.
+        using var app = builder.Build();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.RunAsync()).DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
+
+        Assert.NotNull(runDirectory);
+        Assert.False(Directory.Exists(runDirectory));
+        using var runLock = FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(runDirectory));
+        Assert.NotNull(runLock);
     }
 
     [Fact]

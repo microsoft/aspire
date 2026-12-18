@@ -52,10 +52,20 @@
         <target state="translated">Hostitel aplikací (AppHost) se úspěšně spustil.</target>
         <note />
       </trans-unit>
+      <trans-unit id="Application">
+        <source>Application</source>
+        <target state="new">Application</target>
+        <note>Column name in 'aspire runs' for the name of the application that produced each Dashboard run.</note>
+      </trans-unit>
       <trans-unit id="CheckLogsForDetails">
         <source>Check logs for details: {0}</source>
         <target state="translated">Podrobnosti najdete v protokolech: {0}</target>
         <note />
+      </trans-unit>
+      <trans-unit id="Compatible">
+        <source>Compatible</source>
+        <target state="new">Compatible</target>
+        <note>Column name in 'aspire runs' indicating whether this Dashboard can read the retained run.</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
@@ -137,10 +147,20 @@
         <target state="translated">Byla nalezena spuštěná instance tohoto hostitele aplikací a bude zastavena. Pokud chcete spustit více izolovaných instancí současně, spusťte je z různých adresářů, jako jsou adresáře pracovního stromu Gitu.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ListRunsFailed">
+        <source>Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</source>
+        <target state="new">Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log.</target>
+        <note>CLI error when the run catalog cannot be read or a path supplied to the run-listing command is invalid.</note>
+      </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
         <target state="translated">Protokoly</target>
         <note />
+      </trans-unit>
+      <trans-unit id="No">
+        <source>No</source>
+        <target state="new">No</target>
+        <note>Value in the Compatible column of 'aspire runs' when the Dashboard cannot read the retained run.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
@@ -151,6 +171,11 @@
         <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
         <target state="translated">Při spuštění hostitele AppHost příkazem aspire run prostřednictvím rozšíření Aspire pro VS Code není parametr --no-build podporovaný.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="NoRunsFound">
+        <source>No retained Dashboard runs found.</source>
+        <target state="new">No retained Dashboard runs found.</target>
+        <note>Informational message when 'aspire runs' finds no matching runs.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
         <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
@@ -182,15 +207,50 @@
         <target state="translated">Prostředek</target>
         <note>A column header (noun)</note>
       </trans-unit>
+      <trans-unit id="RunId">
+        <source>Run ID</source>
+        <target state="new">Run ID</target>
+        <note>Label for the Dashboard run identifier in the startup and run history tables.</note>
+      </trans-unit>
+      <trans-unit id="RunIdAlreadyExists">
+        <source>Run ID '{0}' already exists or is reserved in '{1}'. Choose another {2} or omit {2} to generate a new ID.</source>
+        <target state="new">Run ID '{0}' already exists or is reserved in '{1}'. Choose another {2} or omit {2} to generate a new ID.</target>
+        <note>Startup error shown after an "Error [run_id_already_exists]:" prefix when the run ID requested with a command-line option is already used. {0} is the duplicate run identifier (for example, incident-42), {1} is the Dashboard data directory path, and {2} is the command-line option name (--run-id).</note>
+      </trans-unit>
+      <trans-unit id="RunIdNotConfirmed">
+        <source>The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</source>
+        <target state="new">The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped.</target>
+        <note>Startup error when the Dashboard does not publish a run identifier. Run is a literal persistence mode value.</note>
+      </trans-unit>
+      <trans-unit id="RunIdOptionDescription">
+        <source>Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</source>
+        <target state="new">Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores)</target>
+        <note>Help text for the --run-id option of 'aspire run'.</note>
+      </trans-unit>
+      <trans-unit id="RunIdUnavailable">
+        <source>unavailable</source>
+        <target state="new">unavailable</target>
+        <note>Value shown next to the run ID label when the Dashboard does not report a run identifier.</note>
+      </trans-unit>
       <trans-unit id="RunningInstanceStopped">
         <source>Running instance stopped successfully.</source>
         <target state="translated">Běžící instance byla úspěšně zastavena.</target>
         <note />
       </trans-unit>
+      <trans-unit id="RunsDescription">
+        <source>List retained Dashboard runs across AppHosts</source>
+        <target state="new">List retained Dashboard runs across AppHosts</target>
+        <note>Help description for the 'aspire runs' command.</note>
+      </trans-unit>
       <trans-unit id="StartDebugSessionArgumentDescription">
         <source>Whether to start a debug session, if running in an Aspire Terminal</source>
         <target state="translated">Určuje, jestli se má spustit relace ladění, pokud běží v terminálu Aspire.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="StartedUtc">
+        <source>Started UTC</source>
+        <target state="new">Started UTC</target>
+        <note>Column name in 'aspire runs' for the date and time the Dashboard run began, shown in UTC.</note>
       </trans-unit>
       <trans-unit id="StartingAppHost">
         <source>Starting Aspire AppHost...</source>
@@ -241,6 +301,11 @@
         <source>Start project resources in watch mode</source>
         <target state="translated">Umožňuje spustit prostředky projektu v režimu kukátka.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="Yes">
+        <source>Yes</source>
+        <target state="new">Yes</target>
+        <note>Value in the Compatible column of 'aspire runs' when the Dashboard can read the retained run.</note>
       </trans-unit>
     </body>
   </file>

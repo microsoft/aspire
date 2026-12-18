@@ -578,6 +578,16 @@ public class DistributedApplication : IHost, IAsyncDisposable
         {
             // Do nothing
         }
+        catch (Dashboard.DashboardRunStartupException ex) when (ex.ErrorCode == "run_id_already_exists")
+        {
+            // Preserve the typed duplicate exit status rather than allowing an unhandled exception
+            // to replace it with the runtime's generic process-failure code.
+            Environment.ExitCode = Aspire.Cli.CliExitCodes.RunIdAlreadyExists;
+            var directory = ex.DataDirectory is { } dataDirectory ? $" in Dashboard data directory '{dataDirectory}'" : string.Empty;
+            await Console.Error.WriteLineAsync($"Error [run_id_already_exists]: Run ID '{ex.RunId}' already exists or is reserved{directory}. Choose a different --run-id or omit --run-id to generate a new ID.").ConfigureAwait(false);
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _host.StopAsync(cleanup.Token).ConfigureAwait(false);
+        }
     }
 
     // Log startup information before BeforeStartEvent so it is visible even if a subscriber blocks.

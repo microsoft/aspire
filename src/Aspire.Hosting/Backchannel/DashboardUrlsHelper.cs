@@ -44,6 +44,27 @@ internal static class DashboardUrlsHelper
             return DashboardConnectionInfo.Unhealthy;
         }
 
+        // The run is reserved before the Dashboard starts. A failed reservation stops startup, so report
+        // it instead of waiting for a Dashboard that will never become healthy.
+        var runState = serviceProvider.GetService<DashboardRunState>();
+        if (runState is not null)
+        {
+            try
+            {
+                await runState.WaitForReservationAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DashboardRunStartupException)
+            {
+                return new DashboardConnectionInfo
+                {
+                    IsHealthy = false,
+                    DataDirectory = runState.DataDirectory,
+                    RunErrorCode = runState.ErrorCode,
+                    RunErrorMessage = runState.ErrorMessage
+                };
+            }
+        }
+
         var profilingTelemetry = serviceProvider.GetRequiredService<ProfilingTelemetry>();
         using var activity = profilingTelemetry.StartDashboardGetConnectionInfo();
         var resourceNotificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
@@ -141,6 +162,8 @@ internal static class DashboardUrlsHelper
 
             return new DashboardConnectionInfo
             {
+                RunId = runState?.RunId,
+                DataDirectory = runState?.DataDirectory,
                 IsHealthy = true,
                 ApiBaseUrl = apiBaseUrl,
                 ApiToken = dashboardOptions.ApiKey,
@@ -171,6 +194,10 @@ internal static class DashboardUrlsHelper
         var info = await GetDashboardConnectionInfoAsync(serviceProvider, logger, cancellationToken).ConfigureAwait(false);
         return new DashboardUrlsState
         {
+            RunId = info.RunId,
+            DataDirectory = info.DataDirectory,
+            RunErrorCode = info.RunErrorCode,
+            RunErrorMessage = info.RunErrorMessage,
             DashboardHealthy = info.IsHealthy,
             BaseUrlWithLoginToken = info.BaseUrlWithLoginToken,
             CodespacesUrlWithLoginToken = info.CodespacesUrlWithLoginToken
@@ -188,6 +215,10 @@ internal sealed class DashboardConnectionInfo
     public bool IsHealthy { get; init; }
     public string? ApiBaseUrl { get; init; }
     public string? ApiToken { get; init; }
+    public string? RunId { get; init; }
+    public string? DataDirectory { get; init; }
+    public string? RunErrorCode { get; init; }
+    public string? RunErrorMessage { get; init; }
     /// <summary>
     /// Gets the resolved dashboard URL.
     /// When browser token authentication is enabled, this value includes the login token.

@@ -80,6 +80,10 @@ internal sealed class LogsCommand : BaseCommand
     private readonly AppHostConnectionResolver _connectionResolver;
     private readonly ILogger<LogsCommand> _logger;
     private readonly ILogger<ResourceSnapshotWatcher> _resourceSnapshotWatcherLogger;
+    private readonly DashboardHistoryResolver _historyResolver;
+    private readonly IHttpClientFactory _httpClientFactory;
+
+    private static readonly Option<string?> s_runIdOption = TelemetryCommandHelpers.CreateRunIdOption();
 
     private static readonly Argument<string?> s_resourceArgument = new("resource")
     {
@@ -124,14 +128,18 @@ internal sealed class LogsCommand : BaseCommand
         ResourceColorMap resourceColorMap,
         ILogger<LogsCommand> logger,
         ILogger<ResourceSnapshotWatcher> resourceSnapshotWatcherLogger,
+        DashboardHistoryResolver historyResolver,
+        IHttpClientFactory httpClientFactory,
         CommonCommandServices services)
-        : base("logs", LogsCommandStrings.Description, services)
+        : base("logs", LogsCommandStrings.HistoricalCaptureDescription, services)
     {
         _resourceColorMap = resourceColorMap;
         _hostEnvironment = hostEnvironment;
         _logger = logger;
         _resourceSnapshotWatcherLogger = resourceSnapshotWatcherLogger;
         _connectionResolver = connectionResolver;
+        _historyResolver = historyResolver;
+        _httpClientFactory = httpClientFactory;
 
         Arguments.Add(s_resourceArgument);
         Options.Add(s_appHostOption);
@@ -142,6 +150,7 @@ internal sealed class LogsCommand : BaseCommand
         Options.Add(s_timestampsOption);
         Options.Add(s_includeHiddenOption);
         Options.Add(s_searchOption);
+        Options.Add(s_runIdOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -157,6 +166,11 @@ internal sealed class LogsCommand : BaseCommand
         var timestamps = parseResult.GetValue(s_timestampsOption);
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var search = parseResult.GetValue(s_searchOption);
+        var runId = parseResult.GetValue(s_runIdOption);
+        if (TelemetryCommandHelpers.ValidateHistoryOptions(runId, follow, passedAppHostProjectFile, dashboardUrl: null) is { } validationError)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, validationError);
+        }
 
         // Validate --tail value
         if (tail.HasValue && tail.Value < 1)
@@ -179,6 +193,19 @@ internal sealed class LogsCommand : BaseCommand
         if (head.HasValue && follow)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadCannotBeCombinedWithFollow);
+        }
+
+        if (runId is not null)
+        {
+            await using var history = await TelemetryCommandHelpers.ResolveHistoryAsync(
+                _historyResolver, _connectionResolver, InteractionService, _httpClientFactory, _logger,
+                runId, passedAppHostProjectFile, dashboardUrl: null, apiKey: null, ExecutionContext.WorkingDirectory.FullName, cancellationToken);
+            if (history is null)
+            {
+                return CommandResult.Failure(CliExitCodes.DashboardFailure);
+            }
+            var api = new DashboardApiResult(true, null, history.BaseUrl, history.ApiToken, history.BaseUrl, 0);
+            return await ExecuteDashboardSnapshotAsync(api, history.RunId, resourceName, format, head, tail, timestamps, includeHidden, search, cancellationToken);
         }
 
         await using var result = await _connectionResolver.ResolveConnectionAsync(
@@ -258,6 +285,54 @@ internal sealed class LogsCommand : BaseCommand
         else
         {
             return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, head, tail, timestamps, search, cancellationToken));
+        }
+    }
+
+    private async Task<CommandResult> ExecuteDashboardSnapshotAsync(
+        DashboardApiResult api, string? runId, string? resourceName, OutputFormat format,
+        int? head, int? tail, bool timestamps, bool includeHidden, string? search, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var client = TelemetryCommandHelpers.CreateApiClient(_httpClientFactory, api.ApiToken!, runId);
+            // Match the live CLI's uncapped snapshot instead of the Dashboard API's default tail.
+            var output = await ConsoleLogSnapshotHelper.QueryAsync(client, api.BaseUrl!, resourceName, search, head ?? tail ?? int.MaxValue,
+                includeHidden || resourceName is not null, fromStart: head is not null, cancellationToken);
+            if (format == OutputFormat.Json)
+            {
+                var logs = new LogsOutput
+                {
+                    Logs = output.Logs.Select(log => new LogLineJson
+                    {
+                        ResourceName = log.ResourceName,
+                        Timestamp = timestamps ? log.Timestamp : null,
+                        Content = log.Content,
+                        IsError = log.IsError
+                    }).ToArray()
+                };
+                InteractionService.DisplayRawText(JsonSerializer.Serialize(logs, LogsCommandJsonContext.Snapshot.LogsOutput), ConsoleOutput.Standard);
+            }
+            else if (output.Logs.Length == 0)
+            {
+                InteractionService.DisplayMessage(KnownEmojis.Information, LogsCommandStrings.NoLogsFound);
+            }
+            else
+            {
+                _resourceColorMap.ResolveAll(output.Logs.Select(l => l.ResourceName));
+                foreach (var log in output.Logs)
+                {
+                    OutputLogLine(ConsoleLogSnapshotHelper.ToLogEntry(log), format, timestamps);
+                }
+            }
+
+            return CommandResult.Success();
+        }
+        catch (HttpRequestException ex)
+        {
+            var error = await TelemetryCommandHelpers.FormatTelemetryErrorAsync(ex, api.BaseUrl!, dashboardOnly: true,
+                _httpClientFactory, _logger, cancellationToken);
+            TelemetryCommandHelpers.DisplayTelemetryError(InteractionService, error);
+            return CommandResult.Failure(CliExitCodes.DashboardFailure);
         }
     }
 

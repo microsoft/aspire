@@ -291,4 +291,16 @@
     <value>{0} span</value>
     <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</comment>
   </data>
+  <data name="RunIdOptionDescription" xml:space="preserve">
+    <value>Query a retained Dashboard run by ID. Historical queries are finite snapshots and cannot be combined with --follow.</value>
+    <comment>Help text for the --run-id option of telemetry and console-log queries. Keep --follow unchanged.</comment>
+  </data>
+  <data name="HistoricalError" xml:space="preserve">
+    <value>Historical telemetry request failed [{0}].</value>
+    <comment>{0} is the machine-readable error code returned by the Dashboard API.</comment>
+  </data>
+  <data name="HistoricalQueryFailed" xml:space="preserve">
+    <value>Could not query the retained Dashboard run. Check the data directory, run ID, and CLI diagnostic log.</value>
+    <comment>Error when the CLI cannot resolve a retained run for a telemetry query.</comment>
+  </data>
 </root>

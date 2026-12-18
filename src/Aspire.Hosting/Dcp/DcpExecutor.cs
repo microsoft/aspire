@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Eventing;
@@ -71,6 +72,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
 
     private DcpInfo? _dcpInfo;
     private int _stopped;
+    private DashboardRunState? _dashboardRunState;
 
     public DcpExecutor(ILogger<DcpExecutor> logger,
                        ILogger<DistributedApplication> distributedApplicationLogger,
@@ -125,6 +127,23 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
     public async Task RunApplicationAsync(CancellationToken ct = default)
     {
         using var activity = ProfilingTelemetry.StartDcpRunApplication(_configuration, _model.Resources.Count);
+
+        if (_executionContext.Services.GetService<DashboardRunState>() is { } runState &&
+            _model.Resources.Any(r => string.Equals(r.Name, KnownResourceNames.AspireDashboard, StringComparisons.ResourceName)))
+        {
+            // Reserve the Dashboard run before creating any DCP object, so a duplicate run ID fails
+            // startup without starting application resources. The Dashboard adopts the reservation.
+            try
+            {
+                runState.ReserveRun();
+                _dashboardRunState = runState;
+            }
+            catch (DashboardRunStartupException ex)
+            {
+                _containerNetworkEndpointContextSource.TrySetException(ex);
+                throw;
+            }
+        }
 
         // Container runtime details are only needed when the model has containers.
         _dcpInfo = _model.Resources.Any(r => r.IsContainer())
@@ -353,6 +372,13 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Application orchestrator could not be stopped programmatically.");
+        }
+        finally
+        {
+            // Release the Dashboard run reservation here rather than relying on service provider disposal:
+            // AppHosts commonly call builder.Build().Run() without disposing the application, which would
+            // leave an unpublished run directory behind and keep its ID reserved.
+            _dashboardRunState?.Dispose();
         }
 
         return resourcesCleanedUp;

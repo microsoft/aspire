@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
@@ -95,6 +96,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return new GetAppHostInfoResponse
         {
+            RunId = legacyInfo.RunId,
             Pid = legacyInfo.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             AspireHostVersion = AssemblyVersionHelper.GetDisplayVersion(typeof(AuxiliaryBackchannelRpcTarget).Assembly) ?? "unknown",
             AppHostPath = legacyInfo.AppHostPath,
@@ -128,6 +130,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         return new GetDashboardInfoResponse
         {
+            RunId = info.RunId,
+            DataDirectory = info.DataDirectory,
+            RunErrorCode = info.RunErrorCode,
+            RunErrorMessage = info.RunErrorMessage,
             ApiBaseUrl = info.ApiBaseUrl,
             ApiToken = info.ApiToken,
             DashboardUrls = urls.ToArray(),
@@ -977,8 +983,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <exception cref="InvalidOperationException">Thrown when AppHost information is not available.</exception>
     public Task<AppHostInformation> GetAppHostInformationAsync(CancellationToken cancellationToken = default)
     {
-        // The cancellationToken parameter is not currently used, but is retained for API consistency and potential future support for cancellation.
-        _ = cancellationToken;
+        cancellationToken.ThrowIfCancellationRequested();
+        var runState = serviceProvider.GetService<DashboardRunState>();
 
         // First try to get the file path (with extension), otherwise fall back to the path (without extension)
         var appHostPath = configuration["AppHost:FilePath"] ?? configuration["AppHost:Path"];
@@ -1015,8 +1021,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         using var currentProcess = Process.GetCurrentProcess();
 
-        return Task.FromResult(new AppHostInformation
+        var result = new AppHostInformation
         {
+            RunId = runState?.RunId,
             AppHostPath = appHostPath,
             ProcessId = Environment.ProcessId,
             CliProcessId = cliProcessId,
@@ -1030,7 +1037,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             CliStableStartedAt = cliStableStartedAt,
 
             CliLogFilePath = configuration[KnownConfigNames.CliLogFilePath]
-        });
+        };
+
+        return Task.FromResult(result);
     }
 
     /// <summary>
@@ -1782,7 +1791,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 // histories inside the AppHost instead of forcing the client to transfer and parse them
                 // just to discard them. The client filters again, so match both the replica id and the
                 // resource name: whichever one the client shows, none of its matches are dropped.
-                if (!MatchesSearch(logLine, searchFragments, resource.Id, resource.Resource.Name))
+                if (!LogEntry.MatchesSearch(logLine.Content, resource.Id, resource.Resource.Name, searchFragments))
                 {
                     continue;
                 }
@@ -1871,7 +1880,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                     : request.ResourceName ?? resource.Id;
 
                 // Add the lines that don't match too: the collector needs them to place a matching continuation line.
-                collector.Add(resource.Id, timestamp, MatchesSearch(logLine, searchFragments, label, alternateName: null), logLine);
+                collector.Add(resource.Id, timestamp, LogEntry.MatchesSearch(logLine.Content, label, alternateName: null, searchFragments), logLine);
             }
 
             var lines = collector.GetLines();
@@ -2018,34 +2027,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     {
         return notificationService.TryGetCurrentState(resourceName, out var resourceEvent) &&
             (resourceEvent.Snapshot.IsHidden || string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
-    }
-
-    // The search uses the same semantics as the CLI's console log search: the text is split into fragments by
-    // SearchTextParser.ParseFragments (for example `timeout "connection refused"` is two fragments), and a line
-    // matches when every fragment is found in its content or in one of the resource's names.
-    private static bool MatchesSearch(ResourceLogLine logLine, string[] fragments, string name, string? alternateName)
-    {
-        string? strippedContent = null;
-        foreach (var fragment in fragments)
-        {
-            if (logLine.Content.Contains(fragment, StringComparisons.FullTextSearch) ||
-                name.Contains(fragment, StringComparisons.FullTextSearch) ||
-                alternateName?.Contains(fragment, StringComparisons.FullTextSearch) == true)
-            {
-                continue;
-            }
-
-            // ResourceLoggerService stores raw lines like:
-            //   2000-12-29T20:59:59.0000000Z Re\u001b[31mady
-            // Strip ANSI control sequences so a visible-text search for "Ready" still matches.
-            strippedContent ??= AnsiParser.StripControlSequences(logLine.Content);
-            if (!strippedContent.Contains(fragment, StringComparisons.FullTextSearch))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>
