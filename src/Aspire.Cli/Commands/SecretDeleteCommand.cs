@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.Globalization;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Secrets;
 using Spectre.Console;
@@ -40,7 +41,16 @@ internal sealed class SecretDeleteCommand : BaseCommand
         var projectFile = parseResult.GetValue(SecretCommand.s_appHostOption);
         var environment = parseResult.GetValue(SecretCommand.s_environmentOption);
 
-        var result = await _secretsStoreResolver.ResolveAsync(projectFile, environment, cancellationToken);
+        AspireSecretsStoreResult? result;
+        try
+        {
+            result = await _secretsStoreResolver.ResolveAsync(projectFile, environment, cancellationToken);
+        }
+        catch (ProjectLocatorException ex)
+        {
+            return HandleProjectLocatorException(ex);
+        }
+
         if (result is null)
         {
             return CommandResult.Failure(CliExitCodes.FailedToFindProject, SecretCommandStrings.CouldNotFindAppHost);

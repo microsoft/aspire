@@ -944,6 +944,37 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedValue is not null, store.ContainsKey(key));
     }
 
+    [Theory]
+    [InlineData("get key")]
+    [InlineData("set key value")]
+    [InlineData("delete key")]
+    [InlineData("list")]
+    [InlineData("list --all")]
+    [InlineData("path")]
+    public async Task SecretCommands_NoAppHostReturnsFailedToFindProject(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        using var provider = CreateSecretTestServices(workspace, outputWriter, appHostFile, Guid.NewGuid().ToString("N"),
+            configure: options =>
+            {
+                options.ErrorTextWriter = errorWriter;
+                options.ProjectLocatorFactory = _ => new TestServices.TestProjectLocator
+                {
+                    UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) => throw new ProjectLocatorException(
+                        ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
+                };
+            });
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.DoesNotContain("unexpected error", errorWriter.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
     private ServiceProvider CreateSecretTestServices(
         TemporaryWorkspace workspace,
         TestOutputTextWriter outputWriter,
