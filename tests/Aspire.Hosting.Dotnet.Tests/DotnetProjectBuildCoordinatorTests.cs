@@ -4021,7 +4021,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         project.WithWorkingDirectory(projectDirectory);
         sdkWorkingDirectory = secondSdkWorkingDirectory;
-        launchTool.AsCallbackAnnotation().ForgetCachedResult();
+        launchTool.AsCallbackAnnotation().ForgetCachedResult(project.Resource);
 
         var secondArguments = await ArgumentEvaluator.GetArgumentListAsync(project.Resource, app.Services);
 
@@ -6574,7 +6574,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         {
             foreach (var environmentCallback in environmentCallbacks)
             {
-                environmentCallback.AsCallbackAnnotation().ForgetCachedResult();
+                environmentCallback.AsCallbackAnnotation().ForgetCachedResult(resource);
             }
         }
 
@@ -6582,7 +6582,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         {
             foreach (var argumentCallback in argumentCallbacks)
             {
-                argumentCallback.AsCallbackAnnotation().ForgetCachedResult();
+                argumentCallback.AsCallbackAnnotation().ForgetCachedResult(resource);
             }
         }
 
@@ -6590,7 +6590,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         {
             foreach (var launchToolArgumentCallback in launchToolArgumentCallbacks)
             {
-                launchToolArgumentCallback.AsCallbackAnnotation().ForgetCachedResult();
+                launchToolArgumentCallback.AsCallbackAnnotation().ForgetCachedResult(resource);
             }
         }
     }

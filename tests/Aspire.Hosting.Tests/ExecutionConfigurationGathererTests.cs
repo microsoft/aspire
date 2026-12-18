@@ -135,6 +135,30 @@ public class ExecutionConfigurationGathererTests
     }
 
     [Fact]
+    public async Task ArgumentsExecutionConfigurationGatherer_SharedCallbackKeepsEachResourcesPrecedingArguments()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var shared = new CommandLineArgsCallbackAnnotation(args => args.Add("--shared"));
+        var first = builder.AddExecutable("first", "first.exe", ".")
+            .WithArgs("--from-first")
+            .WithAnnotation(shared);
+        var second = builder.AddExecutable("second", "second.exe", ".")
+            .WithArgs("--from-second")
+            .WithAnnotation(shared)
+            .WithArgs(context => context.Args.Add($"seen={string.Join(' ', context.Args)}"));
+        await builder.BuildAsync();
+
+        var gatherer = new ArgumentsExecutionConfigurationGatherer();
+        var firstResult = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(firstResult, first.Resource, NullLogger.Instance, builder.ExecutionContext);
+        var secondResult = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(secondResult, second.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal<object>(["--from-first", "--shared"], firstResult.Arguments);
+        Assert.Equal<object>(["--from-second", "--shared", "seen=--from-second --shared"], secondResult.Arguments);
+    }
+
+    [Fact]
     public async Task GetReferencesFindsEndpointReferencesAcrossExecutionConfigurationValues()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -362,10 +386,8 @@ public class ExecutionConfigurationGathererTests
         Assert.Equal("async-value", context.EnvironmentVariables["ASYNC_KEY"]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CachedCallbackValuesReachLaterCallbacks(bool sharedAnnotation)
+    [Fact]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CachedCallbackValuesReachLaterCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var calls = 0;
@@ -375,23 +397,20 @@ public class ExecutionConfigurationGathererTests
             context.EnvironmentVariables["KEY1"] = "value1";
             context.EnvironmentVariables["KEY2"] = "value2";
         });
-        var source = builder.AddContainer("source", "image").WithAnnotation(cachedCallback);
-        var target = sharedAnnotation
-            ? builder.AddContainer("target", "image").WithAnnotation(cachedCallback)
-            : source;
+        var container = builder.AddContainer("test", "image").WithAnnotation(cachedCallback);
         await builder.BuildAsync();
 
         var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
-        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), source.Resource, NullLogger.Instance, builder.ExecutionContext);
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), container.Resource, NullLogger.Instance, builder.ExecutionContext);
 
-        // The first callback's result is cached now, so only this callback runs when the target is gathered.
-        target.WithEnvironment(context =>
+        // The first callback's result is cached now, so only this callback runs.
+        container.WithEnvironment(context =>
         {
             context.EnvironmentVariables["COPIED"] = context.EnvironmentVariables["KEY1"];
             context.EnvironmentVariables.Remove("KEY2");
         });
         var result = new ExecutionConfigurationGathererContext();
-        await gatherer.GatherAsync(result, target.Resource, NullLogger.Instance, builder.ExecutionContext);
+        await gatherer.GatherAsync(result, container.Resource, NullLogger.Instance, builder.ExecutionContext);
 
         Assert.Equal(1, calls);
         Assert.Equal(new Dictionary<string, object>
@@ -400,18 +419,85 @@ public class ExecutionConfigurationGathererTests
             ["COPIED"] = "value1"
         }, result.EnvironmentVariables);
 
-        if (sharedAnnotation)
+        // The later callback changed the shared dictionary, not the cached result that the next pass reuses.
+        Assert.True(cachedCallback.AsCallbackAnnotation().TryGetCachedResult(container.Resource, out var cachedResult));
+        Assert.Equal(new Dictionary<string, object>
         {
-            // The later callback changed its own copy, not the cached result that the source resource still uses.
-            var sourceResult = new ExecutionConfigurationGathererContext();
-            await gatherer.GatherAsync(sourceResult, source.Resource, NullLogger.Instance, builder.ExecutionContext);
+            ["KEY1"] = "value1",
+            ["KEY2"] = "value2"
+        }, await cachedResult!);
+    }
 
-            Assert.Equal(new Dictionary<string, object>
-            {
-                ["KEY1"] = "value1",
-                ["KEY2"] = "value2"
-            }, sourceResult.EnvironmentVariables);
-        }
+    [Fact]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_SharedCallbackDoesNotCopyAnotherResourcesVariables()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var shared = new EnvironmentCallbackAnnotation(context => context.EnvironmentVariables["FEATURE"] = "on");
+        var first = builder.AddContainer("first", "image")
+            .WithEnvironment("DB_PASSWORD", "first-secret")
+            .WithAnnotation(shared);
+        var second = builder.AddContainer("second", "image")
+            .WithEnvironment("SECOND_ONLY", "second-value")
+            .WithAnnotation(shared)
+            .WithEnvironment(context => context.EnvironmentVariables["SEEN"] = string.Join(",", context.EnvironmentVariables.Keys.Order(StringComparer.Ordinal)));
+        await builder.BuildAsync();
+
+        var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
+        var firstResult = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(firstResult, first.Resource, NullLogger.Instance, builder.ExecutionContext);
+        var secondResult = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(secondResult, second.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(new Dictionary<string, object>
+        {
+            ["DB_PASSWORD"] = "first-secret",
+            ["FEATURE"] = "on"
+        }, firstResult.EnvironmentVariables);
+        Assert.Equal(new Dictionary<string, object>
+        {
+            ["SECOND_ONLY"] = "second-value",
+            ["FEATURE"] = "on",
+            ["SEEN"] = "FEATURE,SECOND_ONLY"
+        }, secondResult.EnvironmentVariables);
+    }
+
+    [Fact]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_SharedCallbackIsCachedAndForgottenPerResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var calls = new List<string>();
+        var shared = new EnvironmentCallbackAnnotation(context =>
+        {
+            calls.Add(context.Resource.Name);
+            context.EnvironmentVariables["RESOURCE"] = context.Resource.Name;
+        });
+        var first = builder.AddContainer("first", "image").WithAnnotation(shared);
+        var second = builder.AddContainer("second", "image").WithAnnotation(shared);
+        await builder.BuildAsync();
+
+        var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), first.Resource, NullLogger.Instance, builder.ExecutionContext);
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), second.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // Restarting the first resource forgets only its own result.
+        shared.AsCallbackAnnotation().ForgetCachedResult(first.Resource);
+        var secondResult = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(secondResult, second.Resource, NullLogger.Instance, builder.ExecutionContext);
+        var firstResult = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(firstResult, first.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal<string>(["first", "second", "first"], calls);
+        Assert.Equal(new Dictionary<string, object> { ["RESOURCE"] = "first" }, firstResult.EnvironmentVariables);
+        Assert.Equal(new Dictionary<string, object> { ["RESOURCE"] = "second" }, secondResult.EnvironmentVariables);
+    }
+
+    [Fact]
+    public async Task EnvironmentCallbackAnnotation_EvaluateOnceAsyncWithoutResource_Throws()
+    {
+        var annotation = new EnvironmentCallbackAnnotation(context => context.EnvironmentVariables["KEY"] = "value");
+        var context = new EnvironmentCallbackContext(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => annotation.AsCallbackAnnotation().EvaluateOnceAsync(context));
     }
 
     [Fact]

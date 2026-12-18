@@ -315,7 +315,7 @@ public static class ResourceExtensions
         {
             // Read-only discovery: never invoke the callback. Only surface a result DCP has already resolved
             // and cached; skip anything still in flight, faulted, or canceled.
-            return annotation.AsCallbackAnnotation().TryGetCachedResult(out var cachedTask) && cachedTask!.IsCompletedSuccessfully
+            return annotation.AsCallbackAnnotation().TryGetCachedResult(resource, out var cachedTask) && cachedTask!.IsCompletedSuccessfully
                 ? cachedTask.Result
                 : [];
         }
@@ -1734,7 +1734,7 @@ public static class ResourceExtensions
                 // describe on an unresolved value nor observe a poisoned task.
                 foreach (var ann in envAnnotations)
                 {
-                    if (ann.AsCallbackAnnotation().TryGetCachedResult(out var cachedTask) &&
+                    if (ann.AsCallbackAnnotation().TryGetCachedResult(resource, out var cachedTask) &&
                         cachedTask!.IsCompletedSuccessfully)
                     {
                         rawValues.AddRange(cachedTask.Result.Values);
@@ -1773,7 +1773,7 @@ public static class ResourceExtensions
             {
                 foreach (var ann in argAnnotations)
                 {
-                    if (ann.AsCallbackAnnotation().TryGetCachedResult(out var cachedTask) &&
+                    if (ann.AsCallbackAnnotation().TryGetCachedResult(resource, out var cachedTask) &&
                         cachedTask!.IsCompletedSuccessfully)
                     {
                         rawValues.AddRange(cachedTask.Result);
