@@ -16,10 +16,17 @@ namespace Aspire.Hosting.ApplicationModel;
 /// variables that later callbacks add. That only works when every callback in the pass works on the same collection.
 /// </para>
 /// <para>
-/// A callback's result is cached until the resource restarts, and a cached callback returns its earlier result without
-/// running. After each evaluation the shared collection is therefore replaced with the callback's result, so the values of
-/// a cached callback are visible to the callbacks that follow it. For a callback that ran, the result is a copy of the
-/// shared collection, so the replacement leaves it unchanged.
+/// A callback's result is cached for each resource until that resource restarts, and a cached callback returns its
+/// earlier result without running. After each evaluation the shared collection is therefore replaced with the callback's
+/// result, so the values of a cached callback are visible to the callbacks that follow it. For a callback that ran, the
+/// result is a copy of the shared collection, so the replacement leaves it unchanged.
+/// </para>
+/// <para>
+/// The replacement is exact because the cached result comes from an earlier pass for the same resource, which ran the
+/// same earlier callbacks in the same order. Results are never shared between resources (see
+/// <see cref="ICallbackResourceAnnotation{TContext, TResult}"/>), so an annotation attached to several resources never
+/// copies one resource's values into another. The exception is a callback that's removed from the resource before it
+/// restarts: the cached results of the callbacks after it still hold the values it produced.
 /// </para>
 /// <para>
 /// A callback that keeps the collection keeps the one of the pass in which it ran, and sees what the later callbacks of
