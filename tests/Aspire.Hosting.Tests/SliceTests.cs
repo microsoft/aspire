@@ -102,6 +102,23 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.True(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
+    [Fact]
+    public async Task SliceDefinitionsAreNotPublishedAsResourceStates()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddSlice("empty");
+        builder.Configuration["Aspire:Slice"] = "empty";
+        var excluded = builder.AddExecutable("excluded", "unused", ".");
+
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        await app.StartAsync(timeout.Token);
+
+        await app.ResourceNotifications.WaitForResourceAsync(excluded.Resource.Name, KnownResourceStates.NotStarted, timeout.Token);
+        var definition = Assert.Single(builder.Resources.OfType<SliceDefinitionResource>());
+        Assert.False(app.ResourceNotifications.TryGetCurrentState(definition.Name, out _));
+    }
+
     [Theory]
     [InlineData("backend", false)]
     [InlineData("frontend", true)]
