@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
@@ -143,10 +144,69 @@ internal static class TelemetryCommandHelpers
     }
 
     /// <summary>
+    /// Sends a GET request to the dashboard telemetry API for a response that is read whole, such as a list of logs.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only the headers of an error response are read, so that <see cref="EnsureTelemetryApiResponseAsync(HttpResponseMessage, bool, CancellationToken)"/>
+    /// reads its explanation within its size and time limits. A default <see cref="HttpClient.GetAsync(string?, CancellationToken)"/>
+    /// would buffer a body of any size first, and a stalled body would be reported as a timeout instead of the 400.
+    /// </para>
+    /// <para>
+    /// A successful body is buffered here, within what remains of <see cref="HttpClient.Timeout"/>, as a default
+    /// <see cref="HttpClient.GetAsync(string?, CancellationToken)"/> does. Running out of time is reported the same way
+    /// <see cref="HttpClient"/> reports it, so <see cref="IsHttpClientTimeout"/> still recognizes it.
+    /// </para>
+    /// </remarks>
+    public static async Task<HttpResponseMessage> GetTelemetryApiResponseAsync(HttpClient client, string url, CancellationToken cancellationToken)
+    {
+        var startTimestamp = Stopwatch.GetTimestamp();
+        var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (client.Timeout != Timeout.InfiniteTimeSpan)
+            {
+                var remaining = client.Timeout - Stopwatch.GetElapsedTime(startTimestamp);
+                timeoutCts.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+            }
+
+            try
+            {
+                await response.Content.LoadIntoBufferAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The same shape HttpClient uses when its own timeout elapses.
+                // See https://learn.microsoft.com/dotnet/api/system.net.http.httpclient.timeout#remarks.
+                var message = string.Format(CultureInfo.InvariantCulture, "The request was canceled due to the configured HttpClient.Timeout of {0} seconds elapsing.", client.Timeout.TotalSeconds);
+                throw new TaskCanceledException(message, new TimeoutException(ex.Message, ex));
+            }
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+
+        return response;
+    }
+
+    /// <summary>
     /// Validates a telemetry API response by checking for conditions that indicate the API is not enabled,
     /// then ensuring a success status code and JSON content type.
     /// </summary>
     /// <param name="response">The HTTP response to validate.</param>
+    /// <param name="requestHasUserInput">
+    /// Whether the request carries the user's arguments, such as a search. A 400 is then reported as an invalid request,
+    /// which <see cref="TryGetInvalidRequestMessage"/> returns. Otherwise, such as for the resource list that is fetched
+    /// before every query, its explanation is reported as a dashboard failure.
+    /// </param>
     /// <param name="cancellationToken">The cancellation token, used while reading the error of a rejected request.</param>
     /// <remarks>
     /// When the dashboard telemetry API is not enabled, requests may return a 404 status code
@@ -160,18 +220,19 @@ internal static class TelemetryCommandHelpers
     /// Thrown when the response indicates the API is not enabled (404 or HTML content type),
     /// when the response has a non-success status code, or when the content type is not JSON.
     /// </exception>
-    public static Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
-        EnsureTelemetryApiResponseAsync(response, s_problemDetailsReadTimeout, cancellationToken);
+    public static Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, bool requestHasUserInput, CancellationToken cancellationToken) =>
+        EnsureTelemetryApiResponseAsync(response, requestHasUserInput, s_problemDetailsReadTimeout, cancellationToken);
 
     // Tests pass a short timeout to check that a stalled error body falls back to the status code.
-    internal static async Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, TimeSpan problemDetailsReadTimeout, CancellationToken cancellationToken)
+    internal static async Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, bool requestHasUserInput, TimeSpan problemDetailsReadTimeout, CancellationToken cancellationToken)
     {
         // The dashboard explains a rejected request, such as a search filter that can't match anything, in a 400
-        // response. Report that explanation instead of the status code, so the user can fix the request.
+        // response. Report that explanation instead of the status code, so the user can fix the request. Whether the
+        // user's input is to blame is a separate question: a proxy can also answer a request the user didn't shape.
         if (response.StatusCode == HttpStatusCode.BadRequest &&
             await TryReadProblemDetailAsync(response, problemDetailsReadTimeout, cancellationToken).ConfigureAwait(false) is { } detail)
         {
-            throw new TelemetryApiResponseException(detail, response.StatusCode, isInvalidRequest: true);
+            throw new TelemetryApiResponseException(detail, response.StatusCode, isInvalidRequest: requestHasUserInput);
         }
 
         EnsureTelemetryApiResponse(response);
@@ -232,6 +293,12 @@ internal static class TelemetryCommandHelpers
             // Only the timeout elapsed. Ctrl+C still cancels the command, because the filter lets that exception through.
             return null;
         }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            // The connection closed before the whole body arrived (HttpIOException is an IOException). The status code
+            // was already received, so report that instead of losing it to a read error.
+            return null;
+        }
 
         string? detail;
         try
@@ -246,6 +313,11 @@ internal static class TelemetryCommandHelpers
         }
         catch (JsonException)
         {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            // GetString() throws for a string that can't be decoded, such as an escaped lone surrogate: "\ud800".
             return null;
         }
 
@@ -768,8 +840,10 @@ internal static class TelemetryCommandHelpers
     public static async Task<ResourceInfoJson[]> GetAllResourcesAsync(HttpClient client, string baseUrl, CancellationToken cancellationToken)
     {
         var url = DashboardUrls.TelemetryResourcesApiUrl(baseUrl);
-        var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        await EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+        using var response = await GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
+
+        // This request carries none of the user's arguments, so a 400 here, for example from a proxy, isn't their mistake.
+        await EnsureTelemetryApiResponseAsync(response, requestHasUserInput: false, cancellationToken).ConfigureAwait(false);
 
         var resources = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.ResourceInfoJsonArray, cancellationToken).ConfigureAwait(false) ?? [];
 

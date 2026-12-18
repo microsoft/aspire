@@ -166,8 +166,8 @@ internal sealed class TelemetrySpansCommand : BaseCommand
 
     private async Task<int> GetSpansSnapshotAsync(HttpClient client, string url, OutputFormat format, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl, CancellationToken cancellationToken)
     {
-        var response = await client.GetAsync(url, cancellationToken);
-        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -189,7 +189,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
     private async Task<int> StreamSpansAsync(HttpClient client, string url, OutputFormat format, IReadOnlyList<IOtlpResource> allResources, string dashboardUrl, CancellationToken cancellationToken)
     {
         using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
         using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);

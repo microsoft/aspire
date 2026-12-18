@@ -58,6 +58,13 @@ internal static class TelemetrySearchFilters
             return null;
         }
 
+        // The parser keeps "duration:>" as text, which would search for that text instead of comparing anything.
+        if (parsedSearch.IncompleteComparisons is [var incompleteComparison, ..])
+        {
+            var example = signal == TelemetrySignal.Logs ? "severity:>=Warning" : "duration:>100";
+            throw new InvalidTelemetrySearchException($"The search filter '{incompleteComparison}' is not valid: a comparison needs a value after the operator, for example {example}.");
+        }
+
         foreach (var qualifier in parsedSearch.Qualifiers)
         {
             filters.Add(CreateFilter(qualifier, negated: false, signal, resolveKey));

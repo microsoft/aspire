@@ -90,8 +90,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
                 "Fetching structured logs from {Url}",
                 McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-            var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+            using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             var resourceLogs = apiResponse?.Data?.ResourceLogs;

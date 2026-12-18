@@ -242,12 +242,12 @@ internal sealed class ListTracesTool(IDashboardInfoProvider dashboardInfoProvide
             "Fetching trace from {Url}",
             McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-        var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
 
         IList<OtlpResourceSpansJson>? resourceSpans = null;
         if (response.StatusCode != HttpStatusCode.NotFound)
         {
-            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             resourceSpans = FilterExcludedResources(apiResponse?.Data?.ResourceSpans, excludedNames);
         }

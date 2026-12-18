@@ -169,7 +169,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             traceId,
             McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-        var response = await client.GetAsync(url, cancellationToken);
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken);
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -177,7 +177,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             return CliExitCodes.InvalidCommand;
         }
 
-        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -263,8 +263,8 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             "Fetching traces from {Url}",
             McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-        var response = await client.GetAsync(url, cancellationToken);
-        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, cancellationToken).ConfigureAwait(false);
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
 

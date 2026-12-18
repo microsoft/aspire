@@ -132,6 +132,49 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(detail, Assert.Single(testInteractionService.DisplayedErrors));
     }
 
+    [Fact]
+    public async Task TelemetryLogsCommand_WhenResourceListIsRejected_ShowsDetailAndReturnsDashboardFailure()
+    {
+        // The resource list is fetched before every query and carries none of the user's arguments, so a 400 for it,
+        // for example from a proxy, is a dashboard failure even though it explains itself.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string detail = "Request rejected by proxy.";
+        var logsRequested = false;
+
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.Contains("/api/telemetry/resources"))
+            {
+                return TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Bad request", detail);
+            }
+            if (url.Contains("/api/telemetry/logs"))
+            {
+                logsRequested = true;
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var testInteractionService = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["otel", "logs", "--dashboard-url", "http://localhost:18888"]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.False(logsRequested);
+        Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, detail),
+            Assert.Single(testInteractionService.DisplayedErrors));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -119,11 +119,15 @@ The API checks each field filter against the field's values and returns `400 Bad
 | Field | A plain filter, such as `field:value` | A comparison, such as `field:>value` |
 |-------|----------------------------------------|---------------------------------------|
 | `severity` (alias `level`), logs | Part of a level name, ignoring case. `severity:warn` matches Warning, and `severity:None` matches logs with unspecified severity. | Compares levels. Needs a full level name. Logs with unspecified severity never match, including when the comparison is negated. |
-| `status`, spans | Part of `Unset`, `Ok` or `Error` | Not supported |
-| `kind`, spans | Part of `Unspecified`, `Internal`, `Server`, `Client`, `Producer` or `Consumer` | Not supported |
-| `duration`, spans | Not supported | A number of milliseconds, such as `duration:>100` |
+| `status`, spans and traces | Part of `Unset`, `Ok` or `Error` | Not supported |
+| `kind`, spans and traces | Part of `Unspecified`, `Internal`, `Server`, `Client`, `Producer` or `Consumer` | Not supported |
+| `duration`, spans and traces | Not supported | A number of milliseconds, such as `duration:>100` |
 | `timestamp` | Not supported | A date or date and time, such as `timestamp:>=2026-01-15T09:30:00Z`. A value without a UTC offset is local time on the dashboard server. |
 | Other fields and `@attributes` | Any text | Not supported |
+
+A comparison with no value after the operator, such as `duration:>`, is also rejected. Quoted text, such as `"duration:>"`, is always searched as text, and so is a filter on an unknown field.
+
+An attribute filter that uses the endpoint's internal name for one of these fields is read as that field, and is checked the same way: `@log.level` and `@log.timestamp` for logs, and `@trace.status`, `@trace.kind`, `@trace.duration` and `@trace.timestamp` for spans and traces. For example, `@trace.duration:>100` on the spans endpoint compares durations. The other signal's names are ordinary attributes, so `@trace.status:Okay` on the logs endpoint matches a log attribute named `trace.status`.
 
 The response is problem details, and is returned instead of a stream when `follow=true`:
 

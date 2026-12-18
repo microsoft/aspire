@@ -107,6 +107,8 @@ public class TelemetryApiServiceTests
     [InlineData("timestamp:2026-01-15", "The search filter 'timestamp:2026-01-15' is not valid: timestamp needs a comparison operator (>, >=, < or <=), for example timestamp:>=2026-01-15.")]
     [InlineData("message:>error", "The search filter 'message:>error' is not valid: comparison operators are only supported for severity and timestamp.")]
     [InlineData("@user.id:<=5", "The search filter '@user.id:<=5' is not valid: comparison operators are only supported for severity and timestamp.")]
+    [InlineData("severity:>=", "The search filter 'severity:>=' is not valid: a comparison needs a value after the operator, for example severity:>=Warning.")]
+    [InlineData("error -timestamp:<", "The search filter '-timestamp:<' is not valid: a comparison needs a value after the operator, for example severity:>=Warning.")]
     public async Task GetLogsAsync_InvalidSearch_Throws(string search, string expectedMessage)
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
@@ -126,6 +128,7 @@ public class TelemetryApiServiceTests
     [InlineData("kind:Sever", "The search filter 'kind:Sever' is not valid: 'Sever' doesn't match any kind. Valid values are: Unspecified, Internal, Server, Client, Producer, Consumer.")]
     [InlineData("status:>Ok", "The search filter 'status:>Ok' is not valid: comparison operators are only supported for duration and timestamp.")]
     [InlineData("@http.status_code:>=500", "The search filter '@http.status_code:>=500' is not valid: comparison operators are only supported for duration and timestamp.")]
+    [InlineData("duration:>", "The search filter 'duration:>' is not valid: a comparison needs a value after the operator, for example duration:>100.")]
     public async Task GetSpansAndTracesAsync_InvalidSearch_Throws(string search, string expectedMessage)
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
@@ -149,6 +152,8 @@ public class TelemetryApiServiceTests
 
         Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowLogsAsync(["service1"], null, null, "severity:Warnng", CancellationToken.None));
         Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowSpansAsync(["service1"], null, null, "duration:>abc", CancellationToken.None));
+        Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowLogsAsync(["service1"], null, null, "severity:>=", CancellationToken.None));
+        Assert.Throws<InvalidTelemetrySearchException>(() => service.FollowSpansAsync(["service1"], null, null, "duration:>", CancellationToken.None));
     }
 
     [Theory]
@@ -159,6 +164,9 @@ public class TelemetryApiServiceTests
     [InlineData("kind:Sever")]
     // A quoted filter is text, as is a URL's scheme.
     [InlineData("@http.method:GET http://localhost:5000 \"severity:Warnng\"")]
+    // Without an operator, an empty value is text. So is a quoted comparison, and an unknown key.
+    [InlineData("severity:")]
+    [InlineData("\"severity:>=\" size:>")]
     public async Task GetLogsAsync_ValidSearch_DoesNotThrow(string search)
     {
         using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
