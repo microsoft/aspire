@@ -200,6 +200,58 @@ public partial class GitCommandRunnerTests(ITestOutputHelper outputHelper) : IDi
     }
 
     [Fact]
+    public async Task RunProcess_CancellationRetainsOutputWhenCaptureCannotFinish()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var captureDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCapture = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var captureUnblocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waitBound = TimeSpan.FromSeconds(15);
+        var logger = new FakeLogger<GitCommandRunner>(message =>
+        {
+            if (message.Contains("output drained", StringComparison.Ordinal))
+            {
+                // Both readers have buffered their output, but the capture task cannot complete
+                // until after the runner's bounded cancellation cleanup returns.
+                captureDrained.TrySetResult();
+                try
+                {
+                    releaseCapture.Task.WaitAsync(waitBound).GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    captureUnblocked.TrySetResult();
+                }
+            }
+        });
+        var runner = new GitCommandRunner(TestHelpers.CreateNonInteractiveHostEnvironment(), new TestInteractionService(), _consoleEnvironment, logger);
+        var startInfo = CreateShellStartInfo(
+            """while [ ! -f "$ASPIRE_TEST_CAPTURE_GATE" ]; do sleep 0.05; done; printf stdout; printf stderr >&2""",
+            """while (-not [IO.File]::Exists($env:ASPIRE_TEST_CAPTURE_GATE)) { Start-Sleep -Milliseconds 50 }; [Console]::Out.Write('stdout'); [Console]::Error.Write('stderr')""");
+        var gateFile = Path.Combine(workspace.Path, "capture-ready");
+        startInfo.Environment["ASPIRE_TEST_CAPTURE_GATE"] = gateFile;
+        var run = runner.RunProcessAsync(startInfo, captureCancellationOutput: true, GitCommandMode.Unattended, cancellation.Token);
+        try
+        {
+            await File.WriteAllTextAsync(gateFile, string.Empty, cancellation.Token);
+            await captureDrained.Task.WaitAsync(waitBound, cancellation.Token);
+            await cancellation.CancelAsync();
+
+            var error = await Assert.ThrowsAsync<GitProcessCanceledException>(() => run.WaitAsync(waitBound, TestContext.Current.CancellationToken));
+            Assert.False(captureUnblocked.Task.IsCompleted, "Cancellation must return before capture unblocks.");
+            Assert.Equal("stdoutstderr", error.Output);
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+        }
+        finally
+        {
+            releaseCapture.TrySetResult();
+            await cancellation.CancelAsync();
+            await Record.ExceptionAsync(() => run.WaitAsync(waitBound));
+        }
+    }
+
+    [Fact]
     public async Task RunProcess_PreservesNulDelimitersNewlinesAndPartialLines()
     {
         var logger = new FakeLogger<GitCommandRunner>();

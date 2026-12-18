@@ -293,8 +293,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
             async (process, token) =>
             {
                 process.StandardInput.Close();
-                var stdout = ReadOutputAsync(process.StandardOutput, onOutput: null, token);
-                var stderr = ReadOutputAsync(process.StandardError, onOutput: null, token);
+                var stdout = ReadOutputAsync(process.StandardOutput, new StringBuilder(), onOutput: null, token);
+                var stderr = ReadOutputAsync(process.StandardError, new StringBuilder(), onOutput: null, token);
                 await Task.WhenAll(stdout, stderr);
                 return (await stdout + await stderr).Trim();
             },
@@ -363,6 +363,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
         // Keep arguments and exception details out of the generic process diagnostics.
         logger.LogDebug("Starting Git process.");
         using var registration = cancellationToken.Register(() => logger.LogDebug("Git cancellation requested after {Elapsed}.", stopwatch.Elapsed));
+        var stdoutBuffer = new StringBuilder();
+        var stderrBuffer = new StringBuilder();
         var result = await ProcessCaptureRunner.RunAsync<GitOutput?>(
             startInfo, Timeout.InfiniteTimeSpan,
             async (process, token) =>
@@ -378,7 +380,7 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
                 // With --debug or --log-level Debug, these records intentionally also appear on
                 // the console, including captured stdout and otherwise deferred background diagnostics.
                 // Loggers append their own newline; trim only the logged copy to avoid blank separators.
-                var stdout = ReadOutputAsync(process.StandardOutput, output =>
+                var stdout = ReadOutputAsync(process.StandardOutput, stdoutBuffer, output =>
                 {
                     logger.LogDebug("Git stdout: {Output}", output.TrimEndLine());
                     if (forwardStandardOutput)
@@ -386,7 +388,7 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
                         consoleEnvironment.Out.Profile.Out.Writer.Write(output);
                     }
                 }, token);
-                var stderr = ReadOutputAsync(process.StandardError, output =>
+                var stderr = ReadOutputAsync(process.StandardError, stderrBuffer, output =>
                 {
                     logger.LogDebug("Git stderr: {Output}", output.TrimEndLine());
                     if (forwardStandardError)
@@ -401,9 +403,20 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
             () => null, NullLogger.Instance, cancellationToken);
         logger.LogDebug("Git process completed after {Elapsed}; exit code {ExitCode}, failure {Failure}, cancelled {Cancelled}.",
             stopwatch.Elapsed, result.ExitCode, result.FailureKind, result.Cancelled);
-        if (cancellationToken.IsCancellationRequested && captureCancellationOutput && result.Capture is { } interrupted)
+        if (cancellationToken.IsCancellationRequested && captureCancellationOutput)
         {
-            throw new GitProcessCanceledException(interrupted.StandardOutput + interrupted.StandardError, cancellationToken);
+            if (result.Capture is { } interrupted)
+            {
+                throw new GitProcessCanceledException(interrupted.StandardOutput + interrupted.StandardError, cancellationToken);
+            }
+
+            // Shutdown is bounded even if a pipe read has not completed. Keep the output
+            // already decoded without waiting for both readers to finish.
+            var partial = SnapshotOutput(stdoutBuffer) + SnapshotOutput(stderrBuffer);
+            if (partial.Length != 0)
+            {
+                throw new GitProcessCanceledException(partial, cancellationToken);
+            }
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (result.FailureKind is ProcessCaptureFailureKind.StartFailed)
@@ -443,9 +456,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
             : unavailable ? GitFailure.RepositoryUnavailable : GitFailure.CommandFailed, exitCode);
     }
 
-    private static async Task<string> ReadOutputAsync(StreamReader reader, Action<string>? onOutput, CancellationToken cancellationToken)
+    private static async Task<string> ReadOutputAsync(StreamReader reader, StringBuilder output, Action<string>? onOutput, CancellationToken cancellationToken)
     {
-        var output = new StringBuilder();
         var buffer = new char[4096];
         try
         {
@@ -458,7 +470,10 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
                 {
                     break;
                 }
-                output.Append(buffer, 0, count);
+                lock (output)
+                {
+                    output.Append(buffer, 0, count);
+                }
                 onOutput?.Invoke(new string(buffer, 0, count));
             }
         }
@@ -467,7 +482,15 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
             // The capture runner bounds tree shutdown and draining. Retain partial diagnostics.
         }
 
-        return output.ToString();
+        return SnapshotOutput(output);
+    }
+
+    private static string SnapshotOutput(StringBuilder output)
+    {
+        lock (output)
+        {
+            return output.ToString();
+        }
     }
 
     private sealed record GitOutput(string StandardOutput, string StandardError);
