@@ -9,7 +9,9 @@ Param(
   [switch]$testnobuild,
   [ValidateSet("x86","x64","arm","arm64")][string[]][Alias('a')]$arch = @([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant()),
   [switch]$mauirestore,
-  [switch]$bundle,
+  [switch][Alias('b')]$build,
+  [switch][Alias('r')]$restore,
+  [switch][Alias('bu')]$bundle,
   [string]$runtimeVersion,
   [switch]$ci,
   [switch]$clean,
@@ -55,7 +57,7 @@ function Get-Help() {
   Write-Host "Libraries settings:"
   Write-Host "  -testnobuild            Skip building tests when invoking -test."
   Write-Host "  -buildExtension         Build the VS Code extension."
-  Write-Host "  -bundle                 Build the self-contained bundle (CLI + Runtime + Dashboard + DCP)."
+  Write-Host "  -bundle (-bu)           Build the self-contained bundle (CLI + Runtime + Dashboard + DCP)."
   Write-Host "  -runtimeVersion <ver>   .NET runtime version for bundle (default: from eng/Versions.props RuntimeVersion)."
   Write-Host ""
 
@@ -93,6 +95,7 @@ if ($vs) {
 
 # PowerShell can deliver "-property:Name=Value" as two arguments ("-property", "Name=Value")
 # for a remaining-arguments parameter. Recombine it before evaluating the policy.
+# Array splatting can also leave build and restore switches in the remaining arguments.
 $normalizedArguments = @()
 for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
   if ($remainingArguments[$i] -eq '-property') {
@@ -100,22 +103,33 @@ for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
       throw "No property value supplied for $($remainingArguments[$i])."
     }
     $normalizedArguments += "/p:$($remainingArguments[++$i])"
+  } elseif ($remainingArguments[$i] -in '-b', '-bui', '-buil', '-build') {
+    $build = $true
+  } elseif ($remainingArguments[$i] -in '-r', '-res', '-rest', '-resto', '-restor', '-restore') {
+    $restore = $true
   } else {
     $normalizedArguments += $remainingArguments[$i]
   }
 }
 $remainingArguments = $normalizedArguments
 
+# Arcade dot-sources Aspire's restore hook, so it can read this value without
+# forwarding an unsupported switch to MSBuild.
+$restoreMaui = $mauirestore.IsPresent
+
 # Check if an action is passed in
-$actions = "b","build","r","restore","rebuild","sign","testnobuild","publish","clean","t","test"
-$actionPassedIn = @(Compare-Object -ReferenceObject @($PSBoundParameters.Keys) -DifferenceObject $actions -ExcludeDifferent -IncludeEqual).Length -ne 0
+$actions = "build","restore","rebuild","sign","testnobuild","publish","clean","t","test"
+$actionPassedIn = $build -or $restore -or @(Compare-Object -ReferenceObject @($PSBoundParameters.Keys) -DifferenceObject $actions -ExcludeDifferent -IncludeEqual).Length -ne 0
 if ($null -ne $remainingArguments -and $actionPassedIn -ne $true) {
   $actionPassedIn = @(Compare-Object -ReferenceObject $remainingArguments -DifferenceObject $actions.ForEach({ "-" + $_ }) -ExcludeDifferent -IncludeEqual).Length -ne 0
 }
 
 $arguments = @()
-if (!$actionPassedIn) {
-  $arguments += '-restore', '-build'
+if (!$actionPassedIn -or $restore -or $restoreMaui) {
+  $arguments += '-restore'
+}
+if (!$actionPassedIn -or $build) {
+  $arguments += '-build'
 }
 
 foreach ($argument in $PSBoundParameters.Keys)
@@ -129,7 +143,9 @@ foreach ($argument in $PSBoundParameters.Keys)
     "arch"                   { $arguments += "/p:TargetArchitecture=$($PSBoundParameters[$argument])" }
     "testnobuild"            { $arguments += "/p:VSTestNoBuild=true" }
     "buildExtension"         { $arguments += "/p:BuildExtension=true" }
-    "mauirestore"            { $arguments += '-restoreMaui' }
+    "build"                  { } # Forwarded above with the default actions.
+    "restore"                { }
+    "mauirestore"            { } # Read by restore-toolset.ps1.
     "ci"                    { $arguments += '-ci' }
     "clean"                 { if ($clean) { $arguments += '-clean' } }
     "warnAsError"            { } # Passed as a boolean below.
