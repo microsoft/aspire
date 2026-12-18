@@ -53,7 +53,7 @@ internal static partial class CauseIssueRenderer
         {
             title = id;
         }
-        if (main)
+        if (main && context?.Event != "schedule")
         {
             title = "Main branch CI failure at " + (AsString(context?.HeadSha) ?? "unknown");
         }
@@ -88,7 +88,7 @@ internal static partial class CauseIssueRenderer
         {
             error = "No diagnostic pattern recorded.";
         }
-        error = main
+        error = main && context?.Event != "schedule"
             ? "The main branch CI run failed. See the linked workflow run and trusted commit context above for diagnostics."
             : DiagnosticTextSanitizer.Sanitize(error, limit: 500, multiline: true);
         var body = MarkdownTemplate.Render(

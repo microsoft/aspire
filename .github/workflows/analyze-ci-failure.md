@@ -6,18 +6,18 @@ description: |
   main repository breaks create a dedicated issue.
 
 on:
-  # Main-branch CI runs arrive here directly; their analysis also decides whether to retry them. Failed
-  # pull-request CI runs are dispatched by
+  # Main-branch CI and supported scheduled runs arrive here directly. Main-branch CI analysis
+  # also decides whether to retry. Failed pull-request CI runs are dispatched by
   # auto-rerun-transient-ci-failures.yml, because strict mode requires a positive branch scope for
   # workflow_run and pull-request head branches can have any name.
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["CI", "Outerloop Tests", "Quarantined Tests", "Daily CLI Smoke Tests", "Deployment E2E Tests", "Update actionlint"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
-        description: "CI workflow run ID to analyze"
+        description: "Supported workflow run ID to analyze"
         required: true
         type: string
       run_attempt:
@@ -101,6 +101,7 @@ jobs:
         if: "!cancelled() && env.HAS_WORK == 'true'"
         env:
           FALLBACK_OUTCOME: ${{ steps.pr-fallback.outcome }}
+          SOURCE_EVENT: ${{ needs.collect-data.outputs.source_event }}
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             workflow check-completion
@@ -114,8 +115,13 @@ jobs:
         github.event_name == 'workflow_dispatch'
         || (
           github.event.workflow_run.conclusion == 'failure'
-          && github.event.workflow_run.run_attempt <= 3
-          && github.event.workflow_run.event == 'push'
+          && (
+            (github.event.workflow_run.name == 'CI'
+                && github.event.workflow_run.event == 'push'
+                && github.event.workflow_run.run_attempt <= 3)
+            || (contains(fromJSON('["Outerloop Tests","Quarantined Tests","Daily CLI Smoke Tests","Deployment E2E Tests","Update actionlint"]'), github.event.workflow_run.name)
+                && github.event.workflow_run.event == 'schedule')
+          )
         )
       )
     permissions:
@@ -131,6 +137,7 @@ jobs:
       run_attempt: ${{ steps.collect.outputs.run_attempt }}
       run_url: ${{ steps.collect.outputs.run_url }}
       run_scope: ${{ steps.collect.outputs.run_scope }}
+      source_event: ${{ steps.collect.outputs.source_event }}
       pr_numbers: ${{ steps.collect.outputs.pr_numbers }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -244,16 +251,20 @@ safe-outputs:
     create-issue: "${{ inputs.scope != 'pull-request' }}"
   report-incomplete:
     create-issue: "${{ inputs.scope != 'pull-request' }}"
+  threat-detection:
+    # Scheduled failures have no parallel reporter; detector outages must fail the run.
+    continue-on-error: ${{ github.event.workflow_run.event != 'schedule' }}
   jobs:
     publish-data:
       name: "Publish analysis data and retry or report the run"
       description: |
-        For main-branch runs, first retries the failed jobs (up to twice) when every failure is transient
+        For main-branch CI push runs, first retries the failed jobs (up to twice) when every failure is transient
         infrastructure. When the run is not retried, publishes the CI failure analysis to the memory
         branch and updates cause issues.
+        For scheduled runs, records causes without retrying the source run.
         For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
-        Records the outcome as a successful "Analyze CI failure" check run on the analyzed commit.
+        Records the CI push or pull-request outcome as a successful "Analyze CI failure" check run on the analyzed commit.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest
@@ -291,6 +302,7 @@ safe-outputs:
           with:
             persist-credentials: false
             sparse-checkout: |
+              .github/workflows/analyze-ci-failure-publish.sh
               global.json
               NuGet.config
               tools/AnalyzeCiFailure/
@@ -321,17 +333,13 @@ safe-outputs:
             permission-checks: write
         - name: Publish analysis history and issues, retry the run, or comment on the PR
           id: publish
+          timeout-minutes: 120
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
             EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
             CI_ANALYSIS_CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
-          # Shared validation runs in this process before any publication.
           run: |
-            dotnet run \
-              --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj \
-              --configuration Release \
-              -- \
-              publish \
+            bash .github/workflows/analyze-ci-failure-publish.sh \
               --repo "$GITHUB_REPOSITORY" \
               --evidence-dir "$EVIDENCE_DIR" \
               --github-output "$GITHUB_OUTPUT" \
@@ -370,7 +378,7 @@ post-steps:
 
 # Analyze CI Failure
 
-Analyze the failed CI build in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from immutable `event` and `head_branch`; never infer or change it from associated PRs.
+Analyze the failed workflow run in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from the trusted workflow path, `event` and `head_branch`; never infer or change it from associated PRs.
 
 ## Read the prepared evidence
 
@@ -461,7 +469,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 - Do not repeat names, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
 - Optionally set `summary` to one line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments, and in the analysis check run and step summary for both pull-request and main runs. Use inline backticks for types, members, test names, and other code identifiers when useful. Do not use any other Markdown, HTML, links, or mentions. In PR summaries, describe the observed failure without calling the test flaky or assuming the failure is unrelated to the PR.
 - Optionally set a job's `error_excerpt` to the key error lines for that job, at most 500 characters, copied verbatim from that job's log or annotations. Excerpts whose lines do not appear in the collected evidence are dropped, so never paraphrase or combine text from different sources.
-- Include every distinct supported mechanism in `causes`, even above ten. For main runs the publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten; pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
+- Include every distinct supported mechanism in `causes`, even above ten. Scheduled sources use bounded individual-issue batches; main push runs use one aggregate run-level issue above ten. Pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 
 ## Define a new cause only when no inspected prior record matches
 

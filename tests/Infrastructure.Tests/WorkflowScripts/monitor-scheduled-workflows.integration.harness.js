@@ -77,13 +77,14 @@ function makeGithub(store, runsByFile, { failUpdate }) {
             },
             actions: {
                 listWorkflowRuns: async ({ workflow_id, branch, event, status, per_page }) => {
-                    listRunRequests.push({ workflowId: workflow_id, perPage: per_page });
+                    listRunRequests.push({ workflowId: workflow_id, perPage: per_page, event });
                     // The watchdog must scan only completed scheduled runs on main.
                     // A manual or push run leaking in would let a non-scheduled
                     // success auto-close a real scheduled-failure issue (or a
                     // non-scheduled failure file a false one). Fail loudly if any of
                     // those filters is ever dropped so the regression is caught here.
-                    if (branch !== 'main' || event !== 'schedule' || status !== 'completed') {
+                    const expectedEvent = workflow_id === 'analyze-ci-failure.lock.yml' ? 'workflow_run' : 'schedule';
+                    if (branch !== 'main' || event !== expectedEvent || status !== 'completed') {
                         throw new Error(`listWorkflowRuns called without the scheduled-run filters (branch=${branch}, event=${event}, status=${status})`);
                     }
                     const runs = runsByFile[workflow_id];

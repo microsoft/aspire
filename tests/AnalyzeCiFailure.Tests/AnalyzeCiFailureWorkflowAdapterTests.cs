@@ -11,6 +11,61 @@ namespace Infrastructure.Tests;
 public sealed class AnalyzeCiFailureWorkflowAdapterTests
 {
     [Theory]
+    [InlineData("outerloop_tests / Cli / Cli (macos-latest)", "logs-Cli-macos-latest")]
+    [InlineData("outerloop_tests / Hosting / Hosting (8-core-ubuntu-latest)", "logs-Hosting-8-core-ubuntu-latest")]
+    public void OuterloopAdapterRecognizesTestProducers(string name, string artifact)
+    {
+        var plan = Assert.Single(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(
+            new JsonObject { ["name"] = name }, runAttempt: 2));
+        Assert.Equal(artifact, plan.ArtifactName);
+        Assert.Equal(TestArtifactFormat.Trx, plan.Format);
+        Assert.Equal(TestEvidencePolicy.Required, plan.EvidencePolicy);
+    }
+
+    [Theory]
+    [InlineData("outerloop_tests / Generate test runsheet", true)]
+    [InlineData("outerloop_tests / Build native CLI archives / Build CLI (linux-x64)", false)]
+    [InlineData("Report failures", false)]
+    public void OuterloopAdapterDoesNotInventTestArtifacts(string name, bool uploadStep)
+    {
+        var job = new JsonObject { ["name"] = name, ["steps"] = new JsonArray(new JsonObject
+        {
+            ["name"] = uploadStep ? AspireCiWorkflowConventions.ResultsUploadStep : "Build",
+        }) };
+        Assert.Empty(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+    }
+
+    [Fact]
+    public void OuterloopAdapterRejectsMalformedTestJob()
+    {
+        var job = new JsonObject { ["name"] = "outerloop_tests / Cli / malformed", ["steps"] = new JsonArray(new JsonObject
+        {
+            ["name"] = AspireCiWorkflowConventions.ResultsUploadStep,
+        }) };
+        Assert.Throws<ValidationException>(() => new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+    }
+
+    [Theory]
+    [InlineData("outerloop_tests", false)]
+    [InlineData("outerloop_tests", true)]
+    [InlineData("quarantine_tests", false)]
+    [InlineData("quarantine_tests", true)]
+    public void SpecializedAdapterKeepsIndependentAggregationFailures(string prefix, bool summaryFailed)
+    {
+        IGitHubWorkflowConventions adapter = prefix == "outerloop_tests" ? new AspireOuterloopWorkflowConventions()
+            : new AspireScheduledWorkflowConventions(".github/workflows/tests-quarantine.yml");
+        var job = new JsonObject
+        {
+            ["name"] = $"{prefix} / Final Results",
+            ["steps"] = new JsonArray(
+                new JsonObject { ["name"] = "Generate test results summary", ["conclusion"] = summaryFailed ? "failure" : "success" },
+                new JsonObject { ["name"] = "Fail if any dependency failed", ["conclusion"] = "failure" }),
+        };
+
+        Assert.Equal(!summaryFailed, adapter.IsAggregationJob(job));
+    }
+
+    [Theory]
     [InlineData("Tests / No-package tests / Infrastructure (ubuntu-latest)", false, "logs-Infrastructure-ubuntu-latest", "Trx", "Required")]
     [InlineData("Custom / Other (windows-latest)", true, "logs-Other-windows-latest", "Trx", "Required")]
     [InlineData("Tests / VS Code extension E2E (Linux, debug)", false, "extension-e2e-diagnostics-linux-x64-debug-attempt2", "Mocha", "OptionalDiagnostics")]
@@ -83,9 +138,13 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         };
 
         var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
-
         Assert.Equal("logs-Hosting-windows-latest", plan.ArtifactName);
         Assert.Equal(expected, plan.EvidencePolicy.ToString());
+
+        job["name"] = "outerloop_tests / Hosting / Hosting (windows-latest)";
+        var outerloop = Assert.Single(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        Assert.Equal("logs-Hosting-windows-latest", outerloop.ArtifactName);
+        Assert.Equal(expected, outerloop.EvidencePolicy.ToString());
     }
 
     [Theory]

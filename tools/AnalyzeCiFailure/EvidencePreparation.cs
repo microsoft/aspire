@@ -84,7 +84,7 @@ internal static class EvidencePreparation
                 repository,
                 scratch,
                 capture,
-                new AspireCiWorkflowConventions(),
+                workflow: null,
                 commandEnvironment: null,
                 github);
             var runId = TransientJson.ParseId(runIdText ?? "");

@@ -245,7 +245,10 @@ public abstract partial class AnalyzeCiFailureScenario
             Assert.True(changes.ExitCode == 0, changes.Output);
             if (changes.Output.Length > 0)
             {
-                var commit = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "commit", "-m", "Seed publication fixture"]);
+                var commit = await RunProcessAsync(
+                    "git",
+                    ["--no-pager", "-C", checkout, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "-m", "Seed publication fixture"]);
                 Assert.True(commit.ExitCode == 0, commit.Output);
             }
             var push = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "push", "origin", "HEAD:refs/heads/memory/ci-failure-analysis"]);

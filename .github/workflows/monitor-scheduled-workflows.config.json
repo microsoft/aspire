@@ -1,5 +1,5 @@
 {
-  "$schema-note": "Watch list for the scheduled-workflow failure watchdog (monitor-scheduled-workflows.yml). One entry per scheduled/automation workflow whose failure should file an automation-broken issue. Entries are watched by default; set enabled:false (optionally with a reason) to stop watching one without deleting it. Set selfReports:true for workflows that file their OWN normal failures in-pipeline (via an if:failure() reporter): the watchdog then ONLY backstops startup_failure and timed_out (the conclusions that in-pipeline reporter cannot catch), never plain failure (which would double-file). Optional per-entry labels[] are added to the filed issue alongside automation-broken. See docs/ci/monitor-scheduled-workflows.md.",
+  "$schema-note": "Watch list for monitor-scheduled-workflows.yml. Entries are watched by default; enabled:false stops watching without deleting an entry. selfReports:true delegates ordinary failure to Analyze CI Failure and backstops only startup_failure/timed_out. event defaults to schedule; Analyze CI Failure uses workflow_run so collection/analysis/publication failures remain visible, with autoClose:false because unrelated/no-op successes cannot prove recovery. Optional labels[] supplement automation-broken. See docs/ci/monitor-scheduled-workflows.md.",
   "watched": [
     { "file": "generate-api-diffs.yml", "name": "Generate API Diffs" },
     { "file": "generate-ats-diffs.yml", "name": "Generate ATS Diffs" },
@@ -12,6 +12,7 @@
     { "file": "warm-cli-e2e-image-cache.yml", "name": "Warm CLI E2E Image Cache" },
     { "file": "locker.yml", "name": "Lock Threads" },
     { "file": "backmerge-release.yml", "name": "Backmerge Release to Main" },
+    { "file": "analyze-ci-failure.lock.yml", "name": "Analyze CI Failure reporting", "event": "workflow_run", "autoClose": false, "labels": ["area-engineering-systems"] },
 
     { "file": "tests-outerloop.yml", "name": "Outerloop Tests", "selfReports": true },
     { "file": "tests-quarantine.yml", "name": "Quarantined Tests", "selfReports": true },

@@ -20,6 +20,7 @@ internal static class GitHubActionsIntegration
             ("head_sha", outcome.HeadSha),
             ("run_url", outcome.RunUrl),
             ("run_scope", outcome.RunScope is { } scope ? EnumText(scope) : null),
+            ("source_event", outcome.SourceEvent),
             ("pr_numbers", outcome.RunScope is null ? null : outcome.SubjectPrNumber?.ToString(CultureInfo.InvariantCulture) ?? ""),
             ("has_work", outcome.HasRelevantFailures is { } hasWork ? hasWork ? "true" : "false" : null),
             ("analysis_ready", outcome.Status == "ready" ? "true" : "false"),
@@ -50,13 +51,13 @@ internal static class GitHubActionsIntegration
         ct.ThrowIfCancellationRequested();
     }
 
-    internal static void EnsureExpectedCompletion(string? hasRelevantFailures, string? publicationResult, string? collectionStatus, string? collectionResult, string? fallbackOutcome)
+    internal static void EnsureExpectedCompletion(string? hasRelevantFailures, string? publicationResult, string? collectionStatus, string? collectionResult, string? fallbackOutcome, string? sourceEvent)
     {
         if (hasRelevantFailures is not (null or "" or "true" or "false"))
         {
             throw new ValidationException("HAS_WORK must be true, false, or empty.");
         }
-        if (hasRelevantFailures == "true" && collectionStatus == "degraded" && collectionResult == "success")
+        if (hasRelevantFailures == "true" && sourceEvent != "schedule" && collectionStatus == "degraded" && collectionResult == "success")
         {
             AnalysisCommandContext.Output.WriteLine("::notice::Collection completed with a limited-evidence report; complete diagnosis and publication were not authorized.");
             return;
@@ -68,7 +69,7 @@ internal static class GitHubActionsIntegration
             AnalysisCommandContext.Output.WriteLine($"::notice::Analysis was not published (publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}); the pull-request fallback handled the failed run instead.");
             return;
         }
-        if (hasRelevantFailures == "true" && publicationResult != "success")
+        if (hasRelevantFailures == "true" && (publicationResult != "success" || (sourceEvent == "schedule" && collectionStatus == "degraded")))
         {
             throw new ValidationException("CI failure analysis did not reach an accepted terminal outcome " +
                 $"(collection status: {Display(DiagnosticTextSanitizer.Sanitize(collectionStatus ?? "", limit: 100))}; " +
