@@ -146,8 +146,8 @@ jobs:
           # Cache export errors are ignored, but a cached layer download can still fail --load.
           if ! docker buildx create --name polyglot-go-builder ||
              ! docker buildx build --builder polyglot-go-builder --load \
-               --cache-from "type=gha,version=2,scope=polyglot-validation-go" \
-               --cache-to "type=gha,version=2,scope=polyglot-validation-go,mode=max,ignore-error=true" \
+               --cache-from "type=gha,version=2,scope=polyglot-validation-go,timeout=2m" \
+               --cache-to "type=gha,version=2,scope=polyglot-validation-go,mode=max,ignore-error=true,timeout=2m" \
                "${image_args[@]}"; then
             echo "::warning::Cached Go image build failed; retrying without the GitHub Actions cache."
             docker build "${image_args[@]}"
