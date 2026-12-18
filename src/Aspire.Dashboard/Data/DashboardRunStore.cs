@@ -332,14 +332,23 @@ internal sealed class DashboardRunStore : IDashboardRunStore, IDisposable
     internal DashboardRunDescriptor? FindApiRun(string runId)
     {
         DashboardRunHistory.ValidateRunId(runId);
-        if (string.Equals(RunId, runId, StringComparison.OrdinalIgnoreCase))
+        var isCurrentRunId = string.Equals(RunId, runId, StringComparison.OrdinalIgnoreCase);
+        // A current run in the runs directory holds its run ID under a lock, so no retained run can share it.
+        // None and plain Resume runs live elsewhere, and their ID is only an unreserved start time, so after a
+        // clock change it can equal a retained run's ID. Prefer the retained run in that case, because API
+        // callers such as the CLI's temporary reader use run IDs to address retained history.
+        if (isCurrentRunId && _runsDirectory is not null)
         {
             return GetCurrentRun();
         }
         var directory = DashboardRunHistory.FindRunDirectory(DataDirectory, runId);
         var metadata = directory is null ? null : DashboardRunHistory.ReadMetadata(directory);
+        if (metadata is not null)
+        {
+            return CreateDescriptor(metadata, directory!, isCurrent: false);
+        }
 
-        return metadata is null ? null : CreateDescriptor(metadata, directory!, isCurrent: false);
+        return isCurrentRunId ? GetCurrentRun() : null;
     }
 
     public DashboardRunDescriptor? GetRunById(string runId, bool onlyCompatible) =>
