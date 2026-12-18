@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": true,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "Azure Functions isolated-worker apps now use Project V2 via the new AddDotnetAzureFunction API, preserving the Functions host/worker launch chain. Existing AddAzureFunctionsProject usage requires migration.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "⚡",
+  "firstMergedAt": "2026-12-17T21:28:13Z",
+  "lastMergedAt": "2026-12-17T21:28:13Z",
+  "name": "Azure Functions migrated to Project V2",
+  "owner": "karolz-ms",
+  "prs": [
+    21407
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Advisory CI analyzer/repo tooling; no product behavior change",
+  "mergedAt": "2026-12-17T18:58:45Z",
+  "number": 23273,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "excluded",
+  "title": "Find hardcoded user-facing text in C# and Dashboard Razor"
+}

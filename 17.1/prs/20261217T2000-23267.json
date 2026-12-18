@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Agentic workflow maintenance",
+  "mergedAt": "2026-12-17T20:00:38Z",
+  "number": 23267,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "excluded",
+  "title": "Fetch docs bundle prerequisites when the aspire.dev base branch advances"
+}

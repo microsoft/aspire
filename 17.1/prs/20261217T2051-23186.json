@@ -1,0 +1,9 @@
+{
+  "author": "ROHIT8759",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-17T20:51:31Z",
+  "number": 23186,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "excluded",
+  "title": "Isolate RabbitMQ logging tests from unrelated events"
+}

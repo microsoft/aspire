@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Python AppHost collection marshalling fix",
+  "mergedAt": "2026-12-17T23:05:48Z",
+  "number": 23181,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "included",
+  "title": "Normalize Python ATS collection parameters"
+}

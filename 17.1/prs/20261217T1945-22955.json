@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency bump",
+  "mergedAt": "2026-12-17T19:45:21Z",
+  "number": 22955,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "excluded",
+  "title": "Bump the npm_and_yarn group across 3 directories with 1 update"
+}

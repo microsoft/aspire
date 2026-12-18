@@ -1,0 +1,9 @@
+{
+  "author": "karolz-ms",
+  "comment": "Azure Functions on Project V2 with new AddDotnetAzureFunction API; breaking",
+  "mergedAt": "2026-12-17T21:28:13Z",
+  "number": 21407,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "included",
+  "title": "Migrate Azure Functions integration to Project V2"
+}

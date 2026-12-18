@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Bot release baseline bump",
+  "mergedAt": "2026-12-17T21:53:43Z",
+  "number": 23301,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "excluded",
+  "title": "Update PackageValidationBaselineVersion to 17.0.2"
+}

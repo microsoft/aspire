@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Generated Python AppHosts now correctly encode sequences and mappings such as range or MappingProxyType, not only list, tuple and dict.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🐍",
+  "firstMergedAt": "2026-12-17T23:05:48Z",
+  "lastMergedAt": "2026-12-17T23:05:48Z",
+  "name": "Python AppHosts accept any sequence or mapping parameters",
+  "owner": "adamint",
+  "prs": [
+    23181
+  ]
+}

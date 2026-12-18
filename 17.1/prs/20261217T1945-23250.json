@@ -1,0 +1,9 @@
+{
+  "author": "joperezr",
+  "comment": "Dependency version bumps",
+  "mergedAt": "2026-12-17T19:45:25Z",
+  "number": 23250,
+  "runDate": "2026-12-18T00:10:00Z",
+  "status": "excluded",
+  "title": "Fix High Component Governance alerts for IdentityModel and dnspython"
+}
