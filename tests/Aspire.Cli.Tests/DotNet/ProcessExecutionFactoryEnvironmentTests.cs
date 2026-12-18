@@ -61,6 +61,31 @@ public sealed class ProcessExecutionFactoryEnvironmentTests(ITestOutputHelper ou
     }
 
     [Fact]
+    public async Task CreateExecution_RedactsSensitiveEnvironmentValuesInLogs()
+    {
+        var logger = new FakeLogger<ProcessExecutionFactory>();
+        var factory = new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), logger);
+        var environment = new Dictionary<string, string>
+        {
+            ["ASPIRE_TEST_SECRET"] = "secret-control-key",
+            ["ASPIRE_TEST_PLAIN"] = "plain-value"
+        };
+
+        await using var execution = factory.CreateExecution("dotnet", ["--version"], environment, WorkingDirectory, new ProcessInvocationOptions
+        {
+            SensitiveEnvironmentVariables = new HashSet<string>(StringComparer.Ordinal) { "ASPIRE_TEST_SECRET" }
+        });
+
+        var environmentMessages = logger.Collector.GetSnapshot()
+            .Select(record => record.Message)
+            .Where(message => message.StartsWith("dotnet env: ", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(
+            ["dotnet env: ASPIRE_TEST_SECRET=<redacted>", "dotnet env: ASPIRE_TEST_PLAIN=plain-value"],
+            environmentMessages);
+    }
+
+    [Fact]
     public async Task CreateExecution_FromStartInfo_PreservesRawArguments()
     {
         var output = new List<string>();

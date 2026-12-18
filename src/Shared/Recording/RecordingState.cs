@@ -107,20 +107,41 @@ internal sealed class RecordingStatistics
 /// </summary>
 internal static class RecordingStateFile
 {
+    private const int MaxReplaceAttempts = 10;
+    private static readonly TimeSpan s_replaceRetryDelay = TimeSpan.FromMilliseconds(50);
+
     public static void Write(string path, RecordingState state)
     {
         // Write to a sibling file and rename it over the target, so a reader polling the file never sees a partial
         // document. A rename within the same directory is atomic on Windows and Unix.
         var temporaryPath = $"{path}.tmp";
         File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state, RecordingJsonSerializerContext.Default.RecordingState));
-        File.Move(temporaryPath, path, overwrite: true);
+
+        // On Windows, replacing a file fails with a sharing violation while another process has it open without delete
+        // sharing. TryRead allows it, but a reader from another tool (or an antivirus scan) may not, and losing the
+        // final status would make `aspire otel record stop` report a saved recording as lost. Retry briefly.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporaryPath, path, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < MaxReplaceAttempts)
+            {
+                Thread.Sleep(s_replaceRetryDelay);
+            }
+        }
     }
 
     public static RecordingState? TryRead(string path)
     {
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(path), RecordingJsonSerializerContext.Default.RecordingState);
+            // Share delete (and write) access so a writer can replace the file while it's being read. Without it,
+            // Windows refuses the writer's File.Move for as long as this read holds the file open.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return JsonSerializer.Deserialize(stream, RecordingJsonSerializerContext.Default.RecordingState);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

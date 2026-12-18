@@ -165,6 +165,12 @@ internal sealed class ProcessInvocationOptions
     public IReadOnlyDictionary<string, string>? EnvironmentVariables { get; set; }
 
     /// <summary>
+    /// Names of caller-supplied environment variables whose values are secrets. Their values are logged as
+    /// <see cref="AppHostArgumentRedactor.RedactedToken"/>; the child process still receives the real values.
+    /// </summary>
+    public IReadOnlySet<string>? SensitiveEnvironmentVariables { get; set; }
+
+    /// <summary>
     /// Index of the first argument that is user-supplied AppHost input rather than a CLI-owned
     /// option, for invocations whose argument list has no <c>--</c> separator to key off. Leave
     /// <see langword="null"/> when the separator is present or the whole list is CLI-owned.
@@ -228,6 +234,7 @@ internal sealed class ProcessInvocationOptions
         Detached = Detached,
         EnvironmentVariableFilter = EnvironmentVariableFilter,
         EnvironmentVariables = EnvironmentVariables,
+        SensitiveEnvironmentVariables = SensitiveEnvironmentVariables,
         AppHostArgumentStartIndex = AppHostArgumentStartIndex,
         GracefulShutdownSignaler = GracefulShutdownSignaler,
         ShutdownService = ShutdownService,
@@ -479,6 +486,7 @@ internal sealed class DotNetCliRunner(
             Detached = options.Detached,
             EnvironmentVariableFilter = options.EnvironmentVariableFilter,
             EnvironmentVariables = options.EnvironmentVariables,
+            SensitiveEnvironmentVariables = options.SensitiveEnvironmentVariables,
             // Without this the redaction boundary is lost between the runner and the process
             // factory, and a direct AppHost launch would log its forwarded arguments verbatim.
             AppHostArgumentStartIndex = options.AppHostArgumentStartIndex,

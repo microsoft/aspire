@@ -344,6 +344,28 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(interactionService.DisplayedMessages);
     }
 
+    [Theory]
+    [InlineData("recording")]
+    [InlineData("recording/")]
+    [InlineData("./recording")]
+    [InlineData("./recording//")]
+    public void NormalizeOutputPath_SpellsTheSameDirectoryTheSameWay(string path)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        Assert.Equal(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "recording"),
+            TelemetryRecordHelpers.NormalizeOutputPath(path, workspace.WorkspaceRoot.FullName));
+    }
+
+    [Fact]
+    public void SensitiveRecorderEnvironmentVariables_ContainsTheControlKey()
+    {
+        Assert.Equal(
+            [DashboardConfigNames.RecordingControlApiKeyName.EnvVarName],
+            TelemetryRecordHelpers.SensitiveRecorderEnvironmentVariables);
+    }
+
     [Fact]
     public void ListRecordings_ReadsStateFilesAndSkipsInvalidOnes()
     {

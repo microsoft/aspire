@@ -34,6 +34,28 @@ internal static class TelemetryRecordHelpers
     internal static string GetRecordingsDirectory(string aspireHomeDirectory) => Path.Combine(aspireHomeDirectory, "recordings");
 
     /// <summary>
+    /// Gets the recorder environment variables whose values are secrets and must not be written to the CLI log.
+    /// </summary>
+    /// <remarks>
+    /// Anyone holding the control key can stop a running recording, so it stays out of logs that may be shared.
+    /// </remarks>
+    internal static IReadOnlySet<string> SensitiveRecorderEnvironmentVariables { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        DashboardConfigNames.RecordingControlApiKeyName.EnvVarName
+    };
+
+    /// <summary>
+    /// Resolves a recording's output directory to the form stored in its state file.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Path.GetFullPath(string, string)"/> keeps a trailing separator, so <c>./recording/</c> and
+    /// <c>./recording</c> would otherwise name the same directory differently. The recorder places its staging
+    /// directory next to this path and <c>aspire otel record stop --output</c> compares it, so both need one spelling.
+    /// </remarks>
+    internal static string NormalizeOutputPath(string path, string workingDirectory) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path, workingDirectory));
+
+    /// <summary>
     /// Parses a size such as <c>200MB</c>, <c>1.5GB</c>, <c>512KB</c> or <c>1048576</c> (bytes).
     /// </summary>
     /// <remarks>

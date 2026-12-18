@@ -67,7 +67,12 @@ internal sealed class ProcessExecutionFactory : IProcessExecutionFactory
         {
             foreach (var envKvp in env)
             {
-                effectiveLogger.LogDebug("{FileName} env: {EnvKey}={EnvValue}", fileName, envKvp.Key, envKvp.Value);
+                // Debug logs go to the CLI log file by default, so a secret passed to a child (such as a control key)
+                // would otherwise be readable by anyone the log is shared with.
+                var loggableValue = options.SensitiveEnvironmentVariables?.Contains(envKvp.Key) == true
+                    ? AppHostArgumentRedactor.RedactedToken
+                    : envKvp.Value;
+                effectiveLogger.LogDebug("{FileName} env: {EnvKey}={EnvValue}", fileName, envKvp.Key, loggableValue);
             }
         }
 

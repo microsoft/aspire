@@ -52,14 +52,15 @@ public sealed partial class SqliteTelemetryRepository
     private long EvictToBudget(SqliteConnection connection, TelemetryStorageBudget budget, long usedBytes)
     {
         var targetBytes = (long)(budget.MaxBytes * TelemetryStorageBudget.RollingTargetRatio);
-        var evictedMetricPoints = false;
+        var metricStateChanged = false;
 
         for (var pass = 0; pass < MaxEvictionPasses && usedBytes > targetBytes; pass++)
         {
             using var transaction = connection.BeginTransaction();
 
             // Deleting a trace cascades to its spans, attributes, events and links; deleting a metric point cascades to
-            // its exemplars. Resource, scope and instrument rows stay, so later telemetry keeps its identities.
+            // its exemplars. Resource, scope and instrument rows stay, so later telemetry keeps its identities. Their
+            // number grows with services and instruments, not with the volume of telemetry, so they stay small.
             var traces = connection.Execute("""
                 DELETE FROM telemetry_traces
                 WHERE trace_id IN (
@@ -87,23 +88,38 @@ public sealed partial class SqliteTelemetryRepository
                     LIMIT ((SELECT COUNT(*) FROM telemetry_metric_points) + @Divisor - 1) / @Divisor
                 );
                 """, new { Divisor = EvictionDivisor }, transaction);
+
+            // A metric dimension is one attribute combination of an instrument, such as a counter tagged with a URL
+            // path. All its points can be evicted while new combinations keep arriving, so remove dimensions left
+            // without points (their attributes cascade). Otherwise high-cardinality metrics would fill the budget with
+            // empty dimensions that eviction never reclaims.
+            var dimensions = connection.Execute("""
+                DELETE FROM telemetry_metric_dimensions
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM telemetry_metric_points p
+                    WHERE p.dimension_id = telemetry_metric_dimensions.dimension_id
+                );
+                """, transaction: transaction);
             transaction.Commit();
 
-            if (traces + logs + metricPoints == 0)
+            metricStateChanged |= metricPoints > 0 || dimensions > 0;
+
+            if (traces + logs + metricPoints + dimensions == 0)
             {
-                // Only metadata is left. Nothing else can be evicted, so accept being over budget.
+                // Only resource, scope and instrument metadata is left. Nothing else can be evicted, so accept being
+                // over budget.
                 break;
             }
 
             budget.RecordEvicted(traces, logs, metricPoints);
-            evictedMetricPoints |= metricPoints > 0;
             usedBytes = TelemetryStorageBudget.MeasureUsedBytes(connection);
         }
 
-        if (evictedMetricPoints)
+        if (metricStateChanged)
         {
-            // The metric ingestion state caches each dimension's point count and latest point. Clear it so they are
-            // reloaded from the store instead of describing points that were just deleted.
+            // The metric ingestion state caches each instrument's dimensions, with their point counts and latest
+            // points. Clear it so they are reloaded from the store instead of describing rows that were just deleted.
             _metricIngestionState.Clear();
         }
 

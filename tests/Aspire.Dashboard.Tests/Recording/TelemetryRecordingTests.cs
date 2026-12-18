@@ -93,6 +93,85 @@ public sealed class TelemetryRecordingTests
     }
 
     [Fact]
+    public async Task Rolling_EvictingAllPointsOfADimension_RemovesTheDimension()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        // A high-cardinality counter: each point has its own attribute combination, so its own dimension.
+        const int dimensionCount = 20;
+        for (var i = 0; i < dimensionCount; i++)
+        {
+            await writer.AddMetricsAsync(new AddContext(), CreateMetrics(s_testTime.AddSeconds(i), value: i, attributes: [new("path", $"/items/{i}")]));
+        }
+
+        // Traces fill the store; each eviction pass also removes a share of the metric points, until none is left.
+        for (var batch = 0; budget.EvictedMetricPoints < dimensionCount; batch++)
+        {
+            Assert.True(batch < 1_000, "Not all metric points were evicted.");
+            await writer.AddTracesAsync(new AddContext(), CreateTraceBatch(batch, traceCount: 5));
+        }
+
+        // A new combination must be accepted: the cached dimensions were reloaded after the empty ones were removed.
+        var addContext = new AddContext();
+        await writer.AddMetricsAsync(addContext, CreateMetrics(s_testTime.AddSeconds(1_000), value: 1_000, attributes: [new("path", "/items/new")]));
+        Assert.Equal(1, addContext.SuccessCount);
+
+        var resource = Assert.Single(context.Repository.GetResources());
+        var instrument = await context.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "meter",
+            InstrumentName = "requests",
+            StartTime = DateTime.MinValue,
+            EndTime = DateTime.MaxValue
+        }, CancellationToken.None);
+        var dimension = Assert.Single(instrument!.Dimensions);
+        Assert.Equal([new KeyValuePair<string, string>("path", "/items/new")], dimension.Attributes);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_OutputWithTrailingSeparator_WritesBesideItAndLeavesOtherDirectoriesAlone()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        await context.Repository.AsWriter().AddTracesAsync(new AddContext(), CreateTraceBatch(batch: 0, traceCount: 1, payload: "small"));
+        var root = context.TemporaryDirectory!.CreateSubdirectory("output");
+        var outputPath = Path.Combine(root.FullName, "recording");
+
+        // A directory with the name of a fixed staging suffix, such as a user's own or another recorder's.
+        var unrelated = Directory.CreateDirectory($"{outputPath}.tmp");
+        await File.WriteAllTextAsync(Path.Combine(unrelated.FullName, "keep.txt"), "keep");
+
+        var runStore = new TestDashboardRunStore(databasePath: Path.Combine(context.TemporaryDirectory.FullName, "pool.db"));
+        await using var dashboardClient = new TestDashboardClient();
+        using var dataSourcePool = TestDashboardDataSource.CreatePool(context.Repository, dashboardClient, runStore);
+        using var lifetime = new TestHostApplicationLifetime();
+        var options = new DashboardOptions
+        {
+            Recording =
+            {
+                Enabled = true,
+                OutputPath = outputPath + Path.DirectorySeparatorChar,
+                ControlApiKey = "key"
+            }
+        };
+        var session = new RecordingSession(Options.Create(options), dataSourcePool, lifetime, TimeProvider.System, NullLogger<RecordingSession>.Instance);
+
+        await session.FinalizeAsync(CancellationToken.None);
+
+        Assert.Equal(outputPath, session.OutputPath);
+        Assert.Equal(
+            [RecordingConstants.LogsFileName, RecordingConstants.MetricsFileName, RecordingConstants.ManifestFileName, RecordingConstants.TracesFileName],
+            Directory.EnumerateFiles(outputPath).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        // The staging directory was moved into place, and the unrelated directory is untouched.
+        Assert.Equal(
+            ["recording", "recording.tmp"],
+            root.EnumerateDirectories().Select(directory => directory.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(unrelated.FullName, "keep.txt")));
+    }
+
+    [Fact]
     public async Task Stop_WhenFull_DropsNewTracesButAcceptsLateSpansForRecordedTraces()
     {
         using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Stop);
@@ -258,6 +337,8 @@ public sealed class TelemetryRecordingTests
                 """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"app"}}]},"scopeSpans":[{"scope":{"name":"s"},"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","name":"first","startTimeUnixNano":"1","endTimeUnixNano":"2"}]}]}]}""",
                 "",
                 "not json",
+                // Valid JSON, but the trace ID isn't hex. Only the conversion to protobuf finds that.
+                """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"app"}}]},"scopeSpans":[{"scope":{"name":"s"},"spans":[{"traceId":"x","spanId":"eee19b7ec3c1b176","name":"invalid","startTimeUnixNano":"1","endTimeUnixNano":"2"}]}]}]}""",
                 """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"app"}}]},"scopeSpans":[{"scope":{"name":"s"},"spans":[{"traceId":"5b8efff798038103d269b633813fc60d","spanId":"eee19b7ec3c1b175","name":"second","startTimeUnixNano":"1","endTimeUnixNano":"2"}]}]}]}"""
             ]);
 
@@ -370,14 +451,14 @@ public sealed class TelemetryRecordingTests
         ];
     }
 
-    private static RepeatedField<ResourceMetrics> CreateMetrics(DateTime? time = null, int? value = null)
+    private static RepeatedField<ResourceMetrics> CreateMetrics(DateTime? time = null, int? value = null, KeyValuePair<string, string>[]? attributes = null)
     {
         return
         [
             new ResourceMetrics
             {
                 Resource = CreateResource(name: "app"),
-                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "meter"), Metrics = { CreateSumMetric("requests", time ?? s_testTime, value: value) } } }
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "meter"), Metrics = { CreateSumMetric("requests", time ?? s_testTime, attributes, value: value) } } }
             }
         ];
     }

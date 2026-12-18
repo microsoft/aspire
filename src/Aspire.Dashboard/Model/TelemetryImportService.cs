@@ -10,6 +10,9 @@ using Aspire.Dashboard.Otlp.Model.Serialization;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Otlp.Serialization;
 using Microsoft.Extensions.Options;
+using OpenTelemetry.Proto.Collector.Logs.V1;
+using OpenTelemetry.Proto.Collector.Metrics.V1;
+using OpenTelemetry.Proto.Collector.Trace.V1;
 
 namespace Aspire.Dashboard.Model;
 
@@ -184,10 +187,27 @@ public sealed class TelemetryImportService
                 continue;
             }
 
-            if (telemetryData is not null)
+            if (telemetryData is null)
             {
-                await ImportTelemetryDataAsync($"{fileName}:{lineNumber}", telemetryData).ConfigureAwait(false);
+                continue;
             }
+
+            // Converting to protobuf validates IDs and encoded values, which deserializing doesn't. For example, this
+            // line deserializes but its trace ID isn't hex, so the conversion throws:
+            //   {"resourceSpans":[{"scopeSpans":[{"spans":[{"traceId":"x","spanId":"0102030405060708"}]}]}]}
+            // Skip such a line like an unparsable one. Storage failures aren't caught here, so they still stop the import.
+            OtlpTelemetryRequests requests;
+            try
+            {
+                requests = ConvertToProtobuf(telemetryData);
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
+            {
+                _logger.LogWarning(ex, "Failed to convert line {LineNumber} of {FileName}.", lineNumber, fileName);
+                continue;
+            }
+
+            await AddTelemetryAsync($"{fileName}:{lineNumber}", requests).ConfigureAwait(false);
         }
     }
 
@@ -228,28 +248,50 @@ public sealed class TelemetryImportService
     /// </summary>
     /// <param name="fileName">The name of the source, for logging.</param>
     /// <param name="telemetryData">The telemetry to import.</param>
-    internal async Task ImportTelemetryDataAsync(string fileName, OtlpTelemetryDataJson telemetryData)
+    internal Task ImportTelemetryDataAsync(string fileName, OtlpTelemetryDataJson telemetryData) =>
+        AddTelemetryAsync(fileName, ConvertToProtobuf(telemetryData));
+
+    /// <summary>
+    /// Converts each signal of <paramref name="telemetryData"/> to its OTLP export request.
+    /// </summary>
+    /// <exception cref="ArgumentException">An ID isn't valid hex of an even length.</exception>
+    /// <exception cref="FormatException">An ID or bytes value isn't validly encoded.</exception>
+    private static OtlpTelemetryRequests ConvertToProtobuf(OtlpTelemetryDataJson telemetryData) => new(
+        telemetryData.ResourceLogs is { Length: > 0 } resourceLogs
+            ? OtlpJsonToProtobufConverter.ToProtobuf(new OtlpExportLogsServiceRequestJson { ResourceLogs = resourceLogs })
+            : null,
+        telemetryData.ResourceSpans is { Length: > 0 } resourceSpans
+            ? OtlpJsonToProtobufConverter.ToProtobuf(new OtlpExportTraceServiceRequestJson { ResourceSpans = resourceSpans })
+            : null,
+        telemetryData.ResourceMetrics is { Length: > 0 } resourceMetrics
+            ? OtlpJsonToProtobufConverter.ToProtobuf(new OtlpExportMetricsServiceRequestJson { ResourceMetrics = resourceMetrics })
+            : null);
+
+    private async Task AddTelemetryAsync(string fileName, OtlpTelemetryRequests requests)
     {
         var imported = false;
 
-        if (telemetryData.ResourceLogs is { Length: > 0 })
+        if (requests.Logs is { } logs)
         {
-            await ImportLogsAsync(telemetryData.ResourceLogs).ConfigureAwait(false);
-            _logger.LogDebug("Imported logs from {FileName}", fileName);
+            var addContext = new AddContext();
+            await _telemetryRepositoryWriter.AddLogsAsync(addContext, logs.ResourceLogs).ConfigureAwait(false);
+            _logger.LogDebug("Imported logs from {FileName}: {SuccessCount} succeeded, {FailureCount} failed", fileName, addContext.SuccessCount, addContext.FailureCount);
             imported = true;
         }
 
-        if (telemetryData.ResourceSpans is { Length: > 0 })
+        if (requests.Traces is { } traces)
         {
-            await ImportTracesAsync(telemetryData.ResourceSpans).ConfigureAwait(false);
-            _logger.LogDebug("Imported traces from {FileName}", fileName);
+            var addContext = new AddContext();
+            await _telemetryRepositoryWriter.AddTracesAsync(addContext, traces.ResourceSpans).ConfigureAwait(false);
+            _logger.LogDebug("Imported traces from {FileName}: {SuccessCount} succeeded, {FailureCount} failed", fileName, addContext.SuccessCount, addContext.FailureCount);
             imported = true;
         }
 
-        if (telemetryData.ResourceMetrics is { Length: > 0 })
+        if (requests.Metrics is { } metrics)
         {
-            await ImportMetricsAsync(telemetryData.ResourceMetrics).ConfigureAwait(false);
-            _logger.LogDebug("Imported metrics from {FileName}", fileName);
+            var addContext = new AddContext();
+            await _telemetryRepositoryWriter.AddMetricsAsync(addContext, metrics.ResourceMetrics).ConfigureAwait(false);
+            _logger.LogDebug("Imported metrics from {FileName}: {SuccessCount} succeeded, {FailureCount} failed", fileName, addContext.SuccessCount, addContext.FailureCount);
             imported = true;
         }
 
@@ -259,36 +301,8 @@ public sealed class TelemetryImportService
         }
     }
 
-    private async Task ImportLogsAsync(OtlpResourceLogsJson[] resourceLogs)
-    {
-        var exportRequest = new OtlpExportLogsServiceRequestJson { ResourceLogs = resourceLogs };
-        var protobufRequest = OtlpJsonToProtobufConverter.ToProtobuf(exportRequest);
-
-        var addContext = new AddContext();
-        await _telemetryRepositoryWriter.AddLogsAsync(addContext, protobufRequest.ResourceLogs).ConfigureAwait(false);
-
-        _logger.LogDebug("Imported logs: {SuccessCount} succeeded, {FailureCount} failed", addContext.SuccessCount, addContext.FailureCount);
-    }
-
-    private async Task ImportTracesAsync(OtlpResourceSpansJson[] resourceSpans)
-    {
-        var exportRequest = new OtlpExportTraceServiceRequestJson { ResourceSpans = resourceSpans };
-        var protobufRequest = OtlpJsonToProtobufConverter.ToProtobuf(exportRequest);
-
-        var addContext = new AddContext();
-        await _telemetryRepositoryWriter.AddTracesAsync(addContext, protobufRequest.ResourceSpans).ConfigureAwait(false);
-
-        _logger.LogDebug("Imported traces: {SuccessCount} succeeded, {FailureCount} failed", addContext.SuccessCount, addContext.FailureCount);
-    }
-
-    private async Task ImportMetricsAsync(OtlpResourceMetricsJson[] resourceMetrics)
-    {
-        var exportRequest = new OtlpExportMetricsServiceRequestJson { ResourceMetrics = resourceMetrics };
-        var protobufRequest = OtlpJsonToProtobufConverter.ToProtobuf(exportRequest);
-
-        var addContext = new AddContext();
-        await _telemetryRepositoryWriter.AddMetricsAsync(addContext, protobufRequest.ResourceMetrics).ConfigureAwait(false);
-
-        _logger.LogDebug("Imported metrics: {SuccessCount} succeeded, {FailureCount} failed", addContext.SuccessCount, addContext.FailureCount);
-    }
+    private sealed record OtlpTelemetryRequests(
+        ExportLogsServiceRequest? Logs,
+        ExportTraceServiceRequest? Traces,
+        ExportMetricsServiceRequest? Metrics);
 }

@@ -42,7 +42,7 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         var outputPath = parseResult.GetValue(s_outputOption) is { } output
-            ? Path.GetFullPath(output, ExecutionContext.WorkingDirectory.FullName)
+            ? TelemetryRecordHelpers.NormalizeOutputPath(output, ExecutionContext.WorkingDirectory.FullName)
             : null;
         var all = parseResult.GetValue(s_allOption);
 
@@ -65,6 +65,7 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
         {
             // Windows and macOS file systems are case-insensitive by default.
             var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            // The recorder stores its output path without a trailing separator, and outputPath was normalized the same way.
             running = running.Where(r => string.Equals(r.State.OutputPath, outputPath, comparison)).ToList();
         }
 

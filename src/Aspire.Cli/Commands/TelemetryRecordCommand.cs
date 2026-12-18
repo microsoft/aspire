@@ -96,7 +96,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
 
     // `aspire otel record [options] -- <command> [args...]`. Tokens after `--` are never parsed as options, so the
     // command's own options (for example `dotnet test --filter x`) pass through unchanged.
-    private static readonly Argument<string[]> s_commandArgument = new("command")
+    private static readonly ForwardedCommandArgument s_commandArgument = new("command")
     {
         Description = TelemetryCommandStrings.RecordCommandArgumentDescription,
         Arity = ArgumentArity.ZeroOrMore
@@ -167,7 +167,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
             recordedCommand = RecordedCommand.Create(executablePath, command);
         }
 
-        var outputPath = Path.GetFullPath(
+        var outputPath = TelemetryRecordHelpers.NormalizeOutputPath(
             parseResult.GetValue(s_outputOption) ?? string.Create(CultureInfo.InvariantCulture, $"aspire-recording-{_timeProvider.GetLocalNow():yyyyMMdd-HHmmss}"),
             ExecutionContext.WorkingDirectory.FullName);
 
@@ -240,7 +240,8 @@ internal sealed class TelemetryRecordCommand : BaseCommand
             // On Windows, keep the recorder out of this console so Ctrl+C reaches only the CLI. The CLI then stops the
             // recorder through its control endpoint and waits for it to write the output.
             IsolateConsole = true,
-            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment
+            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment,
+            SensitiveEnvironmentVariables = TelemetryRecordHelpers.SensitiveRecorderEnvironmentVariables
         };
 
         IProcessExecution process;
@@ -340,7 +341,8 @@ internal sealed class TelemetryRecordCommand : BaseCommand
             IsolateConsole = true,
             // A detached recorder must outlive this CLI, so this also drops any inherited parent identity that would make
             // the dashboard's parent-liveness watchdog stop it when that process exits.
-            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment
+            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment,
+            SensitiveEnvironmentVariables = TelemetryRecordHelpers.SensitiveRecorderEnvironmentVariables
         };
 
         IProcessExecution process;
@@ -408,15 +410,15 @@ internal sealed class TelemetryRecordCommand : BaseCommand
     /// <returns>The command's exit code.</returns>
     private async Task<int> RunRecordedCommandAsync(RecordedCommand command, RecordingState state, CancellationToken cancellationToken)
     {
-        var startInfo = new ProcessStartInfo(command.ExecutablePath)
+        var startInfo = new ProcessStartInfo
         {
             UseShellExecute = false,
             WorkingDirectory = ExecutionContext.WorkingDirectory.FullName
         };
-        foreach (var argument in command.Arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
+
+        // On Windows, PATH lookup can resolve a command such as `npm` to a `npm.cmd` shim, which CreateProcess can't
+        // start directly. The helper runs .cmd and .bat files through cmd.exe with their arguments safely quoted.
+        ProcessStartInfoHelper.SetCommand(startInfo, command.ExecutablePath, command.Arguments, OperatingSystem.IsWindows());
 
         TelemetryRecordHelpers.ApplyOtlpEnvironment(startInfo.Environment, state);
 

@@ -39,7 +39,9 @@ internal sealed class RecordingSession
         _logger = logger;
         _controlApiKeyBytes = Encoding.UTF8.GetBytes(Options.ControlApiKey ?? string.Empty);
         StartedAt = timeProvider.GetUtcNow();
-        OutputPath = Path.GetFullPath(Options.OutputPath!);
+        // GetFullPath keeps a trailing separator. Trim it so the staging directory, derived by appending a suffix, is a
+        // sibling of the output (`recording.<suffix>.tmp`) rather than a child of it (`recording/.<suffix>.tmp`).
+        OutputPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Options.OutputPath!));
     }
 
     public RecordingOptions Options { get; }
@@ -100,15 +102,22 @@ internal sealed class RecordingSession
         }
 
         // Write into a sibling directory and rename it into place once it's complete, so an interrupted write never
-        // leaves a partial recording at the path the user asked for. A rename within one parent directory is atomic.
-        var temporaryPath = $"{OutputPath}.tmp";
+        // leaves a partial recording at the path the user asked for. A rename within one parent directory is atomic, so
+        // the staging directory must be next to the output rather than in the system temp directory. Its name is
+        // random so it never collides with (and never deletes) a user's directory or another recorder's staging output.
+        var temporaryPath = $"{OutputPath}.{Path.GetRandomFileName()}.tmp";
+        var createdTemporaryDirectory = false;
         try
         {
-            DeleteDirectoryIfExists(temporaryPath);
+            if (Directory.Exists(temporaryPath))
+            {
+                throw new IOException($"The staging directory '{temporaryPath}' already exists.");
+            }
 
             // Recordings can hold sensitive telemetry (headers, connection details, log messages), so keep them
             // owner-only like the dashboard's own data directory. Users who share a recording can widen access.
             DirectoryHelper.CreateWithOwnerOnlyPermissions(temporaryPath);
+            createdTemporaryDirectory = true;
             await RecordingJsonLinesWriter.WriteAsync(lease.TelemetryRepository, temporaryPath, CreateManifest(budget), cancellationToken).ConfigureAwait(false);
 
             // The CLI refuses a non-empty output directory before recording starts, and users may create an empty one
@@ -134,7 +143,10 @@ internal sealed class RecordingSession
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to write the recording to {OutputPath}.", OutputPath);
-            DeleteDirectoryIfExists(temporaryPath);
+            if (createdTemporaryDirectory)
+            {
+                DeleteDirectoryIfExists(temporaryPath);
+            }
 
             var state = CreateState(RecordingConstants.StatusFailed);
             state.Error = ex.Message;
