@@ -681,9 +681,19 @@ public static class AzureWebPubSubExtensions
 
         if (endpointProperty is not null)
         {
+            var endpoint = endpointProperty.Endpoint;
+            // Compute environments can predict a host before deployment, but the deployed URL may
+            // use a different host (for example, a deployment slot or Azure Front Door).
+            if (endpoint.Resource is IComputeResource &&
+                endpointProperty.Property is EndpointProperty.Host or EndpointProperty.HostAndPort or EndpointProperty.IPV4Host)
+            {
+                throw new InvalidOperationException(
+                    $"The Web PubSub event handler cannot use property '{endpointProperty.Property}' of endpoint '{endpoint.EndpointName}' on resource '{endpoint.Resource.Name}' when publishing. " +
+                    "Use the full endpoint URL, for example $\"{endpoint}/events\", or supply an explicit callback URL.");
+            }
+
             if (endpointProperty.Property == EndpointProperty.Url)
             {
-                var endpoint = endpointProperty.Endpoint;
                 var annotation = endpoint.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
                     .FirstOrDefault(a => string.Equals(a.EndpointName, endpoint.EndpointName, StringComparison.OrdinalIgnoreCase));
                 if (annotation?.Url is { } url)
@@ -693,7 +703,7 @@ public static class AzureWebPubSubExtensions
             }
 
             // Resources without a compute environment keep their original reference.
-            if (!ComputeEnvironmentEndpointResolver.TryGetEffectiveComputeEnvironment(endpointProperty.Endpoint.Resource, out var computeEnvironment))
+            if (!ComputeEnvironmentEndpointResolver.TryGetEffectiveComputeEnvironment(endpoint.Resource, out var computeEnvironment))
             {
                 return valueProvider;
             }
