@@ -165,6 +165,10 @@
   <data name="GridValueCopied" xml:space="preserve">
     <value>Copied!</value>
   </data>
+  <data name="GridValueCopyFailed" xml:space="preserve">
+    <value>Could not copy to clipboard.</value>
+    <comment>Tooltip and status text shown on a copy button when the browser denies or fails the clipboard write.</comment>
+  </data>
   <data name="PlotlyChartCount" xml:space="preserve">
     <value>Count</value>
     <comment>Count is the name of a plot y-axis label</comment>

@@ -290,7 +290,7 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
                 copyStatus.textContent = button.getAttribute('data-copyfailed') ?? '';
             }
             if (tooltipDiv) {
-                // The localized text comes from the button. There's no English fallback.
+                // FluentUIExtensions.GetClipboardCopyAdditionalAttributes always sets the localized text.
                 tooltipDiv.innerText = button.getAttribute('data-copyfailed') ?? '';
             } else {
                 console.warn("Dashboard clipboard copy failed.", error);

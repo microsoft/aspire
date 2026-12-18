@@ -220,47 +220,20 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Fact]
-    [UseCulture("ar-SA")]
-    public async Task Render_NonGregorianDefaultCalendar_InitializeChartUsesGregorianMonthNames()
+    public void GetGregorianFormatInfo_NonGregorianCalendar_UsesGregorianMonthNames()
     {
-        FluentUISetupHelpers.AddCommonDashboardServices(this);
-        MetricsSetupHelpers.SetupPlotlyChart(this);
-
-        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
-        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
-        var instrumentSummary = new OtlpInstrumentSummary
-        {
-            Name = "Name",
-            Unit = "Unit",
-            Description = "Description",
-            Parent = new OtlpScope("Parent-Name", string.Empty, []),
-            Type = OtlpInstrumentType.Sum,
-            AggregationTemporality = OtlpAggregationTemporality.Cumulative,
-            IsMonotonic = false,
-            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
-        };
-
-        var model = new InstrumentViewModel();
-        var dimension = new DimensionScope(capacity: 100, []);
-        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
-        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
-
-        Render<PlotlyChart>(builder =>
-        {
-            builder.Add(p => p.InstrumentViewModel, model);
-            builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
-            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
-        });
-
-        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
-        var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
-        // ar-SA defaults to the Umm al-Qura calendar, but Plotly labels Gregorian JavaScript dates.
-        var culture = CultureInfo.GetCultureInfo("ar-SA");
+        // Plotly labels Gregorian JavaScript dates. Set the calendar explicitly because the default
+        // calendar for a culture like ar-SA differs between ICU versions.
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo("ar-SA").Clone();
+        culture.DateTimeFormat.Calendar = culture.OptionalCalendars.First(c => c is HijriCalendar or UmAlQuraCalendar);
         var gregorianFormat = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
         gregorianFormat.Calendar = culture.OptionalCalendars.OfType<GregorianCalendar>().First();
-        Assert.Equal(12, locale.Months.Count);
-        Assert.NotEqual(culture.DateTimeFormat.MonthNames[0], locale.Months[0]);
-        Assert.Equal(new DateTime(2026, 1, 15).ToString("MMMM", gregorianFormat), locale.Months[0]);
+
+        var formatInfo = PlotlyChart.GetGregorianFormatInfo(culture);
+
+        Assert.IsType<GregorianCalendar>(formatInfo.Calendar);
+        Assert.Equal(gregorianFormat.MonthNames, formatInfo.MonthNames);
+        Assert.NotEqual(culture.DateTimeFormat.MonthNames[0], formatInfo.MonthNames[0]);
     }
 
     [Theory]

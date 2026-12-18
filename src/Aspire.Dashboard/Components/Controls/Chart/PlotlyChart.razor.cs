@@ -224,7 +224,7 @@ public partial class PlotlyChart : ChartBase
     // Gregorian calendar when it has one.
     internal static DateTimeFormatInfo GetGregorianFormatInfo(CultureInfo culture)
     {
-        if (culture.Calendar is GregorianCalendar)
+        if (culture.DateTimeFormat.Calendar is GregorianCalendar)
         {
             return culture.DateTimeFormat;
         }

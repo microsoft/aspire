@@ -49,6 +49,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
         Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap"));
         Assert.Equal(formattedText.ReplaceLineEndings("\n"), cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
+        Assert.Equal(Aspire.Dashboard.Resources.ControlsStrings.GridValueCopyFailed, cut.Find("[data-copybutton='true']").GetAttribute("data-copyfailed"));
 
         cut.FindComponent<TextVisualizerDialog>().Render(parameters => parameters.Add(p => p.Content, content));
         Assert.True(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
