@@ -1,0 +1,36 @@
+<Project>
+
+  <!--
+    Packed as buildTransitive/Aspire.Hosting.Dotnet.targets when the package includes the .NET watch payloads
+    (IncludeDotnetWatchPayloads, see Aspire.Hosting.Dotnet.Watch.Payload.targets). It records on the AppHost where the
+    package's .NET watchers (tools/dotnet-watch/<SDK major>/) and watch host (tools/dotnet-watch-host/) are, the way
+    Aspire.Hosting.AppHost records DCP's location, so the AppHost runs those files and acquires nothing at run time.
+    In-repo AppHosts import this file from source, with both directories preset to the repository layout of their build
+    configuration (Directory.Build.props).
+  -->
+
+  <PropertyGroup>
+    <AspireDotnetWatchToolsDir Condition="'$(AspireDotnetWatchToolsDir)' == ''">$(MSBuildThisFileDirectory)../tools/dotnet-watch/</AspireDotnetWatchToolsDir>
+    <AspireDotnetWatchHostDir Condition="'$(AspireDotnetWatchHostDir)' == ''">$(MSBuildThisFileDirectory)../tools/dotnet-watch-host/</AspireDotnetWatchHostDir>
+    <!-- Full paths with a trailing separator, so file names and wildcards appended to them cannot match sibling folders
+         such as dotnet-watch-host/ next to dotnet-watch. Relative values resolve against the project directory. -->
+    <AspireDotnetWatchToolsDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AspireDotnetWatchToolsDir)'))</AspireDotnetWatchToolsDir>
+    <AspireDotnetWatchHostDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AspireDotnetWatchHostDir)'))</AspireDotnetWatchHostDir>
+  </PropertyGroup>
+
+  <!-- Plain evaluation-time values, so design-time and real builds stamp the same metadata. Normalized again because a
+       global property (-p:AspireDotnetWatchToolsDir=...) is not changed by the property group above. -->
+  <Target Name="_AspireSetDotnetWatchDiscoveryAttributes" BeforeTargets="GetAssemblyAttributes" Condition="'$(IsAspireHost)' == 'true'">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>aspiredotnetwatchtoolsdir</_Parameter1>
+        <_Parameter2>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AspireDotnetWatchToolsDir)'))</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>aspiredotnetwatchhostdir</_Parameter1>
+        <_Parameter2>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AspireDotnetWatchHostDir)'))</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -47,6 +47,7 @@ groups:
   # regular-PR requiresNugets test buckets plus jobs whose `needs:` include build_packages.
   BUILD_PACKAGE_CONSUMERS:
     - test:Aspire.Cli.EndToEnd.Tests
+    - test:Aspire.Hosting.Dotnet.EndToEnd.Tests
     - test:Aspire.Templates.Tests
     - job:polyglot
     - job:cli-starter-validation
@@ -60,6 +61,7 @@ groups:
   # archive producer.
   CLI_ARCHIVE_CONSUMERS:
     - test:Aspire.Cli.EndToEnd.Tests
+    - test:Aspire.Hosting.Dotnet.EndToEnd.Tests
     - test:Aspire.Templates.Tests
     - job:polyglot
     - job:cli-starter-validation
@@ -214,7 +216,7 @@ path_rules:
   - paths:
       - tests/Shared/EmptyProject.proj
       - tests/Shared/nuget-with-package-source-mapping.config
-    targets: [test:Aspire.Templates.Tests, test:Aspire.Cli.EndToEnd.Tests, test:Aspire.EndToEnd.Tests]
+    targets: [test:Aspire.Templates.Tests, test:Aspire.Cli.EndToEnd.Tests, test:Aspire.EndToEnd.Tests, test:Aspire.Hosting.Dotnet.EndToEnd.Tests]
     reason: isolated build and restore configuration copied into NuGet-dependent test archives
 
   # Local composite actions used by regular PR CI. Route each action to the work it can affect; when
@@ -403,9 +405,14 @@ path_rules:
   # --- outerloop / e2e test targets: loose paths (production projects in affected_project_rules) --------
   - paths:
       - tests/Shared/TemplatesTesting/data/**
-      - tests/Shared/InstallSdk.targets # invoked dynamically through MSBuild, not imported
     targets: [test:Aspire.Templates.Tests, test:Aspire.EndToEnd.Tests]
-    reason: template fixture data (including deleted inputs) and runtime test SDK installation
+    reason: template fixture data, including deleted inputs
+  - paths:
+      - tests/Shared/Aspire.Templates.Testing.targets # SDK versions and folders; imported only by template test projects
+      - tests/Shared/InstallSdk.props
+      - tests/Shared/InstallSdk.targets # invoked dynamically through MSBuild, not imported
+    targets: [test:Aspire.Templates.Tests, test:Aspire.EndToEnd.Tests, test:Aspire.Hosting.Dotnet.EndToEnd.Tests, test:Aspire.Hosting.Dotnet.Tests]
+    reason: provisions the test SDKs that these tests run against (tests/workloads.proj on CI)
   - paths:
       - tests/Shared/TestCertificates/*.pfx
     targets: [test:Aspire.Dashboard.Tests, test:Aspire.Dashboard.Playwright.Tests]
@@ -559,8 +566,13 @@ path_rules:
     reason: generates the C# application used by the Nix runtime smoke
   - paths:
       - src/Aspire.Hosting.Dotnet/**
-    targets: [test:Aspire.Cli.EndToEnd.Tests, test:Aspire.Templates.Tests, job:cli-starter-validation]
-    reason: runtime-only Dotnet dependency in generated C# AppHosts, including when project-graph analysis is unavailable
+    targets: [test:Aspire.Cli.EndToEnd.Tests, test:Aspire.Hosting.Dotnet.EndToEnd.Tests, test:Aspire.Templates.Tests, job:cli-starter-validation]
+    reason: runtime-only Dotnet dependency in the C# AppHosts that tests create, including when project-graph analysis is unavailable
+  - paths:
+      - src/Aspire.Hosting.Dotnet/build/Aspire.Hosting.Dotnet.targets
+      - src/Aspire.Hosting.Dotnet/build/Aspire.Hosting.Dotnet.Watch.Payload.targets
+    targets: [test:Aspire.Hosting.Sdk.Tests]
+    reason: temporary test projects import these .NET watch targets from source
   - paths:
       - playground/**
     targets: [test:Aspire.Playground.Tests]
@@ -829,6 +841,9 @@ affected_project_rules:
   - projects: [Aspire.Hosting, Aspire.Hosting.AppHost, Aspire.Hosting.Dotnet, Aspire.Hosting.PostgreSQL, Aspire.Hosting.Redis]
     targets: [test:Aspire.EndToEnd.Tests]
     reason: OUTERLOOP-ONLY today; builds testproject apphost against built nugets
+  - projects: [Aspire.Hosting, Aspire.Hosting.AppHost, Aspire.Hosting.Dotnet]
+    targets: [test:Aspire.Hosting.Dotnet.EndToEnd.Tests]
+    reason: its AppHosts restore these packages from the built nugets
   - projects:
       - Aspire.AppHost.Sdk
       - Aspire.Azure.Storage.Blobs

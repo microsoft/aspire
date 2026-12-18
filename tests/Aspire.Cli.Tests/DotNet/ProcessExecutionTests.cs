@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Tests.TestServices;
@@ -244,49 +243,11 @@ public sealed class ProcessExecutionTests(ITestOutputHelper outputHelper)
         Assert.True(await execution.StartAsync(CancellationToken.None));
         await started.Task.DefaultTimeout();
 
-        var signal = await SendCtrlCThroughAttachedConsoleAsync(execution.ProcessId);
-        Assert.True(signal.ExitStatus.ExitCode == 0, $"Signaler exited with {signal.ExitStatus.ExitCode}: {signal.StandardError}");
+        var signal = await WindowsConsoleSignal.SendCtrlCThroughAttachedConsoleAsync(execution.ProcessId);
+        Assert.True(signal.ExitCode == 0, $"Signaler exited with {signal.ExitCode}: {signal.StandardError}");
 
         // STATUS_CONTROL_C_EXIT: ping handled CTRL+C and exited, rather than being killed.
         Assert.Equal(unchecked((int)0xC000013A), await execution.WaitForExitAsync(CancellationToken.None).DefaultTimeout());
-    }
-
-    /// <summary>
-    /// Performs the same console-signal sequence as DCP's <c>stop-process-tree</c> on Windows,
-    /// from a separate process so the test host's console attachment is never changed:
-    /// attach to the target's console, ignore CTRL+C in the signaler, and send CTRL_C_EVENT to
-    /// every process attached to that console. AttachConsole fails if the target has no console.
-    /// </summary>
-    [SupportedOSPlatform("windows")]
-    private static async Task<ProcessTextOutput> SendCtrlCThroughAttachedConsoleAsync(int processId)
-    {
-        var script = $$"""
-            $ErrorActionPreference = 'Stop'
-            Add-Type -Namespace AspireTests -Name ConsoleSignal -MemberDefinition @'
-            [DllImport("kernel32.dll", SetLastError = true)] public static extern bool FreeConsole();
-            [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AttachConsole(uint processId);
-            [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
-            [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GenerateConsoleCtrlEvent(uint ctrlEvent, uint processGroupId);
-            '@
-            [void][AspireTests.ConsoleSignal]::FreeConsole()
-            if (-not [AspireTests.ConsoleSignal]::AttachConsole({{processId}})) { [Console]::Error.WriteLine("AttachConsole failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error()); exit 2 }
-            if (-not [AspireTests.ConsoleSignal]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)) { [Console]::Error.WriteLine("SetConsoleCtrlHandler failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error()); exit 3 }
-            if (-not [AspireTests.ConsoleSignal]::GenerateConsoleCtrlEvent(0, 0)) { [Console]::Error.WriteLine("GenerateConsoleCtrlEvent failed: " + [Runtime.InteropServices.Marshal]::GetLastWin32Error()); exit 4 }
-            exit 0
-            """;
-
-        // -EncodedCommand avoids Windows PowerShell's command-line quote handling for the script.
-        var startInfo = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))])
-        {
-            // DCP is launched the same way: its own hidden console, so it can FreeConsole/AttachConsole
-            // without touching the console the test host is attached to.
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        return await Process.RunAndCaptureTextAsync(startInfo, timeout.Token);
     }
 
     private static async Task<FileInfo> CreateLongRunningScriptAsync(DirectoryInfo workspaceRoot)

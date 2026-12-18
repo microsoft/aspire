@@ -97,6 +97,7 @@ public static class MsTestHostingExtensions
         launchArgs.Add("--");
 
         var resource = builder.AddResource(new MsTestResource(name, Path.GetDirectoryName(projectPath)!))
+            .WithAnnotation(new MsTestProjectAnnotation(projectPath, options?.Configuration, options?.TargetFramework))
             .WithIconName("Beaker")
             .WithRequiredCommand("dotnet", "https://dotnet.microsoft.com/download")
             .WithOtlpExporterIfEndpointAvailable(OtlpProtocol.HttpProtobuf)
