@@ -245,9 +245,17 @@ internal sealed class AddCommand : BaseCommand
 
             InteractionService.DisplayNuGetSearchFailureWarnings(failedSources);
 
+            var discoverySearchIncomplete = searchLimitReached || failedSources.Count > 0;
             if (packagesWithChannels.Count == 0)
             {
-                throw new EmptyChoicesException(AddCommandStrings.NoIntegrationPackagesFound);
+                // An empty catalog is an expected outcome. Only report a search failure when
+                // a failed source or the result limit could have hidden integrations.
+                if (discoverySearchIncomplete)
+                {
+                    throw new EmptyChoicesException(AddCommandStrings.IntegrationSearchIncomplete);
+                }
+
+                return AddCommandFailure(CliExitCodes.FailedToAddPackage, AddCommandStrings.NoIntegrationPackagesFound);
             }
 
             var packagesWithShortName = packagesWithChannels
@@ -305,7 +313,7 @@ internal sealed class AddCommand : BaseCommand
                 // A missing match is only the user's input when every source was searched completely.
                 // Otherwise the integration may exist in a failed source or past the result limit, so
                 // the outcome stays a reported search failure.
-                if (searchLimitReached || failedSources.Count > 0)
+                if (discoverySearchIncomplete)
                 {
                     throw new EmptyChoicesException(string.Format(CultureInfo.CurrentCulture, AddCommandStrings.ExactPackageMatchSearchIncomplete, integrationName));
                 }
@@ -334,7 +342,6 @@ internal sealed class AddCommand : BaseCommand
             // the fallback only found one candidate; otherwise `aspire add kube` can silently add
             // the lone fuzzy match without asking the interactive user to confirm it.
             var promptForSingleFuzzyPackage = packageMatchKind == ProfilingTelemetry.Values.AddPackageMatchKindFuzzy;
-            var discoverySearchIncomplete = searchLimitReached || failedSources.Count > 0;
 
             // If we didn't match any, show a complete list. If we matched one, and it's
             // an exact match, then we still prompt, but it will only prompt for

@@ -491,5 +491,68 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("UnexpectedContentType", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json..
+        /// </summary>
+        internal static string TracesViewOptionDescription {
+            get {
+                return ResourceManager.GetString("TracesViewOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resources.
+        /// </summary>
+        internal static string TraceSummaryResourcesLabel {
+            get {
+                return ResourceManager.GetString("TraceSummaryResourcesLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Root.
+        /// </summary>
+        internal static string TraceSummaryRootSpanLabel {
+            get {
+                return ResourceManager.GetString("TraceSummaryRootSpanLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slowest.
+        /// </summary>
+        internal static string TraceSummarySlowestSpanLabel {
+            get {
+                return ResourceManager.GetString("TraceSummarySlowestSpanLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed.
+        /// </summary>
+        internal static string TraceSummaryFirstErrorSpanLabel {
+            get {
+                return ResourceManager.GetString("TraceSummaryFirstErrorSpanLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} spans.
+        /// </summary>
+        internal static string TraceSummarySpanCount {
+            get {
+                return ResourceManager.GetString("TraceSummarySpanCount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} span.
+        /// </summary>
+        internal static string TraceSummarySpanCountOne {
+            get {
+                return ResourceManager.GetString("TraceSummarySpanCountOne", resourceCulture);
+            }
+        }
     }
 }

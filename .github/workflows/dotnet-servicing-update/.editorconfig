@@ -1,0 +1,3 @@
+[*.cs]
+# These command-line apps have no synchronization context, so ConfigureAwait has no effect.
+dotnet_diagnostic.CA2007.severity = none

@@ -5,13 +5,13 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Configuration;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Scaffolding;
@@ -58,7 +58,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
     private readonly CliExecutionContext _executionContext;
     private readonly ProfilingTelemetry _profilingTelemetry;
     private readonly IFeatures _features;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
 
     public ScaffoldingService(
         IAppHostServerProjectFactory appHostServerProjectFactory,
@@ -70,7 +70,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         CliExecutionContext executionContext,
         ProfilingTelemetry profilingTelemetry,
         IFeatures features,
-        IProcessExecutionFactory processExecutionFactory)
+        IChildProcessFactory childProcessFactory)
     {
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _serverSessionFactory = serverSessionFactory;
@@ -81,7 +81,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         _executionContext = executionContext;
         _profilingTelemetry = profilingTelemetry;
         _features = features;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
     }
 
     /// <inheritdoc />
@@ -384,8 +384,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         if (preservedScriptNames.Count > 0)
         {
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"Preserved existing package.json script(s) {string.Join(", ", preservedScriptNames)}. Run the AppHost directly from {relativeAppHostDirectory} or remove the existing script(s) and rerun 'aspire init' to regenerate the root delegates.");
         }
 
@@ -500,7 +499,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
             runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain, directory);
         }
 
-        var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _processExecutionFactory);
+        var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _childProcessFactory);
 
         var (initResult, initOutput) = await runtime.InitializeAsync(directory, statusDisplay: null, cancellationToken);
         if (initResult != 0)
@@ -521,7 +520,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
             directory,
             new Dictionary<string, string>(),
             statusDisplay: null,
-            cancellationToken);
+            cancellationToken,
+            updateDependencies: true);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();
@@ -532,8 +532,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
                     _interactionService.DisplayLines(lines);
                 }
 
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     MissingJavaScriptToolWarning.GetMessage(directory, language, _environment));
                 return 0;
             }

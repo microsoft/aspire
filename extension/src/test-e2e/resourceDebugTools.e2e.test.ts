@@ -262,9 +262,8 @@ suite('Aspire resource debug language model tool E2E', function () {
     });
 
     test('attaches packaged .NET and Go debuggers, hits breakpoints, detaches, and tears down', async function () {
-        const isWindows = process.platform === 'win32';
         const csharpInitializationControlTimeoutMs = 210000;
-        this.timeout(900000 + (isWindows ? csharpInitializationControlTimeoutMs : 0));
+        this.timeout(900000 + csharpInitializationControlTimeoutMs);
         if (!resourceDebugPrerequisitesInstalled) {
             this.skip();
         }
@@ -275,13 +274,14 @@ suite('Aspire resource debug language model tool E2E', function () {
         await openAspireView();
         const appHostPath = discovered.state.workspaceAppHostPath ?? getPrimaryAppHostProjectPath();
 
-        if (isWindows) {
-            // The initial C# design-time build can contend with the real AppHost build
-            // for generated AssemblyInfo files on Windows.
-            await executeE2eControlCommand(
-                { name: 'waitForCSharpProjectInitialization', timeoutMs: 180000 },
-                { timeoutMs: csharpInitializationControlTimeoutMs });
-        }
+        // The C# extension's initial design-time build writes the same generated obj/ files
+        // (such as AssemblyInfo.cs) as the real AppHost build that `aspire start` runs. On Windows
+        // the overlap fails with MSB3713 (file locked); on Linux it can leave a torn AssemblyInfo.cs
+        // that fails to compile. Either way `aspire start` exits with code 2 before any debugger
+        // attaches, so let the initial project load finish first.
+        await executeE2eControlCommand(
+            { name: 'waitForCSharpProjectInitialization', timeoutMs: 180000 },
+            { timeoutMs: csharpInitializationControlTimeoutMs });
 
         const start = (await executeE2eControlCommand({
             name: 'runAspireCli',

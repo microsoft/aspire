@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="new">Add: {0}</target>
+        <target state="translated">新增: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -26,6 +26,16 @@
         <source>Analyzing project...</source>
         <target state="translated">正在分析專案...</target>
         <note />
+      </trans-unit>
+      <trans-unit id="AppHostSdkNotFoundFormat">
+        <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
+        <target state="translated">在通道 '{0}' 中找不到適用的 Aspire.AppHost.Sdk 版本。請檢查選取的通道，以及此 AppHost 的 NuGet 來源和套件來源對應。</target>
+        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+      </trans-unit>
+      <trans-unit id="AppHostSdkSearchIncompleteFormat">
+        <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
+        <target state="translated">搜尋通道 '{0}' 中的 Aspire.AppHost.Sdk 時未完成。請檢查 AppHost 的 NuGet 來源和認證，然後重試 'aspire update'。</target>
+        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
@@ -72,14 +82,24 @@
         <target state="translated">正在檢查更新...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CliDownloadInterruptedFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
+        <target state="translated">下載 Aspire CLI 檔案 '{0}' (來源為 {1} 通道) 時，在完成前中斷。未變更已安裝的 CLI。請檢查您的網路連線，然後重試 '{2}'。</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
+      </trans-unit>
+      <trans-unit id="CliDownloadTimedOutFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
+        <target state="translated">下載 Aspire CLI 檔案 '{0}' (來源為 {1} 通道) 時，在 {2} 秒後逾時。未變更已安裝的 CLI。請檢查您的網路連線，然後重試 '{3}'。</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
+      </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
-        <target state="new">Command '{0}' failed with exit code {1}:</target>
+        <target state="translated">命令 '{0}' 失敗，結束代碼 {1}:</target>
         <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeFormat">
         <source>Command '{0}' failed with exit code {1}.</source>
-        <target state="new">Command '{0}' failed with exit code {1}.</target>
+        <target state="translated">命令 '{0}' 失敗，結束代碼 {1}。</target>
         <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
@@ -221,17 +241,17 @@
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
+        <target state="translated">注意: 由於 MSBuild 無法評估 AppHost 專案，因此使用後援剖析產生更新計畫。相依性分析的正確性可能因此降低。</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="new">   Mapping: {0} (add)</target>
+        <target state="translated">   對應: {0} (新增)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="new">   Mapping: {0} (remove)</target>
+        <target state="translated">   對應: {0} (移除)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -278,6 +298,11 @@
         <source>No package found with ID '{0}' in channel '{1}'.</source>
         <target state="translated">在通道 '{1}' 中找不到識別碼為 '{0}' 的套件。</target>
         <note />
+      </trans-unit>
+      <trans-unit id="NoRepositoryToolPackageFormat">
+        <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
+        <target state="translated">找不到工具資訊清單 '{0}' 在 '{1}' 通道中適用的 Aspire.Cli 版本。請確認該通道的套件來源可連線，且其中包含 Aspire.Cli。未變更資訊清單。</target>
+        <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
         <source>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</source>
@@ -376,7 +401,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="new">Remove: {0}</target>
+        <target state="translated">移除: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -384,10 +409,10 @@
         <target state="translated">已移除過時的 Aspire.Hosting.AppHost 套件參考</target>
         <note />
       </trans-unit>
-      <trans-unit id="RepositoryToolUpdateFormat">
-        <source>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</source>
-        <target state="translated">{0}: [bold yellow]{1}[/] [bold green]{2}[/] 至 [bold green]{3}[/]</target>
-        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</note>
+      <trans-unit id="RepositoryToolVersionChangeFormat">
+        <source>{0}: {1} {2} to {3}</source>
+        <target state="translated">{0}：{1} {2} 至 {3}</target>
+        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
         <source>Repository Aspire CLI references are up to date.</source>
@@ -399,15 +424,15 @@
         <target state="translated">存放庫 Aspire CLI 參考已更新。未取代執行中 CLI。</target>
         <note />
       </trans-unit>
-      <trans-unit id="RestoreRepositoryDotNetTool">
-        <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="translated">在存放庫中執行 'dotnet tool restore'，以使用更新的 .NET 工具。確保其 NuGet 設定包含所選通道的摘要。</target>
-        <note />
+      <trans-unit id="RestoreRepositoryDotNetToolFormat">
+        <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
+        <target state="translated">在存放庫中執行 '{0}'，以使用更新的 .NET 工具。確保其 NuGet 設定包含所選通道的摘要。</target>
+        <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
-      <trans-unit id="RestoreRepositoryNpmTool">
-        <source>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="translated">鎖定檔案未變更。執行套件管理員的安裝命令 (例如 'npm install') 以重新整理鎖定檔案，並使用已更新的 npm 工具。</target>
-        <note />
+      <trans-unit id="RestoreRepositoryNpmToolFormat">
+        <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
+        <target state="translated">鎖定檔案未變更。執行套件管理員的安裝命令 (例如 '{0}')，以重新整理鎖定檔案並使用更新的 npm 工具。</target>
+        <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
         <source>Restoring packages...</source>
@@ -416,7 +441,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="new">Keep: {0}</target>
+        <target state="translated">保留: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">

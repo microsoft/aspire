@@ -353,21 +353,29 @@ internal static class AgentInstructionsFile
         }
 
         // {1} is only used by the formats that name a second path or marker.
-        var (emoji, format, detail) = change switch
+        var (isWarning, format, detail) = change switch
         {
-            AgentInstructionsFileChange.Created => (KnownEmojis.PageFacingUp, SharedCommandStrings.AgentInstructionsFileCreated, null),
-            AgentInstructionsFileChange.Appended => (KnownEmojis.PageFacingUp, SharedCommandStrings.AgentInstructionsFileAppended, null),
-            AgentInstructionsFileChange.Updated => (KnownEmojis.PageFacingUp, SharedCommandStrings.AgentInstructionsFileUpdated, null),
-            AgentInstructionsFileChange.SkippedMalformedSection => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedMalformedSection, SectionEndMarker),
-            AgentInstructionsFileChange.SkippedExternalLinkTarget => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedExternalLinkTarget, externalLinkTarget ?? string.Empty),
-            AgentInstructionsFileChange.SkippedUnsupportedEncoding => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedUnsupportedEncoding, null),
-            AgentInstructionsFileChange.SkippedUnclosedCodeFence => (KnownEmojis.PoliceCarLight, SharedCommandStrings.AgentInstructionsFileSkippedUnclosedCodeFence, null),
-            _ => (default(KnownEmoji), (string?)null, (string?)null)
+            AgentInstructionsFileChange.Created => (false, SharedCommandStrings.AgentInstructionsFileCreated, null),
+            AgentInstructionsFileChange.Appended => (false, SharedCommandStrings.AgentInstructionsFileAppended, null),
+            AgentInstructionsFileChange.Updated => (false, SharedCommandStrings.AgentInstructionsFileUpdated, null),
+            AgentInstructionsFileChange.SkippedMalformedSection => (true, SharedCommandStrings.AgentInstructionsFileSkippedMalformedSection, SectionEndMarker),
+            AgentInstructionsFileChange.SkippedExternalLinkTarget => (true, SharedCommandStrings.AgentInstructionsFileSkippedExternalLinkTarget, externalLinkTarget ?? string.Empty),
+            AgentInstructionsFileChange.SkippedUnsupportedEncoding => (true, SharedCommandStrings.AgentInstructionsFileSkippedUnsupportedEncoding, null),
+            AgentInstructionsFileChange.SkippedUnclosedCodeFence => (true, SharedCommandStrings.AgentInstructionsFileSkippedUnclosedCodeFence, null),
+            _ => (false, (string?)null, (string?)null)
         };
 
         if (format is not null)
         {
-            interactionService.DisplayMessage(emoji, string.Format(CultureInfo.CurrentCulture, format, displayPath, detail?.EscapeMarkup()));
+            var message = string.Format(CultureInfo.CurrentCulture, format, displayPath, detail?.EscapeMarkup());
+            if (isWarning)
+            {
+                interactionService.DisplayWarning(message);
+            }
+            else
+            {
+                interactionService.DisplayMessage(KnownEmojis.PageFacingUp, message);
+            }
         }
 
         return true;

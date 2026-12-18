@@ -8,7 +8,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks retained captures, immutable inputs and scratch-only cleanup after failures.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
     [Fact]
     public async Task CollectorCannotBeInvokedAgainAfterCancellation()
@@ -170,7 +170,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var summary = await File.ReadAllTextAsync(paths.Summary);
         await File.WriteAllTextAsync(Path.Combine(paths.RootDirectory, "unexpected.json"), "not JSON");
 
-        var replay = await RunValidatorCommandAsync(["replay", "--working-dir", _workspace.Path]);
+        var replay = await RunCommandAsync(["replay", "--evidence-dir", EvidenceDirectory]);
 
         Assert.True(replay.ExitCode == 0, replay.Output);
         var output = new EvidencePaths(ReplayDirectory);
@@ -220,7 +220,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
         else
         {
-            var result = await RunValidatorCommandAsync(["replay", "--working-dir", _workspace.Path]);
+            var result = await RunCommandAsync(["replay", "--evidence-dir", EvidenceDirectory]);
             Assert.True(result.ExitCode == 0, result.Output);
         }
 
@@ -243,7 +243,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await File.WriteAllTextAsync(paths.Summary, "original summary");
         var before = Directory.GetFiles(paths.RootDirectory).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
 
-        var result = await RunValidatorCommandAsync(["replay", "--working-dir", _workspace.Path]);
+        var result = await RunCommandAsync(["replay", "--evidence-dir", EvidenceDirectory]);
 
         Assert.Equal(invalid ? 1 : 0, result.ExitCode);
         Assert.All(before, pair => Assert.Equal(pair.Value, File.ReadAllText(Path.Combine(paths.RootDirectory, pair.Key!))));

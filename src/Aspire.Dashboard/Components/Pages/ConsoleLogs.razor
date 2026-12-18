@@ -59,12 +59,12 @@
             </FluentLabel>
         </MobilePageTitleToolbarSection>
         <MainSection>
-            @if (IsTelemetryOnlySourceSelected)
+            @if (GetUnavailableConsoleLogsMessage() is { } unavailableMessage)
             {
                 <div class="aspire-empty-content aspire-page-empty-content" role="status">
                     <TelemetryEmptyContent>
                         <FluentIcon Icon="Icons.Regular.Size24.SlideText" Color="Color.Primary" />
-                        @Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForTelemetrySource)]
+                        @unavailableMessage
                     </TelemetryEmptyContent>
                 </div>
             }

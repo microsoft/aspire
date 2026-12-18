@@ -109,7 +109,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.InteractionServiceFactory = _ => interaction;
             options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
             options.AddCommandPrompterFactory = provider => new AddCommandPrompter(provider.GetRequiredService<IInteractionService>(), provider.GetRequiredService<CliExecutionContext>());
-            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
             {
                 AssertionCallback = (args, _, workingDirectory, invocationOptions) =>
                 {
@@ -563,6 +563,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             }
             """);
         var interactionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
         var prompted = false;
         var added = false;
         var cache = new FakeNuGetPackageCache
@@ -588,6 +589,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => interactionService;
             options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
             options.EnabledFeatures = filterPolyglot ? [KnownFeatures.PolyglotIntegrationFilterEnabled] : [];
             options.AddCommandPrompterFactory = sp => new TestAddCommandPrompter(sp.GetRequiredService<IInteractionService>(), sp.GetRequiredService<CliExecutionContext>())
             {
@@ -620,7 +622,8 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(hasPackages && !cancelSelection, added);
         var warning = Assert.Single(interactionService.DisplayedMessages, message => message.Message == warningText);
         Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
-        Assert.Equal(hasPackages ? [] : [AddCommandStrings.NoIntegrationPackagesFound], interactionService.DisplayedErrors);
+        Assert.Equal(hasPackages ? [] : [AddCommandStrings.IntegrationSearchIncomplete], interactionService.DisplayedErrors);
+        Assert.Equal(hasPackages ? [] : [AddCommandStrings.IntegrationSearchIncomplete], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
     [Theory]
@@ -3490,38 +3493,47 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(AddCommandStrings.SourceWithCredentialsNotSupported, testInteractionService.DisplayedErrors);
     }
 
-    [Fact]
-    public async Task AddCommand_EmptyPackageList_DisplaysErrorMessage()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddCommand_EmptyPackageList_IsRecordedOnlyWhenSearchIsIncomplete(bool limitReached)
     {
         var testInteractionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => testInteractionService;
-
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
-
-            options.DotNetCliRunnerFactory = (sp) =>
-            {
-                var runner = new TestDotNetCliRunner();
-                runner.SearchPackagesAsyncCallback = (dir, query, exactMatch, prerelease, take, skip, nugetSource, useCache, options, cancellationToken) =>
-                {
-                    return (0, Array.Empty<NuGetPackage>());
-                };
-
-                return runner;
-            };
         });
+        services.AddSingleton<INuGetPackageCache>(new FakeNuGetPackageCache { SearchLimitReached = limitReached });
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<AddCommand>();
         var result = command.Parse("add");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
+
         Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
-        Assert.Contains(testInteractionService.DisplayedErrors, e => e.Contains(AddCommandStrings.NoIntegrationPackagesFound));
+        var expectedError = limitReached ? AddCommandStrings.IntegrationSearchIncomplete : AddCommandStrings.NoIntegrationPackagesFound;
+        Assert.Equal([expectedError], testInteractionService.DisplayedErrors);
+        Assert.Equal(limitReached ? [expectedError] : [], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+
+        var warnings = testInteractionService.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.PoliceCarLight));
+        if (limitReached)
+        {
+            var warning = Assert.Single(warnings);
+            var limitWarning = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NuGetSearchLimitWarning, NuGetSearchLimits.MaxResults);
+            Assert.Equal($"[yellow]{limitWarning}[/]", warning.Message);
+            Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
     }
 
     [Fact]
