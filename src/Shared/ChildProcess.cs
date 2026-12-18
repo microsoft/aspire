@@ -50,6 +50,7 @@ internal partial class ChildProcess : IChildProcess
     private readonly CancellationTokenSource _outputReadCancellation = new();
     private readonly CancellationToken _outputReadToken;
     private bool _disposed;
+    private int _waitCanceled;
     private long _lastActivityTimestamp;
     private int _activeCallbackCount;
     private readonly Lock _outputCallbackGate = new();
@@ -65,6 +66,10 @@ internal partial class ChildProcess : IChildProcess
         bool isWindows)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.OutputDrainIdleTimeout, TimeSpan.Zero);
+        if (options.CanceledOutputDrainIdleTimeout is { } canceledDrainIdleTimeout)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(canceledDrainIdleTimeout, TimeSpan.Zero);
+        }
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.TerminationTimeout, TimeSpan.Zero);
         if (options.StandardOutputCharacterLimit is int characterLimit)
         {
@@ -673,10 +678,11 @@ internal partial class ChildProcess : IChildProcess
             // before propagating the cancellation so callers that observe output — or that swallow the
             // OCE and read ExitCode (e.g. the guest launcher distinguishing user-cancel from internal
             // teardown) — still get the full tail. Use a detached token + reset idle window so the drain
-            // gets its whole budget even though the caller's token is already cancelled.
+            // gets its whole canceled-drain budget even though the caller's token is already cancelled.
+            Volatile.Write(ref _waitCanceled, 1);
             await CompleteStandardInputAsync(process, allowDrainGrace: false, CancellationToken.None).ConfigureAwait(false);
             RecordActivity();
-            await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
+            await DrainOutputAsync(CanceledOutputDrainIdleTimeout, CancellationToken.None).ConfigureAwait(false);
 
             throw;
         }
@@ -695,7 +701,13 @@ internal partial class ChildProcess : IChildProcess
         // get the full tail — see
         // ChildProcessTests.WaitForExitAsync_DrainsBufferedTailAfterLongIdlePeriod.
         RecordActivity();
-        await DrainOutputAsync(cancellationToken).ConfigureAwait(false);
+        await DrainOutputAsync(_options.OutputDrainIdleTimeout, cancellationToken).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            // Cancellation during the post-exit drain returns the exit code, so mark it for disposal,
+            // which finishes the drain under the canceled-drain budget.
+            Volatile.Write(ref _waitCanceled, 1);
+        }
 
         if (_options.RequireStandardInputWrite && exitCode == 0 && Volatile.Read(ref _standardInputFailure) is { } inputFailure)
         {
@@ -989,6 +1001,7 @@ internal partial class ChildProcess : IChildProcess
         {
             if (_options.Lifetime == ChildProcessLifetime.OwnedTree && !process.HasExited)
             {
+                Volatile.Write(ref _waitCanceled, 1);
                 await ShutdownOnCancelAsync(process).ConfigureAwait(false);
             }
             else if (_isSupervisor)
@@ -1008,11 +1021,14 @@ internal partial class ChildProcess : IChildProcess
             }
             else if (!process.HasExited)
             {
+                Volatile.Write(ref _waitCanceled, 1);
                 await ShutdownOnCancelAsync(process).ConfigureAwait(false);
             }
             // Close input before draining: a descendant can wait for stdin EOF before closing its output.
             await CompleteStandardInputAsync(process, allowDrainGrace: false, CancellationToken.None).ConfigureAwait(false);
-            await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
+            // Stopping a running child, or finishing a drain the caller canceled, is a canceled drain.
+            var drainIdleTimeout = Volatile.Read(ref _waitCanceled) != 0 ? CanceledOutputDrainIdleTimeout : _options.OutputDrainIdleTimeout;
+            await DrainOutputAsync(drainIdleTimeout, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -1189,7 +1205,9 @@ internal partial class ChildProcess : IChildProcess
         }
     }
 
-    private async Task DrainOutputAsync(CancellationToken cancellationToken)
+    private TimeSpan CanceledOutputDrainIdleTimeout => _options.CanceledOutputDrainIdleTimeout ?? _options.OutputDrainIdleTimeout;
+
+    private async Task DrainOutputAsync(TimeSpan idleTimeout, CancellationToken cancellationToken)
     {
         var drained = _outputDrained;
         var drainStarted = _options.TimeProvider.GetTimestamp();
@@ -1216,6 +1234,13 @@ internal partial class ChildProcess : IChildProcess
                 return;
             }
 
+            if (idleTimeout == TimeSpan.Zero)
+            {
+                // The caller discards output after cancellation, so do not wait for a callback in progress either.
+                _logger.LogDebug("{FileName}({ProcessId}) skipping output drain after cancellation", FileName, _processId);
+                return;
+            }
+
             // Descendants can inherit the pipes and keep writing after the root exits. Bound the
             // total drain as well as inactivity so continuous output cannot delay failure reporting
             // or disposal indefinitely. The reader keeps running until disposal releases the pipes.
@@ -1228,10 +1253,10 @@ internal partial class ChildProcess : IChildProcess
 
             // A callback still processing output is activity, not an idle pipe.
             if (Volatile.Read(ref _activeCallbackCount) == 0 &&
-                _options.TimeProvider.GetElapsedTime(Interlocked.Read(ref _lastActivityTimestamp)) >= _options.OutputDrainIdleTimeout)
+                _options.TimeProvider.GetElapsedTime(Interlocked.Read(ref _lastActivityTimestamp)) >= idleTimeout)
             {
                 _logger.LogWarning("{FileName}({ProcessId}) stdout/stderr did not drain within idle timeout {Timeout} after exit",
-                    FileName, _processId, _options.OutputDrainIdleTimeout);
+                    FileName, _processId, idleTimeout);
                 return;
             }
 

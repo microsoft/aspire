@@ -1116,6 +1116,54 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancellation_ZeroCanceledDrainStopsReadingOutputHeldOpenByDescendant(bool rootExited)
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var process = ProcessTestFixture.CreateProcess(
+            rootExited ? fixture.CreateStartInfo("tree-exit", readiness.Name, "0") : fixture.CreateStartInfo("tree", readiness.Name),
+            new ChildProcessOptions
+            {
+                // The surviving worker holds stdout, so the regular idle window would run the drain to the
+                // 30-second total cap; the zero canceled-drain window must end it well before that.
+                OutputDrainIdleTimeout = TimeSpan.FromMinutes(5),
+                CanceledOutputDrainIdleTimeout = TimeSpan.Zero,
+                KillEntireProcessTreeOnCancel = false
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identities = await readiness.ReadTreeAsync();
+        try
+        {
+            if (rootExited)
+            {
+                await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+                var exit = process.WaitForExitAsync(cancellation.Token);
+                Assert.False(exit.IsCompleted);
+                cancellation.Cancel();
+                Assert.Equal(0, await exit.WaitAsync(TimeSpan.FromSeconds(10)));
+            }
+            else
+            {
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.WaitForExitAsync(cancellation.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(process.HasDrainedOutput);
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("both-stdout-modes")]
     [InlineData("both-stderr-modes")]
     [InlineData("detached-streams")]

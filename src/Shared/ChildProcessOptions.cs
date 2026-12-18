@@ -28,6 +28,14 @@ internal record ChildProcessOptions
     /// </summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
     public TimeSpan OutputDrainIdleTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the output idle window granted after the caller cancels a wait, or after disposal stops a
+    /// child that is still running. Null uses <see cref="OutputDrainIdleTimeout"/>; <see cref="TimeSpan.Zero"/>
+    /// stops reading output immediately, for callers that discard output once canceled.
+    /// </summary>
+    public TimeSpan? CanceledOutputDrainIdleTimeout { get; init; }
+
     public TimeSpan TerminationTimeout { get; init; } = TimeSpan.FromSeconds(5);
     /// <summary>
     /// Begins the caller's graceful window, or returns null to terminate immediately.

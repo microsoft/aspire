@@ -49,7 +49,10 @@ internal static class ChildProcessCaptureExtensions
             StandardInput = standardInput,
             // Callers hash and parse what the child produced from this input, so a successful exit
             // that left input unwritten did not do the requested work.
-            RequireStandardInputWrite = true
+            RequireStandardInputWrite = true,
+            // Canceled captures throw without returning output, so a descendant holding an inherited
+            // pipe (for example a Git filter's background job) must not delay cancellation.
+            CanceledOutputDrainIdleTimeout = TimeSpan.Zero
         });
         await using (process.ConfigureAwait(false))
         {
