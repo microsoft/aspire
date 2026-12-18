@@ -316,6 +316,23 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task BuildApplication_UsesTlsCompatibleTufRepository_OnlyOnMacOS()
+    {
+        using var host = await BuildHostAsync();
+
+        var repository = host.Services.GetService<ITufRepository>();
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.IsType<HttpTufRepository>(repository);
+        }
+        else
+        {
+            Assert.Null(repository);
+        }
+    }
+
+    [Fact]
     [PlatformSpecific(TestPlatforms.Windows)]
     public async Task BuildApplication_UnwritableTufCache_DoesNotPreventCommandTreeCreation()
     {
