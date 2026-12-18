@@ -273,6 +273,30 @@
     flex-shrink: 0;
 }
 
+.resource-slice-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    padding: 0 12px var(--aspire-space-2);
+    flex-shrink: 0;
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-sm);
+}
+
+.resource-slice-label {
+    color: var(--colorNeutralForeground3);
+}
+
+.resource-slice-name {
+    color: var(--colorNeutralForeground1);
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.resource-slice-description {
+    flex-basis: 100%;
+}
+
 .resource-pane-head ::deep .aspire-menu-container:has(.resource-grouping-menu-item) fluent-menu-list {
     /* Match the filter's viewport-bounded anchor area, including inline/block
        collision fallbacks. Fluent supplies the button's position-anchor. */
@@ -1508,6 +1532,10 @@
 
     .resource-content {
         grid-area: 2 / 1;
+    }
+
+    .resource-content > .resource-slice-banner {
+        padding-block-start: var(--aspire-space-2);
     }
 
     .resource-pane {

@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Channels;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Hosting.Dashboard;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Tests.Utils.Grpc;
@@ -29,6 +30,7 @@ using Resource = Aspire.Hosting.ApplicationModel.Resource;
 using WriteContext = Microsoft.Extensions.Logging.Testing.WriteContext;
 
 #pragma warning disable ASPIRETERMINAL001 // Test consumer of the experimental AppHost terminal API.
+#pragma warning disable ASPIRESLICES001 // Test consumer of the experimental slice API.
 
 namespace Aspire.Hosting.Tests.Dashboard;
 
@@ -967,6 +969,51 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         // Assert
         // The ComputeApplicationName method should strip the .AppHost suffix
         Assert.Equal("MyApp", response.ApplicationName);
+    }
+
+    [Fact]
+    public async Task WatchResources_InitialDataIncludesSelectedSlicesAndMetadata()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.AddSlice("catalog").WithDisplayName("Catalog").WithDescription("Catalog services.");
+        builder.AddSlice("basket");
+        builder.AddSlice("orders");
+        builder.Configuration["Aspire:Slice"] = "basket catalog";
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        using var serviceData = CreateDashboardServiceData();
+        var dashboardService = new DashboardServiceImpl(
+            serviceData,
+            new TestHostEnvironment { ApplicationName = "SliceApp.AppHost" },
+            new TestHostApplicationLifetime(),
+            new ConfigurationBuilder().Build(),
+            NullLogger<DashboardServiceImpl>.Instance,
+            new TestInteractionFileUploadStore(),
+            TestTerminalService.Create(),
+            app.Services.GetRequiredService<SliceService>());
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var context = TestServerCallContext.Create(cancellationToken: cts.Token);
+        var writer = new TestServerStreamWriter<WatchResourcesUpdate>(context);
+        var watch = dashboardService.WatchResources(new WatchResourcesRequest(), writer, context);
+        InitialResourceData snapshot;
+        try
+        {
+            snapshot = (await writer.ReadNextAsync().DefaultTimeout()).InitialData;
+        }
+        finally
+        {
+            await cts.CancelAsync();
+            await watch.DefaultTimeout();
+        }
+
+        Assert.Equal("SliceApp", snapshot.ApplicationName);
+        Assert.Equal(["basket", "catalog"], snapshot.Slices.SelectedSlices);
+        Assert.Collection(snapshot.Slices.SliceMetadata.OrderBy(slice => slice.Name, StringComparer.Ordinal),
+            slice => Assert.Equal(new SliceMetadata { Name = "basket", Id = "slice:basket" }, slice),
+            slice => Assert.Equal(new SliceMetadata { Name = "catalog", Id = "slice:catalog", DisplayName = "Catalog", Description = "Catalog services." }, slice),
+            slice => Assert.Equal(new SliceMetadata { Name = "orders", Id = "slice:orders" }, slice));
     }
 
     [Theory]
@@ -1979,16 +2026,20 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         IConfiguration? configuration = null,
         ILogger<DashboardServiceImpl>? logger = null,
         IInteractionFileUploadStore? fileUploadStore = null,
-                        TerminalService? terminalService = null)
+        TerminalService? terminalService = null)
     {
+        configuration ??= new ConfigurationBuilder().Build();
+        var sliceService = new SliceService(configuration, new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            NullLogger<SliceService>.Instance);
         return new DashboardServiceImpl(
             dashboardServiceData,
-            hostEnvironment ?? new TestHostEnvironment(),
+            hostEnvironment ?? new TestHostEnvironment { ApplicationName = "TestAppHost" },
             new TestHostApplicationLifetime(),
-            configuration ?? new ConfigurationBuilder().Build(),
+            configuration,
             logger ?? NullLogger<DashboardServiceImpl>.Instance,
             fileUploadStore ?? new TestInteractionFileUploadStore(),
-            terminalService ?? TestTerminalService.Create());
+            terminalService ?? TestTerminalService.Create(),
+            sliceService);
     }
 
     private static DashboardServiceData CreateDashboardServiceData(

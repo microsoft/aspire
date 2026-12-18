@@ -36,7 +36,25 @@
                             <ResourceNameValue Resource="@appResource" Value="@property.Text" FormatName="@FormatName" />
                             break;
                         case StatusPropertyKind.State:
-                            <ResourceStateValue Resource="@appResource" Value="@property.Text" HighlightText="" ShowCustomProgress="true" />
+                            <ResourceStateValue Resource="@appResource"
+                                                Value="@property.Text"
+                                                HighlightText=""
+                                                ShowCustomProgress="true" />
+                            break;
+                        case StatusPropertyKind.WaitingFor:
+                            @for (var i = 0; i < _waitingFor.Count; i++)
+                            {
+                                var (name, label) = GetWaitingForTarget(_waitingFor[i]);
+                                if (i > 0)
+                                {
+                                    <text>, </text>
+                                }
+                                <a href="@DashboardUrls.ResourceOverviewUrl(name)">@name</a>
+                                @if (label is not null)
+                                {
+                                    <text> (@label)</text>
+                                }
+                            }
                             break;
                         case StatusPropertyKind.HealthState:
                             <ResourceHealthStateValue Resource="@appResource" Value="@property.Text" HighlightText="" />
@@ -49,6 +67,9 @@
                             break;
                         case StatusPropertyKind.Source:
                             <span class="overview-status-source">@property.Text</span>
+                            break;
+                        case StatusPropertyKind.Slices:
+                            <SliceValue Value="@property.Text" Slices="@(property.Slices ?? [])" />
                             break;
                     }
                 }

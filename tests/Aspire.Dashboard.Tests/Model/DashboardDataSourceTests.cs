@@ -281,6 +281,162 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task SelectedClient_LiveReplicasReadSliceFactsFromResourceProperties()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var options = CreateOptions(workspace);
+        using var runStore = CreateRunStore(options);
+        using var dataSourcePool = new DashboardDataSourcePool(runStore, CreateRepositoryFactory(options));
+        using var dataSource = CreateDataSource(runStore, dataSourcePool);
+        using var activitySource = new DashboardActivitySource();
+        await using var currentClient = new DashboardClient(
+            activitySource,
+            NullLoggerFactory.Instance,
+            new ConfigurationManager(),
+            options,
+            new MockKnownPropertyLookup(),
+            new TestStringLocalizer<Resources.Resources>(),
+            (IResourceRepositoryWriter)dataSource.ResourceRepository);
+        currentClient.SetSlicesForTesting(new SliceInformation
+        {
+            SelectedSlices = { "frontend" },
+            SliceMetadata = { new SliceMetadata { Name = "frontend", Id = "slice:frontend" } }
+        });
+        IDashboardClient selectedClient = new SelectedDashboardClient(currentClient, dataSource);
+        var repositoryWriter = (IResourceRepositoryWriter)dataSource.ResourceRepository;
+        await repositoryWriter.ReplaceResourcesAsync(
+        [
+            new Resource
+            {
+                Name = "frontend-replica-0",
+                DisplayName = "frontend-replica",
+                ResourceType = "Project",
+                CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch),
+                Properties = { CreateSliceProperties() }
+            }
+        ]);
+
+        var (snapshot, updates) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
+
+        Assert.Same(currentClient.Slices, selectedClient.Slices);
+        var initialReplica = Assert.Single(snapshot);
+        Assert.Equal("frontend-replica-0", initialReplica.Name);
+        Assert.Equal(1, initialReplica.ReplicaIndex);
+        AssertSlice(initialReplica);
+
+        await using var enumerator = updates.GetAsyncEnumerator();
+        await repositoryWriter.ApplyChangesAsync(
+        [
+            new WatchResourcesChange
+            {
+                Upsert = new Resource
+                {
+                    Name = "frontend-replica-1",
+                    DisplayName = "frontend-replica",
+                    ResourceType = "Project",
+                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch),
+                    Properties = { CreateSliceProperties() }
+                }
+            }
+        ]);
+
+        Assert.True(await enumerator.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        var addedReplica = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Upsert, addedReplica.ChangeType);
+        Assert.Equal("frontend-replica-1", addedReplica.Resource.Name);
+        Assert.Equal(2, addedReplica.Resource.ReplicaIndex);
+        AssertSlice(addedReplica.Resource);
+        Assert.Collection(
+            selectedClient.GetResources().OrderBy(resource => resource.Name),
+            resource =>
+            {
+                Assert.Equal("frontend-replica-0", resource.Name);
+                AssertSlice(resource);
+            },
+            resource =>
+            {
+                Assert.Equal("frontend-replica-1", resource.Name);
+                AssertSlice(resource);
+            });
+
+        static void AssertSlice(ResourceViewModel resource)
+        {
+            var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+            Assert.Equal(["frontend"], slice.Slices);
+            Assert.Equal("frontend-parent", slice.InheritedFrom);
+            Assert.True(slice.ExplicitStart);
+        }
+
+        static IEnumerable<ResourceProperty> CreateSliceProperties() =>
+        [
+            new ResourceProperty { Name = KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, Value = Value.ForList(Value.ForString("frontend")) },
+            new ResourceProperty { Name = KnownProperties.Resource.SliceInheritedFrom, Value = Value.ForString("frontend-parent") },
+            new ResourceProperty { Name = KnownProperties.Resource.SliceExplicitStart, Value = Value.ForString("True") }
+        ];
+    }
+
+    [Fact]
+    public async Task SelectedClient_HistoricalRunKeepsSnapshotExclusionWithoutCurrentSliceSelection()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var options = CreateOptions(workspace);
+        string historicalRunId;
+
+        using (var historicalRunStore = CreateRunStore(options))
+        {
+            historicalRunId = historicalRunStore.RunId;
+            using var resourceContext = CreateResourceRepository(historicalRunStore.DatabasePath);
+            await ((IResourceRepositoryWriter)resourceContext.Repository).ReplaceResourcesAsync(
+            [
+                new Resource
+                {
+                    Name = "frontend-replica-0",
+                    DisplayName = "frontend-replica",
+                    ResourceType = "Project",
+                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch),
+                    State = nameof(KnownResourceState.NotStarted),
+                    Properties =
+                    {
+                        new ResourceProperty
+                        {
+                            Name = KnownProperties.Resource.SliceExclusion,
+                            Value = Value.ForString(ResourceSliceViewModel.NotInSelectedSlices)
+                        }
+                    }
+                }
+            ]);
+            historicalRunStore.PublishRun();
+        }
+
+        using var currentRunStore = CreateRunStore(options);
+        using var dataSourcePool = new DashboardDataSourcePool(currentRunStore, CreateRepositoryFactory(options));
+        using var dataSource = CreateDataSource(currentRunStore, dataSourcePool);
+        using var activitySource = new DashboardActivitySource();
+        await using var currentClient = new DashboardClient(
+            activitySource,
+            NullLoggerFactory.Instance,
+            new ConfigurationManager(),
+            options,
+            new MockKnownPropertyLookup(),
+            new TestStringLocalizer<Resources.Resources>(),
+            (IResourceRepositoryWriter)dataSource.ResourceRepository);
+        currentClient.SetSlicesForTesting(new SliceInformation { SelectedSlices = { "frontend" } });
+        IDashboardClient selectedClient = new SelectedDashboardClient(currentClient, dataSource);
+        using var liveDataSource = CreateDataSource(currentRunStore, dataSourcePool);
+        IDashboardClient liveClient = new SelectedDashboardClient(currentClient, liveDataSource);
+
+        dataSource.SelectRun(historicalRunId);
+        var (snapshot, _) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
+
+        var replica = Assert.Single(snapshot);
+        Assert.Equal("frontend-replica-0", replica.Name);
+        Assert.True(SliceInformationViewModel.IsExcludedFromSelection(replica));
+        Assert.True(selectedClient.IsReadOnly);
+        Assert.Null(selectedClient.Slices);
+        Assert.Equal(["frontend"], liveClient.Slices?.SelectedSlices);
+    }
+
+    [Fact]
     public async Task CurrentRun_PinPersistsWhenRunBecomesHistorical()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);

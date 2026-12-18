@@ -20,7 +20,10 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     /// <summary>
     /// Gets data needed to populate the content of the state column.
     /// </summary>
-    internal static ResourceStateViewModel GetStateViewModel(ResourceViewModel resource, IStringLocalizer<Columns> loc, bool showCustomProgress = false)
+    internal static ResourceStateViewModel GetStateViewModel(
+        ResourceViewModel resource,
+        IStringLocalizer<Columns> loc,
+        bool showCustomProgress = false)
     {
         var (icon, color) = GetStateIcon(resource, showCustomProgress);
         var text = GetStateText(resource, loc);
@@ -154,11 +157,24 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         }
         else if (resource.IsNotStarted())
         {
+            if (GetSliceStateDescription(resource, loc) is { } description)
+            {
+                return description;
+            }
+
             return loc[nameof(Columns.StateColumnResourceNotStarted)];
         }
 
         // Fallback to text displayed in column.
         return GetStateText(resource, loc);
+    }
+
+    internal static string? GetSliceStateDescription(ResourceViewModel resource, IStringLocalizer<Columns> loc)
+    {
+        // Slice properties describe the initial selection, not the current state after a manual Start.
+        return resource.IsNotStarted() && SliceInformationViewModel.IsExcludedFromSelection(resource)
+            ? loc[nameof(Columns.StateColumnResourceNotInSelectedSlices)].Value
+            : null;
     }
 
     private static string GetStateText(ResourceViewModel resource, IStringLocalizer<Columns> loc)

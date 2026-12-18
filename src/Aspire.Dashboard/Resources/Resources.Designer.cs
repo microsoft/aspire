@@ -1076,6 +1076,87 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourceGraphGameSoundOn", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Explicit start.
+        /// </summary>
+        public static string ResourceSlicesExplicitStart {
+            get {
+                return ResourceManager.GetString("ResourceSlicesExplicitStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slices.
+        /// </summary>
+        public static string ResourceSlicesHeader {
+            get {
+                return ResourceManager.GetString("ResourceSlicesHeader", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Not in slice.
+        /// </summary>
+        public static string ResourceSlicesNotInSelected {
+            get {
+                return ResourceManager.GetString("ResourceSlicesNotInSelected", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slice:.
+        /// </summary>
+        public static string ResourceSlicesSelectedOne {
+            get {
+                return ResourceManager.GetString("ResourceSlicesSelectedOne", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Slices:.
+        /// </summary>
+        public static string ResourceSlicesSelected {
+            get {
+                return ResourceManager.GetString("ResourceSlicesSelected", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Inherited from.
+        /// </summary>
+        public static string ResourceSlicesInheritedFrom {
+            get {
+                return ResourceManager.GetString("ResourceSlicesInheritedFrom", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to None.
+        /// </summary>
+        public static string ResourceSlicesNone {
+            get {
+                return ResourceManager.GetString("ResourceSlicesNone", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Members: {0}.
+        /// </summary>
+        public static string ResourceSlicesMembers {
+            get {
+                return ResourceManager.GetString("ResourceSlicesMembers", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Yes.
+        /// </summary>
+        public static string ResourceSlicesYes {
+            get {
+                return ResourceManager.GetString("ResourceSlicesYes", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Browse meters.
@@ -1437,6 +1518,24 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Not started.
+        /// </summary>
+        public static string ResourceOverviewNotStarted {
+            get {
+                return ResourceManager.GetString("ResourceOverviewNotStarted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for.
+        /// </summary>
+        public static string ResourceOverviewWaitingFor {
+            get {
+                return ResourceManager.GetString("ResourceOverviewWaitingFor", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Status.
         /// </summary>

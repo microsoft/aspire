@@ -93,3 +93,10 @@ Slice 'frontend': starts automatically: frontend; not in slice: backend; explici
 
 The selection remains in effect for the AppHost session, including resource
 restarts and watch rebuilds.
+
+## Inspecting slices in the Dashboard
+
+The Resources page shows the selected slices and keeps unselected resources
+visible with **Not in slice** status. A waiting resource's **Status** card lists
+its blockers under **Waiting for** and marks dependencies that need an explicit
+start.

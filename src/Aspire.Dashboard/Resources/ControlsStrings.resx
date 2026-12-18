@@ -487,6 +487,10 @@
   <data name="ResourceGraphNoEndpoints" xml:space="preserve">
     <value>No endpoints</value>
   </data>
+  <data name="ResourceGraphSliceLabel" xml:space="preserve">
+    <value>Slice: {0}</value>
+    <comment>Label for a slice group in the resource graph. {0} is the slice display name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
   <data name="PauseButtonTitle" xml:space="preserve">
     <value>Pause incoming data</value>
   </data>

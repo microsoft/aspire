@@ -19,8 +19,9 @@
         TagStore.GetAllTags(_resourceByName.Values).Count == 0;
     var isDesktop = ViewportInformation.IsDesktop;
     var showCollapsedPane = isDesktop && _isPaneCollapsed && !_isPaneFullCanvas;
+    var showResourcePane = isDesktop || _isDrawerOpen || _isPaneFullCanvas;
 
-    RenderFragment resourcePane = @<aside class="resource-pane @(showCollapsedPane ? "resource-pane-popup" : null)" aria-label="@Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourcePaneLandmark) : nameof(Dashboard.Resources.Layout.NavMenuTelemetrySourcesTab)]" hidden="@(!isDesktop && !_isDrawerOpen && !_isPaneFullCanvas)">
+    RenderFragment resourcePane = @<aside class="resource-pane @(showCollapsedPane ? "resource-pane-popup" : null)" aria-label="@Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourcePaneLandmark) : nameof(Dashboard.Resources.Layout.NavMenuTelemetrySourcesTab)]" hidden="@(!showResourcePane)">
             <div class="resource-pane-contents">
             <div class="resource-pane-head">
                 <FluentTextInput TextInputType="TextInputType.Search"
@@ -75,6 +76,11 @@
                 }
             </div>
 
+            @if (showResourcePane)
+            {
+                RenderSliceBanner(__builder);
+            }
+
             <nav class="resource-pane-list @(IsCompact ? "density-compact" : null)"
                  data-reorder-enabled="@CanReorderResources.ToString().ToLowerInvariant()"
                  data-group-reorder-enabled="@CanReorderGroups.ToString().ToLowerInvariant()"
@@ -90,7 +96,7 @@
                 @if (_isLoaded)
                 {
                     var isAllSelected = _selectedResourceNames.Count == 0;
-                    var allResources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources)).ToList();
+                    var allResources = _resourceByName.Values.Where(IsResourceVisibleInPane).ToList();
                     var allResourceCount = allResources.Count(r => !r.IsParameter);
                     var allParameterCount = allResources.Count(r => r.IsParameter);
                     var allTelemetrySourceCount = DashboardClient.IsEnabled ? paneTelemetrySourceCount : _telemetryOnlyResources.Count;
@@ -231,6 +237,10 @@
                  tabindex="-1"
                  inert="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen))"
                  aria-hidden="@(_isPaneFullCanvas || _isPaneSelectionReveal || (!isDesktop && _isDrawerOpen) ? "true" : null)">
+            @if (!showResourcePane)
+            {
+                RenderSliceBanner(__builder);
+            }
             <div class="resource-tab-body" data-resource-tab="@CurrentTab">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
@@ -819,7 +829,9 @@
         public IReadOnlyList<bool>? TreeGuides { get; } = treeGuides;
         public string Name { get; } = layout.GetResourceName(resource);
         public bool IsSelected { get; } = layout.IsSelected(layout.GetResourceName(resource));
-        public ResourceStateViewModel State { get; } = ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc);
+        public string StateText { get; } =
+            (resource.IsParameter ? null : ResourceStateViewModel.GetSliceStateDescription(resource, layout.ColumnsLoc)) ??
+            ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc).Text;
         public int ErrorCount { get; } = layout.GetUnviewedErrorCount(resource);
         public int Depth { get; } = row?.Depth ?? 0;
         public List<DisplayedUrl> Urls { get; } = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true);
@@ -879,7 +891,7 @@
                             @{ RenderRowHiddenIcon(__builder, item, compact: false); }
                             @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
                                an ellipsis, whitespace would render as spaces on top of their margins. *@
-                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span>
+                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.StateText</span>
                             @if (!resource.IsParameter && GetRowTime(resource) is { } sidebarTime)
                             {
                                 @* The verb and a short age, after the state ("Running · Started 7m ago"). *@
@@ -946,7 +958,7 @@
                             @{ RenderRowHiddenIcon(__builder, item, compact: false); }
                             @* The parts have no whitespace between them. Where this line flows as text, so that it ends with
                                an ellipsis, whitespace would render as spaces on top of their margins. *@
-                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.State.Text</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+                            <span class="state-dot @GetStateClass(resource)"></span><span>@item.StateText</span><span class="resource-row-sep" aria-hidden="true">·</span><span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" tabindex="0" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
                         </span>
                     </span>
                     RenderRowErrorSpacer(__builder, item);
@@ -1036,7 +1048,7 @@
             ["href"] = GetRowUrl(item.Name),
             ["data-resource-depth"] = item.Depth,
             ["aria-label"] = item.Name,
-            ["aria-description"] = GetResourceAccessibilityDescription(item.Resource, item.State.Text, item.ErrorCount, item.UnavailableReason),
+            ["aria-description"] = GetResourceAccessibilityDescription(item.Resource, item.StateText, item.ErrorCount, item.UnavailableReason),
             ["data-resource-drag-handle"] = item.CanReorder,
             ["aria-keyshortcuts"] = $"{(item.CanReorder ? "Alt+ArrowUp Alt+ArrowDown " : null)}{(item.Row is not null ? "ArrowLeft ArrowRight" : null)}".Trim()
         };
@@ -1125,7 +1137,7 @@
 
     private void RenderRowStateDot(RenderTreeBuilder __builder, ResourceRowContext item)
     {
-        <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
+        <span class="resource-row-meta-state" data-tooltip="@item.StateText">
             <span class="state-dot @GetStateClass(item.Resource)"></span>
         </span>
     }
@@ -1140,6 +1152,23 @@
                         aria-label="@ColumnsLoc[nameof(Columns.HiddenResourceIconTooltip)]"
                         Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
         }
+    }
+
+    private void RenderSliceBanner(RenderTreeBuilder __builder)
+    {
+        if (DashboardClient.Slices is not { SelectedSlices.Length: > 0 } slices)
+        {
+            return;
+        }
+
+        <div class="resource-slice-banner">
+            <span class="resource-slice-label">@ResourcesLoc[slices.SelectedSlices.Length == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+            <span class="resource-slice-name">@string.Join(", ", slices.SelectedSliceDisplayNames)</span>
+            @if (slices.SelectedSliceDescription is { Length: > 0 } description)
+            {
+                <span class="resource-slice-description">@description</span>
+            }
+        </div>
     }
 
     // Reserves the error badge's width in the row link. The real badge, a sibling link (see RenderRowErrorLink), is

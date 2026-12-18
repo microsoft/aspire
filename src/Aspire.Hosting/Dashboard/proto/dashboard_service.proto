@@ -23,6 +23,26 @@ message ApplicationInformationResponse {
     string min_dashboard_version = 2;
 }
 
+// Per-resource slice facts (membership, inheritance, explicit start and exclusion) are published as
+// resource properties, so each resource snapshot describes its own slice state.
+message SliceInformation {
+    reserved 1 to 4;
+    reserved "selected_slice", "slices", "resources", "selected_tag";
+    // Selected slice names, in selection order. Empty when no slice is selected.
+    repeated string selected_slices = 6;
+    // Every slice the AppHost defines, including slices that aren't selected.
+    repeated SliceMetadata slice_metadata = 5;
+}
+
+message SliceMetadata {
+    reserved 5;
+    reserved "tags";
+    string name = 1;
+    string id = 2;
+    optional string display_name = 3;
+    optional string description = 4;
+}
+
 ////////////////////////////////////////////
 
 // Defines a command that may be invoked on a resource.
@@ -298,6 +318,8 @@ message Resource {
 message InitialResourceData {
     repeated Resource resources = 1;
     repeated ResourceType resource_types = 2;
+    optional string application_name = 3;
+    SliceInformation slices = 4;
 }
 
 ////////////////////////////////////////////

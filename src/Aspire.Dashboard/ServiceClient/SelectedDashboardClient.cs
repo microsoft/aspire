@@ -19,6 +19,7 @@ internal sealed class SelectedDashboardClient(DashboardClient currentClient, Das
         ? DashboardOptions.GetApplicationNameOrDefault(dataSource.SelectedRun.ApplicationName)
         : currentClient.ApplicationName;
     public string? MinRequiredVersion => IsReadOnly ? null : currentClient.MinRequiredVersion;
+    public SliceInformationViewModel? Slices => IsReadOnly ? null : currentClient.Slices;
 
     public event Action<DashboardConnectionState>? ConnectionStateChanged
     {

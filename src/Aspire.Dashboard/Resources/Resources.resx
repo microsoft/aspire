@@ -139,6 +139,42 @@
   <data name="ResourceFilterOptionEmpty" xml:space="preserve">
     <value>(Unset)</value>
   </data>
+  <data name="ResourceSlicesHeader" xml:space="preserve">
+    <value>Slices</value>
+    <comment>Property name in resource details. Its value lists the slices the resource belongs to. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesSelectedOne" xml:space="preserve">
+    <value>Slice:</value>
+    <comment>Label at the top of the resources page, followed by the one slice name selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesSelected" xml:space="preserve">
+    <value>Slices:</value>
+    <comment>Label at the top of the resources page, followed by a comma-separated list of two or more slice names selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesNotInSelected" xml:space="preserve">
+    <value>Not in slice</value>
+    <comment>Short status shown next to a resource name when the resource isn't in any selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesInheritedFrom" xml:space="preserve">
+    <value>Inherited from</value>
+    <comment>Property name in resource details. Its value is the name of the resource this resource got its slice membership from. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesExplicitStart" xml:space="preserve">
+    <value>Explicit start</value>
+    <comment>Property name in resource details. Its value says whether the resource starts only when a user starts it, even when it's in a selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Shown when a slice has no member resources, or a resource has no slices. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesMembers" xml:space="preserve">
+    <value>Members: {0}</value>
+    <comment>Tooltip and accessible description on a slice name in Dashboard resource details. Members are resources, not people. {0} is a list of resource names (for example, api, worker) or the localized word for None.</comment>
+  </data>
+  <data name="ResourceSlicesYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Value for the "Explicit start" property in resource details.</comment>
+  </data>
   <data name="ResourcesStateColumnHeader" xml:space="preserve">
     <value>State</value>
   </data>
@@ -496,6 +532,14 @@
   </data>
   <data name="ResourceOverviewViewAll" xml:space="preserve">
     <value>View all</value>
+  </data>
+  <data name="ResourceOverviewWaitingFor" xml:space="preserve">
+    <value>Waiting for</value>
+    <comment>Label for the list of resources that this resource is waiting for.</comment>
+  </data>
+  <data name="ResourceOverviewNotStarted" xml:space="preserve">
+    <value>Not started</value>
+    <comment>Short status shown next to a dependency that hasn't started yet.</comment>
   </data>
   <data name="ResourceOverviewNoTelemetry" xml:space="preserve">
     <value>This resource hasn't sent telemetry</value>

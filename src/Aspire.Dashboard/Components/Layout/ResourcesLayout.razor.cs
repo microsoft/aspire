@@ -1426,7 +1426,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
     private IEnumerable<ResourceViewModel> GetOrderableResources() =>
-        _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(_filter.ShowHiddenResources));
+        _resourceByName.Values.Where(r => !r.IsParameter && IsResourceVisibleInPane(r));
 
     internal IEnumerable<ResourceGridViewModel> GetPaneRows()
     {
@@ -1436,8 +1436,30 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             .ToList();
 
         // Nested resources are placed under their parent after sorting so children keep their order.
-        return ResourceGridViewModel.OrderNestedResources(filteredResources, r => DisplayStore.IsResourceCollapsed(r.PersistentKey))
-            .Where(r => !r.IsHidden);
+        var rows = ResourceGridViewModel.OrderNestedResources(filteredResources, r => DisplayStore.IsResourceCollapsed(r.PersistentKey));
+        if (DashboardClient.Slices is not { SelectedSlices.Length: > 0 } slices)
+        {
+            return rows.Where(r => !r.IsHidden);
+        }
+
+        return rows.Where(r => r.Depth == 0).OrderByDescending(ContainsSelectedWorkload).SelectMany(VisibleSubtree);
+
+        bool ContainsSelectedWorkload(ResourceGridViewModel row) =>
+            slices.IncludesWorkload(row.Resource) || row.Children.Any(ContainsSelectedWorkload);
+
+        static IEnumerable<ResourceGridViewModel> VisibleSubtree(ResourceGridViewModel row)
+        {
+            if (row.IsHidden)
+            {
+                yield break;
+            }
+
+            yield return row;
+            foreach (var child in row.Children.SelectMany(VisibleSubtree))
+            {
+                yield return child;
+            }
+        }
     }
 
     private List<ResourceViewModel> GetParameterPaneRows() =>
@@ -1514,7 +1536,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     private List<ResourceGroup> GetResourceGroups()
     {
-        var resources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
+        var resources = _resourceByName.Values.Where(IsResourceVisibleInPane);
         var byTags = _grouping == ResourcePaneGrouping.Tags;
         var groups = byTags ? GetTagGroups(resources) : resources
             .Where(r => !r.IsParameter)
@@ -1532,7 +1554,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
+                var matchingResources = group.Resources.Where(r => _filter.Matches(r, textFilter));
+                if (DashboardClient.Slices is { SelectedSlices.Length: > 0 } slices)
+                {
+                    matchingResources = matchingResources.OrderByDescending(slices.IncludesWorkload);
+                }
+
+                return new ResourceGroup(group.Value, matchingResources.ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1604,7 +1632,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var parentKeys = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && parentNames.Contains(r.Name))
+            .Where(r => IsResourceVisibleInPane(r) && parentNames.Contains(r.Name))
             .Select(r => r.PersistentKey)
             .ToList();
         if (parentKeys.Count == 0)
@@ -1764,7 +1792,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     ];
 
     private IEnumerable<ResourceViewModel> GetFilterCountResources() =>
-        _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
+        _resourceByName.Values.Where(IsResourceVisibleInPane);
 
     private void UpdateResourceTagFilters()
     {
@@ -1803,7 +1831,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _isLoaded && DashboardClient.IsEnabled &&
         _filter.TextFilter.Length == 0 && NoFiltersSet;
 
-    private bool CanReorderResources => CanReorderPane && _grouping == ResourcePaneGrouping.None;
+    // Selected-first ordering is scoped to the run, not the saved resource order.
+    private bool CanReorderResources => CanReorderPane && _grouping == ResourcePaneGrouping.None &&
+        DashboardClient.Slices is not { SelectedSlices.Length: > 0 };
 
     private bool CanReorderGroups => CanReorderPane && _grouping != ResourcePaneGrouping.None;
 
@@ -1939,6 +1969,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal EventCallback<bool> ShowHiddenResourcesChanged => EventCallback.Factory.Create<bool>(this, SetShowHiddenResources);
 
     private int GetHiddenResourceCount() => _resourceByName.Values.Count(r => r.IsResourceHidden(showHiddenResources: false));
+
+    private bool IsResourceVisibleInPane(ResourceViewModel resource) =>
+        !resource.IsResourceHidden(_filter.ShowHiddenResources);
 
     // The setting is shared with the pages' own show hidden resources option, so it's saved to the same session key.
     private async Task SetShowHiddenResourcesFromFilterAsync(bool value)
@@ -2208,7 +2241,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return ExecuteResourceCommandAsync(resource, command);
     }
 
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
+    internal Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
     {
         if (resource.IsParameter &&
             string.Equals(command.Name, CommandViewModel.SetParameterCommand, StringComparisons.CommandName))
@@ -2954,7 +2987,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var names = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources))
+            .Where(IsResourceVisibleInPane)
             .OrderBy(r => r.ResourceType)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .Select(GetResourceName)

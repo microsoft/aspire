@@ -450,7 +450,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private List<ResourceDto> GetResourceGraphResources()
     {
         var activeResources = ResourceGraphMapper.OrderResources(_resourceByName.Values.Where(Filter));
-        return activeResources.Select(r => ResourceGraphMapper.MapResource(r, activeResources, _resourceByName, ColumnsLoc, PageViewModel.ShowHiddenResources, IconResolver, r.AppHostTags)).ToList();
+        var slices = DashboardClient.Slices;
+        return activeResources.Select(r => ResourceGraphMapper.MapResource(r, activeResources, _resourceByName, ColumnsLoc, PageViewModel.ShowHiddenResources, IconResolver, r.AppHostTags, slices)).ToList();
     }
 
     private Task ExportResourceGraphAsync()
@@ -605,7 +606,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     private bool HasCollapsedResources()
     {
-        return _resourceByName.Any(r => !r.Value.IsResourceHidden(PageViewModel.ShowHiddenResources) && DisplayStore.IsResourceCollapsed(r.Value.PersistentKey));
+        return _resourceByName.Values.Any(r => Filter(r) && DisplayStore.IsResourceCollapsed(r.PersistentKey));
     }
 
     private void UpdateMaxHighlightedCount()
@@ -850,7 +851,11 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             ? "selected-row resource-row"
             : "resource-row";
 
-        return resource.IsResourceHidden(showHiddenResources: false) ? $"{classes} resource-row-hidden" : classes;
+        if (resource.IsResourceHidden(showHiddenResources: false))
+        {
+            classes += " resource-row-hidden";
+        }
+        return classes;
     }
 
     private async Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
@@ -872,7 +877,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private async Task OnToggleCollapseAll()
     {
         var resourcesWithChildren = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(PageViewModel.ShowHiddenResources))
+            .Where(Filter)
             .Where(r => _resourceByName.Values.Any(nested => nested.GetResourcePropertyValue(KnownProperties.Resource.ParentName) == r.Name))
             .ToList();
 

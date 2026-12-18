@@ -10,6 +10,7 @@ internal sealed class ResourceFilter
 {
     public string TextFilter { get; set; } = "";
     public bool ShowHiddenResources { get; set; }
+
     public ConcurrentDictionary<string, bool> ResourceTypesToVisibility { get; } = new(StringComparers.ResourceName);
     public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
     public ConcurrentDictionary<string, bool> ResourceHealthStatusesToVisibility { get; } = new(StringComparer.Ordinal);

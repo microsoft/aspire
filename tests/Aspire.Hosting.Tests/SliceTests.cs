@@ -981,7 +981,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task SelectionDoesNotModifyOptedOutResources()
+    public async Task SelectionDoesNotModifyStartupOfOptedOutResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var catalogSlice = builder.AddSlice("catalog");
@@ -1004,7 +1004,10 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
         foreach (var (resource, annotations) in originalAnnotations)
         {
-            Assert.Equal(annotations, resource.Annotations);
+            Assert.Equal(annotations, resource.Annotations.Where(annotation =>
+                annotation is not (SliceSnapshotAnnotation or TraitAnnotation { Name: KnownResourceTraits.Slice })));
+            var snapshot = Assert.Single(resource.Annotations.OfType<SliceSnapshotAnnotation>());
+            Assert.Equal(SliceSnapshotAnnotation.ExcludedFromSlices, snapshot.Exclusion);
         }
         Assert.True(ungrouped.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
