@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
-using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.Options;
 
@@ -38,7 +37,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         var index = File.ReadAllBytes(Path.Combine(workspace.Path, ".git", "index"));
         var objects = ReadObjects(workspace.Path);
         var beforeOid = await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "--no-optional-locks", "hash-object", "--", "output/model.txt");
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = useGit ? PipelineOutputDiffMode.Git : PipelineOutputDiffMode.FileSystem }));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = useGit ? PipelineOutputDiffMode.Git : PipelineOutputDiffMode.FileSystem }));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         File.WriteAllText(path, after);
@@ -88,7 +87,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         var beforeBytes = File.ReadAllBytes(path);
         await AssertResidualAsync();
         var beforeOid = (await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "--no-optional-locks", "hash-object", "--", gitPath)).TrimEnd('\r', '\n');
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var before = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal(path, Assert.Single(before.Files).Key);
 
@@ -157,7 +156,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         var indexPath = Path.Combine(workspace.Path, ".git", "index");
         var index = File.Exists(indexPath) ? File.ReadAllBytes(indexPath) : null;
         var objects = ReadObjects(workspace.Path);
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         SetContent(after);
@@ -207,7 +206,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         Assert.StartsWith("100644 ", beforeEntry);
         var indexPath = Path.Combine(workspace.Path, ".git", "index");
         var beforeIndex = File.ReadAllBytes(indexPath);
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal(beforeIndex, File.ReadAllBytes(indexPath));
 
@@ -244,7 +243,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         var objects = ReadObjects(workspace.Path);
         var raw = new PipelineOutputSnapshotter();
         var rawBefore = await raw.CaptureAsync(root, TestContext.Current.CancellationToken);
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         Directory.Delete(link);
@@ -305,7 +304,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         {
             File.CreateSymbolicLink(link, target);
         }
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
 
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "add", "--", "output/link");
@@ -363,7 +362,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         var root = workspace.CreateDirectory("output").FullName;
         var path = Path.Combine(root, "model.txt");
         File.WriteAllText(path, "same content\n");
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var before = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.False(before.Files[path].IsLink);
         Assert.Null(before.Files[path].GitMode);
@@ -406,7 +405,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         Assert.Equal('.', Assert.Single(status.Split('\0', StringSplitOptions.RemoveEmptyEntries)).Split(' ')[1][1]);
         var index = File.ReadAllBytes(Path.Combine(workspace.Path, ".git", "index"));
         var objects = ReadObjects(workspace.Path);
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
 
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         var afterSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
@@ -445,7 +444,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "config", "filter.record.clean",
             parentCommand + " >> '" + log.Replace('\\', '/').Replace("'", "'\\''") + "' && cat");
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "config", "filter.record.required", "true");
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
 
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         var beforePids = File.ReadAllLines(log);
@@ -489,7 +488,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         }
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "update-index", hint, "--", "output/model.txt");
         var index = File.ReadAllBytes(Path.Combine(workspace.Path, ".git", "index"));
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         if (changeMode)
         {
@@ -544,7 +543,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         }
         var index = File.ReadAllBytes(Path.Combine(workspace.Path, ".git", "index"));
         var objects = ReadObjects(workspace.Path);
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Null(new FileInfo(path).LinkTarget);
 
@@ -577,7 +576,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         await PipelineOutputGitTestHelper.RunAsync(workspace.Path, "add", "--", "output/model.txt");
         var requested = OperatingSystem.IsWindows() ? root.ToUpperInvariant() : root;
         Assert.True(Directory.Exists(requested));
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(requested, TestContext.Current.CancellationToken);
         File.WriteAllText(path, "after!\n");
 
@@ -595,7 +594,7 @@ public sealed class PipelineOutputGitFingerprintTests(ITestOutputHelper output)
         await InitializeAsync(workspace.Path, "sha1");
         var root = workspace.CreateDirectory("output").FullName;
         File.WriteAllText(Path.Combine(root, "model.txt"), "untracked content\n");
-        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions()));
+        var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Single(beforeSnapshot.Files);
         File.WriteAllText(Path.Combine(workspace.Path, ".gitattributes"), "*.txt filter=reject\n");
