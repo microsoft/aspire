@@ -38,7 +38,9 @@ public static class DashboardFluentServiceCollectionExtensions
     {
         services.AddFluentUIComponents();
         services.AddLocalization();
-        services.Replace(ServiceDescriptor.Scoped<IFluentLocalizer, DashboardFluentLocalizer>());
+        // Remove every registration, not just the first: calling this more than once adds Fluent's English localizer again.
+        services.RemoveAll<IFluentLocalizer>();
+        services.AddScoped<IFluentLocalizer, DashboardFluentLocalizer>();
         return services;
     }
 }

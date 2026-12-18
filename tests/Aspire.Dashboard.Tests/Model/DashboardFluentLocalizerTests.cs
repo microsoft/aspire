@@ -46,17 +46,22 @@ public partial class DashboardFluentLocalizerTests
         Assert.Equal("Localized:Paginator_Status:2+7", localizer[LanguageResource.Paginator_Status, 2, 7]);
     }
 
-    [Fact]
-    public void AddDashboardFluentUIComponents_RegistersDashboardLocalizer()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AddDashboardFluentUIComponents_RegistersDashboardLocalizer(int registrationCount)
     {
-        using var serviceProvider = new ServiceCollection()
-            .AddLogging()
-            .AddDashboardFluentUIComponents()
-            .BuildServiceProvider();
+        var services = new ServiceCollection().AddLogging();
+        for (var i = 0; i < registrationCount; i++)
+        {
+            services.AddDashboardFluentUIComponents();
+        }
+        using var serviceProvider = services.BuildServiceProvider();
         using var scope = serviceProvider.CreateScope();
 
         var localizer = scope.ServiceProvider.GetRequiredService<IFluentLocalizer>();
 
+        Assert.IsType<DashboardFluentLocalizer>(Assert.Single(scope.ServiceProvider.GetServices<IFluentLocalizer>()));
         Assert.IsType<DashboardFluentLocalizer>(localizer);
         Assert.Equal(string.Format(CultureInfo.CurrentCulture, FluentComponents.Paginator_Status, 2, 7), localizer[LanguageResource.Paginator_Status, 2, 7]);
     }

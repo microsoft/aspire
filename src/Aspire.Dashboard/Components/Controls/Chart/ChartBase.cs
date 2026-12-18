@@ -272,9 +272,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                     }
                 }
             }
-
-            // HTML-encode trace names because Plotly renders HTML in legend text.
-            trace.Name = HttpUtility.HtmlEncode(trace.Name);
         }
 
         // Resolve exemplar spans using the telemetry repository and span cache.

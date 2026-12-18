@@ -351,7 +351,7 @@
   </data>
   <data name="FluentInputFile_LoadingInProgress" xml:space="preserve">
     <value>Loading {0}/{1} - {2}</value>
-    <comment>Progress shown in a file upload control. {0} is the number of files uploaded so far (for example, 2). {1} is the total number of files (for example, 5). {2} is the name of the file being uploaded (for example, logs.json).</comment>
+    <comment>Progress shown in a file upload control. {0} is the one-based number of the file being uploaded (for example, 2 for the second file). {1} is the total number of files (for example, 5). {2} is the name of the file being uploaded (for example, logs.json).</comment>
   </data>
   <data name="LabelInfo_InfoActionText" xml:space="preserve">
     <value>Learn more</value>
@@ -531,11 +531,11 @@
   </data>
   <data name="TimeAgo_SecondAgo" xml:space="preserve">
     <value>Just now</value>
-    <comment>Relative time shown for something that happened less than a second ago.</comment>
+    <comment>Relative time shown for something that happened 10 seconds ago or less.</comment>
   </data>
   <data name="TimeAgo_SecondsAgo" xml:space="preserve">
     <value>{0} seconds ago</value>
-    <comment>Relative time, plural form. {0} is the number of seconds (for example, 5).</comment>
+    <comment>Relative time, plural form, used after more than 10 seconds. {0} is the number of seconds (for example, 30).</comment>
   </data>
   <data name="TimeAgo_YearAgo" xml:space="preserve">
     <value>{0} year ago</value>

@@ -295,7 +295,7 @@
       <trans-unit id="FluentInputFile_LoadingInProgress">
         <source>Loading {0}/{1} - {2}</source>
         <target state="new">Loading {0}/{1} - {2}</target>
-        <note>Progress shown in a file upload control. {0} is the number of files uploaded so far (for example, 2). {1} is the total number of files (for example, 5). {2} is the name of the file being uploaded (for example, logs.json).</note>
+        <note>Progress shown in a file upload control. {0} is the one-based number of the file being uploaded (for example, 2 for the second file). {1} is the total number of files (for example, 5). {2} is the name of the file being uploaded (for example, logs.json).</note>
       </trans-unit>
       <trans-unit id="LabelInfo_InfoActionText">
         <source>Learn more</source>
@@ -520,12 +520,12 @@
       <trans-unit id="TimeAgo_SecondAgo">
         <source>Just now</source>
         <target state="new">Just now</target>
-        <note>Relative time shown for something that happened less than a second ago.</note>
+        <note>Relative time shown for something that happened 10 seconds ago or less.</note>
       </trans-unit>
       <trans-unit id="TimeAgo_SecondsAgo">
         <source>{0} seconds ago</source>
         <target state="new">{0} seconds ago</target>
-        <note>Relative time, plural form. {0} is the number of seconds (for example, 5).</note>
+        <note>Relative time, plural form, used after more than 10 seconds. {0} is the number of seconds (for example, 30).</note>
       </trans-unit>
       <trans-unit id="TimeAgo_YearAgo">
         <source>{0} year ago</source>

@@ -355,7 +355,7 @@ function registerLocale(serverLocale) {
             time: serverLocale.time,
             decimal: serverLocale.decimal,
             thousands: serverLocale.thousands,
-            grouping: [3],
+            grouping: serverLocale.grouping,
             currency: ['$', ''],
             year: '%Y',
             month: '%b %Y',

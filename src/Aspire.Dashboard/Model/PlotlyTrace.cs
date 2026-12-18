@@ -24,4 +24,5 @@ public class PlotlyUserLocale
     public required List<string> ShortMonths { get; init; }
     public required string Decimal { get; init; }
     public required string Thousands { get; init; }
+    public required List<int> Grouping { get; init; }
 }

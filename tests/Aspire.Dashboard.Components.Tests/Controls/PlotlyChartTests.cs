@@ -220,6 +220,66 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Fact]
+    [UseCulture("hi-IN")]
+    public async Task Render_HasInstrument_InitializeChartSendsCultureLocale()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var instrumentSummary = new OtlpInstrumentSummary
+        {
+            Name = "Name",
+            Unit = "Unit",
+            Description = "Description",
+            Parent = new OtlpScope("Parent-Name", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+
+        var model = new InstrumentViewModel();
+        var dimension = new DimensionScope(capacity: 100, []);
+        dimension.AddPointValue(new NumberDataPoint { AsInt = 1, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+
+        Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
+        var formatInfo = PlotlyChart.GetGregorianFormatInfo(CultureInfo.CurrentCulture);
+        var numberFormat = NumberFormatInfo.CurrentInfo;
+        Assert.Equal(formatInfo.DayNames, locale.Days);
+        Assert.Equal(formatInfo.AbbreviatedDayNames, locale.ShortDays);
+        Assert.Equal(formatInfo.MonthNames.Take(12), locale.Months);
+        Assert.Equal(formatInfo.AbbreviatedMonthNames.Take(12), locale.ShortMonths);
+        Assert.Equal(numberFormat.NumberDecimalSeparator, locale.Decimal);
+        Assert.Equal(numberFormat.NumberGroupSeparator, locale.Thousands);
+        Assert.Equal(PlotlyChart.GetPlotlyGrouping(numberFormat.NumberGroupSizes), locale.Grouping);
+    }
+
+    [Theory]
+    [InlineData(new[] { 3 }, "3,3,3,3")]
+    [InlineData(new[] { 3, 2 }, "3,2,2,2")]
+    [InlineData(new[] { 3, 0 }, "3,400")]
+    [InlineData(new int[0], "400")]
+    public void GetPlotlyGrouping_ConvertsDotNetGroupSizes(int[] groupSizes, string expectedStart)
+    {
+        var grouping = PlotlyChart.GetPlotlyGrouping(groupSizes);
+
+        // d3-format cycles its sizes, so they must cover every digit of a double without wrapping.
+        Assert.StartsWith(expectedStart, string.Join(",", grouping));
+        Assert.True(grouping.Sum() >= 400);
+    }
+
+    [Fact]
     public void GetGregorianFormatInfo_NonGregorianCalendar_UsesGregorianMonthNames()
     {
         // Plotly labels Gregorian JavaScript dates. Set the calendar explicitly because the default
