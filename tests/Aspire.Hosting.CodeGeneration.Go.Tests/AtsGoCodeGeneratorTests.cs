@@ -2643,6 +2643,190 @@ public class AtsGoCodeGeneratorTests
     }
 
     [Fact]
+    [RequiresTools(["go"])]
+    public async Task GeneratedRuntime_ConvertsDerivedResourcesToTheirBaseType()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var process = new Process();
+        try
+        {
+            var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+            foreach (var (name, content) in files)
+            {
+                await File.WriteAllTextAsync(Path.Combine(directory.FullName, name), content, timeout.Token);
+            }
+
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "derived_resources_test.go"), """
+                package aspire
+
+                import (
+                    "bufio"
+                    "errors"
+                    "net"
+                    "os"
+                    "testing"
+                )
+
+                // connectBuilderHost connects a client to an in-memory AppHost whose builder holds a
+                // container and a Redis resource derived from ContainerResource. Each handle is tagged
+                // with the resource's own type, as the AppHost does for resources declared as IResource.
+                // createResourceBuilder returns the resource it gets; withEnvironment is recorded.
+                func connectBuilderHost(t *testing.T, redisType string) (*client, <-chan string) {
+                    t.Helper()
+                    clientEnd, serverEnd := net.Pipe()
+                    c := newClient("")
+                    registerWrappers(c)
+                    conn := newConnection(clientEnd, c, c.onConnectionClose)
+                    c.mu.Lock()
+                    c.conn = conn
+                    c.mu.Unlock()
+                    conn.start()
+                    t.Cleanup(c.disconnect)
+
+                    configured := make(chan string, 8)
+                    go func() {
+                        defer serverEnd.Close()
+                        reader := bufio.NewReader(serverEnd)
+                        for {
+                            msg, err := readMessage(reader)
+                            if err != nil {
+                                return
+                            }
+                            reply := map[string]any{"jsonrpc": "2.0", "id": msg["id"]}
+                            params, _ := msg["params"].([]any)
+                            var args map[string]any
+                            if len(params) > 1 {
+                                args, _ = params[1].(map[string]any)
+                            }
+                            switch {
+                            case len(params) > 0 && params[0] == "Aspire.Hosting/getBuilderResources":
+                                reply["result"] = []any{
+                                    map[string]any{"$handle": "api", "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource"},
+                                    map[string]any{"$handle": "cache", "$type": redisType},
+                                    map[string]any{"$handle": "worker", "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource"},
+                                }
+                            case len(params) > 0 && params[0] == "Aspire.Hosting/createResourceBuilder":
+                                reply["result"] = args["resource"]
+                            case len(params) > 0 && params[0] == "Aspire.Hosting/withEnvironment":
+                                builder, _ := args["builder"].(map[string]any)
+                                configured <- builder["$handle"].(string)
+                                reply["result"] = args["builder"]
+                            default:
+                                reply["error"] = map[string]any{"code": -32601, "message": "unexpected request"}
+                            }
+                            writeMessage(serverEnd, reply)
+                        }
+                    }()
+                    return c, configured
+                }
+
+                // The C# loop builder.Resources.OfType<ContainerResource>() includes resources derived
+                // from ContainerResource; the Go loop reaches them through AnyContainerResource.
+                func TestEveryContainerIncludingDerivedOnesCanBeConfigured(t *testing.T) {
+                    redisType := os.Getenv("TEST_REDIS_TYPE")
+                    if redisType == "" {
+                        t.Fatal("TEST_REDIS_TYPE is not set")
+                    }
+                    c, configured := connectBuilderHost(t, redisType)
+                    builder := newDistributedApplicationBuilderFromHandle(&handle{
+                        HandleID: "builder",
+                        TypeID:   "Aspire.Hosting/Aspire.Hosting.IDistributedApplicationBuilder",
+                    }, c)
+
+                    resources, err := builder.GetResources()
+                    if err != nil {
+                        t.Fatalf("GetResources failed: %v", err)
+                    }
+                    if _, ok := resources[1].(ContainerResource); ok {
+                        t.Fatal("a Redis resource should not satisfy ContainerResource; its methods return its own type")
+                    }
+                    for _, r := range resources {
+                        if _, ok := r.(AnyContainerResource); !ok {
+                            continue
+                        }
+                        resourceBuilder, ok := builder.CreateResourceBuilder(r).(AnyContainerResource)
+                        if !ok {
+                            t.Fatalf("CreateResourceBuilder returned %T, want an AnyContainerResource", resourceBuilder)
+                        }
+                        container := AsContainerResource(resourceBuilder)
+                        container.WithEnvironment("TAGGED_BY_TYPE", "yes")
+                        if err := container.Err(); err != nil {
+                            t.Fatalf("WithEnvironment failed: %v", err)
+                        }
+                    }
+
+                    for _, want := range []string{"api", "cache"} {
+                        select {
+                        case got := <-configured:
+                            if got != want {
+                                t.Fatalf("configured %s, want %s", got, want)
+                            }
+                        default:
+                            t.Fatalf("%s was not configured", want)
+                        }
+                    }
+                    select {
+                    case got := <-configured:
+                        t.Fatalf("configured %s, which is not a container", got)
+                    default:
+                    }
+                }
+
+                func TestConversionKeepsTheHandleAndTheError(t *testing.T) {
+                    var redis AnyContainerResource = newTestRedisResourceFromHandle(&handle{
+                        HandleID: "cache",
+                        TypeID:   handleType(os.Getenv("TEST_REDIS_TYPE")),
+                    }, newClient(""))
+                    failure := errors.New("earlier failure")
+                    redis.(interface{ setPropagatedErr(error) }).setPropagatedErr(failure)
+
+                    container := AsContainerResource(redis)
+                    if container.getHandle().HandleID != "cache" {
+                        t.Fatalf("the conversion refers to handle %s, want cache", container.getHandle().HandleID)
+                    }
+                    if !errors.Is(container.Err(), failure) {
+                        t.Fatalf("the conversion has error %v, want %v", container.Err(), failure)
+                    }
+                    if AsContainerResource(nil) != nil {
+                        t.Fatal("the conversion of nil should be nil")
+                    }
+                }
+                """, timeout.Token);
+
+            process.StartInfo = new ProcessStartInfo("go")
+            {
+                WorkingDirectory = directory.FullName,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                ArgumentList = { "test", "-timeout", "30s", "." },
+                Environment = { ["TEST_REDIS_TYPE"] = AtsTypeMapping.DeriveTypeId(typeof(TestRedisResource)) }
+            };
+            process.Start();
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+                Assert.True(process.ExitCode == 0, $"Go derived-resource test failed:{Environment.NewLine}{await stdout}{await stderr}");
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync();
+                }
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void GeneratedCode_RequiredNullablePrimitiveAndEnumSettersSendNullValues()
     {
         var atsContext = CreateContextFromBothAssemblies();

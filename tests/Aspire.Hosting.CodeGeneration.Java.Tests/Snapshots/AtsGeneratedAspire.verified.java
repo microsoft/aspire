@@ -1047,6 +1047,18 @@ public class AspireClient {
         return value;
     }
 
+    // The host tags a resource declared as an interface (such as IResource) with the resource's own type,
+    // so it can arrive as another wrapper class. Rewrap it as the declared wrapper class.
+    public static <T> T asHandleWrapper(Object value, Class<T> type, BiFunction<Handle, AspireClient, T> factory) {
+        if (value == null || type.isInstance(value)) {
+            return type.cast(value);
+        }
+        if (value instanceof HandleWrapperBase wrapper) {
+            return factory.apply(wrapper.getHandle(), wrapper.getClient());
+        }
+        return type.cast(value);
+    }
+
     public static Object convertArray(Object value, Class<?> componentType, Function<Object, Object> converter) {
         List<?> values = (List<?>) value;
         Object array = java.lang.reflect.Array.newInstance(componentType, values.size());
@@ -2053,7 +2065,7 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("name", AspireClient.serializeValue(name));
         var result = getClient().invokeCapability("Aspire.Hosting.CodeGeneration.Java.Tests/addTestVault", reqArgs);
-        return (ITestVaultResource) result;
+        return AspireClient.asHandleWrapper(result, ITestVaultResource.class, ITestVaultResource::new);
     }
 
 }
@@ -2129,7 +2141,7 @@ public class ITestMutablePromiseCollisionResource extends ResourceBuilderBase {
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         reqArgs.put("value", AspireClient.serializeValue(value));
         var result = getClient().invokeCapability("Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/ITestMutablePromiseCollisionResource.setValue", reqArgs);
-        return (ITestMutablePromiseCollisionResource) result;
+        return AspireClient.asHandleWrapper(result, ITestMutablePromiseCollisionResource.class, ITestMutablePromiseCollisionResource::new);
     }
 
 }

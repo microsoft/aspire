@@ -1104,6 +1104,18 @@ class AspireClient {
         return value;
     }
 
+    // The host tags a resource declared as an interface (such as IResource) with the resource's own type,
+    // so it can arrive as another wrapper class. Rewrap it as the declared wrapper class.
+    public static <T> T asHandleWrapper(Object value, Class<T> type, BiFunction<Handle, AspireClient, T> factory) {
+        if (value == null || type.isInstance(value)) {
+            return type.cast(value);
+        }
+        if (value instanceof HandleWrapperBase wrapper) {
+            return factory.apply(wrapper.getHandle(), wrapper.getClient());
+        }
+        return type.cast(value);
+    }
+
     public static Object convertArray(Object value, Class<?> componentType, Function<Object, Object> converter) {
         List<?> values = (List<?>) value;
         Object array = java.lang.reflect.Array.newInstance(componentType, values.size());
