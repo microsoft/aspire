@@ -459,7 +459,8 @@ internal sealed class DashboardClient : IDashboardClient
                 var request = new ApplicationInformationRequest();
                 var response = await _client!.GetApplicationInformationAsync(request, headers: _headers, cancellationToken: cancellationToken);
 
-                UpdateApplicationInformation(response);
+                _applicationName = response.ApplicationName;
+                _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
 
                 // MinDashboardVersion is empty when the server predates this field or hasn't set it,
                 // which means the dashboard is always considered supported.
@@ -605,24 +606,12 @@ internal sealed class DashboardClient : IDashboardClient
 
     private async Task<RetryResult> WatchResourcesAsync(RetryContext retryContext, CancellationToken cancellationToken)
     {
-        var call = _client!.WatchResources(new WatchResourcesRequest { IsReconnect = retryContext.ErrorCount != 0 }, headers: _headers, cancellationToken: cancellationToken);
+        using var call = _client!.WatchResources(new WatchResourcesRequest { IsReconnect = retryContext.ErrorCount != 0 }, headers: _headers, cancellationToken: cancellationToken);
 
         await foreach (var response in call.ResponseStream.ReadAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
         {
             using var activity = _activitySource.StartActivity("Process resource update", ActivityKind.Consumer);
             activity?.SetTag("aspire.dashboard.resource_update.type", response.KindCase.ToString());
-
-            if (response.KindCase == WatchResourcesUpdate.KindOneofCase.InitialData)
-            {
-                // The dashboard endpoint can accept connections before the AppHost's before-start pipeline has
-                // finalized launch metadata. Initial snapshots follow that pipeline and also arrive after stream
-                // recovery, when a restarted AppHost can have different slices or no groups at all.
-                var applicationInformation = await _client!.GetApplicationInformationAsync(
-                    new ApplicationInformationRequest(),
-                    headers: _headers,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-                UpdateApplicationInformation(applicationInformation);
-            }
 
             List<ResourceViewModelChange>? changes = null;
             ImmutableHashSet<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannels = [];
@@ -640,6 +629,13 @@ internal sealed class DashboardClient : IDashboardClient
 
                 if (response.KindCase == WatchResourcesUpdate.KindOneofCase.InitialData)
                 {
+                    var initialData = response.InitialData;
+                    if (initialData.HasApplicationName)
+                    {
+                        _applicationName = initialData.ApplicationName;
+                    }
+                    Slices = initialData.Slices is { } slices ? SliceInformationViewModel.Create(slices) : null;
+
                     var resourcesWithLoadedConsoleLogs = _resourceByName.Values
                         .Where(resource => resource.ConsoleLogsLoaded)
                         .Select(resource => resource.Name)
@@ -650,7 +646,7 @@ internal sealed class DashboardClient : IDashboardClient
 
                     // TODO send a "clear" event via outgoing channels, in case consumers have extra items to be removed
 
-                    foreach (var resource in response.InitialData.Resources)
+                    foreach (var resource in initialData.Resources)
                     {
                         // Add to map.
                         var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
@@ -1386,13 +1382,6 @@ internal sealed class DashboardClient : IDashboardClient
         }
 
         _initialDataReceivedTcs.TrySetResult();
-    }
-
-    private void UpdateApplicationInformation(ApplicationInformationResponse response)
-    {
-        _applicationName = response.ApplicationName;
-        _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
-        Slices = response.Slices is null ? null : SliceInformationViewModel.Create(response.Slices);
     }
 
     private class InteractionCollection : KeyedCollection<int, WatchInteractionsResponseUpdate>

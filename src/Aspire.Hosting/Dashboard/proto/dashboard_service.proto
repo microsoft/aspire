@@ -21,8 +21,6 @@ message ApplicationInformationResponse {
     // support this AppHost's features. If the dashboard's current version is lower than
     // this value, it should display a warning to the user indicating that an update is needed.
     string min_dashboard_version = 2;
-    // Absent when the AppHost predates slice metadata.
-    SliceInformation slices = 3;
 }
 
 // Per-resource slice facts (membership, inheritance, explicit start and exclusion) are published as
@@ -320,6 +318,8 @@ message Resource {
 message InitialResourceData {
     repeated Resource resources = 1;
     repeated ResourceType resource_types = 2;
+    optional string application_name = 3;
+    SliceInformation slices = 4;
 }
 
 ////////////////////////////////////////////
