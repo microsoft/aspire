@@ -26,6 +26,17 @@ builder.AddDotnetProject("catalog-api", "../Catalog/Catalog.csproj")
 and repeated calls add membership rather than replacing it. Slice names are
 case-insensitive and can't contain whitespace, `,`, or `;`.
 
+Polyglot AppHosts use the same model through their generated bindings. For example,
+a TypeScript AppHost can reuse a slice handle across resources:
+
+```typescript
+const catalog = await builder.addSlice("catalog");
+
+await builder
+    .addExecutable("catalog-api", "node", ".", ["server.mjs"])
+    .withSlices([catalog]);
+```
+
 Run the slice with:
 
 ```shell

@@ -374,6 +374,9 @@ type ResourceUrlsCallbackContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.A
 /** Provides an ATS-first editor for resource URLs within polyglot callbacks. */
 type ResourceUrlsEditorHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor'>;
 
+/** Represents a declared named slice. */
+type SliceHandleHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle'>;
+
 /**
  * Provides the output destination for the current `aspire test` invocation.
  *
@@ -9177,6 +9180,123 @@ const ResourceUrlsEditorPromiseImpl = $aspireCreateFluentPromiseClass<ResourceUr
 }));
 
 // ============================================================================
+// SliceHandle
+// ============================================================================
+
+/** Represents a declared named slice. */
+export interface SliceHandle {
+    toJSON(): MarshalledHandle;
+    /**
+     * Gets the slice name.
+     * @experimental
+     */
+    name(): Promise<string>;
+    /**
+     * Sets the display name.
+     * @param displayName The name shown in the Dashboard instead of `Name`.
+     * @returns This handle, for chaining.
+     * @experimental
+     */
+    withDisplayName(displayName: string): SliceHandlePromise;
+    /**
+     * Sets the description.
+     * @param description A short description shown with the slice in the Dashboard.
+     * @returns This handle, for chaining.
+     * @experimental
+     */
+    withDescription(description: string): SliceHandlePromise;
+}
+
+export interface SliceHandlePromise extends PromiseLike<SliceHandle> {
+    /**
+     * Gets the slice name.
+     * @experimental
+     */
+    name(): Promise<string>;
+    /**
+     * Sets the display name.
+     * @param displayName The name shown in the Dashboard instead of `Name`.
+     * @returns This handle, for chaining.
+     * @experimental
+     */
+    withDisplayName(displayName: string): SliceHandlePromise;
+    /**
+     * Sets the description.
+     * @param description A short description shown with the slice in the Dashboard.
+     * @returns This handle, for chaining.
+     * @experimental
+     */
+    withDescription(description: string): SliceHandlePromise;
+}
+
+// ============================================================================
+// SliceHandleImpl
+// ============================================================================
+
+/** Represents a declared named slice. */
+class SliceHandleImpl implements SliceHandle {
+    constructor(private _handle: SliceHandleHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    async name(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.name',
+            { context: this._handle }
+        );
+    }
+
+    /** @internal */
+    async _withDisplayNameInternal(displayName: string): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, displayName };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Sets the display name.
+     * @param displayName The name shown in the Dashboard instead of `Name`.
+     * @returns This handle, for chaining.
+     * @experimental
+     */
+    withDisplayName(displayName: string): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._withDisplayNameInternal(displayName), this._client);
+    }
+
+    /** @internal */
+    async _withDescriptionInternal(description: string): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, description };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withDescription',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Sets the description.
+     * @param description A short description shown with the slice in the Dashboard.
+     * @returns This handle, for chaining.
+     * @experimental
+     */
+    withDescription(description: string): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._withDescriptionInternal(description), this._client);
+    }
+
+}
+
+/** @internal */
+const SliceHandlePromiseImpl = $aspireCreateFluentPromiseClass<SliceHandle, SliceHandlePromise>((): $aspireFluentPromiseTransitions => ({
+    ["name"]: null,
+    ["withDisplayName"]: () => SliceHandlePromiseImpl,
+    ["withDescription"]: () => SliceHandlePromiseImpl,
+}));
+
+// ============================================================================
 // TestCallbackContext
 // ============================================================================
 
@@ -10361,6 +10481,13 @@ export interface DistributedApplicationBuilder {
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
     /**
+     * Declares a named slice for a polyglot AppHost.
+     * @param name The case-insensitive slice name.
+     * @returns A handle for configuring slice metadata and assigning members.
+     * @experimental
+     */
+    addSlice(name: string): SliceHandlePromise;
+    /**
      * Gets the application configuration.
      * @returns The configuration handle.
      */
@@ -10589,6 +10716,13 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
+    /**
+     * Declares a named slice for a polyglot AppHost.
+     * @param name The case-insensitive slice name.
+     * @returns A handle for configuring slice metadata and assigning members.
+     * @experimental
+     */
+    addSlice(name: string): SliceHandlePromise;
     /**
      * Gets the application configuration.
      * @returns The configuration handle.
@@ -11126,6 +11260,26 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     }
 
     /** @internal */
+    async _addSliceInternal(name: string): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting/addSlice',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Declares a named slice for a polyglot AppHost.
+     * @param name The case-insensitive slice name.
+     * @returns A handle for configuring slice metadata and assigning members.
+     * @experimental
+     */
+    addSlice(name: string): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._addSliceInternal(name), this._client);
+    }
+
+    /** @internal */
     async _getConfigurationInternal(): Promise<Configuration> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
         const result = await this._client.invokeCapability<IConfigurationHandle>(
@@ -11377,6 +11531,7 @@ const DistributedApplicationBuilderPromiseImpl = $aspireCreateFluentPromiseClass
     ["withOutputDiffing"]: () => DistributedApplicationBuilderPromiseImpl,
     ["addProject"]: () => ProjectResourcePromiseImpl,
     ["addCSharpApp"]: () => CSharpAppResourcePromiseImpl,
+    ["addSlice"]: () => SliceHandlePromiseImpl,
     ["getConfiguration"]: () => ConfigurationPromiseImpl,
     ["subscribeBeforeStart"]: null,
     ["subscribeBeforePublish"]: null,
@@ -13767,6 +13922,29 @@ export interface ContainerRegistryResource {
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ContainerRegistryResourcePromise;
+    /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
@@ -14161,6 +14339,29 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @experimental
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ContainerRegistryResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -15107,6 +15308,55 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ContainerRegistryResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ContainerRegistryResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -15812,6 +16062,8 @@ const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<Con
     ["withTrait"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTags"]: () => ContainerRegistryResourcePromiseImpl,
     ["withDisplayOrder"]: () => ContainerRegistryResourcePromiseImpl,
+    ["withSlices"]: () => ContainerRegistryResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTerminal"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTesting"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTestingTimeout"]: () => ContainerRegistryResourcePromiseImpl,
@@ -16571,6 +16823,29 @@ export interface ContainerResource {
      * @experimental
      */
     withDisplayOrder(order: number): ContainerResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ContainerResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ContainerResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -17463,6 +17738,29 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @experimental
      */
     withDisplayOrder(order: number): ContainerResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ContainerResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ContainerResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -19839,6 +20137,55 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ContainerResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ContainerResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ContainerResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -20690,6 +21037,8 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withTrait"]: () => ContainerResourcePromiseImpl,
     ["withTags"]: () => ContainerResourcePromiseImpl,
     ["withDisplayOrder"]: () => ContainerResourcePromiseImpl,
+    ["withSlices"]: () => ContainerResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ContainerResourcePromiseImpl,
     ["withTerminal"]: () => ContainerResourcePromiseImpl,
     ["withTesting"]: () => ContainerResourcePromiseImpl,
     ["withTestingTimeout"]: () => ContainerResourcePromiseImpl,
@@ -21291,6 +21640,29 @@ export interface CSharpAppResource {
      * @experimental
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): CSharpAppResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -22023,6 +22395,29 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @experimental
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): CSharpAppResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -23987,6 +24382,55 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new CSharpAppResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<CSharpAppResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -24833,6 +25277,8 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withTrait"]: () => CSharpAppResourcePromiseImpl,
     ["withTags"]: () => CSharpAppResourcePromiseImpl,
     ["withDisplayOrder"]: () => CSharpAppResourcePromiseImpl,
+    ["withSlices"]: () => CSharpAppResourcePromiseImpl,
+    ["excludeFromSlices"]: () => CSharpAppResourcePromiseImpl,
     ["withTerminal"]: () => CSharpAppResourcePromiseImpl,
     ["withTesting"]: () => CSharpAppResourcePromiseImpl,
     ["withTestingTimeout"]: () => CSharpAppResourcePromiseImpl,
@@ -25477,6 +25923,29 @@ export interface DotnetToolResource {
      * @experimental
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): DotnetToolResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -26245,6 +26714,29 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @experimental
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): DotnetToolResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -28324,6 +28816,55 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new DotnetToolResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<DotnetToolResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -29157,6 +29698,8 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withTrait"]: () => DotnetToolResourcePromiseImpl,
     ["withTags"]: () => DotnetToolResourcePromiseImpl,
     ["withDisplayOrder"]: () => DotnetToolResourcePromiseImpl,
+    ["withSlices"]: () => DotnetToolResourcePromiseImpl,
+    ["excludeFromSlices"]: () => DotnetToolResourcePromiseImpl,
     ["withTerminal"]: () => DotnetToolResourcePromiseImpl,
     ["withTesting"]: () => DotnetToolResourcePromiseImpl,
     ["withTestingTimeout"]: () => DotnetToolResourcePromiseImpl,
@@ -29768,6 +30311,29 @@ export interface ExecutableResource {
      * @experimental
      */
     withDisplayOrder(order: number): ExecutableResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ExecutableResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -30497,6 +31063,29 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @experimental
      */
     withDisplayOrder(order: number): ExecutableResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ExecutableResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -32466,6 +33055,55 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ExecutableResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ExecutableResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -33293,6 +33931,8 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withTrait"]: () => ExecutableResourcePromiseImpl,
     ["withTags"]: () => ExecutableResourcePromiseImpl,
     ["withDisplayOrder"]: () => ExecutableResourcePromiseImpl,
+    ["withSlices"]: () => ExecutableResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ExecutableResourcePromiseImpl,
     ["withTerminal"]: () => ExecutableResourcePromiseImpl,
     ["withTesting"]: () => ExecutableResourcePromiseImpl,
     ["withTestingTimeout"]: () => ExecutableResourcePromiseImpl,
@@ -33587,6 +34227,29 @@ export interface ExternalServiceResource {
      * @experimental
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ExternalServiceResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -33987,6 +34650,29 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @experimental
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ExternalServiceResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -34957,6 +35643,55 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ExternalServiceResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ExternalServiceResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -35663,6 +36398,8 @@ const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<Exter
     ["withTrait"]: () => ExternalServiceResourcePromiseImpl,
     ["withTags"]: () => ExternalServiceResourcePromiseImpl,
     ["withDisplayOrder"]: () => ExternalServiceResourcePromiseImpl,
+    ["withSlices"]: () => ExternalServiceResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ExternalServiceResourcePromiseImpl,
     ["withTerminal"]: () => ExternalServiceResourcePromiseImpl,
     ["withTesting"]: () => ExternalServiceResourcePromiseImpl,
     ["withTestingTimeout"]: () => ExternalServiceResourcePromiseImpl,
@@ -35978,6 +36715,29 @@ export interface ParameterResource {
      * @experimental
      */
     withDisplayOrder(order: number): ParameterResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ParameterResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ParameterResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -36421,6 +37181,29 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @experimental
      */
     withDisplayOrder(order: number): ParameterResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ParameterResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ParameterResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -37470,6 +38253,55 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ParameterResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ParameterResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ParameterResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -38216,6 +39048,8 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withTrait"]: () => ParameterResourcePromiseImpl,
     ["withTags"]: () => ParameterResourcePromiseImpl,
     ["withDisplayOrder"]: () => ParameterResourcePromiseImpl,
+    ["withSlices"]: () => ParameterResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ParameterResourcePromiseImpl,
     ["withTerminal"]: () => ParameterResourcePromiseImpl,
     ["withTesting"]: () => ParameterResourcePromiseImpl,
     ["withTestingTimeout"]: () => ParameterResourcePromiseImpl,
@@ -38816,6 +39650,29 @@ export interface ProjectResource {
      * @experimental
      */
     withDisplayOrder(order: number): ProjectResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ProjectResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ProjectResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -39548,6 +40405,29 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @experimental
      */
     withDisplayOrder(order: number): ProjectResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ProjectResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ProjectResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -41513,6 +42393,55 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<ProjectResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ProjectResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ProjectResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -42359,6 +43288,8 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withTrait"]: () => ProjectResourcePromiseImpl,
     ["withTags"]: () => ProjectResourcePromiseImpl,
     ["withDisplayOrder"]: () => ProjectResourcePromiseImpl,
+    ["withSlices"]: () => ProjectResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ProjectResourcePromiseImpl,
     ["withTerminal"]: () => ProjectResourcePromiseImpl,
     ["withTesting"]: () => ProjectResourcePromiseImpl,
     ["withTestingTimeout"]: () => ProjectResourcePromiseImpl,
@@ -43122,6 +44053,29 @@ export interface TestDatabaseResource {
      * @experimental
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestDatabaseResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -44014,6 +44968,29 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @experimental
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestDatabaseResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -46389,6 +47366,55 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new TestDatabaseResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestDatabaseResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -47240,6 +48266,8 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withTrait"]: () => TestDatabaseResourcePromiseImpl,
     ["withTags"]: () => TestDatabaseResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestDatabaseResourcePromiseImpl,
+    ["withSlices"]: () => TestDatabaseResourcePromiseImpl,
+    ["excludeFromSlices"]: () => TestDatabaseResourcePromiseImpl,
     ["withTerminal"]: () => TestDatabaseResourcePromiseImpl,
     ["withTesting"]: () => TestDatabaseResourcePromiseImpl,
     ["withTestingTimeout"]: () => TestDatabaseResourcePromiseImpl,
@@ -48018,6 +49046,29 @@ export interface TestRedisResource {
      * @experimental
      */
     withDisplayOrder(order: number): TestRedisResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestRedisResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -48994,6 +50045,29 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @experimental
      */
     withDisplayOrder(order: number): TestRedisResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestRedisResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -51473,6 +52547,55 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new TestRedisResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestRedisResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -52601,6 +53724,8 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withTrait"]: () => TestRedisResourcePromiseImpl,
     ["withTags"]: () => TestRedisResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestRedisResourcePromiseImpl,
+    ["withSlices"]: () => TestRedisResourcePromiseImpl,
+    ["excludeFromSlices"]: () => TestRedisResourcePromiseImpl,
     ["withTerminal"]: () => TestRedisResourcePromiseImpl,
     ["withTesting"]: () => TestRedisResourcePromiseImpl,
     ["withTestingTimeout"]: () => TestRedisResourcePromiseImpl,
@@ -53379,6 +54504,29 @@ export interface TestVaultResource {
      * @experimental
      */
     withDisplayOrder(order: number): TestVaultResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestVaultResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -54273,6 +55421,29 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @experimental
      */
     withDisplayOrder(order: number): TestVaultResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestVaultResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -56650,6 +57821,55 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new TestVaultResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestVaultResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -57516,6 +58736,8 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withTrait"]: () => TestVaultResourcePromiseImpl,
     ["withTags"]: () => TestVaultResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestVaultResourcePromiseImpl,
+    ["withSlices"]: () => TestVaultResourcePromiseImpl,
+    ["excludeFromSlices"]: () => TestVaultResourcePromiseImpl,
     ["withTerminal"]: () => TestVaultResourcePromiseImpl,
     ["withTesting"]: () => TestVaultResourcePromiseImpl,
     ["withTestingTimeout"]: () => TestVaultResourcePromiseImpl,
@@ -58091,6 +59313,29 @@ export interface Resource {
      */
     withDisplayOrder(order: number): ResourcePromise;
     /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ResourcePromise;
+    /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
@@ -58485,6 +59730,29 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @experimental
      */
     withDisplayOrder(order: number): ResourcePromise;
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ResourcePromise;
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -59432,6 +60700,55 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** @internal */
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/withSlices',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select one or more slices with `aspire run --slice`, for example
+     * `aspire run --slice catalog basket`; the selection is the union of the named slices.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
+     * @experimental
+     */
+    withSlices(slices: SliceHandle[]): ResourcePromise {
+        return new ResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
+    }
+
+    /** @internal */
+    private async _excludeFromSlicesInternal(): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/excludeFromSlices',
+            rpcArgs
+        );
+        return new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+     * does not defer the resource even when it is not a member. This does not override explicit start; a
+     * resource that is explicitly started still waits for a manual start.
+     * @returns The resource builder.
+     * @experimental
+     */
+    excludeFromSlices(): ResourcePromise {
+        return new ResourcePromiseImpl(this._excludeFromSlicesInternal(), this._client);
+    }
+
+    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<Resource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -60137,6 +61454,8 @@ const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePr
     ["withTrait"]: () => ResourcePromiseImpl,
     ["withTags"]: () => ResourcePromiseImpl,
     ["withDisplayOrder"]: () => ResourcePromiseImpl,
+    ["withSlices"]: () => ResourcePromiseImpl,
+    ["excludeFromSlices"]: () => ResourcePromiseImpl,
     ["withTerminal"]: () => ResourcePromiseImpl,
     ["withTesting"]: () => ResourcePromiseImpl,
     ["withTestingTimeout"]: () => ResourcePromiseImpl,
@@ -62286,6 +63605,7 @@ registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceSt
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext', (handle, client) => new ResourceTestingContextImpl(handle as ResourceTestingContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext', (handle, client) => new ResourceUrlsCallbackContextImpl(handle as ResourceUrlsCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor', (handle, client) => new ResourceUrlsEditorImpl(handle as ResourceUrlsEditorHandle, client));
+registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle', (handle, client) => new SliceHandleImpl(handle as SliceHandleHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext', (handle, client) => new TestCallbackContextImpl(handle as TestCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext', (handle, client) => new TestCollectionContextImpl(handle as TestCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext', (handle, client) => new TestEnvironmentContextImpl(handle as TestEnvironmentContextHandle, client));
