@@ -114,9 +114,11 @@ public sealed class ResourcePaneFilterTests : PlaywrightTestsBase<ResourcePaneFi
             var filter = page.GetByRole(AriaRole.Group, new() { Name = Resources.ControlsStrings.ChartContainerFiltersHeader, Exact = true });
             await Assertions.Expect(filter).ToBeVisibleAsync();
             await AssertContainedAsync(page, filter);
-            await filter.GetByRole(AriaRole.Checkbox, new() { Name = KnownResourceTypes.Project, Exact = true }).UncheckAsync();
+            var project = filter.GetByRole(AriaRole.Checkbox, new() { Name = KnownResourceTypes.Project, Exact = true });
+            await project.UncheckAsync();
             await Assertions.Expect(page.Locator(".resource-pane .resource-row:not(.resource-row-all)")).ToHaveCountAsync(0);
             await filter.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneFilterReset, Exact = true }).ClickAsync();
+            await Assertions.Expect(project).ToBeCheckedAsync();
             await Assertions.Expect(page.Locator(".resource-pane .resource-row:not(.resource-row-all)")).ToHaveCountAsync(1);
             await filter.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneFilterDone, Exact = true }).ClickAsync();
             await Assertions.Expect(filter).ToBeHiddenAsync();

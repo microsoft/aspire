@@ -3,7 +3,9 @@
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
+using Aspire.Hosting.Resources;
 using Microsoft.Extensions.Configuration;
 
 namespace Aspire.Hosting.ApplicationModel;
@@ -24,8 +26,8 @@ internal static class SliceMembership
             var slices = ParseSliceNames(selection);
             if (slices.Count == 0)
             {
-                throw new DistributedApplicationException(
-                    $"Environment variable '{KnownConfigNames.SliceSelection}' must contain at least one slice name, for example \"catalog basket\".");
+                throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceSelectionEmptyEnvironmentVariable, KnownConfigNames.SliceSelection, "catalog basket"));
             }
 
             return ResolveMembership(model, slices);
@@ -46,9 +48,9 @@ internal static class SliceMembership
     {
         if (section.GetChildren().Any())
         {
-            throw new DistributedApplicationException(
-                $"Configuration key '{section.Path}' must be a single string of slice names separated by spaces or commas, for example \"catalog basket\". " +
-                $"Arrays and nested values, such as '{section.Path}:0' or the environment variable '{section.Path.Replace(":", "__", StringComparison.Ordinal)}__0', are not supported.");
+            throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                MessageStrings.SliceSelectionInvalidConfiguration, section.Path, "catalog basket",
+                $"{section.Path}:0", $"{section.Path.Replace(":", "__", StringComparison.Ordinal)}__0"));
         }
 
         return ParseSliceNames(section.Value);
@@ -90,7 +92,8 @@ internal static class SliceMembership
             if (!membership.Slices.IsSubsetOf(definitions))
             {
                 var invalid = membership.Slices.First(slice => !definitions.Contains(slice));
-                throw new DistributedApplicationException($"Resource '{resource.Name}' belongs to slice '{invalid.Name}', which is not declared in this application.");
+                throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceMembershipUndeclared, resource.Name, invalid.Name));
             }
 
             memberships.Add(resource, membership);
@@ -100,11 +103,13 @@ internal static class SliceMembership
         if (unknown.Length > 0)
         {
             var available = names.Count == 0
-                ? "No slices have been defined."
-                : $"Select one of: {string.Join(", ", names.Order(StringComparer.OrdinalIgnoreCase))}.";
+                ? MessageStrings.SliceSelectionNoDefinitions
+                : string.Format(CultureInfo.CurrentCulture, MessageStrings.SliceSelectionAvailableNames,
+                    string.Join(", ", names.Order(StringComparer.OrdinalIgnoreCase)));
             var invalid = unknown.Length == 1
-                ? $"Slice '{unknown[0]}' is invalid."
-                : $"Slices {string.Join(", ", unknown.Select(name => $"'{name}'"))} are invalid.";
+                ? string.Format(CultureInfo.CurrentCulture, MessageStrings.SliceSelectionInvalidName, unknown[0])
+                : string.Format(CultureInfo.CurrentCulture, MessageStrings.SliceSelectionInvalidNames,
+                    string.Join(", ", unknown.Select(name => $"'{name}'")));
             throw new DistributedApplicationException($"{invalid} {available}");
         }
 
@@ -135,8 +140,8 @@ internal static class SliceMembership
             current = child.Parent;
             if (!structuralAncestors.Add(current))
             {
-                throw new DistributedApplicationException(
-                    $"A circular structural parent chain prevents determining slice membership for resource '{resource.Name}'.");
+                throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceMembershipCircularParent, resource.Name));
             }
         }
 
