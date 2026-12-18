@@ -11,34 +11,35 @@ using YamlDotNet.Serialization.EventEmitters;
 namespace Aspire.Hosting.Yaml;
 
 /// <summary>
-/// A custom event emitter that forces string scalar values to use double-quoted style when serialized in YAML.
+/// A custom event emitter that applies double-quoted style to string values and selected mapping keys.
 /// </summary>
 /// <remarks>
 /// This class extends the <see cref="ChainedEventEmitter"/> to modify the behavior of how scalar values are emitted.
-/// It ensures that all string values are wrapped in double quotes, which can be useful for preserving string formatting
-/// or compatibility with specific YAML consumers.
+/// It can preserve string formatting for values and prevent YAML consumers from reinterpreting selected keys.
 /// </remarks>
 internal sealed class ForceQuotedStringsEventEmitter : ChainedEventEmitter
 {
     private readonly Stack<EmitterState> _state = new();
     private readonly Func<string, (bool, ScalarStyle?)> _shouldApply;
+    private readonly Func<string, bool>? _shouldQuoteKey;
    
 
     /// <summary>
-    /// A custom event emitter that forces string scalar values to use double-quoted style when serialized in YAML.
+    /// A custom event emitter that applies double-quoted style to string values and selected mapping keys.
     /// </summary>
     /// <remarks>
     /// This class extends the <see cref="ChainedEventEmitter"/> to modify the behavior of how scalar values are emitted.
-    /// It ensures that all string values are wrapped in double quotes, which can be useful for preserving string formatting
-    /// or compatibility with specific YAML consumers.
+    /// It can preserve string formatting for values and prevent YAML consumers from reinterpreting selected keys.
     /// </remarks>
     public ForceQuotedStringsEventEmitter(
         IEventEmitter nextEmitter,
-        Func<string, (bool, ScalarStyle?)>? shouldApply = null
+        Func<string, (bool, ScalarStyle?)>? shouldApply,
+        Func<string, bool>? shouldQuoteKey
     ) : base(nextEmitter)
     {
         _state.Push(new(EmitterState.EventType.Root));
         _shouldApply = shouldApply ?? AlwaysTrue;
+        _shouldQuoteKey = shouldQuoteKey;
     }
 
     /// <summary>
@@ -56,15 +57,24 @@ internal sealed class ForceQuotedStringsEventEmitter : ChainedEventEmitter
         var item = _state.Peek();
         item.Move();
 
-        if (item.ShouldApply() && eventInfo.Source.Type == typeof(string))
+        if (eventInfo.Source.Type == typeof(string) && eventInfo.Source.Value is string value)
         {
-            eventInfo = new(eventInfo.Source)
+            if (item.ShouldApply())
             {
-                Style = eventInfo.Source.Value is string value
-                        && _shouldApply(value) is (false, var style)
-                      ? style ?? throw new InvalidOperationException("Style cannot be null when not applying double quotes.")
-                      : ScalarStyle.DoubleQuoted
-            };
+                eventInfo = new(eventInfo.Source)
+                {
+                    Style = _shouldApply(value) is (false, var style)
+                        ? style ?? throw new InvalidOperationException("Style cannot be null when not applying double quotes.")
+                        : ScalarStyle.DoubleQuoted
+                };
+            }
+            else if (item.IsMappingKey() && _shouldQuoteKey?.Invoke(value) is true)
+            {
+                eventInfo = new(eventInfo.Source)
+                {
+                    Style = ScalarStyle.DoubleQuoted
+                };
+            }
         }
 
         base.Emit(eventInfo, emitter);
@@ -158,6 +168,8 @@ internal sealed class ForceQuotedStringsEventEmitter : ChainedEventEmitter
             EventType.Sequence => true,
             _ => false,
         };
+
+        public bool IsMappingKey() => Type == EventType.Mapping && _currentIndex % 2 == 1;
 
         public enum EventType : byte
         {

@@ -13,6 +13,7 @@ using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using YamlDotNet.RepresentationModel;
 
 namespace Aspire.Hosting.Kubernetes.Tests;
 
@@ -976,6 +977,41 @@ public class KubernetesDeployTests(ITestOutputHelper outputHelper)
         // The password should NOT be empty
         Assert.DoesNotContain("password: \"\"", content);
         Assert.DoesNotContain("password: ''", content);
+    }
+
+    [Fact]
+    public async Task ResolveAndWriteDeployValues_QuotesHelmScalarKeys()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var environment = new KubernetesEnvironmentResource("env");
+        var keys = new[] { "08", "1e3", "2026-12-08" };
+
+        foreach (var key in keys)
+        {
+            var parameter = new ParameterResource(key, _ => $"value-{key}", secret: false);
+            environment.CapturedHelmValues.Add(
+                new KubernetesEnvironmentResource.CapturedHelmValue("parameters", "web", key, parameter));
+        }
+
+        await HelmDeploymentEngine.ResolveAndWriteDeployValuesAsync(
+            workspace.Path, environment, CancellationToken.None);
+
+        var yaml = new YamlStream();
+        using (var reader = new StringReader(await File.ReadAllTextAsync(
+            Path.Combine(workspace.Path, HelmDeploymentEngine.GetDeployValuesFileName("env")))))
+        {
+            yaml.Load(reader);
+        }
+
+        var root = Assert.IsType<YamlMappingNode>(yaml.Documents.Single().RootNode);
+        var webParameters = Assert.IsType<YamlMappingNode>(root["parameters"]["web"]);
+
+        foreach (var key in keys)
+        {
+            var entry = webParameters.Children.Single(pair => ((YamlScalarNode)pair.Key).Value == key);
+            Assert.Equal(YamlDotNet.Core.ScalarStyle.DoubleQuoted, ((YamlScalarNode)entry.Key).Style);
+            Assert.Equal($"value-{key}", ((YamlScalarNode)entry.Value).Value);
+        }
     }
 
     [Fact]
