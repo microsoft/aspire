@@ -1,0 +1,151 @@
+{
+  "run_id": 50166695285,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50166695285",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-18T00:08:23Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23301,
+    "title": "Update PackageValidationBaselineVersion to 17.0.2",
+    "author": "aspire-repo-bot[bot]",
+    "state": "closed",
+    "head_branch": "update-baseline-17.0.2",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23301",
+    "merged_at": "2026-12-17T21:53:43Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "9d7d99c09f3d8409ec534747f1fced749df850ce",
+    "failed_sha": "6f8a4760128d7b3c67ce410c885ab950888e3e71",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "fba6b97206a27ce97888ad481212259f19dd5326",
+        "message": "Add Docker Compose dashboard login guidance (#22098) ## Description **Problem:** After `aspire deploy` to Docker Compose, the dashboard's login URL in its container logs uses the container port (`18888`), which doesn't work from the host. Users don't know where to get the login token or which URL to use. Fixes #21873. **Change:** The deployment summary now adds a dashboard login entry next to the dashboard's host URL. It reads the generated Compose service settings to pick the right guidance: | ",
+        "html_url": "https://github.com/microsoft/aspire/commit/fba6b97206a27ce97888ad481212259f19dd5326",
+        "pull_request": {
+          "number": 22098,
+          "title": "Add Docker Compose dashboard login guidance",
+          "url": "https://github.com/microsoft/aspire/pull/22098",
+          "merged_at": "2026-12-17T03:19:27Z"
+        }
+      },
+      {
+        "sha": "1763fb0ddeb13cd3f16ea4be27ef9c9889d16f46",
+        "message": "Add translator notes for resource lifecycle commands (#23196) ## Description Polish shows the resource **Start** command as `Początek`, which means \"beginning\", not the action. The lifecycle command entries in `CommandStrings.resx` had no translator notes, so translators couldn't tell these are buttons that do something. This adds notes to the Start, Stop, Restart, and Rebuild labels and their tooltips (including `RestartProjectDescription`). Each note says where the text appears in the dashboar",
+        "html_url": "https://github.com/microsoft/aspire/commit/1763fb0ddeb13cd3f16ea4be27ef9c9889d16f46",
+        "pull_request": {
+          "number": 23196,
+          "title": "Add translator notes for resource lifecycle commands",
+          "url": "https://github.com/microsoft/aspire/pull/23196",
+          "merged_at": "2026-12-17T03:20:43Z"
+        }
+      },
+      {
+        "sha": "0951e79b4948b7c0eb7b0bd153097f6917bd7940",
+        "message": "Remove the MCPEXP001 suppression from Aspire.Cli (#23285) ## Description Removes `MCPEXP001` from `NoWarn` in `src/Aspire.Cli/Aspire.Cli.csproj`. The suppression was added for MCP SDK 0.8.0, which put experimental types (`ToolExecution`, `ToolTaskSupport`) into the default serialization graph that the System.Text.Json source generator touches through `BackchannelJsonSerializerContext`. Its comment said to keep it until MCP graduates those types. The CLI now uses `ModelContextProtocol` 1.4.1, and",
+        "html_url": "https://github.com/microsoft/aspire/commit/0951e79b4948b7c0eb7b0bd153097f6917bd7940",
+        "pull_request": {
+          "number": 23285,
+          "title": "Remove the MCPEXP001 suppression from Aspire.Cli",
+          "url": "https://github.com/microsoft/aspire/pull/23285",
+          "merged_at": "2026-12-17T03:27:31Z"
+        }
+      },
+      {
+        "sha": "e9c019992ab88290a1f5757e99c22b4e03ff9563",
+        "message": "Find hardcoded user-facing text in C# and Dashboard Razor (#23273)",
+        "html_url": "https://github.com/microsoft/aspire/commit/e9c019992ab88290a1f5757e99c22b4e03ff9563",
+        "pull_request": {
+          "number": 23273,
+          "title": "Find hardcoded user-facing text in C# and Dashboard Razor",
+          "url": "https://github.com/microsoft/aspire/pull/23273",
+          "merged_at": "2026-12-17T18:58:45Z"
+        }
+      },
+      {
+        "sha": "1bfc74fcc162a18b8ce55bc6334f6e069d71e307",
+        "message": "Bump the npm_and_yarn group across 3 directories with 1 update (#22955) Bumps the npm_and_yarn group with 1 update in the /src/Aspire.Cli/Templating/Templates/py-starter/frontend directory: [minimatch](https://github.com/isaacs/minimatch). Bumps the npm_and_yarn group with 1 update in the /src/Aspire.Cli/Templating/Templates/ts-starter/frontend directory: [minimatch](https://github.com/isaacs/minimatch). Bumps the npm_and_yarn group with 1 update in the /src/Aspire.ProjectTemplates/templates/asp",
+        "html_url": "https://github.com/microsoft/aspire/commit/1bfc74fcc162a18b8ce55bc6334f6e069d71e307",
+        "pull_request": {
+          "number": 22955,
+          "title": "Bump the npm_and_yarn group across 3 directories with 1 update",
+          "url": "https://github.com/microsoft/aspire/pull/22955",
+          "merged_at": "2026-12-17T19:45:21Z"
+        }
+      },
+      {
+        "sha": "1805d44e2b35f798c65dd600cdb12b5d5d92f57d",
+        "message": "Fix High Component Governance alerts for IdentityModel and dnspython (#23250) ## Description The official `microsoft-aspire` pipeline ([build 3161121](https://dev.azure.com/dnceng/internal/_build/results?buildId=3161121)) and `microsoft-aspire-source-index` report High-severity Component Governance alerts (no Critical). This PR fixes the ones we can address from the repo: - **MVS-2026-9pq5-33g3 / MVS-2026-qm52-8mhj** (`Microsoft.IdentityModel.Tokens`, `Microsoft.IdentityModel.JsonWebTokens`, `Sy",
+        "html_url": "https://github.com/microsoft/aspire/commit/1805d44e2b35f798c65dd600cdb12b5d5d92f57d",
+        "pull_request": {
+          "number": 23250,
+          "title": "Fix High Component Governance alerts for IdentityModel and dnspython",
+          "url": "https://github.com/microsoft/aspire/pull/23250",
+          "merged_at": "2026-12-17T19:45:25Z"
+        }
+      },
+      {
+        "sha": "a51a99e3d79787db488a7e50d13c4f32f40bb952",
+        "message": "Fetch docs bundle prerequisites when the aspire.dev base branch advances (#23267) ## Description The PR Documentation Check workflow sometimes fails to open the aspire.dev docs PR when the target branch gets a merge while the run is in flight. Example: [run 49473203782](https://github.com/microsoft/aspire/actions/runs/49473203782) for #23116. The agent job branches the docs work from the aspire.dev base tip (`072738ddd1` on `release/17.1`) and uploads a git bundle that requires that commit. A me",
+        "html_url": "https://github.com/microsoft/aspire/commit/a51a99e3d79787db488a7e50d13c4f32f40bb952",
+        "pull_request": {
+          "number": 23267,
+          "title": "Fetch docs bundle prerequisites when the aspire.dev base branch advances",
+          "url": "https://github.com/microsoft/aspire/pull/23267",
+          "merged_at": "2026-12-17T20:00:38Z"
+        }
+      },
+      {
+        "sha": "d059b0774e90adecf8cd0d4905ecf9e908afda40",
+        "message": "Isolate RabbitMQ logging tests from unrelated events (#23186) ## Description RabbitMQ’s process-wide event source can deliver warnings from other connections while the logging tests are running. In the [Ubuntu CI failure](https://github.com/microsoft/aspire/actions/runs/48718148969/job/149758569754), a connection-close warning reached `TestInfoAndWarn` before the informational message and caused `Assert.Single` to fail. Scope the synthetic logging assertions to the messages each test emits. The ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d059b0774e90adecf8cd0d4905ecf9e908afda40",
+        "pull_request": {
+          "number": 23186,
+          "title": "Isolate RabbitMQ logging tests from unrelated events",
+          "url": "https://github.com/microsoft/aspire/pull/23186",
+          "merged_at": "2026-12-17T20:51:31Z"
+        }
+      },
+      {
+        "sha": "484befba5a8f59a8e789b44d8f653df9c2d090fe",
+        "message": "Migrate Azure Functions integration to Project V2 (#21407) ## Description Migrate .NET isolated-worker Azure Functions apps to Project V2 without replacing the Functions host/worker launch chain with ordinary .NET execution. **Dependency:** this work builds on the shared Project V2 infrastructure from #21360. The PR currently targets `main`. Fixes #21345. ### User-facing behavior - Add `AddDotnetAzureFunction(name, projectPath)` returning `IResourceBuilder<AzureFunctionsResource>`, with `AzureFu",
+        "html_url": "https://github.com/microsoft/aspire/commit/484befba5a8f59a8e789b44d8f653df9c2d090fe",
+        "pull_request": {
+          "number": 21407,
+          "title": "Migrate Azure Functions integration to Project V2",
+          "url": "https://github.com/microsoft/aspire/pull/21407",
+          "merged_at": "2026-12-17T21:28:13Z"
+        }
+      },
+      {
+        "sha": "6f8a4760128d7b3c67ce410c885ab950888e3e71",
+        "message": "Update PackageValidationBaselineVersion to 17.0.2 (#23301) This PR updates the stable release baseline and first-party Nix flake manifest to Aspire CLI `17.0.2` after the release assets were uploaded to GitHub. ## Changes - Updated `src/Directory.Build.props` with the new package validation baseline version. - Updated `eng/nix/versions.json` to point at the versioned GitHub release archives. - Pinned the official `.sha512` checksum assets as Nix SRI hashes. --- *Created automatically by the rele",
+        "html_url": "https://github.com/microsoft/aspire/commit/6f8a4760128d7b3c67ce410c885ab950888e3e71",
+        "pull_request": {
+          "number": 23301,
+          "title": "Update PackageValidationBaselineVersion to 17.0.2",
+          "url": "https://github.com/microsoft/aspire/pull/23301",
+          "merged_at": "2026-12-17T21:53:43Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 154738117369,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50166695285/job/154738117369",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted runner loss annotation; no test failures observed",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
