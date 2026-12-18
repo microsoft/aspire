@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,8 +23,8 @@ namespace Aspire.Hosting.Dotnet;
 /// </summary>
 internal static partial class DotnetProjectBuildCoordinator
 {
-    private const int MaxReportedBuildOutputLines = 20;
-    private const int MaxReportedBuildOutputLineLength = 1000;
+    internal const int MaxReportedBuildOutputLines = 20;
+    internal const int MaxReportedBuildOutputLineLength = 1000;
     private static readonly TimeSpan s_buildLogProbeInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_buildOutputReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConditionalWeakTable<IResource, BuildFailureState> s_buildFailures = new();
@@ -38,9 +39,10 @@ internal static partial class DotnetProjectBuildCoordinator
 
     public static CoordinatorState? Prepare(
         IDistributedApplicationBuilder builder,
-        DotnetProjectMetadata projectMetadata)
+        DotnetProjectMetadata projectMetadata,
+        string externalBuildCapability)
     {
-        var coordinationMode = GetBuildCoordinationMode(builder);
+        var coordinationMode = GetBuildCoordinationMode(builder, externalBuildCapability);
         // Coordinated builds are only needed in run mode. The build-only IDE compatibility path applies only to
         // project files; file-based apps retain their existing launch behavior.
         if (!builder.ExecutionContext.IsRunMode ||
@@ -49,47 +51,81 @@ internal static partial class DotnetProjectBuildCoordinator
             return null;
         }
 
-        var state = s_states.GetValue(
-            builder,
-            builder => new CoordinatorState(builder, coordinationMode));
-        if (IsSupportedPath(projectMetadata.ProjectPath))
+        var state = s_states.GetValue(builder, static builder => new CoordinatorState(builder));
+        if (coordinationMode != BuildCoordinationMode.None)
         {
-            projectMetadata.SuppressBuild = state.SuppressIdeBuild;
-            if (IsProjectFile(projectMetadata.ProjectPath))
-            {
-                projectMetadata.SetProjectPath(state.AddProject(projectMetadata.ProjectPath, projectMetadata.BuildConfiguration));
-            }
-            else
-            {
-                // The SDK folds case, but not Unicode normalization, in file-app cache keys:
-                // https://github.com/dotnet/dotnet/blob/820230c386/src/sdk/src/Cli/Microsoft.DotNet.FileBasedPrograms/Sha256Hasher.cs#L27-L28
-                // Keep the direct build, launch, and rebuilder on the same path spelling.
-                projectMetadata.SetProjectPath(DotnetProjectBuildResource.ResolveBuildPathCasing(projectMetadata.ProjectPath));
-                state.EnsureBuildResource(projectMetadata.BuildConfiguration);
-            }
+            PrepareBuild(state, projectMetadata, coordinationMode == BuildCoordinationMode.BuildAndSuppress);
         }
 
         return state;
     }
 
+    private static void PrepareBuild(CoordinatorState state, DotnetProjectMetadata projectMetadata, bool suppressIdeBuild)
+    {
+        if (!IsSupportedPath(projectMetadata.ProjectPath))
+        {
+            return;
+        }
+
+        projectMetadata.SuppressBuild = suppressIdeBuild;
+        if (IsProjectFile(projectMetadata.ProjectPath))
+        {
+            projectMetadata.SetProjectPath(state.AddProject(projectMetadata.ProjectPath, projectMetadata.BuildConfiguration));
+        }
+        else
+        {
+            // The SDK folds case, but not Unicode normalization, in file-app cache keys:
+            // https://github.com/dotnet/dotnet/blob/820230c386/src/sdk/src/Cli/Microsoft.DotNet.FileBasedPrograms/Sha256Hasher.cs#L27-L28
+            // Keep the direct build, launch, and rebuilder on the same path spelling.
+            projectMetadata.SetProjectPath(DotnetProjectBuildResource.ResolveBuildPathCasing(projectMetadata.ProjectPath));
+            state.EnsureBuildResource(projectMetadata.BuildConfiguration);
+        }
+    }
+
     public static void Configure(
         IResourceBuilder<DotnetProjectResource> resourceBuilder,
-        CoordinatorState? state)
+        CoordinatorState? state,
+        string externalBuildCapability)
     {
         if (state is null)
         {
             return;
         }
 
-        state.AddResource(resourceBuilder.Resource);
-        resourceBuilder.WithAnnotation(new DotnetProgramBuildCompletionAnnotation(
-            (services, cancellationToken) =>
-                state.WaitForBuildCompletionAsync(resourceBuilder.Resource, services, cancellationToken)));
+        var metadata = resourceBuilder.Resource.GetProjectMetadata();
+        var supportsDebugging = resourceBuilder.Resource.SupportsDebugging(resourceBuilder.ApplicationBuilder.Configuration, out var debugging);
+        var buildOnly = supportsDebugging &&
+            debugging is { LaunchConfigurationType: KnownLaunchConfigurationTypes.Project } &&
+            !metadata.SuppressBuild &&
+            IsProjectFile(metadata.ProjectPath);
+        if (metadata is DotnetProjectMetadata managedMetadata &&
+            !metadata.SuppressBuild &&
+            (!supportsDebugging || buildOnly))
+        {
+            // A connected IDE can support ordinary projects without supporting this framework.
+            // Such a resource uses process execution, not an IDE-built fallback.
+            PrepareBuild(state, managedMetadata, suppressIdeBuild: !buildOnly);
+        }
+
+        state.AddResource(resourceBuilder.Resource, externalBuildCapability, buildOnly);
+        if (resourceBuilder.Resource.GetProjectMetadata().SuppressBuild || buildOnly)
+        {
+            AddBuildCompletionAnnotation(resourceBuilder.Resource, state);
+        }
 
         // Preserve the eagerly visible dependency used by model tests and tooling. BeforeStart replaces
         // the build plan after all resource environment callbacks and SDK roots are known, then adds the
         // final build barrier as an additional dependency.
         state.AddEagerBuildDependencies();
+    }
+
+    private static DotnetProgramBuildCompletionAnnotation AddBuildCompletionAnnotation(DotnetProjectResource resource, CoordinatorState state)
+    {
+        var annotation = new DotnetProgramBuildCompletionAnnotation(
+            (services, cancellationToken) =>
+                state.WaitForBuildCompletionAsync(resource, services, cancellationToken));
+        resource.Annotations.Add(annotation);
+        return annotation;
     }
 
     private static DotnetProjectBuildResource AddBuildResource(
@@ -465,7 +501,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
     // Matches MSBuild canonical error lines such as "File.cs(1,2): error CS1002: ..." or "MSBUILD : error MSB1009: ...".
     [GeneratedRegex(@"(^|\s|:)error(\s+[A-Za-z]+\d+)?\s*:", RegexOptions.CultureInvariant)]
-    private static partial Regex MsBuildErrorRegex();
+    internal static partial Regex MsBuildErrorRegex();
 
     internal static bool IsSettledBuildSnapshot(CustomResourceSnapshot snapshot) =>
         snapshot.State?.Text == KnownResourceStates.FailedToStart ||
@@ -482,7 +518,21 @@ internal static partial class DotnetProjectBuildCoordinator
     private static bool IsSupportedPath(string path) =>
         IsProjectFile(path) || path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 
-    private static BuildCoordinationMode GetBuildCoordinationMode(IDistributedApplicationBuilder builder)
+    /// <summary>
+    /// Determines whether Aspire's evaluation of coordinated-build output drops the inherited MSBuild SDK paths, as the
+    /// builds that DCP launches for this AppHost do.
+    /// </summary>
+    internal static bool ShouldRemoveInheritedMsBuildPaths(IConfiguration configuration)
+    {
+        DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
+            configuration[DebugSessionInfoConfigurationKey],
+            out var ideCapabilities);
+        return MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
+            hasIdeSession: !string.IsNullOrEmpty(configuration[DebugSessionPortConfigurationKey]),
+            ideCapabilities);
+    }
+
+    private static BuildCoordinationMode GetBuildCoordinationMode(IDistributedApplicationBuilder builder, string externalBuildCapability)
     {
         if (string.IsNullOrEmpty(builder.Configuration[DebugSessionPortConfigurationKey]))
         {
@@ -503,9 +553,16 @@ internal static partial class DotnetProjectBuildCoordinator
         }
 
         // The IDE honors coordinated-build values and build suppression.
-        if (supportedLaunchConfigurations.Contains(KnownLaunchConfigurationTypes.ProjectWithExternalBuild))
+        if (supportedLaunchConfigurations.Contains(externalBuildCapability))
         {
             return BuildCoordinationMode.BuildAndSuppress;
+        }
+
+        if (externalBuildCapability != KnownLaunchConfigurationTypes.ProjectWithExternalBuild)
+        {
+            // Specialized integrations select their own legacy debugger, which may own its build.
+            // Configure checks the selected launcher before deciding whether a prebuild is needed.
+            return BuildCoordinationMode.None;
         }
 
         // The ordinary "project" capability says that an IDE can launch a project, not that it builds the project
@@ -519,6 +576,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
     internal enum BuildCoordinationMode
     {
+        None,
         BuildOnly,
         BuildAndSuppress
     }
@@ -526,7 +584,6 @@ internal static partial class DotnetProjectBuildCoordinator
     internal sealed class CoordinatorState : IDisposable
     {
         private readonly IDistributedApplicationBuilder _builder;
-        private readonly BuildCoordinationMode _coordinationMode;
         private readonly object _materializationLock = new();
         private readonly List<ResourceRegistration> _registrations = [];
         private readonly List<DotnetProjectBuildResource> _ownedBuildResources = [];
@@ -538,10 +595,9 @@ internal static partial class DotnetProjectBuildCoordinator
         private bool _disposed;
         private TaskCompletionSource _materializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        internal CoordinatorState(IDistributedApplicationBuilder builder, BuildCoordinationMode coordinationMode)
+        internal CoordinatorState(IDistributedApplicationBuilder builder)
         {
             _builder = builder;
-            _coordinationMode = coordinationMode;
             builder.Services.AddSingleton(_ => this);
             builder.Pipeline.WithFinalAction(
                 WellKnownPipelineSteps.BeforeStart,
@@ -549,8 +605,6 @@ internal static partial class DotnetProjectBuildCoordinator
                     .GetRequiredService<CoordinatorState>()
                     .MaterializeBuildPlan(stepContext.Model, stepContext.Services));
         }
-
-        public bool SuppressIdeBuild => _coordinationMode == BuildCoordinationMode.BuildAndSuppress;
 
         public IReadOnlyList<DotnetProjectResource> Resources =>
             _registrations.Select(registration => registration.Resource).ToArray();
@@ -570,10 +624,10 @@ internal static partial class DotnetProjectBuildCoordinator
             PrimaryBuildResource ??= CreateBuildResource(configuration);
         }
 
-        public void AddResource(DotnetProjectResource resource)
+        public void AddResource(DotnetProjectResource resource, string externalBuildCapability, bool buildOnly)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _registrations.Add(new ResourceRegistration(resource));
+            _registrations.Add(new ResourceRegistration(resource, externalBuildCapability, buildOnly));
         }
 
         public async Task WaitForBuildCompletionAsync(
@@ -631,6 +685,7 @@ internal static partial class DotnetProjectBuildCoordinator
                 var resource = registration.Resource;
                 if (_eagerDependencyRollbacks.ContainsKey(resource) ||
                     resource.Annotations.OfType<DotnetProjectMetadata>().SingleOrDefault() is not { } metadata ||
+                    (!metadata.SuppressBuild && !registration.BuildOnly) ||
                     !IsSupportedPath(metadata.ProjectPath))
                 {
                     continue;
@@ -724,116 +779,185 @@ internal static partial class DotnetProjectBuildCoordinator
                 return;
             }
 
-            var activeResources = model.Resources.ToHashSet(ReferenceEqualityComparer.Instance);
-            var activeRegistrations = _registrations
-                .Where(registration => activeResources.Contains(registration.Resource))
-                .ToArray();
-            var inactiveResources = _registrations
-                .Where(registration => !activeResources.Contains(registration.Resource))
-                .Select(registration => registration.Resource)
-                .ToArray();
-
-            var resourceEntries = activeRegistrations
-                .Select(registration => new ProjectEntry(
-                    registration,
-                    registration.Resource.Annotations.OfType<DotnetProjectMetadata>().Single()))
-                .ToArray();
-            var unsupportedBuildEnvironmentEntry = resourceEntries
-                .FirstOrDefault(entry =>
-                    !IsProjectFile(entry.Metadata.ProjectPath) &&
-                    GetBuildEnvironmentCallbacks(entry).Any());
-            if (unsupportedBuildEnvironmentEntry is not null)
-            {
-                DotnetProjectHostingExtensions.ValidateBuildEnvironmentSupport(
-                    unsupportedBuildEnvironmentEntry.Registration.Resource,
-                    unsupportedBuildEnvironmentEntry.Metadata);
-            }
-
-            var buildEntries = resourceEntries
-                .Where(entry => IsSupportedPath(entry.Metadata.ProjectPath))
-                .ToArray();
-            var missingBuildEntries = buildEntries
-                .Where(entry => !File.Exists(entry.Metadata.ProjectPath))
-                .ToArray();
-            buildEntries = buildEntries
-                .Where(entry => File.Exists(entry.Metadata.ProjectPath))
-                .ToArray();
-            var environmentComparer = StringComparers.CurrentOSEnvironmentVariableName;
-            var appWideBuildEnvironment = new Dictionary<string, string>(environmentComparer);
-            foreach (var environmentEntry in services.GetServices<DotnetProjectBuildEnvironmentEntry>())
-            {
-                appWideBuildEnvironment[environmentEntry.Name] = environmentEntry.Value;
-            }
-
-            if (_coordinationMode == BuildCoordinationMode.BuildOnly &&
-                buildEntries.FirstOrDefault(entry => GetBuildEnvironmentCallbacks(entry).Any()) is { } customizedEntry)
-            {
-                throw new DistributedApplicationException(
-                    $"The .NET project resource '{customizedEntry.Registration.Resource.Name}' uses " +
-                    $"WithBuildEnvironment, but Aspire can use only the legacy " +
-                    $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
-                    $"reliably launch output produced with project-specific build settings. Use an IDE that advertises " +
-                    $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, " +
-                    "or remove the build customization.");
-            }
-
-            if (_coordinationMode == BuildCoordinationMode.BuildOnly &&
-                appWideBuildEnvironment.Count > 0 &&
-                buildEntries.Length > 0)
-            {
-                throw new DistributedApplicationException(
-                    $"The AppHost uses WithDotnetBuildEnvironment, but Aspire can use only the legacy " +
-                    $"'{KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
-                    "reliably launch output produced with app-wide build settings. Use an IDE that advertises " +
-                    $"'{KnownLaunchConfigurationTypes.ProjectWithExternalBuild}', run the application outside this IDE, " +
-                    "or remove the build customization.");
-            }
-
-            if (buildEntries.Length == 0)
-            {
-                foreach (var missingEntry in missingBuildEntries)
-                {
-                    // Missing paths intentionally remain on the ordinary resource-start path so the
-                    // resulting dotnet error names only that resource instead of failing the shared build.
-                    ConfigureMissingPathFallback(missingEntry);
-                }
-
-                RemoveEagerBuildDependencies(_registrations.Select(registration => registration.Resource));
-                if (PrimaryBuildResource is { } unusedBuildResource)
-                {
-                    _builder.Resources.Remove(unusedBuildResource);
-                    _ownedBuildResources.Remove(unusedBuildResource);
-                    unusedBuildResource.Dispose();
-                    PrimaryBuildResource = null;
-                }
-
-                _materialized = true;
-                return;
-            }
-
-            var restoreProjectsIndividually = _builder.Configuration.GetValue<bool>(RestoreProjectsIndividuallyConfigurationKey);
-            var applicationLifetime = services.GetRequiredService<IHostApplicationLifetime>();
-            var primaryBuildResource = PrimaryBuildResource!;
-            var originalPrimaryProjectPaths = primaryBuildResource.ProjectPaths;
-            var originalPrimaryWorkingDirectory = primaryBuildResource.WorkingDirectory;
-            var originalPrimaryBuildConfiguration = primaryBuildResource.BuildConfiguration;
-            var originalPrimaryRestoreProjectsIndividually = primaryBuildResource.RestoreProjectsIndividually;
             var rollbackActions = new Stack<Action>();
+            var originalPrimaryBuildResource = PrimaryBuildResource;
+            var originalOwnedBuildResources = _ownedBuildResources.ToHashSet(ReferenceEqualityComparer.Instance);
+            if (originalPrimaryBuildResource is { } originalPrimary)
+            {
+                var originalProjectPaths = originalPrimary.ProjectPaths;
+                var originalWorkingDirectory = originalPrimary.WorkingDirectory;
+                var originalBuildConfiguration = originalPrimary.BuildConfiguration;
+                var originalRestoreProjectsIndividually = originalPrimary.RestoreProjectsIndividually;
+                rollbackActions.Push(() =>
+                    originalPrimary.ConfigureTraversalBuild(
+                        originalProjectPaths,
+                        originalWorkingDirectory,
+                        originalBuildConfiguration,
+                        originalRestoreProjectsIndividually));
+            }
+
+            // Late process promotion can create the primary build and change its inputs before plan
+            // validation. Include those mutations in the same transaction as materialization.
+            rollbackActions.Push(() =>
+            {
+                PrimaryBuildResource = originalPrimaryBuildResource;
+                foreach (var buildResource in _ownedBuildResources
+                    .Where(resource => !originalOwnedBuildResources.Contains(resource))
+                    .ToArray())
+                {
+                    _builder.Resources.Remove(buildResource);
+                    _ownedBuildResources.Remove(buildResource);
+                    buildResource.Dispose();
+                }
+            });
 
             try
             {
+                var activeResources = model.Resources.ToHashSet(ReferenceEqualityComparer.Instance);
+                var activeRegistrations = _registrations
+                    .Where(registration => activeResources.Contains(registration.Resource))
+                    .ToArray();
+                var inactiveResources = _registrations
+                    .Where(registration => !activeResources.Contains(registration.Resource))
+                    .Select(registration => registration.Resource)
+                    .ToArray();
+
+                // Fluent lifetime or process-execution configuration can disable IDE launching after
+                // the factory selected an IDE-built fallback. Recheck before freezing build ownership.
+                foreach (var registration in activeRegistrations)
+                {
+                    var resource = registration.Resource;
+                    if (resource.GetProjectMetadata() is DotnetProjectMetadata { SuppressBuild: false } metadata &&
+                        !resource.SupportsDebugging(_builder.Configuration, out _))
+                    {
+                        var originalProjectPath = metadata.ProjectPath;
+                        rollbackActions.Push(() =>
+                        {
+                            metadata.SuppressBuild = false;
+                            metadata.SetProjectPath(originalProjectPath);
+                        });
+                        PrepareBuild(this, metadata, suppressIdeBuild: true);
+                        if (metadata.SuppressBuild && !resource.HasAnnotationOfType<DotnetProgramBuildCompletionAnnotation>())
+                        {
+                            var annotation = AddBuildCompletionAnnotation(resource, this);
+                            rollbackActions.Push(() => resource.Annotations.Remove(annotation));
+                        }
+                    }
+                }
+
+                var resourceEntries = activeRegistrations
+                    .Select(registration => new ProjectEntry(
+                        registration,
+                        registration.Resource.Annotations.OfType<DotnetProjectMetadata>().Single()))
+                    .ToArray();
+                var unsupportedBuildEnvironmentEntry = resourceEntries
+                    .FirstOrDefault(entry =>
+                        !IsProjectFile(entry.Metadata.ProjectPath) &&
+                        GetBuildEnvironmentCallbacks(entry).Any());
+                if (unsupportedBuildEnvironmentEntry is not null)
+                {
+                    DotnetProjectHostingExtensions.ValidateBuildEnvironmentSupport(
+                        unsupportedBuildEnvironmentEntry.Registration.Resource,
+                        unsupportedBuildEnvironmentEntry.Metadata);
+                }
+
+                if (resourceEntries.FirstOrDefault(entry =>
+                        !entry.Metadata.SuppressBuild &&
+                        File.Exists(entry.Metadata.ProjectPath) &&
+                        GetBuildEnvironmentCallbacks(entry).Any()) is { } customizedEntry)
+                {
+                    customizedEntry.Registration.Resource.TryGetLastAnnotation<SupportsDebuggingAnnotation>(out var debugging);
+                    throw new DistributedApplicationException(
+                        $"The .NET project resource '{customizedEntry.Registration.Resource.Name}' uses " +
+                        $"WithBuildEnvironment, but Aspire can use only the legacy " +
+                        $"'{debugging?.LaunchConfigurationType ?? KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
+                        $"reliably launch output produced with project-specific build settings. Use an IDE that advertises " +
+                        $"'{customizedEntry.Registration.ExternalBuildCapability}', run the application outside this IDE, " +
+                        "or remove the build customization.");
+                }
+
+                var environmentComparer = StringComparers.CurrentOSEnvironmentVariableName;
+                var appWideBuildEnvironment = new Dictionary<string, string>(environmentComparer);
+                foreach (var environmentEntry in services.GetServices<DotnetProjectBuildEnvironmentEntry>())
+                {
+                    appWideBuildEnvironment[environmentEntry.Name] = environmentEntry.Value;
+                }
+
+                // App-wide values apply only to project-file builds that Aspire owns. A project that an IDE launches
+                // through a legacy contract is either rebuilt by that IDE or located without these settings.
+                if (appWideBuildEnvironment.Count > 0 &&
+                    resourceEntries.FirstOrDefault(entry =>
+                        !entry.Metadata.SuppressBuild &&
+                        IsProjectFile(entry.Metadata.ProjectPath) &&
+                        File.Exists(entry.Metadata.ProjectPath)) is { } legacyLaunchEntry)
+                {
+                    legacyLaunchEntry.Registration.Resource.TryGetLastAnnotation<SupportsDebuggingAnnotation>(out var debugging);
+                    throw new DistributedApplicationException(
+                        $"The AppHost uses WithDotnetBuildEnvironment, but Aspire can use only the legacy " +
+                        $"'{debugging?.LaunchConfigurationType ?? KnownLaunchConfigurationTypes.Project}' launch contract for the active IDE session and cannot " +
+                        "reliably launch output produced with app-wide build settings. Use an IDE that advertises " +
+                        $"'{legacyLaunchEntry.Registration.ExternalBuildCapability}', run the application outside this IDE, " +
+                        "or remove the build customization.");
+                }
+
+                // On Windows, reused MSBuild processes can keep the build outputs of projects marked with
+                // DisableMSBuildNodeReuseAnnotation open, making their next build fail, so those builds don't reuse
+                // MSBuild nodes (https://github.com/dotnet/msbuild/issues/15881).
+                var honorNodeReuseOptOut = OperatingSystem.IsWindows();
+                if (honorNodeReuseOptOut)
+                {
+                    // Rebuild builds only its own project. Configure it even when an IDE owns the initial build.
+                    foreach (var entry in resourceEntries.Where(DisablesMSBuildNodeReuse))
+                    {
+                        if (FindRebuilder(model, entry.Registration.Resource) is { } rebuilder)
+                        {
+                            rollbackActions.Push(DisableMSBuildNodeReuse(rebuilder));
+                        }
+                    }
+                }
+
+                var buildEntries = resourceEntries
+                    .Where(entry => IsSupportedPath(entry.Metadata.ProjectPath) &&
+                        (entry.Metadata.SuppressBuild || entry.Registration.BuildOnly))
+                    .ToArray();
+                var missingBuildEntries = buildEntries
+                    .Where(entry => !File.Exists(entry.Metadata.ProjectPath))
+                    .ToArray();
+                buildEntries = buildEntries
+                    .Where(entry => File.Exists(entry.Metadata.ProjectPath))
+                    .ToArray();
+
+                if (buildEntries.Length == 0)
+                {
+                    foreach (var missingEntry in missingBuildEntries)
+                    {
+                        // Missing paths intentionally remain on the ordinary resource-start path so the
+                        // resulting dotnet error names only that resource instead of failing the shared build.
+                        ConfigureMissingPathFallback(missingEntry);
+                    }
+
+                    RemoveEagerBuildDependencies(_registrations.Select(registration => registration.Resource));
+                    if (PrimaryBuildResource is { } unusedBuildResource)
+                    {
+                        _builder.Resources.Remove(unusedBuildResource);
+                        _ownedBuildResources.Remove(unusedBuildResource);
+                        unusedBuildResource.Dispose();
+                        PrimaryBuildResource = null;
+                    }
+
+                    _materialized = true;
+                    return;
+                }
+
                 foreach (var entry in buildEntries)
                 {
                     ReconcileFileAppPath(model, entry, rollbackActions);
                 }
 
                 var buildSteps = CreateBuildSteps(buildEntries);
-                rollbackActions.Push(() =>
-                    primaryBuildResource.ConfigureTraversalBuild(
-                        originalPrimaryProjectPaths,
-                        originalPrimaryWorkingDirectory,
-                        originalPrimaryBuildConfiguration,
-                        originalPrimaryRestoreProjectsIndividually));
+                var restoreProjectsIndividually = _builder.Configuration.GetValue<bool>(RestoreProjectsIndividuallyConfigurationKey);
+                var applicationLifetime = services.GetRequiredService<IHostApplicationLifetime>();
+                var primaryBuildResource = PrimaryBuildResource!;
 
                 var buildResources = new List<DotnetProjectBuildResource>(buildSteps.Count);
                 for (var index = 0; index < buildSteps.Count; index++)
@@ -843,14 +967,10 @@ internal static partial class DotnetProjectBuildCoordinator
                         ? primaryBuildResource
                         : CreateBuildResource(step.Configuration, index + 1);
 
-                    if (index > 0)
+                    if (honorNodeReuseOptOut && step.Projects.Any(DisablesMSBuildNodeReuse))
                     {
-                        rollbackActions.Push(() =>
-                        {
-                            _builder.Resources.Remove(buildResource);
-                            _ownedBuildResources.Remove(buildResource);
-                            buildResource.Dispose();
-                        });
+                        // A coordinated build is one MSBuild invocation, so every project in the group shares the switch.
+                        rollbackActions.Push(DisableMSBuildNodeReuse(buildResource));
                     }
 
                     if (step.IsTraversal)
@@ -966,7 +1086,7 @@ internal static partial class DotnetProjectBuildCoordinator
                             rollbackActions.Push(BeginBuildAttemptOnResourceStart(_builder, rebuilder));
                         }
 
-                        if (SuppressIdeBuild)
+                        if (entry.Metadata.SuppressBuild)
                         {
                             var originalBuildWorkingDirectory = entry.Metadata.BuildWorkingDirectory;
                             entry.Metadata.SetBuildWorkingDirectory(step.WorkingDirectory);
@@ -1014,22 +1134,19 @@ internal static partial class DotnetProjectBuildCoordinator
                     }
                 }
 
-                if (_coordinationMode == BuildCoordinationMode.BuildOnly)
+                foreach (var fileApp in model.Resources.OfType<DotnetProjectResource>())
                 {
-                    foreach (var fileApp in model.Resources.OfType<DotnetProjectResource>())
+                    var metadata = fileApp.Annotations.OfType<IProjectMetadata>().SingleOrDefault();
+                    if (metadata is not { IsFileBasedApp: true, SuppressBuild: false } || !File.Exists(metadata.ProjectPath))
                     {
-                        var metadata = fileApp.Annotations.OfType<IProjectMetadata>().SingleOrDefault();
-                        if (metadata is not { IsFileBasedApp: true } || !File.Exists(metadata.ProjectPath))
-                        {
-                            continue;
-                        }
+                        continue;
+                    }
 
-                        // Legacy IDE sessions keep file apps on their existing launch path. Order that implicit build
-                        // after the coordinated project build because #:project references can share bin/obj outputs.
-                        if (AddBuildDependency(_builder, fileApp, finalBuildResource) is { } rollback)
-                        {
-                            rollbackActions.Push(rollback);
-                        }
+                    // Legacy IDE sessions keep file apps on their existing launch path. Order that implicit build
+                    // after the coordinated project build because #:project references can share bin/obj outputs.
+                    if (AddBuildDependency(_builder, fileApp, finalBuildResource) is { } rollback)
+                    {
+                        rollbackActions.Push(rollback);
                     }
                 }
 
@@ -1185,12 +1302,13 @@ internal static partial class DotnetProjectBuildCoordinator
             foreach (var annotation in entry.Registration.Resource.Annotations
                 .OfType<SupportsDebuggingAnnotation>()
                 .Where(annotation =>
+                    annotation.LaunchConfigurationType == entry.Registration.ExternalBuildCapability ||
                     annotation.LaunchConfigurationType == KnownLaunchConfigurationTypes.ProjectWithExternalBuild)
                 .ToArray())
             {
                 // The external-build debug annotation and launch-tool ownership were selected before file existence
                 // was checked. Removing that capability makes the launch-tool callback emit the complete `dotnet run`
-                // fallback instead of producing a legacy project configuration under the external-build capability.
+                // fallback instead of retaining an IDE contract that promises completed external-build output.
                 entry.Registration.Resource.Annotations.Remove(annotation);
             }
         }
@@ -1257,6 +1375,20 @@ internal static partial class DotnetProjectBuildCoordinator
                 target.Annotations.Remove(annotation);
                 sharedBuildEnvironment.ReleaseResponseFile(target);
             };
+        }
+
+        private static bool DisablesMSBuildNodeReuse(ProjectEntry entry) =>
+            entry.Registration.Resource.HasAnnotationOfType<DisableMSBuildNodeReuseAnnotation>();
+
+        /// <summary>
+        /// Makes a resource that performs a build (the coordinated build resource or the project rebuilder) run MSBuild
+        /// without node reuse.
+        /// </summary>
+        private static Action DisableMSBuildNodeReuse(IResource target)
+        {
+            var annotation = new CommandLineArgsCallbackAnnotation(static args => args.Add("-nodeReuse:false"));
+            target.Annotations.Add(annotation);
+            return () => target.Annotations.Remove(annotation);
         }
 
         private static Action ValidateMaterializedBuildCallbacks(
@@ -1805,9 +1937,13 @@ internal static partial class DotnetProjectBuildCoordinator
             ProjectEntry Entry,
             DotnetProjectBuildEnvironmentCallbackAnnotation[] Callbacks);
 
-        private sealed class ResourceRegistration(DotnetProjectResource resource)
+        private sealed class ResourceRegistration(DotnetProjectResource resource, string externalBuildCapability, bool buildOnly)
         {
             public DotnetProjectResource Resource { get; } = resource;
+
+            public string ExternalBuildCapability { get; } = externalBuildCapability;
+
+            public bool BuildOnly { get; } = buildOnly;
 
             public DotnetProjectBuildResource? FinalBuildResource { get; set; }
         }

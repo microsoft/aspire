@@ -76,4 +76,18 @@
     <EmbeddedResource Include="..\..\src\Aspire.Cli\Resources\ConsoleActivityLoggerStrings.resx" Link="Resources\ConsoleActivityLoggerStrings.resx" LogicalName="Aspire.Cli.Resources.ConsoleActivityLoggerStrings.resources" />
   </ItemGroup>
 
+  <Target Name="AddFunctionsDeploymentPackageMetadata" BeforeTargets="GetAssemblyAttributes">
+    <!-- The .NET Functions deployment fixture is generated at test time outside central package management.
+         Embed the repository's evaluated versions so the fixture always deploys the current binding packages. -->
+    <ItemGroup>
+      <_FunctionsDeploymentPackage Include="@(PackageVersion)"
+        Condition="'%(PackageVersion.Identity)' == 'Microsoft.Azure.Functions.Worker' or
+                   '%(PackageVersion.Identity)' == 'Microsoft.Azure.Functions.Worker.Sdk' or
+                   '%(PackageVersion.Identity)' == 'Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore' or
+                   '%(PackageVersion.Identity)' == 'Microsoft.Azure.Functions.Worker.Extensions.Storage.Blobs' or
+                   '%(PackageVersion.Identity)' == 'Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues'" />
+      <AssemblyMetadata Include="FunctionsDeploymentPackage.%(_FunctionsDeploymentPackage.Identity)" Value="%(_FunctionsDeploymentPackage.Version)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
