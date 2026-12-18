@@ -205,6 +205,7 @@ public sealed class AksStarterDeploymentTests(ITestOutputHelper output)
                 apiServiceHealthCheckPattern,
                 """
                     .WithHttpHealthCheck("/health")
+                    .WithHttpProbe(Aspire.Hosting.ApplicationModel.ProbeType.Readiness, "/health")
                     .WithReference(deploymentTest);
                 """);
 
