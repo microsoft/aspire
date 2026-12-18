@@ -160,12 +160,41 @@ internal static class KnownConfigNames
     public const string DcpWorkloadId = "DCP_WORKLOAD_ID";
 
     /// <summary>Matches the slice configuration key or a child key, such as Aspire__Slice__0 or Aspire:Slice:0.</summary>
-    internal static bool IsSliceConfigurationKey(string name)
+    internal static bool IsSliceConfigurationKey(string name) => IsNormalizedSliceConfigurationKey(NormalizeConfigurationKey(name));
+
+    /// <summary>Matches environment variables that configure slice defaults, including host provider prefixes.</summary>
+    internal static bool IsSliceEnvironmentVariable(string name) => GetSliceEnvironmentConfigurationKey(name) is not null;
+
+    /// <summary>Gets the configuration key of a slice default environment variable.</summary>
+    internal static string? GetSliceEnvironmentConfigurationKey(string name)
     {
         var key = NormalizeConfigurationKey(name);
-        return key.Equals(SliceConfigurationKey, StringComparison.OrdinalIgnoreCase) ||
-            key.StartsWith(SliceConfigurationKey + ":", StringComparison.OrdinalIgnoreCase);
+        // Match the unprefixed form before stripping a prefix: Aspire__Slice also starts with ASPIRE_.
+        if (IsNormalizedSliceConfigurationKey(key))
+        {
+            return key;
+        }
+
+        const string dotnetPrefix = "DOTNET_";
+        if (key.StartsWith(AspireEnvironmentVariablePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            key = key[AspireEnvironmentVariablePrefix.Length..];
+        }
+        else if (key.StartsWith(dotnetPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            key = key[dotnetPrefix.Length..];
+        }
+        else
+        {
+            return null;
+        }
+
+        return IsNormalizedSliceConfigurationKey(key) ? key : null;
     }
+
+    private static bool IsNormalizedSliceConfigurationKey(string key) =>
+        key.Equals(SliceConfigurationKey, StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith(SliceConfigurationKey + ":", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Normalizes the environment variable separator used for hierarchical configuration keys.</summary>
     internal static string NormalizeConfigurationKey(string name) => name.Replace("__", ":", StringComparison.Ordinal);
