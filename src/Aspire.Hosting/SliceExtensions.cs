@@ -34,9 +34,10 @@ public static class SliceExtensions
     /// <c>WithSlices</c>. Children inherit their parent's slices.
     /// </para>
     /// <para>
-    /// Selecting a slice starts its members automatically. Other resources stay in the model and wait for an
-    /// explicit start, except resources marked with <c>ExcludeFromSlices</c>, which always keep their ordinary
-    /// startup behavior.
+    /// Members of a selected slice are eligible to start automatically. A child without its own lifetime, such
+    /// as a database, still needs its parent to start. Other resources stay in the model and wait for an
+    /// explicit start, except resources marked with <c>ExcludeFromSlices</c>, which keep their normal startup
+    /// behavior.
     /// </para>
     /// </remarks>
     /// <example>
