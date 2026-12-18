@@ -75,11 +75,15 @@ public sealed class DistributedApplicationOptions
     /// <example>
     /// Turn watching off by default for an AppHost:
     /// <code lang="csharp">
+    /// #pragma warning disable ASPIREWATCH001
+    ///
     /// var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
     /// {
     ///     Args = args,
     ///     DefaultResourceWatchEnabled = false
     /// });
+    ///
+    /// #pragma warning restore ASPIREWATCH001
     /// </code>
     /// </example>
     [Experimental("ASPIREWATCH001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]

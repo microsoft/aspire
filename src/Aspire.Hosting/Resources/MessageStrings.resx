@@ -221,8 +221,8 @@
     <value>Resource '{0}' may fail to start: {1}</value>
   </data>
   <data name="InvalidDefaultResourceWatchEnabled" xml:space="preserve">
-    <value>Ignoring '{1}' value '{0}': it must be 'true', 'false', or an integer. The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.</value>
-    <comment>{0} is the configured value. {1} is the configuration key. 'true', 'false', and DefaultResourceWatchEnabled must not be translated.</comment>
+    <value>Ignoring '{1}' value '{0}': it must be '{2}', '{3}', or an integer. The AppHost's {4} option or the built-in default applies instead.</value>
+    <comment>Warning in the AppHost's log, which the Aspire CLI can show in the terminal, when the configuration value that sets whether resources are watched by default isn't valid. {0} is the configured value (for example, yes). {1} is the configuration key (for example, AppHost:Run:DefaultResourceWatchEnabled). {2} and {3} are the accepted values, true and false. {4} is the name of the option in AppHost code, DefaultResourceWatchEnabled.</comment>
   </data>
   <data name="ApplicationAlreadyRunningExceptionMessage" xml:space="preserve">
     <value>The application can't be run while it's already running or its previous run is still ending.</value>
