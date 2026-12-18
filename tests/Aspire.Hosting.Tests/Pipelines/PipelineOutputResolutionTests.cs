@@ -165,7 +165,7 @@ public class PipelineOutputResolutionTests(ITestOutputHelper output)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var runner = new PipelineOutputTestProcessFactory(args =>
+        var runner = PipelineOutputTestProcessFactory.Create(args =>
         {
             if (args.Contains("rev-parse"))
             {

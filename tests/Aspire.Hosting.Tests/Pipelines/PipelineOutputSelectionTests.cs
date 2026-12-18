@@ -385,7 +385,7 @@ public sealed class PipelineOutputSelectionTests(ITestOutputHelper output)
         await InitializeGitAsync(workspace.Path);
         var root = workspace.CreateDirectory("output").FullName;
         Write(root, "artifact.txt");
-        var missingRunner = new PipelineOutputTestProcessFactory(_ => throw new System.ComponentModel.Win32Exception(2));
+        var missingRunner = PipelineOutputTestProcessFactory.Create(_ => throw new System.ComponentModel.Win32Exception(2));
         Assert.Null(await GitPipelineOutputReader.TryCreateAsync(root, missingRunner, TestContext.Current.CancellationToken));
         Assert.Single(missingRunner.Calls);
         var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(root, PipelineOutputTestProcessFactory.CreateSystem(), TestContext.Current.CancellationToken));

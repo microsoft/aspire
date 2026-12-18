@@ -21,7 +21,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         using var workspace = TemporaryWorkspace.Create(output);
         var path = Path.Combine(workspace.Path, "artifact.txt");
         File.WriteAllText(path, "line\n");
-        var runner = new PipelineOutputTestProcessFactory(_ => throw new InvalidOperationException("Git must not run"));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => throw new InvalidOperationException("Git must not run"));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(workspace.Path, TestContext.Current.CancellationToken);
         File.WriteAllText(path, "line\r\n");
@@ -43,7 +43,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         Directory.CreateDirectory(Path.GetDirectoryName(metadata)!);
         File.WriteAllText(metadata, "metadata");
         Assert.True(File.Exists(metadata));
-        var runner = new PipelineOutputTestProcessFactory(_ => throw new InvalidOperationException("Git must not run"));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => throw new InvalidOperationException("Git must not run"));
         var options = new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem };
         Assert.Empty(options.Rules);
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(options));
@@ -73,7 +73,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var options = new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.Git };
-        var runner = new PipelineOutputTestProcessFactory(_ => missingExecutable
+        var runner = PipelineOutputTestProcessFactory.Create(_ => missingExecutable
             ? throw new Win32Exception(2)
             : new(128, "", "unavailable in any language"));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(options));
@@ -90,7 +90,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         using var workspace = TemporaryWorkspace.Create(output);
         var path = Path.Combine(workspace.Path, "artifact.txt");
         File.WriteAllText(path, "before");
-        var runner = new PipelineOutputTestProcessFactory(_ => new(exitCode, discovery, "診断は解析しません"));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => new(exitCode, discovery, "診断は解析しません"));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(new PipelineOutputDiffOptions()));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(workspace.Path, TestContext.Current.CancellationToken);
         Assert.Single(runner.Calls);
@@ -110,7 +110,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         using var workspace = TemporaryWorkspace.Create(output);
         var missing = Path.Combine(workspace.Path, "missing");
         Assert.False(Directory.Exists(missing));
-        var runner = new PipelineOutputTestProcessFactory(_ => throw new InvalidOperationException("Missing roots must not probe Git"));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => throw new InvalidOperationException("Missing roots must not probe Git"));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(new PipelineOutputDiffOptions { Mode = mode }));
         var beforeSnapshot = await nativeSnapshotter.CaptureAsync(missing, TestContext.Current.CancellationToken);
         var afterSnapshot = await nativeSnapshotter.CaptureAsync(missing, TestContext.Current.CancellationToken);
@@ -127,7 +127,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         using var workspace = TemporaryWorkspace.Create(output);
         var directory = Path.Combine(workspace.Path, "missing");
         Assert.False(Directory.Exists(directory));
-        var runner = new PipelineOutputTestProcessFactory(args => args.Contains("rev-parse")
+        var runner = PipelineOutputTestProcessFactory.Create(args => args.Contains("rev-parse")
             ? mode is PipelineOutputDiffMode.Git ? new(0, "true\n\n", "") : new(128, "", "unavailable")
             : new(0, args.Contains("--others") ? "artifact.txt\0" : args.Contains("hash-object") ? new string('a', 40) + "\n" : "", ""));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(new PipelineOutputDiffOptions { Mode = mode }));
@@ -154,7 +154,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
     public async Task MalformedSuccessfulDiscoveryHasAParserDiagnostic(string discovery, string field)
     {
         using var workspace = TemporaryWorkspace.Create(output);
-        var runner = new PipelineOutputTestProcessFactory(_ => new(0, discovery, ""));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => new(0, discovery, ""));
         var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => GitPipelineOutputReader.TryCreateAsync(
             workspace.Path, runner, TestContext.Current.CancellationToken));
         Assert.Contains("malformed pipeline output worktree discovery", failure.Message);
@@ -174,7 +174,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
     public async Task MalformedStatusHasAParserDiagnostic(string status)
     {
         using var workspace = TemporaryWorkspace.Create(output);
-        var runner = new PipelineOutputTestProcessFactory(args => new(0,
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0,
             args.Contains("rev-parse") ? "true\n\n" : args.Contains("status") ? status : "", ""));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(new PipelineOutputDiffOptions()));
         var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => nativeSnapshotter.CaptureAsync(workspace.Path, TestContext.Current.CancellationToken));
@@ -220,7 +220,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         }
         Assert.Equal(target, new FileInfo(path).LinkTarget);
         var oid = new string('b', 40);
-        var runner = new PipelineOutputTestProcessFactory(args => new(0,
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0,
             args.Contains("hash-object") ? (malformed ? "invalid" : oid) + "\n" :
             args.Contains("rev-parse") ? "true\n\n" :
             args.Contains("--stage") && indexed ? "H 120000 " + new string('a', 40) + " 0\tlink\0" :
@@ -249,10 +249,43 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
     public async Task MalformedIndexHasAParserDiagnostic(string index)
     {
         using var workspace = TemporaryWorkspace.Create(output);
-        var runner = new PipelineOutputTestProcessFactory(args => new(0, args.Contains("rev-parse") ? "true\n\n" : index, ""));
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0, args.Contains("rev-parse") ? "true\n\n" : index, ""));
         var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(workspace.Path, runner, TestContext.Current.CancellationToken));
         var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => git.SelectFilesAsync(workspace.Path, PipelineOutputGitTestHelper.AllFilesMatcher(), TestContext.Current.CancellationToken));
         Assert.Contains("malformed pipeline output index", failure.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GitCaptureFailuresNameTheCommandAndRepository(bool inputWriteFailed)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var writeFailure = new IOException("Failed to write all standard input to the child process.");
+        var runner = PipelineOutputTestProcessFactory.Create(
+            args => args.Contains("rev-parse") ? new(0, "true\n\n", "") : new(inputWriteFailed ? 0 : 128, "", "fatal: unable to hash\n"),
+            args =>
+            {
+                if (inputWriteFailed && args.Contains("hash-object"))
+                {
+                    throw writeFailure;
+                }
+            });
+        var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(workspace.Path, runner, TestContext.Current.CancellationToken));
+        var root = Path.GetFullPath(".", workspace.Path);
+
+        var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => git.HashLinkTargetAsync("target", TestContext.Current.CancellationToken));
+
+        if (inputWriteFailed)
+        {
+            Assert.Equal($"Git could not capture pipeline output: 'git hash-object --stdin' in '{root}' failed: Failed to write all standard input to the child process.", failure.Message);
+            Assert.Same(writeFailure, failure.InnerException);
+        }
+        else
+        {
+            Assert.Equal($"Git could not capture pipeline output: 'git hash-object --stdin' in '{root}' failed with exit code 128: fatal: unable to hash", failure.Message);
+            Assert.Null(failure.InnerException);
+        }
     }
 
     [Theory]
@@ -266,7 +299,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         var path = Path.Combine(workspace.Path, gitPath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "content");
-        var runner = new PipelineOutputTestProcessFactory(args => new(0,
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0,
             args.Contains("rev-parse") ? "true\n\n" : args.Contains("--others") ? gitPath + "\0" : args.Contains("hash-object") ? new string('a', 40) + "\n" : "", ""));
         var nativeSnapshotter = new DefaultPipelineOutputSnapshotter(new(), runner, Options.Create(new PipelineOutputDiffOptions()));
         await nativeSnapshotter.CaptureAsync(workspace.Path, TestContext.Current.CancellationToken);
@@ -287,7 +320,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         var directory = workspace.CreateDirectory("nested").FullName;
         var path = Path.Combine(directory, "artifact.txt");
         File.WriteAllText(path, "content");
-        var runner = new PipelineOutputTestProcessFactory(args => new(0,
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0,
             args.Contains("rev-parse") ? $"true{newline}{parents}{newline}" : args.Contains("--others") ? "nested/artifact.txt\0" : "", ""));
         var git = Assert.IsType<GitPipelineOutputReader>(await GitPipelineOutputReader.TryCreateAsync(
             parents.Length == 0 ? workspace.Path : directory, runner, TestContext.Current.CancellationToken));
@@ -409,7 +442,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
     public async Task TypedReadsValidateNulRecordFraming(string kind, string response, bool valid)
     {
         using var workspace = new TemporaryWorkspace(output, Directory.CreateTempSubdirectory("aspire-output-framing-"));
-        var runner = new PipelineOutputTestProcessFactory(args => new(0,
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0,
             (kind == "index" && args.Contains("--stage")) || (kind == "untracked paths" && args.Contains("--others")) ||
             (kind == "status" && args.Contains("status")) ? response : "", ""));
         var git = new GitPipelineOutputReader(workspace.Path, runner);
@@ -447,7 +480,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
     {
         using var workspace = new TemporaryWorkspace(output, Directory.CreateTempSubdirectory("aspire-output-ids-"));
         var oid = new string('A', idLength);
-        var runner = new PipelineOutputTestProcessFactory(_ => new(0, oid + newline, ""));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => new(0, oid + newline, ""));
         var git = new GitPipelineOutputReader(workspace.Path, runner);
 
         var linkHash = await git.HashLinkTargetAsync("destination 雪", TestContext.Current.CancellationToken);
@@ -476,7 +509,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         const string DiagnosticPrefix = "filter diagnostic: ";
         var invalid = length >= 255 ? DiagnosticPrefix + new string(character, length - DiagnosticPrefix.Length) : new string(character, length);
         Assert.Equal(length, invalid.Length);
-        var runner = new PipelineOutputTestProcessFactory(_ => new(0, invalid + "\n", ""));
+        var runner = PipelineOutputTestProcessFactory.Create(_ => new(0, invalid + "\n", ""));
         var git = new GitPipelineOutputReader(workspace.Path, runner);
 
         var failure = await Assert.ThrowsAsync<DistributedApplicationException>(async () =>
@@ -541,7 +574,7 @@ public sealed class PipelineOutputStrategyTests(ITestOutputHelper output)
         File.WriteAllText(first, "first");
         File.WriteAllText(second, "second");
         var ids = string.Concat(Enumerable.Range(0, actualCount).Select(i => new string((char)('a' + i), 40) + "\n"));
-        var runner = new PipelineOutputTestProcessFactory(args => new(0,
+        var runner = PipelineOutputTestProcessFactory.Create(args => new(0,
             args.Contains("--others") ? "first.txt\0second.txt\0" : args.Contains("hash-object") ? ids : "", ""));
         var git = new GitPipelineOutputReader(workspace.Path, runner);
         var snapshotter = new PipelineOutputSnapshotter();

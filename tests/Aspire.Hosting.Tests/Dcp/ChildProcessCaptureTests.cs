@@ -136,7 +136,7 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        var recordingFactory = new RecordingFactory();
+        var recordingFactory = new TestChildProcessFactory(_ => throw new InvalidOperationException("Pre-canceled calls must not start a child process."));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recordingFactory.RunAndCaptureTextAsync(CreateStartInfo(missing, [], workspace.Path), standardInput: null, cancellation.Token));
         Assert.Equal(0, recordingFactory.CreateCount);
     }
@@ -145,7 +145,13 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
     public async Task Capture_PostExitDrainCancellationThrowsOperationCanceledAfterDisposingProcess()
     {
         using var cancellation = new CancellationTokenSource();
-        var factory = new ExitedProcessFactory(exitCode: 0, hasDrainedOutput: false, cancellation);
+        // ChildProcess.WaitForExitAsync returns the exit code with partial output when cancellation
+        // arrives during the post-exit output drain.
+        var factory = new TestChildProcessFactory(_ => new(0, "partial", ""))
+        {
+            HasDrainedOutput = false,
+            OnWaitForExit = _ => cancellation.Cancel()
+        };
 
         var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["status"], Environment.CurrentDirectory), standardInput: null, cancellation.Token));
@@ -157,7 +163,7 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task Capture_ZeroExitReturnsOutputWhenDescendantHoldsPipePastDrainBudget()
     {
-        var factory = new ExitedProcessFactory(exitCode: 0, hasDrainedOutput: false);
+        var factory = new TestChildProcessFactory(_ => new(0, "partial", "")) { HasDrainedOutput = false };
 
         var result = await factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["hash-object", "--stdin"], Environment.CurrentDirectory), standardInput: null, CancellationToken.None);
 
@@ -264,63 +270,4 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
 
     private static ProcessStartInfo CreateStartInfo(string fileName, IEnumerable<string> arguments, string workingDirectory) =>
         new(fileName, arguments) { WorkingDirectory = workingDirectory };
-
-    private sealed class RecordingFactory : IChildProcessFactory
-    {
-        public int CreateCount { get; private set; }
-
-        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
-        {
-            CreateCount++;
-            throw new InvalidOperationException("Pre-canceled calls must not create a child process.");
-        }
-    }
-
-    private sealed class ExitedProcessFactory(int exitCode, bool hasDrainedOutput, CancellationTokenSource? cancelDuringDrain = null) : IChildProcessFactory
-    {
-        public int DisposeCount { get; private set; }
-        public int ExitCode => exitCode;
-        public bool HasDrainedOutput => hasDrainedOutput;
-        public CancellationTokenSource? CancelDuringDrain => cancelDuringDrain;
-
-        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options) =>
-            new ExitedProcess(this, startInfo, options);
-
-        private sealed class ExitedProcess(
-            ExitedProcessFactory owner,
-            ProcessStartInfo startInfo,
-            ChildProcessOptions options) : IChildProcess
-        {
-            public string FileName => startInfo.FileName;
-            public IReadOnlyList<string> Arguments => startInfo.ArgumentList;
-            public IReadOnlyDictionary<string, string?> EnvironmentVariables => startInfo.Environment.ToDictionary();
-            public int ProcessId => 1;
-            public DateTimeOffset? StartTime => null;
-            public bool HasExited => true;
-            public int ExitCode => owner.ExitCode;
-            public bool HasDrainedOutput => owner.HasDrainedOutput;
-
-            public Task<bool> StartAsync(CancellationToken cancellationToken) => Task.FromResult(true);
-
-            public Task<int> WaitForExitAsync(CancellationToken cancellationToken)
-            {
-                // Mirror ChildProcess.WaitForExitAsync when post-exit DrainOutputAsync stops early: partial
-                // output was delivered, and WaitForExitAsync returns the child's exit code without throwing,
-                // even when the stop was caused by caller cancellation.
-                options.StandardOutputDataCallback!("partial"u8);
-                owner.CancelDuringDrain?.Cancel();
-                return Task.FromResult(owner.ExitCode);
-            }
-
-            public void Kill(bool entireProcessTree)
-            {
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                owner.DisposeCount++;
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
 }

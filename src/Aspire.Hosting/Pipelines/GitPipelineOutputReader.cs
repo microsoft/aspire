@@ -332,14 +332,27 @@ internal sealed class GitPipelineOutputReader(string repositoryRoot, IChildProce
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var result = await processFactory.RunAndCaptureTextAsync(CreateGitStartInfo(repositoryRoot, arguments), input, cancellationToken).ConfigureAwait(false);
+        ProcessCaptureResult result;
+        try
+        {
+            result = await processFactory.RunAndCaptureTextAsync(CreateGitStartInfo(repositoryRoot, arguments), input, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException exception)
+        {
+            // Capture requires stdin to be fully written, so a zero exit that left input unwritten
+            // surfaces here as an I/O error. Name the command so the step failure is actionable.
+            throw new DistributedApplicationException($"Git could not capture pipeline output: '{FormatGitCommand(arguments)}' in '{repositoryRoot}' failed: {exception.Message}", exception);
+        }
+
         if (result.ExitCode != 0)
         {
-            throw new DistributedApplicationException($"Git could not capture pipeline output (exit code {result.ExitCode}): {result.StandardError.Trim()}");
+            throw new DistributedApplicationException($"Git could not capture pipeline output: '{FormatGitCommand(arguments)}' in '{repositoryRoot}' failed with exit code {result.ExitCode}: {result.StandardError.Trim()}");
         }
 
         return result.StandardOutput;
     }
+
+    private static string FormatGitCommand(string[] arguments) => $"git {string.Join(' ', arguments)}";
 
     private static ProcessStartInfo CreateGitStartInfo(string workingDirectory, string[] arguments)
     {
