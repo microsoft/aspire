@@ -57,8 +57,6 @@ internal static partial class DotnetProjectBuildCoordinator
     // Matches the Hosting-internal keyed delegate that hides a resource until it starts.
     private const string HiddenBeforeStartServiceKey = "Aspire.Hosting.HiddenBeforeStart";
 
-    internal sealed record CoordinatedBuildDependencyAnnotation(IResource Resource) : IResourceAnnotation;
-
     public static CoordinatorState? Prepare(
         IDistributedApplicationBuilder builder,
         DotnetProjectMetadata projectMetadata,
@@ -351,21 +349,14 @@ internal static partial class DotnetProjectBuildCoordinator
     private static Action AddDeferredBuildDependency(
         IDistributedApplicationBuilder builder,
         DotnetProjectResource resource,
-        DotnetProjectBuildResource buildResource,
         CoordinatorState state)
     {
-        var annotation = new CoordinatedBuildDependencyAnnotation(buildResource);
-        resource.Annotations.Add(annotation);
         var subscription = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
             resource,
             (@event, cancellationToken) =>
                 WaitForBuildAndReportFailureAsync(state, resource, @event.Services, cancellationToken));
 
-        return () =>
-        {
-            builder.Eventing.Unsubscribe(subscription);
-            resource.Annotations.Remove(annotation);
-        };
+        return () => builder.Eventing.Unsubscribe(subscription);
     }
 
     private static async Task WaitForBuildAndReportFailureAsync(
@@ -1623,7 +1614,7 @@ internal static partial class DotnetProjectBuildCoordinator
                             if (registration.BuildIsDeferred)
                             {
                                 RemoveEagerBuildDependencies([resource]);
-                                rollbackActions.Push(AddDeferredBuildDependency(_builder, resource, finalBuildResource, this));
+                                rollbackActions.Push(AddDeferredBuildDependency(_builder, resource, this));
                             }
                             else if (AddBuildDependency(_builder, resource, finalBuildResource, this) is { } rollback)
                             {

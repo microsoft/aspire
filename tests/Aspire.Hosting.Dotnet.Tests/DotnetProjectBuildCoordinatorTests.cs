@@ -6763,23 +6763,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         DotnetProjectResource resource,
         DotnetProjectBuildResource buildResource)
     {
-        if (resource.Annotations.OfType<WaitAnnotation>()
-            .SingleOrDefault(annotation => ReferenceEquals(annotation.Resource, buildResource)) is { } wait)
-        {
-            Assert.Equal(WaitType.WaitForCompletion, wait.WaitType);
-            Assert.Equal(0, wait.ExitCode);
+        var wait = Assert.Single(
+            resource.Annotations.OfType<WaitAnnotation>(),
+            annotation => ReferenceEquals(annotation.Resource, buildResource));
+        Assert.Equal(WaitType.WaitForCompletion, wait.WaitType);
+        Assert.Equal(0, wait.ExitCode);
 
-            Assert.Single(
-                resource.Annotations.OfType<ResourceRelationshipAnnotation>(),
-                annotation => ReferenceEquals(annotation.Resource, buildResource) &&
-                              annotation.Type == "WaitFor");
-        }
-        else
-        {
-            Assert.Single(
-                resource.Annotations.OfType<DotnetProjectBuildCoordinator.CoordinatedBuildDependencyAnnotation>(),
-                annotation => ReferenceEquals(annotation.Resource, buildResource));
-        }
+        Assert.Single(
+            resource.Annotations.OfType<ResourceRelationshipAnnotation>(),
+            annotation => ReferenceEquals(annotation.Resource, buildResource) &&
+                          annotation.Type == "WaitFor");
     }
 
     private static void AssertBuildDependency(
