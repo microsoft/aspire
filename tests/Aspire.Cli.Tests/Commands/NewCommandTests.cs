@@ -7,6 +7,7 @@ using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Agents.ClaudeCode;
 using Aspire.Cli.Utils;
+using Aspire.Cli.Utils.EnvironmentChecker;
 using Aspire.Cli.Commands;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
 using Aspire.Cli.Configuration;
@@ -1739,6 +1740,108 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(KnownLanguageId.Go, scaffoldedLanguageId);
         Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output", "apphost.go")));
+    }
+
+    [Theory]
+    [InlineData("go")]
+    [InlineData("gofmt")]
+    public async Task NewCommandWithGoEmptyTemplate_WhenGoToolIsMissing_FailsWithoutCreatingFiles(string missingCommand)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.CommandLocatorFactory = _ => new TestCommandLocator { MissingCommands = [missingCommand] };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<NewCommand>();
+        var result = command.Parse("new aspire-go-empty --name TestApp --output ./output --localhost-tld false");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.Equal(
+            $"Creating a Go AppHost requires '{missingCommand}', which was not found on PATH. Install Go {GoAppHostToolingCheck.MinimumGoVersion} or later from https://go.dev/dl/, or add the Go tools directory to PATH, then try again.",
+            error);
+        Assert.False(Directory.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output")));
+    }
+
+    [Fact]
+    public async Task NewCommandWithGoStarterTemplate_WhenGofmtIsMissing_FailsWithoutCreatingFiles()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.CommandLocatorFactory = _ => new TestCommandLocator { MissingCommands = ["gofmt"] };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<NewCommand>();
+        var result = command.Parse("new aspire-go-starter --name TestApp --output ./output --localhost-tld false --use-redis-cache false");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.StartsWith("Creating a Go AppHost requires 'gofmt'", error);
+        Assert.False(Directory.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandWithGoEmptyTemplate_WhenScaffoldingFails_RemovesPartialOutputSoRetrySucceeds(bool outputDirectoryExists)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, "output");
+        if (outputDirectoryExists)
+        {
+            Directory.CreateDirectory(outputPath);
+        }
+
+        var attempts = 0;
+        var services = CreateServiceCollection(workspace);
+        services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
+        {
+            ScaffoldAsyncCallback = (context, cancellationToken) =>
+            {
+                attempts++;
+                File.WriteAllText(Path.Combine(context.TargetDirectory.FullName, "apphost.go"), "// test apphost");
+                Directory.CreateDirectory(Path.Combine(context.TargetDirectory.FullName, ".aspire", "integrations"));
+                if (attempts == 1)
+                {
+                    throw new InvalidOperationException("Code generation failed.");
+                }
+
+                return Task.FromResult(true);
+            }
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<NewCommand>();
+        const string commandLine = "new aspire-go-empty --name TestApp --output ./output --localhost-tld false";
+
+        var firstExitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
+
+        Assert.NotEqual(CliExitCodes.Success, firstExitCode);
+        Assert.Equal(outputDirectoryExists, Directory.Exists(outputPath));
+        if (outputDirectoryExists)
+        {
+            Assert.Empty(Directory.EnumerateFileSystemEntries(outputPath));
+        }
+
+        var retryExitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, retryExitCode);
+        Assert.Equal(2, attempts);
+        Assert.True(File.Exists(Path.Combine(outputPath, "apphost.go")));
     }
 
     [Fact]

@@ -59,6 +59,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
     private readonly ProfilingTelemetry _profilingTelemetry;
     private readonly IFeatures _features;
     private readonly IChildProcessFactory _childProcessFactory;
+    private readonly ICommandLocator _commandLocator;
 
     public ScaffoldingService(
         IAppHostServerProjectFactory appHostServerProjectFactory,
@@ -70,7 +71,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
         CliExecutionContext executionContext,
         ProfilingTelemetry profilingTelemetry,
         IFeatures features,
-        IChildProcessFactory childProcessFactory)
+        IChildProcessFactory childProcessFactory,
+        ICommandLocator commandLocator)
     {
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _serverSessionFactory = serverSessionFactory;
@@ -82,6 +84,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         _profilingTelemetry = profilingTelemetry;
         _features = features;
         _childProcessFactory = childProcessFactory;
+        _commandLocator = commandLocator;
     }
 
     /// <inheritdoc />
@@ -100,6 +103,15 @@ internal sealed class ScaffoldingService : IScaffoldingService
         var directory = context.TargetDirectory;
         var language = context.Language;
         var scaffoldDirectory = GetScaffoldDirectory(directory, language);
+
+        // Check the Go tools before anything is written: preparing the AppHost server already creates files
+        // under .aspire, and the server needs gofmt to generate the SDK.
+        if (language.LanguageId.Value.Equals(KnownLanguageId.Go, StringComparison.OrdinalIgnoreCase) &&
+            GoToolingPrerequisites.TryGetMissingToolMessage(_commandLocator, out var missingGoToolMessage))
+        {
+            _interactionService.DisplayError(missingGoToolMessage);
+            return false;
+        }
 
         // Step 1: Resolve SDK and package strategy
         var sdkVersion = string.IsNullOrWhiteSpace(context.SdkVersion)

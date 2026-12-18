@@ -687,6 +687,7 @@ public class Program
         builder.Services.AddSingleton<ISolutionLocator, SolutionLocator>();
         builder.Services.AddSingleton<ILanguageService, LanguageService>();
         builder.Services.AddSingleton<IScaffoldingService, ScaffoldingService>();
+        builder.Services.AddSingleton<ICommandLocator, PathCommandLocator>();
         builder.Services.AddSingleton<FallbackProjectParser>();
         builder.Services.AddSingleton<IProjectUpdater, ProjectUpdater>();
         builder.Services.AddSingleton<RepositoryToolUpdater>();

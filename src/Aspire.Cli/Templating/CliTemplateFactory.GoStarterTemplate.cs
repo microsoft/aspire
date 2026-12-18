@@ -4,6 +4,7 @@
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
+using Aspire.Cli.Scaffolding;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
@@ -27,6 +28,14 @@ internal sealed partial class CliTemplateFactory
         }
 
         var aspireVersion = inputs.Version;
+
+        // Report a missing Go tool before prompting for an output path or writing any files.
+        if (GoToolingPrerequisites.TryGetMissingToolMessage(_commandLocator, out var missingGoToolMessage))
+        {
+            _interactionService.DisplayError(missingGoToolMessage);
+            return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
+        }
+
         var outputPath = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
         if (outputPath is null)
         {

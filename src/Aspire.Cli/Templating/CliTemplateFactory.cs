@@ -81,6 +81,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
     private readonly ICliHostEnvironment _hostEnvironment;
     private readonly IEnvironment _environment;
     private readonly TemplateNuGetConfigService _templateNuGetConfigService;
+    private readonly ICommandLocator _commandLocator;
     private readonly ILogger<CliTemplateFactory> _logger;
 
     public CliTemplateFactory(
@@ -93,6 +94,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         ICliHostEnvironment hostEnvironment,
         IEnvironment environment,
         TemplateNuGetConfigService templateNuGetConfigService,
+        ICommandLocator commandLocator,
         ILogger<CliTemplateFactory> logger)
     {
         _languageDiscovery = languageDiscovery;
@@ -104,6 +106,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         _hostEnvironment = hostEnvironment;
         _environment = environment;
         _templateNuGetConfigService = templateNuGetConfigService;
+        _commandLocator = commandLocator;
         _logger = logger;
     }
 

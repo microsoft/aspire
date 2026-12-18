@@ -312,4 +312,8 @@
     <value>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</value>
     <comment>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language.</comment>
   </data>
+  <data name="GoToolNotFound" xml:space="preserve">
+    <value>Creating a Go AppHost requires '{0}', which was not found on PATH. Install Go {1} or later from {2}, or add the Go tools directory to PATH, then try again.</value>
+    <comment>Error shown by 'aspire new' and 'aspire init' before any project files are created when a Go tool is missing. {0} is the missing command name, for example 'gofmt'. {1} is the minimum Go version, for example '1.26'. {2} is the Go download URL, for example 'https://go.dev/dl/'. Do not translate PATH.</comment>
+  </data>
 </root>

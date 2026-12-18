@@ -48,7 +48,13 @@ internal sealed partial class CliTemplateFactory
         TemplateResult templateResult;
         try
         {
-            if (!Directory.Exists(outputPath))
+            // `aspire new` only accepts a missing or empty output directory (OutputPathHelper.ValidateOutputPath),
+            // so after a failed scaffold everything in it was written by this run and can be removed. Without
+            // that, a retry of the same command fails because the directory is no longer empty.
+            var outputDirectoryExisted = Directory.Exists(outputPath);
+            var outputDirectoryWasEmpty = !outputDirectoryExisted || !Directory.EnumerateFileSystemEntries(outputPath).Any();
+
+            if (!outputDirectoryExisted)
             {
                 Directory.CreateDirectory(outputPath);
             }
@@ -93,7 +99,20 @@ internal sealed partial class CliTemplateFactory
                             SdkVersion: inputs.Version,
                             Channel: inputs.Channel,
                             PackageSourceOverride: inputs.Source);
-                        if (!await _scaffoldingService.ScaffoldAsync(context, cancellationToken))
+                        var scaffolded = false;
+                        try
+                        {
+                            scaffolded = await _scaffoldingService.ScaffoldAsync(context, cancellationToken);
+                        }
+                        finally
+                        {
+                            if (!scaffolded && outputDirectoryWasEmpty)
+                            {
+                                RemoveFailedScaffoldOutput(outputPath, deleteDirectory: !outputDirectoryExisted);
+                            }
+                        }
+
+                        if (!scaffolded)
                         {
                             return new TemplateResult((int)CliExitCodes.FailedToCreateNewProject);
                         }
@@ -127,6 +146,36 @@ internal sealed partial class CliTemplateFactory
         DisplayPostCreationInstructions(outputPath);
 
         return templateResult;
+    }
+
+    private void RemoveFailedScaffoldOutput(string outputPath, bool deleteDirectory)
+    {
+        try
+        {
+            if (deleteDirectory)
+            {
+                Directory.Delete(outputPath, recursive: true);
+                return;
+            }
+
+            // The directory was empty but already existed, for example `-o .`; keep the directory itself.
+            var outputDirectory = new DirectoryInfo(outputPath);
+            foreach (var entry in outputDirectory.EnumerateFileSystemInfos())
+            {
+                if (entry is DirectoryInfo directory && directory.LinkTarget is null)
+                {
+                    directory.Delete(recursive: true);
+                }
+                else
+                {
+                    entry.Delete();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Failed to remove the output of the failed scaffold in '{OutputPath}'.", outputPath);
+        }
     }
 
     private async Task<bool> ResolveUseLocalhostTldAsync(System.CommandLine.ParseResult parseResult, CancellationToken cancellationToken)

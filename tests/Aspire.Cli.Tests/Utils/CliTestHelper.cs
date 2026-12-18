@@ -203,6 +203,7 @@ internal static class CliTestHelper
         services.AddSingleton<IAgentClient, OpenCodeAgentClient>();
         services.AddSingleton(options.TelemetryHookConfiguratorFactory);
         services.AddSingleton(options.ScaffoldingServiceFactory);
+        services.AddSingleton(options.CommandLocatorFactory);
         services.AddSingleton<IAppHostServerProjectFactory, AppHostServerProjectFactory>();
         services.AddSingleton<IAppHostServerSessionFactory, AppHostServerSessionFactory>();
         services.AddSingleton<ILanguageDiscovery, DefaultLanguageDiscovery>();
@@ -591,8 +592,10 @@ internal sealed class CliServiceCollectionTestOptions
         var interactionService = serviceProvider.GetRequiredService<IInteractionService>();
         var logger = serviceProvider.GetRequiredService<ILogger<ScaffoldingService>>();
         var executionContext = serviceProvider.GetRequiredService<CliExecutionContext>();
-        return new ScaffoldingService(appHostServerProjectFactory, serverSessionFactory, languageDiscovery, interactionService, serviceProvider.GetRequiredService<IEnvironment>(), logger, executionContext, serviceProvider.GetRequiredService<ProfilingTelemetry>(), serviceProvider.GetRequiredService<IFeatures>(), serviceProvider.GetRequiredService<IChildProcessFactory>());
+        return new ScaffoldingService(appHostServerProjectFactory, serverSessionFactory, languageDiscovery, interactionService, serviceProvider.GetRequiredService<IEnvironment>(), logger, executionContext, serviceProvider.GetRequiredService<ProfilingTelemetry>(), serviceProvider.GetRequiredService<IFeatures>(), serviceProvider.GetRequiredService<IChildProcessFactory>(), serviceProvider.GetRequiredService<ICommandLocator>());
     };
+
+    public Func<IServiceProvider, ICommandLocator> CommandLocatorFactory { get; set; } = _ => new TestCommandLocator();
 
     public Func<IServiceProvider, IChildProcessFactory> DotNetCliExecutionFactoryFactory { get; set; } = (IServiceProvider serviceProvider) =>
     {
