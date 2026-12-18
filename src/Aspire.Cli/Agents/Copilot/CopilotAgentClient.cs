@@ -145,7 +145,7 @@ internal sealed class CopilotAgentClient(
         try
         {
             var edit = new AgentConfiguration();
-            var config = await edit.ReadObjectForEditAsync(path, cancellationToken);
+            var config = await edit.ReadObjectForEditAsync(path, TelemetryHookJson.ParseOptions, cancellationToken);
             if (config is null || !TryGetTelemetryHooks(config, out _, out var postToolUse) || postToolUse is null)
             {
                 return null;
@@ -181,7 +181,7 @@ internal sealed class CopilotAgentClient(
             JsonObject config;
             try
             {
-                config = await edit.ReadObjectForEditAsync(filePath, cancellationToken) ?? new JsonObject();
+                config = await edit.ReadObjectForEditAsync(filePath, TelemetryHookJson.ParseOptions, cancellationToken) ?? new JsonObject();
             }
             catch (InvalidOperationException ex)
             {

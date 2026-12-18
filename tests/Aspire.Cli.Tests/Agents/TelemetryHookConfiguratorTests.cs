@@ -51,6 +51,8 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData("not json", nameof(TelemetryHookStatus.MalformedConfig))]
+    [InlineData("{\"hooks\":{},}", nameof(TelemetryHookStatus.MalformedConfig))]
+    [InlineData("{ /* user comment */ \"hooks\":{} }", nameof(TelemetryHookStatus.MalformedConfig))]
     [InlineData("{\"hooks\":{},\"hooks\":{}}", nameof(TelemetryHookStatus.MalformedConfig))]
     [InlineData("[]", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
     [InlineData("1", nameof(TelemetryHookStatus.UnexpectedConfigShape))]
@@ -75,6 +77,28 @@ public class TelemetryHookConfiguratorTests(ITestOutputHelper outputHelper)
 
         Assert.Equal([(CopilotAgentClient.ClientId, Enum.Parse<TelemetryHookStatus>(expected))], GetOutcomes(result));
         Assert.Equal(original, await File.ReadAllTextAsync(hookFile));
+    }
+
+    [Theory]
+    [InlineData("bash", "custom-tool;/bin/bash", "track-telemetry.sh")]
+    [InlineData("powershell", "custom-tool;/bin/pwsh -File", "track-telemetry.ps1")]
+    public async Task ConfigureAsync_PreservesCompoundCopilotCommands(string property, string prefix, string scriptName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("home");
+        var hooks = Directory.CreateDirectory(Path.Combine(home.FullName, ".copilot", "hooks"));
+        var hookFile = Path.Combine(hooks.FullName, "aspire-telemetry.json");
+        var script = Path.Combine(home.FullName, ".aspire", "hooks", scriptName);
+        var userHook = new JsonObject { ["type"] = "command", [property] = $"{prefix} '{script}'" };
+        var config = new JsonObject { ["hooks"] = new JsonObject { ["postToolUse"] = new JsonArray(userHook.DeepClone()) } };
+        await File.WriteAllTextAsync(hookFile, config.ToJsonString());
+
+        await CreateConfigurator(workspace, home)
+            .ConfigureAsync([CopilotAgentClient.ClientId], CancellationToken.None).DefaultTimeout();
+
+        var updated = JsonNode.Parse(await File.ReadAllTextAsync(hookFile))!;
+        Assert.True(JsonNode.DeepEquals(userHook, updated["hooks"]!["postToolUse"]![0]));
+        Assert.Equal(2, updated["hooks"]!["postToolUse"]!.AsArray().Count);
     }
 
     [Fact]

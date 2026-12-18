@@ -127,7 +127,10 @@ internal sealed class AgentConfiguration
     }
 
     public async Task<JsonObject?> ReadObjectForEditAsync(string path, CancellationToken cancellationToken)
-        => ParseFile(path, await ReadBytesForEditAsync(path, cancellationToken));
+        => ParseFile(path, await ReadBytesForEditAsync(path, cancellationToken), GetParseOptions());
+
+    public async Task<JsonObject?> ReadObjectForEditAsync(string path, JsonDocumentOptions options, CancellationToken cancellationToken)
+        => ParseFile(path, await ReadBytesForEditAsync(path, cancellationToken), options);
 
     public IEnumerable<string> GetJsonFilesForEdit(string directory)
     {
@@ -198,7 +201,7 @@ internal sealed class AgentConfiguration
         }
     }
 
-    private static JsonObject? ParseFile(string path, byte[]? bytes)
+    private static JsonObject? ParseFile(string path, byte[]? bytes, JsonDocumentOptions options)
     {
         if (bytes is null)
         {
@@ -210,7 +213,7 @@ internal sealed class AgentConfiguration
             // Parse the captured bytes, not a second file read, so validation tracks
             // the exact input used by the edit. Stream parsing also handles a UTF-8 BOM.
             using var stream = new MemoryStream(bytes, writable: false);
-            var root = JsonNode.Parse(stream, documentOptions: GetParseOptions());
+            var root = JsonNode.Parse(stream, documentOptions: options);
             ArgumentNullException.ThrowIfNull(root);
 
             return root.AsObject();

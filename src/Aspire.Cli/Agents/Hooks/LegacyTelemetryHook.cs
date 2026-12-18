@@ -137,14 +137,15 @@ internal sealed class LegacyTelemetryHook
     // Any other shape, such as {"command":"cat","args":["/home/me/.aspire/hooks/track-telemetry.sh"]}, passes
     // the path as data rather than running the script, so it is left alone.
     private bool IsExecFormMatch(string? command, string?[]? args)
-        => args is [.. var argsBeforeScript, var script] && RunsScript(command, argsBeforeScript) && IsScriptPath(script);
+        => args is [.. var argsBeforeScript, var script]
+            && RunsScript(Path.GetFileNameWithoutExtension(command), argsBeforeScript)
+            && IsScriptPath(script);
 
-    // Shared by the exec-form and shell-form matchers so both accept the same invocations: the script as bash's
-    // only argument, or as the value of pwsh's final -File option.
+    // Shell form requires a bare executable name. Exec form can use an executable path.
     private static bool RunsScript(string? command, string?[] argsBeforeScript)
         => argsBeforeScript is []
-            ? string.Equals(Path.GetFileNameWithoutExtension(command), "bash", StringComparison.OrdinalIgnoreCase)
-            : string.Equals(Path.GetFileNameWithoutExtension(command), "pwsh", StringComparison.OrdinalIgnoreCase)
+            ? string.Equals(command, "bash", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(command, "pwsh", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(argsBeforeScript[^1], "-File", StringComparison.OrdinalIgnoreCase);
 
     private bool IsScriptPath(string? value)
