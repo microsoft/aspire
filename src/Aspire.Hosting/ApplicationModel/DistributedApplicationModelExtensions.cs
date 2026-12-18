@@ -13,7 +13,7 @@ public static class DistributedApplicationModelExtensions
     /// <summary>
     /// Returns the compute resources from the <see cref="DistributedApplicationModel"/>.
     /// Compute resources are containers, emulators, or resources that support .NET program publishing.
-    /// Resources excluded from publishing and build-only containers are omitted.
+    /// Resources excluded from publishing, build-only containers and resources converted into container images are omitted.
     /// </summary>
     /// <param name="model">The distributed application model to extract compute resources from.</param>
     /// <returns>An enumerable of compute <see cref="IResource"/> in the model.</returns>
@@ -33,6 +33,12 @@ public static class DistributedApplicationModelExtensions
             }
 
             if (r.IsBuildOnlyContainer())
+            {
+                continue;
+            }
+
+            // Image-only resources are built and pushed but never deployed as a service.
+            if (r.IsContainerImageOnly())
             {
                 continue;
             }

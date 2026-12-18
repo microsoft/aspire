@@ -10,9 +10,11 @@ using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Azure.Provisioning.Internal;
 using Azure.Provisioning;
 using Azure.Provisioning.ContainerRegistry;
 using Azure.Provisioning.Expressions;
+using Microsoft.Extensions.DependencyInjection;
 using NCrontab;
 
 namespace Aspire.Hosting;
@@ -66,6 +68,8 @@ public static class AzureContainerRegistryExtensions
             resourceBuilder
                 .WithAnnotation(new AzureContainerRegistryRunModeStepAnnotation())
                 .WithAnnotation(CreateRunModeReferenceStep(resource));
+
+            SubscribeToContainerImagePush(builder, resource);
         }
 
         if (subscribeToRegistryTargetAnnotations)
@@ -87,17 +91,59 @@ public static class AzureContainerRegistryExtensions
 
                 if (IsRegistryReferencedOrUsedByComputeEnvironment(beforeStartEvent.Model, registry))
                 {
-                    registry.Annotations.Add(new DefaultRoleAssignmentsAnnotation(
-                        new HashSet<RoleDefinition>
-                        {
-                            new(
-                                ContainerRegistryBuiltInRole.AcrPull.ToString(),
-                                ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
-                        }));
+                    var roles = new HashSet<RoleDefinition>
+                    {
+                        new(
+                            ContainerRegistryBuiltInRole.AcrPull.ToString(),
+                            ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPull))
+                    };
+
+                    // In run mode, default roles are granted to the developer, who pushes container images from the local
+                    // container runtime. Publish mode is unchanged because deployment pushes with the deployer's own access.
+                    if (builder.ExecutionContext.IsRunMode && IsRegistryUsedByContainerImage(beforeStartEvent.Model, registry))
+                    {
+                        roles.Add(new(
+                            ContainerRegistryBuiltInRole.AcrPush.ToString(),
+                            ContainerRegistryBuiltInRole.GetBuiltInRoleName(ContainerRegistryBuiltInRole.AcrPush)));
+                    }
+
+                    registry.Annotations.Add(new DefaultRoleAssignmentsAnnotation(roles));
                 }
             }
 
             return Task.CompletedTask;
+        });
+    }
+
+    private static bool IsRegistryUsedByContainerImage(DistributedApplicationModel model, AzureContainerRegistryResource registry)
+    {
+        return model.Resources.OfType<ContainerImageResource>().Any(image => ReferenceEquals(image.Registry, registry));
+    }
+
+    private static void SubscribeToContainerImagePush(IDistributedApplicationBuilder builder, AzureContainerRegistryResource registry)
+    {
+        // The local container runtime must be authenticated against the registry before a run-mode image push.
+        builder.Eventing.Subscribe<BeforeContainerImagePushEvent>(async (evt, cancellationToken) =>
+        {
+            if (!ReferenceEquals(evt.Resource.Registry, registry))
+            {
+                return;
+            }
+
+            var acrLoginService = evt.Services.GetRequiredService<IAcrLoginService>();
+            var tokenCredentialProvider = evt.Services.GetRequiredService<ITokenCredentialProvider>();
+            var provisioningContextProvider = evt.Services.GetRequiredService<IProvisioningContextProvider>();
+
+            var registryEndpoint = await ((IContainerRegistry)registry).Endpoint.GetValueAsync(cancellationToken).ConfigureAwait(false) ??
+                throw new InvalidOperationException($"Failed to retrieve the endpoint for container registry '{registry.Name}'.");
+
+            // The run-mode provisioning context is resolved from the same configuration used to provision the registry,
+            // so the tenant matches the one the registry was created in.
+            var provisioningContext = await provisioningContextProvider.CreateProvisioningContextAsync(cancellationToken).ConfigureAwait(false);
+            var tenantId = provisioningContext.Tenant.TenantId?.ToString()
+                ?? throw new InvalidOperationException("Tenant ID is required for ACR authentication but was not available in the provisioning context.");
+
+            await acrLoginService.LoginAsync(registryEndpoint, tenantId, tokenCredentialProvider.TokenCredential, cancellationToken).ConfigureAwait(false);
         });
     }
 
