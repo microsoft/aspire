@@ -327,14 +327,16 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     [InlineData("deploy", "deploy", null, true, "explicit-cli")]
     [InlineData("publish", "publish", null, false, "default-discovery")]
     [InlineData("publish", "publish", null, true, "explicit-cli")]
-    [InlineData("do", "do deploy", "deploy", false, "default-discovery")]
-    [InlineData("do", "do deploy", "deploy", true, "explicit-cli")]
-    public async Task PipelineCommands_WhenDelegatingToExtension_CarryAppHostSelectionOrigin(
+    [InlineData("do", "do deploy", new string[] { "deploy" }, false, "default-discovery")]
+    [InlineData("do", "do deploy", new string[] { "deploy" }, true, "explicit-cli")]
+    [InlineData("deploy", "deploy --slice catalog", new string[] { "--slice", "catalog", "--", "--greeting", "hello there" }, true, "explicit-cli", " -- --greeting \"hello there\"")]
+    public async Task PipelineCommands_WhenDelegatingToExtension_ForwardAppHostSelectionAndArguments(
         string commandName,
         string commandText,
-        string? expectedCommandArg,
+        string[]? expectedArgs,
         bool explicitAppHost,
-        string expectedOrigin)
+        string expectedOrigin,
+        string? appHostArgs = null)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
@@ -373,7 +375,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var invocation = explicitAppHost ? $"{commandText} --apphost \"{appHostFile.FullName}\"" : commandText;
+        var invocation = (explicitAppHost ? $"{commandText} --apphost \"{appHostFile.FullName}\"" : commandText) + appHostArgs;
 
         var result = command.Parse(invocation);
         var exitCode = await result.InvokeAsync().DefaultTimeout();
@@ -384,14 +386,14 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         Assert.True(debug);
         Assert.NotNull(capturedOptions);
         Assert.Equal(commandName, capturedOptions.Command);
-        if (expectedCommandArg is null)
+        if (expectedArgs is null)
         {
             Assert.Null(capturedOptions.Args);
         }
         else
         {
             Assert.NotNull(capturedOptions.Args);
-            Assert.Equal([expectedCommandArg], capturedOptions.Args);
+            Assert.Equal(expectedArgs, capturedOptions.Args);
         }
         Assert.Equal(
             new Dictionary<string, string>

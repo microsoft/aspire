@@ -163,7 +163,7 @@ internal abstract class PipelineCommandBase : BaseCommand
     /// <summary>
     /// Gets command-specific arguments to forward when starting a debug session from the extension context.
     /// Subclasses should override to include their specific positional arguments.
-    /// Unmatched tokens are always included automatically.
+    /// Unmatched AppHost arguments are appended after the separator.
     /// </summary>
     protected virtual string[] GetCommandArgs(ParseResult parseResult) => [];
 
@@ -234,7 +234,11 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
             }
 
-            var commandArgs = GetCommandArgs(parseResult).Concat(parseResult.UnmatchedTokens).ToArray();
+            var commandArgs = GetCommandArgs(parseResult);
+            if (unmatchedTokens.Length > 0)
+            {
+                commandArgs = [.. commandArgs, "--", .. unmatchedTokens];
+            }
 
             extensionInteractionService.DisplayConsolePlainText($"Detected aspire {Name} inside the Aspire extension, starting a debug session in VS Code...");
             await extensionInteractionService.StartDebugSessionAsync(
