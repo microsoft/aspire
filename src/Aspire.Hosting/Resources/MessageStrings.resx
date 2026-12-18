@@ -220,4 +220,56 @@
   <data name="ResourceMayFailToStart" xml:space="preserve">
     <value>Resource '{0}' may fail to start: {1}</value>
   </data>
+  <data name="SliceAlreadyDeclared" xml:space="preserve">
+    <value>A slice named '{0}' has already been declared.</value>
+    <comment>AppHost configuration error when the app defines the same slice twice. {0} is the slice name, for example, catalog.</comment>
+  </data>
+  <data name="SliceHandleUndeclared" xml:space="preserve">
+    <value>Slice '{0}' is not declared in this application.</value>
+    <comment>AppHost configuration error when a resource is assigned a slice from a different app. {0} is the slice name, for example, catalog.</comment>
+  </data>
+  <data name="SliceLifetimeOwnerCircularParent" xml:space="preserve">
+    <value>A circular structural parent chain prevents determining the lifetime owner of resource '{0}'.</value>
+    <comment>AppHost startup error when parent relationships contain a cycle. {0} is the resource name, for example, database.</comment>
+  </data>
+  <data name="SliceMemberBelongsToAnotherApplication" xml:space="preserve">
+    <value>Resource '{0}' belongs to another application.</value>
+    <comment>AppHost configuration error when a slice is given a member from a different app. {0} is the resource name, for example, api.</comment>
+  </data>
+  <data name="SliceMembershipCircularParent" xml:space="preserve">
+    <value>A circular structural parent chain prevents determining slice membership for resource '{0}'.</value>
+    <comment>AppHost startup error when parent relationships contain a cycle. {0} is the resource name, for example, database.</comment>
+  </data>
+  <data name="SliceMembershipUndeclared" xml:space="preserve">
+    <value>Resource '{0}' belongs to slice '{1}', which is not declared in this application.</value>
+    <comment>AppHost startup error when resource membership refers to a missing slice. {0} is the resource name, for example, api. {1} is the slice name, for example, catalog.</comment>
+  </data>
+  <data name="SliceNameInvalidCharacters" xml:space="preserve">
+    <value>A slice name cannot contain whitespace, ',' or ';'.</value>
+    <comment>AppHost configuration error for an invalid slice name. The comma and semicolon are literal prohibited characters; keep them unchanged.</comment>
+  </data>
+  <data name="SliceSelectionAvailableNames" xml:space="preserve">
+    <value>Select one of: {0}.</value>
+    <comment>Second sentence of an AppHost startup error after an invalid slice selection. {0} is the list of valid slice names, for example, basket, catalog.</comment>
+  </data>
+  <data name="SliceSelectionEmptyEnvironmentVariable" xml:space="preserve">
+    <value>Environment variable '{0}' must contain at least one slice name, for example "{1}".</value>
+    <comment>AppHost startup error for an empty slice selection from the launcher. {0} is the exact environment variable name, for example, ASPIRE_SLICE_SELECTION. {1} is an example selection, such as catalog basket; keep both values unchanged.</comment>
+  </data>
+  <data name="SliceSelectionInvalidConfiguration" xml:space="preserve">
+    <value>Configuration key '{0}' must be a single string of slice names separated by spaces or commas, for example "{1}". Arrays and nested values, such as '{2}' or the environment variable '{3}', are not supported.</value>
+    <comment>AppHost startup error for a slice selection specified as an array or object. {0} is the configuration key, for example, Aspire:Slice. {1} is a valid selection, such as catalog basket. {2} is an invalid indexed configuration key, for example, Aspire:Slice:0. {3} is the equivalent environment variable, for example, Aspire__Slice__0. Keep these values unchanged.</comment>
+  </data>
+  <data name="SliceSelectionInvalidName" xml:space="preserve">
+    <value>Slice '{0}' is invalid.</value>
+    <comment>First sentence of an AppHost startup error when one selected slice does not exist. {0} is that slice name, for example, catalog.</comment>
+  </data>
+  <data name="SliceSelectionInvalidNames" xml:space="preserve">
+    <value>Slices {0} are invalid.</value>
+    <comment>First sentence of an AppHost startup error when more than one selected slice does not exist. {0} is the list of invalid slice names with quotes, for example, 'basket', 'catalog'.</comment>
+  </data>
+  <data name="SliceSelectionNoDefinitions" xml:space="preserve">
+    <value>No slices have been defined.</value>
+    <comment>Second sentence of an AppHost startup error when a slice was selected but the app declares none.</comment>
+  </data>
 </root>

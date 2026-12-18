@@ -132,7 +132,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("StateColumnResourceBuildFailed", resourceCulture);
             }
         }
-        
+
         /// <summary>
         ///   Looks up a localized string similar to {0} failed to start..
         /// </summary>

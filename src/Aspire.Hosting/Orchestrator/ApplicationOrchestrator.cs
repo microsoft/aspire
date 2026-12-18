@@ -916,9 +916,14 @@ internal sealed class ApplicationOrchestrator
         // Initialize all parameter resources up front
         await _parameterProcessor.InitializeParametersAsync(_model.Resources.OfType<ParameterResource>(), waitForResolution: false).ConfigureAwait(false);
 
-        // Publish the initial state of the resources that have a snapshot annotation.
+        // Slice definitions are model metadata, not resources users can inspect or start.
         foreach (var resource in _model.Resources)
         {
+            if (resource is SliceDefinitionResource)
+            {
+                continue;
+            }
+
             // Process relationships for the resource.
             var relationships = ApplicationModel.ResourceSnapshotBuilder.BuildRelationships(resource);
             var parent = resource is IResourceWithParent hasParent
@@ -942,7 +947,7 @@ internal sealed class ApplicationOrchestrator
             await _eventing.PublishAsync(initializeEvent, EventDispatchBehavior.NonBlockingConcurrent, cancellationToken).ConfigureAwait(false);
         }
 
-        // Every model resource, including each DCP replica name allocated during preparation, now has a
+        // Every observable resource, including each DCP replica name allocated during preparation, now has a
         // current state. Backchannel clients such as `aspire wait --all` wait for this before treating a
         // resource listing as the complete inventory.
         _notificationService.MarkInitialStatesPublished();

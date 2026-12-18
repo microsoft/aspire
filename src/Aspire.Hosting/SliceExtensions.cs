@@ -4,7 +4,9 @@
 #pragma warning disable ASPIRESLICES001 // Internal use of the experimental slice API.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Resources;
 
 namespace Aspire.Hosting;
 
@@ -66,7 +68,8 @@ public static class SliceExtensions
             if (resource is SliceDefinitionResource existing &&
                 StringComparer.OrdinalIgnoreCase.Equals(existing.Definition.Name, name))
             {
-                throw new DistributedApplicationException($"A slice named '{name}' has already been declared.");
+                throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceAlreadyDeclared, name));
             }
         }
 
@@ -75,7 +78,8 @@ public static class SliceExtensions
             ArgumentNullException.ThrowIfNull(member);
             if (!ReferenceEquals(member.ApplicationBuilder.Resources, builder.Resources))
             {
-                throw new ArgumentException($"Resource '{member.Resource.Name}' belongs to another application.", nameof(members));
+                throw new ArgumentException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceMemberBelongsToAnotherApplication, member.Resource.Name), nameof(members));
             }
         }
 
@@ -144,7 +148,8 @@ public static class SliceExtensions
             if (!builder.ApplicationBuilder.Resources.OfType<SliceDefinitionResource>()
                 .Any(definition => ReferenceEquals(definition.Definition, slice)))
             {
-                throw new ArgumentException($"Slice '{slice.Name}' is not declared in this application.", nameof(slices));
+                throw new ArgumentException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceHandleUndeclared, slice.Name), nameof(slices));
             }
         }
 
