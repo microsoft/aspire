@@ -46,6 +46,7 @@ public sealed partial class ResourceOverview
     private Dictionary<string, ComponentMetadata>? _propertyValueComponents;
     private bool _showAllProperties = true;
     private bool _showAllEnvironmentVariables;
+    private string _propertiesFilter = string.Empty;
     private string _environmentFilter = string.Empty;
     private bool _propertiesExpanded;
     private bool _environmentExpanded;
@@ -66,6 +67,7 @@ public sealed partial class ResourceOverview
         {
             _propertiesMask.Reset();
             _environmentMask.Reset();
+            _propertiesFilter = string.Empty;
             _environmentFilter = string.Empty;
             _propertiesExpanded = false;
             _environmentExpanded = false;
@@ -153,12 +155,15 @@ public sealed partial class ResourceOverview
 
     private List<DisplayedResourcePropertyViewModel> GetVisibleProperties() =>
         _properties
-            .Where(p => _showAllProperties || IsCoreProperty(p))
+            .Where(p => (_showAllProperties || IsCoreProperty(p)) && p.MatchesFilter(_propertiesFilter))
             // Keep traits together after the resource's own properties.
             .OrderBy(p => p.IsTrait)
             .ThenBy(p => p.SortOrder)
             .ThenBy(p => p.DisplayName, StringComparer.CurrentCulture)
             .ToList();
+
+    // The unfiltered count sizes the properties viewport, so typing in the filter doesn't shrink the card and reflow the page.
+    private int GetUnfilteredPropertyCount() => _properties.Count(p => _showAllProperties || IsCoreProperty(p));
 
     private bool HasSensitiveProperties => _properties.Any(p => ((IPropertyGridItem)p).IsValueSensitive);
 
@@ -173,6 +178,8 @@ public sealed partial class ResourceOverview
             .Where(e => (_showAllEnvironmentVariables || e.FromSpec) && ((IPropertyGridItem)e).MatchesFilter(_environmentFilter))
             .OrderBy(e => e.Name, StringComparers.EnvironmentVariableName)
             .ToList();
+
+    private int GetUnfilteredEnvironmentVariableCount(ResourceViewModel resource) => resource.Environment.Count(e => _showAllEnvironmentVariables || e.FromSpec);
 
     private void TogglePropertiesExpanded() => _propertiesExpanded = !_propertiesExpanded;
 
