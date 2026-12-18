@@ -65,6 +65,83 @@ public class AtsGoCodeGeneratorTests
 
     [Fact]
     [RequiresTools(["go"])]
+    public async Task GeneratedRuntime_CreateBuilderUsesTheArgumentsTheCliForwards()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        try
+        {
+            var files = _generator.GenerateDistributedApplication(CreateContextFromTestAssembly());
+            Assert.Contains("resolved[\"args\"] = appHostArgs()", files["aspire.go"]);
+            foreach (var (name, content) in files)
+            {
+                await File.WriteAllTextAsync(Path.Combine(directory.FullName, name), content, timeout.Token);
+            }
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "apphost_args_test.go"), """
+                package aspire
+
+                import (
+                    "os"
+                    "reflect"
+                    "testing"
+                )
+
+                func TestForwardedArgumentsWin(t *testing.T) {
+                    // aspire run passes the launch profile's commandLineArgs only in ASPIRE_APPHOST_ARGS.
+                    t.Setenv("ASPIRE_APPHOST_ARGS", "--tenant\nblue\n--label\ntwo words")
+                    expected := []string{"--tenant", "blue", "--label", "two words"}
+                    if args := appHostArgs(); !reflect.DeepEqual(expected, args) {
+                        t.Fatalf("expected %#v, got %#v", expected, args)
+                    }
+                }
+
+                func TestProcessArgumentsWithoutTheCli(t *testing.T) {
+                    t.Setenv("ASPIRE_APPHOST_ARGS", "")
+                    original := os.Args
+                    t.Cleanup(func() { os.Args = original })
+                    os.Args = []string{"apphost", "--tenant", "red"}
+                    expected := []string{"--tenant", "red"}
+                    if args := appHostArgs(); !reflect.DeepEqual(expected, args) {
+                        t.Fatalf("expected %#v, got %#v", expected, args)
+                    }
+                }
+                """, timeout.Token);
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo("go")
+                {
+                    WorkingDirectory = directory.FullName,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    ArgumentList = { "test", "-timeout", "30s", "-run", "^(TestForwardedArgumentsWin|TestProcessArgumentsWithoutTheCli)$", "." }
+                }
+            };
+            process.Start();
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+                Assert.True(process.ExitCode == 0, $"Go AppHost arguments test failed:{Environment.NewLine}{await stdout}{await stderr}");
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync();
+                }
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [RequiresTools(["go"])]
     public async Task GeneratedTerminalDto_RoundTripsCallbackWireNames()
     {
         var directory = Directory.CreateTempSubdirectory();
