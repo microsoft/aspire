@@ -2,7 +2,7 @@ import * as net from "net";
 import * as path from "path";
 import * as vscode from "vscode";
 import { AspireResourceExtendedDebugConfiguration, ExecutableLaunchConfiguration, JavaScriptRuntimeLaunchConfiguration, LaunchOptions, isJavaScriptRuntimeLaunchConfiguration } from "../../dcp/types";
-import { denoAppHostInspectorNotReady, denoAppHostRunCommandMissing, denoInspectorAddressUnavailable, nodeDisplayName, nodeLabel, invalidLaunchConfiguration } from "../../loc/strings";
+import { denoAppHostCleanupTimedOut, denoAppHostInspectorNotReady, denoAppHostProcessIdentificationTimedOut, denoAppHostRunCommandMissing, denoInspectorAddressUnavailable, nodeDisplayName, nodeLabel, invalidLaunchConfiguration } from "../../loc/strings";
 import { extensionLogOutputChannel } from "../../utils/logging";
 import { ResourceDebuggerExtension } from "../debuggerExtensions";
 import { LaunchedChildProcess, LaunchedChildProcessClock, LaunchedChildProcessQuery, SystemLaunchedChildProcessQuery, findDescendantProcessIds, systemLaunchedChildProcessClock } from "../launchedChildProcessDiscovery";
@@ -132,8 +132,20 @@ export async function findInspectorWaitingProcessIds(
     inspectorArgument: string,
     query: LaunchedChildProcessQuery,
     launcherPid: number = process.pid,
-    knownProcessIds: readonly number[] = []): Promise<InspectorWaitingProcessIds> {
-    const processes = await query.listProcesses(undefined, inspectorWaitingProcessQueryTimeoutMs);
+    knownProcessIds: readonly number[] = [],
+    queryTimeoutMs = inspectorWaitingProcessQueryTimeoutMs,
+    getRemainingTimeoutMs?: () => number): Promise<InspectorWaitingProcessIds> {
+    const getQueryTimeoutMs = () => {
+        const remainingTimeoutMs = getRemainingTimeoutMs?.() ?? queryTimeoutMs;
+        const timeoutMs = Math.min(queryTimeoutMs, remainingTimeoutMs);
+        if (timeoutMs <= 0) {
+            throw new Error(denoAppHostProcessIdentificationTimedOut);
+        }
+
+        return timeoutMs;
+    };
+
+    const processes = await query.listProcesses(undefined, getQueryTimeoutMs());
     const candidatePids = new Set<number>(findDescendantProcessIds(launcherPid, false, processes) ?? []);
     for (const pid of knownProcessIds) {
         if (processes.some(candidate => candidate.pid === pid)) {
@@ -147,14 +159,25 @@ export async function findInspectorWaitingProcessIds(
 
     const matches: number[] = [];
     const unidentified: number[] = [];
-    for (const pid of candidatePids) {
+    const candidates = [...candidatePids];
+    for (let index = 0; index < candidates.length; index++) {
+        const pid = candidates[index];
         let candidate: LaunchedChildProcess | undefined;
         if (query.canTrustListedProcessIdentity === true || !query.getProcess) {
             candidate = processes.find(listed => listed.pid === pid);
         }
         else {
+            let timeoutMs: number;
             try {
-                candidate = await query.getProcess(pid, undefined, inspectorWaitingProcessQueryTimeoutMs);
+                timeoutMs = getQueryTimeoutMs();
+            }
+            catch {
+                unidentified.push(...candidates.slice(index));
+                break;
+            }
+
+            try {
+                candidate = await query.getProcess(pid, undefined, timeoutMs);
             }
             catch (error) {
                 if (!isProcessGoneError(error)) {
@@ -175,7 +198,7 @@ export async function findInspectorWaitingProcessIds(
         // produced the listing itself, whose `ps -p` lookup fails with a generic error on macOS. Only processes
         // a later listing still shows remain unidentified; if that listing fails, nothing is confirmed gone.
         try {
-            const stillListed = new Set((await query.listProcesses(undefined, inspectorWaitingProcessQueryTimeoutMs)).map(listed => listed.pid));
+            const stillListed = new Set((await query.listProcesses(undefined, getQueryTimeoutMs())).map(listed => listed.pid));
             return { matches, unidentified: unidentified.filter(pid => stillListed.has(pid)) };
         }
         catch {
@@ -205,7 +228,8 @@ export interface InspectorWaitingProcessStopResult {
  * A failed listing is never treated as empty: known processes are reported as still running, and if none
  * are known when the settle window ends, the listing error is thrown. Likewise a listed process whose identity
  * cannot be read keeps the search going and is never signalled; it is only confirmed gone once a later listing
- * no longer shows it, and is otherwise reported as unidentified.
+ * no longer shows it, and is otherwise reported as unidentified. An empty listing also fails if no process
+ * was stopped and launch can still spawn the runtime when the settle window expires.
  */
 export async function stopInspectorWaitingProcesses(
     inspectorArgument: string,
@@ -229,16 +253,32 @@ export async function stopInspectorWaitingProcesses(
     let unidentified: readonly number[] = [];
     let listed = false;
     let listingError: unknown;
+    let cleanupConfirmed = false;
     let retryDelayMs = inspectorWaitingProcessInitialRetryDelayMs;
 
+    let attempted = false;
     while (true) {
+        // Process queries are bounded by the settle deadline, so a listing started once it has passed would fail
+        // immediately. Keep the previous attempt's outcome (a listing or its failure) rather than replacing it with
+        // a deadline error that would discard what that listing confirmed.
+        if (attempted && deadline - clock.now() <= 0) {
+            break;
+        }
+
+        attempted = true;
         // Sampled before listing: a runtime spawned while the lookups run is missing from this listing even if
         // the launch has finished by the time they return, so only an earlier settle makes an empty result final.
         const spawnSettled = options.isSpawnSettled?.() === true;
         try {
             // Unidentified processes are followed too: stopping a POSIX wrapper can reparent its runtime outside
             // the extension host's tree. Like every known process, they are only signalled once a listing matches them.
-            const found = await findInspectorWaitingProcessIds(inspectorArgument, query, options.launcherPid ?? process.pid, [...knownProcessIds, ...signalled, ...unidentified]);
+            const found = await findInspectorWaitingProcessIds(
+                inspectorArgument,
+                query,
+                options.launcherPid ?? process.pid,
+                [...knownProcessIds, ...signalled, ...unidentified],
+                inspectorWaitingProcessQueryTimeoutMs,
+                () => deadline - clock.now());
             running = [...found.matches];
             unidentified = found.unidentified;
             listed = true;
@@ -253,6 +293,7 @@ export async function stopInspectorWaitingProcesses(
         }
 
         if (listed && running.length === 0 && unidentified.length === 0 && (signalled.size > 0 || spawnSettled)) {
+            cleanupConfirmed = true;
             break;
         }
 
@@ -283,6 +324,11 @@ export async function stopInspectorWaitingProcesses(
     if (!listed && running.length === 0 && unidentified.length === 0) {
         // Nothing was identified and the last listing failed, so it is unknown whether a runtime is running.
         throw listingError;
+    }
+
+    if (listed && !cleanupConfirmed && running.length === 0 && unidentified.length === 0) {
+        // The runtime could appear after the last listing while the launch is still in progress.
+        throw new Error(denoAppHostCleanupTimedOut);
     }
 
     return { stopped: [...signalled].filter(pid => !running.includes(pid) && !unidentified.includes(pid)), running, unidentified };

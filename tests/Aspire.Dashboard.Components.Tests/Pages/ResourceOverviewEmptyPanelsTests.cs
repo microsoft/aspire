@@ -10,9 +10,11 @@ using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared;
@@ -24,9 +26,11 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using Xunit;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
@@ -203,6 +207,29 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         options = cut.FindAll(".overview-panel-selector button");
         Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
         Assert.Equal(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
+    }
+
+    [Fact]
+    public async Task Panels_RestoresSavedChoiceAndSavesChanges()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Services.GetRequiredService<ILocalStorage>();
+        await storage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, false);
+
+        var cut = RenderOverview(s_viewport);
+
+        cut.WaitForAssertion(() => Assert.Equal(["false", "true"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed"))));
+        Assert.False(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+
+        await SelectPanelsAsync(cut, hideEmpty: true);
+
+        Assert.Equal(["true", "false"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed")));
+        Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        var saved = await storage.GetUnprotectedAsync<bool>(BrowserStorageKeys.HideEmptyPanels);
+        Assert.True(saved.Success);
+        Assert.True(saved.Value);
     }
 
     [Fact]
@@ -501,10 +528,10 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         status.WaitForAssertion(() =>
         {
             var names = status.FindAll("td.nameColumn");
-            Assert.Equal(isParameter ? ["Display name", "State", "Type"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
+            Assert.Equal(isParameter ? ["Display name", "State", "Type", "Start time"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
                 names.Select(cell => cell.TextContent.Trim()));
             Assert.Equal(isParameter ? ["test-item", "Running", resourceType] : ["test-item", "Running", "Healthy", resourceType],
-                names.Take(4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
+                names.Take(isParameter ? 3 : 4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
             Assert.Single(status.FindAll("td.valueColumn svg.resource-icon"));
         });
 
@@ -523,6 +550,35 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         {
             Assert.Equal(["overview-status-title", "parameter-value-title"],
                 cut.FindComponent<ParameterOverview>().FindAll("section").Select(section => section.GetAttribute("aria-labelledby")));
+        }
+    }
+
+    [Fact]
+    public async Task ProvisioningResource_UpdatesIndicatorAndPreservesStateText()
+    {
+        var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", stateText: "Waiting for Deployment", stateStyle: "info", isStateInProgress: true)],
+            resourceChannelProvider: () => changes));
+        var cut = RenderOverview(s_viewport);
+        var pendingIcon = Render<FluentIcon<Icon>>(p => p.Add(i => i.Value, new Icons.Filled.Size16.CircleHint()));
+        var infoIcon = Render<FluentIcon<Icon>>(p => p.Add(i => i.Value, new Icons.Filled.Size16.Info()));
+
+        cut.WaitForAssertion(() => AssertState("Waiting for deployment", "state-pending", pendingIcon));
+
+        await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("test", stateText: "Canceled", stateStyle: "info"))]);
+
+        cut.WaitForAssertion(() => AssertState("Canceled", "state-neutral", infoIcon));
+
+        void AssertState(string text, string stateClass, IRenderedComponent<FluentIcon<Icon>> expectedIcon)
+        {
+            var status = cut.FindComponent<OverviewStatusCard>();
+            var state = Assert.Single(status.FindAll("td.nameColumn"), cell => cell.TextContent.Trim() == "State").NextElementSibling!;
+            Assert.Equal(text, state.TextContent.Trim());
+            Assert.Equal(expectedIcon.Find("svg").InnerHtml, state.QuerySelector("svg.severity-icon")!.InnerHtml);
+            Assert.Equal(text, cut.Find("[data-resource-name='test'] .state-dot + span").TextContent);
+            Assert.Contains(stateClass, cut.Find("[data-resource-name='test'] .state-dot").ClassList);
         }
     }
 
@@ -562,6 +618,15 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     [UseCulture("cs-CZ")]
     public void Status_RendersStateAndHealthStateWithIdenticalLocalizedLabels()
     {
+        // Keep the label collision deterministic even when OneLoc changes the Czech wording.
+        Services.AddSingleton<IStringLocalizer<Dashboard.Resources.Resources>>(new TestStringLocalizer<Dashboard.Resources.Resources>
+        {
+            Overrides =
+            {
+                [nameof(Dashboard.Resources.Resources.ResourcesDetailsStateProperty)] = "Status",
+                [nameof(Dashboard.Resources.Resources.ResourcesDetailsHealthStateProperty)] = "Status"
+            }
+        });
         SetupOverview(new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("test", state: KnownResourceState.Running)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
@@ -569,7 +634,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var cut = RenderOverview(s_viewport);
 
         var rows = cut.FindComponent<OverviewStatusCard>().FindAll("td.nameColumn")
-            .Where(cell => cell.TextContent.Trim() == "Stav");
+            .Where(cell => cell.TextContent.Trim() == "Status");
         Assert.Collection(rows,
             state => Assert.Contains(KnownResourceState.Running.ToString(), state.NextElementSibling!.TextContent),
             health => Assert.Contains("Healthy", health.NextElementSibling!.TextContent));
@@ -620,6 +685,40 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             Assert.True(dialog.ContainsSecret);
             Assert.Equal(rawSource, dialog.Text);
             await instance.CloseAsync();
+        }
+    }
+
+    [Fact]
+    public void ActionIcons_UseNeutralCurrentColorAtSixteenPixels()
+    {
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test",
+                volumes: [new(0, "/host/data", "/data", "bind", false)],
+                properties: new()
+                {
+                    ["secret"] = new("secret", Value.ForString("secret-value"), true, null, 0, null, false)
+                },
+                environment: [new("SECRET_VALUE", "secret-value", true)])],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var cut = RenderOverview(s_viewport);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".overview-volume-action")));
+
+        var volumeActions = cut.FindAll(".overview-volume-action");
+        Assert.Equal(["Copy to clipboard", "Reveal in file explorer"], volumeActions.Select(a => a.GetAttribute("aria-label")!).ToArray());
+        AssertNeutralIcons(volumeActions);
+        AssertNeutralIcons(cut.FindAll(".overview-card-actions .overview-card-action"));
+        AssertNeutralIcons(cut.FindAll(".grid-value-visualizer-button"));
+        AssertNeutralIcons(cut.FindAll(".grid-value-mask-button"));
+
+        static void AssertNeutralIcons(IReadOnlyList<AngleSharp.Dom.IElement> actions)
+        {
+            Assert.NotEmpty(actions);
+            Assert.All(actions, action =>
+            {
+                var style = action.QuerySelector("svg")!.GetAttribute("style");
+                Assert.Contains("fill: currentColor", style, StringComparison.Ordinal);
+                Assert.Contains("width: 16px", style, StringComparison.Ordinal);
+            });
         }
     }
 

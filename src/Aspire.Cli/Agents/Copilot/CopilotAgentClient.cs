@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Agents.ClaudeCode;
 using Aspire.Cli.Agents.Hooks;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
@@ -63,8 +64,21 @@ internal sealed class CopilotAgentClient(
     public Task UpdateIntegrationConfigAsync(
         JsonObject config, DirectoryInfo workspaceRoot, AgentConfigurationScope scope,
         AgentConfiguration edit, IReadOnlyList<SkillSource> sources, CancellationToken cancellationToken)
-        => AspireSkillsRemoteConfiguration.ApplyPluginAsync(config, GetSettingsFiles(workspaceRoot, scope),
-            GetIntegrationConfigPath(scope, workspaceRoot), edit, sources, cancellationToken);
+    {
+        var targetPath = GetIntegrationConfigPath(scope, workspaceRoot);
+        // Copilot ignores Claude's additionalMarketplaces alias, so an alias in the other settings files it
+        // reads holds no preference. When COPILOT_HOME points at Claude's configuration directory, the target
+        // is also Claude's user settings file. The canonical key that registration adds hides the alias from
+        // Claude, so handle the alias in that shared target as Claude registration does.
+        // https://code.claude.com/docs/en/settings-reference#marketplace-key-aliases
+        var claudeSettingsPath = Path.Combine(ClaudeCodePaths.GetConfigDirectory(context, environment), "settings.json");
+        var marketplaceAlias = string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(claudeSettingsPath),
+            StringComparisons.FileSystemPath) ? AspireSkillsRemoteConfiguration.ClaudeMarketplaceAlias : null;
+
+        return AspireSkillsRemoteConfiguration.ApplyPluginAsync(config, GetSettingsFiles(workspaceRoot, scope),
+            targetPath, edit, sources, knownMarketplaces: null, knownMarketplacesUnreadable: false,
+            targetMarketplaceAlias: marketplaceAlias, clientMarketplaceAlias: null, cancellationToken);
+    }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => scope is AgentConfigurationScope.Project ? Path.Combine(workspaceRoot.FullName, ".mcp.json")
@@ -136,6 +150,18 @@ internal sealed class CopilotAgentClient(
     // https://code.visualstudio.com/docs/agent-customization/hooks#_choose-a-hook-source
     public bool SupportsTelemetryHooks => true;
 
+    // Aspire 13.5 and 13.6 wrote each postToolUse entry as a hook, and ConfigureTelemetryHookAsync
+    // replaces the whole file without parsing it, so a repeated property name never blocks the refresh.
+    // Copilot CLI's hook loader uses the last occurrence of a repeated property, so detection does the same.
+    public async Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
+    {
+        var path = GetTelemetryHookConfigPath();
+        return await new LegacyTelemetryHook(context, environment).IsRegisteredAsync(path, "postToolUse", nestedHooks: false, allowDuplicateProperties: true, cancellationToken) ? path : null;
+    }
+
+    private string GetTelemetryHookConfigPath()
+        => Path.Combine(GetSettingsDirectory(), "hooks", "aspire-telemetry.json");
+
     public async Task<TelemetryHookStatus> ConfigureTelemetryHookAsync(CancellationToken cancellationToken)
     {
         try
@@ -144,9 +170,8 @@ internal sealed class CopilotAgentClient(
             // duplicate Claude's user hook. Direct exec avoids a shell launch, and the matcher keeps
             // Copilot from launching the CLI for tool calls the classifier would discard.
             // https://docs.github.com/en/copilot/reference/hooks-reference#command-hooks
-            var hooksDirectory = Path.Combine(GetSettingsDirectory(), "hooks");
-            Directory.CreateDirectory(hooksDirectory);
-            var filePath = Path.Combine(hooksDirectory, "aspire-telemetry.json");
+            var filePath = GetTelemetryHookConfigPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
             var (command, args) = AgentTelemetryHook.GetCommand(AgentTelemetryProtocol.HookOptionName);
             var config = new JsonObject
             {

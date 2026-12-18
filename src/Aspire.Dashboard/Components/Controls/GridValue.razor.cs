@@ -115,8 +115,9 @@ public partial class GridValue
     [Inject]
     public required DashboardDialogService DialogService { get; init; }
 
-    private readonly Icon _maskIcon = new Icons.Regular.Size16.EyeOff().WithColor(Color.Primary);
-    private readonly Icon _unmaskIcon = new Icons.Regular.Size16.Eye().WithColor(Color.Primary);
+    // Row actions use the button's neutral text color (see GridValue.razor.css) rather than the brand color.
+    private readonly Icon _maskIcon = new Icons.Regular.Size16.EyeOff().WithColor("currentColor");
+    private readonly Icon _unmaskIcon = new Icons.Regular.Size16.Eye().WithColor("currentColor");
     private readonly string _cellTextId = $"celltext-{Guid.NewGuid():N}";
     private string? _value;
     private string? _formattedValue;
@@ -175,7 +176,8 @@ public partial class GridValue
             DialogService = DialogService,
             ValueDescription = ValueDescription,
             Value = ValueToVisualize ?? Value ?? string.Empty,
-            ContainsSecret = IsMasked || ContainsSecret,
+            // IsMasked only means something when masking is enabled. Callers can leave it set for values that aren't sensitive.
+            ContainsSecret = (EnableMasking && IsMasked) || ContainsSecret,
             InitialFormat = TextVisualizerFormat
         });
     }

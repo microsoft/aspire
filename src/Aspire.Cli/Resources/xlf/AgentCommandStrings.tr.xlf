@@ -8,8 +8,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
-        <source>Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly.</source>
-        <target state="translated">Yapay zeka aracısı becerisi ve araç kullanımına ilişkin telemetriyi kaydedin. Aspire aracısı telemetri kancası betikleri tarafından çağrılır, doğrudan çalıştırılması amaçlanmamıştır.</target>
+        <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
+        <target state="translated">Yapay zeka aracısı becerisi ve araç kullanımına ilişkin telemetriyi kaydedin. Aspire aracısı telemetri kancaları tarafından çağrılır, doğrudan çalıştırılması amaçlanmamıştır.</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -23,8 +23,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
-        <source>The opaque AI agent session identifier</source>
-        <target state="translated">Opak yapay zeka aracısı oturum tanımlayıcısı</target>
+        <source>The AI agent session identifier, which must be a GUID</source>
+        <target state="translated">GUID olması gereken AI aracısı oturum tanımlayıcısı</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -53,9 +53,14 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
-        <source>Run 'aspire agent init' to update configuration</source>
-        <target state="translated">Yapılandırmayı güncellemek için 'aspire agent init' komutunu çalıştırın.</target>
-        <note />
+        <source>Run '{0}' interactively, select {1}, and enable MCP configuration</source>
+        <target state="new">Run '{0}' interactively, select {1}, and enable MCP configuration</target>
+        <note>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</note>
+      </trans-unit>
+      <trans-unit id="DeprecatedConfigManualFix">
+        <source>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</source>
+        <target state="new">Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</target>
+        <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json). Keep the command names 'mcp start' and 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
         <source>Update {0} config to use new 'agent mcp' command</source>
@@ -291,12 +296,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="needs-review-translation">Kopyalar yalnızca seçilen her aracı için Aspire becerileri eklentisi seçilen kapsamda yapılandırılmış ve etkinleştirilmişse kaldırılır.</target>
+        <target state="translated">Kopyalar yalnızca Aspire becerileri eklentisi seçilen kapsamda seçilen tüm aracılar için yapılandırılmışsa ve bu çalışma alanının ayarları tarafından devre dışı bırakılmamışsa kaldırılır.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
         <source>Copies were kept because agent settings could not be read: {0}</source>
-        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <target state="translated">Ajan ayarları okunamadığı için kopyalar korundu: {0}</target>
         <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
@@ -445,11 +450,6 @@
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
         <target state="translated">Yapılandırma hatalarla tamamlandı. Lütfen bildirilen sorunları düzeltin ve komutu yeniden çalıştırın.</target>
         <note />
-      </trans-unit>
-      <trans-unit id="TelemetryHookScriptUpdateFailed">
-        <source>Could not update the telemetry hook script '{0}': {1}</source>
-        <target state="translated">Telemetri kancası betiği '{0}' güncelleştirilemedi: {1}</target>
-        <note>{0} is the hook script path. {1} is the underlying error message.</note>
       </trans-unit>
     </body>
   </file>

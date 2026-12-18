@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { getCommandInvocationCount, isSamePath, readStateFile, waitForCommandOutcome, waitForExtensionState, waitForNoDebugSessions } from './helpers/assertions';
+import { getCommandInvocationCount, getDebugConsoleOutputCount, isSamePath, readStateFile, waitForCommandOutcome, waitForExtensionState, waitForNoDebugSessions } from './helpers/assertions';
 import { executeE2eControlCommand, getRunningAppHostPid, restoreWorkspaceFoldersForE2E, runE2eTeardown, setWorkspaceFoldersForE2E, stopAppHostIfRunning, waitForKnownProcessExit, waitForRunningAppHostPid } from './helpers/fixtures';
 import { getRunRoot } from './helpers/paths';
 import { cancelActiveInput, chooseActiveQuickPick, chooseActiveQuickPickAtIndex, executeCommandFromPalette, getActiveQuickPickLabels, openAspireView, waitForEditorTitle } from './helpers/vscode';
@@ -276,10 +276,6 @@ builder.Build().Run();
         return await waitForQuickPickLabels(path.relative(ambiguousWorkspacePath, ambiguousFirstAppHostPath));
     }
 });
-
-function getDebugConsoleOutputCount(): number {
-    return Math.max(0, ...readStateFile().debugConsoleOutputs.map(event => event.sequence));
-}
 
 async function waitForLaunchOutput(afterOutputSequence: number) {
     const file = await waitForExtensionState(

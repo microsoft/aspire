@@ -1,0 +1,23 @@
+{
+  "rule": "DashboardHardcodedText",
+  "entries": [
+    {
+      "file": "src/Aspire.Dashboard/Model/DashboardDialogService.cs",
+      "kind": "Fluent confirmation primaryButton",
+      "text": "Yes",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Model/DashboardDialogService.cs",
+      "kind": "Fluent confirmation secondaryButton",
+      "text": "No",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Model/DashboardDialogService.cs",
+      "kind": "Fluent confirmation title",
+      "text": "Confirmation",
+      "count": 1
+    }
+  ]
+}

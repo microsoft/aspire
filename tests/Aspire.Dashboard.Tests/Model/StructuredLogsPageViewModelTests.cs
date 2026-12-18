@@ -211,6 +211,78 @@ public sealed class StructuredLogsPageViewModelTests
         Assert.True(result);
     }
 
+    [Theory]
+    [InlineData(new LogLevel[0], LogLevel.Critical, new[] { LogLevel.Critical })]
+    [InlineData(new[] { LogLevel.Error }, LogLevel.Error, new[] { LogLevel.Critical })]
+    [InlineData(new[] { LogLevel.Error, LogLevel.Critical }, LogLevel.Error, new LogLevel[0])]
+    [InlineData(new[] { LogLevel.Debug, LogLevel.Warning }, LogLevel.Debug, new[] { LogLevel.Information, LogLevel.Error, LogLevel.Critical })]
+    [InlineData(new[] { LogLevel.Trace, LogLevel.Error }, null, new[] { LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Critical, LogLevel.None })]
+    [InlineData(new[] { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical }, null, new LogLevel[0])]
+    public void CreateLogLevelFilters_RoundTripsSelectedLogLevels(LogLevel[] selectedLogLevels, LogLevel? expectedMinimumLogLevel, LogLevel[] expectedExclusions)
+    {
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(selectedLogLevels.ToHashSet());
+
+        Assert.Equal(expectedMinimumLogLevel, minimumLogLevel);
+        Assert.Equal(expectedExclusions.Select(level => level.ToString()), exclusions.Select(filter => filter.Value));
+        Assert.Equal(selectedLogLevels.Order(), StructuredLogsViewModel.GetSelectedLogLevels(minimumLogLevel, exclusions).Order());
+    }
+
+    [Theory]
+    [InlineData(FilterCondition.Equals, "error", LogLevel.Error)]
+    [InlineData(FilterCondition.Contains, "rR", LogLevel.Error)]
+    [InlineData(FilterCondition.NotContains, "rR", LogLevel.Warning, LogLevel.Critical)]
+    [InlineData(FilterCondition.NotEqual, "4", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [InlineData(FilterCondition.NotEqual, " Error ", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [InlineData(FilterCondition.Contains, "%")]
+    [InlineData(FilterCondition.GreaterThan, "Warning")]
+    public void GetSelectedLogLevels_InterpretsLevelPredicates(FilterCondition condition, string value, params LogLevel[] expected)
+    {
+        var filter = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = condition, Value = value };
+
+        Assert.Equal(expected, StructuredLogsViewModel.GetSelectedLogLevels(LogLevel.Warning, [filter]).Order());
+    }
+
+    [Fact]
+    public void GetSelectedLogLevels_IgnoresDisabledExclusions()
+    {
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(new HashSet<LogLevel> { LogLevel.Warning, LogLevel.Critical });
+        exclusions[0].Enabled = false;
+
+        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], StructuredLogsViewModel.GetSelectedLogLevels(minimumLogLevel, exclusions).Order());
+    }
+
+    [Theory]
+    [InlineData(LogLevel.Warning, false)]
+    [InlineData(LogLevel.Error, true)]
+    [InlineData(LogLevel.Critical, false)]
+    public async Task LogLevelFilters_ExcludeUnselectedLogLevels(LogLevel entryLogLevel, bool expectedExcluded)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(new HashSet<LogLevel> { LogLevel.Warning, LogLevel.Critical });
+        var vm = CreateViewModel(minimumLogLevel);
+        vm.SelectedLogEntry = await CreateLogDetailsViewModelAsync(repositoryContext.Repository, entryLogLevel, "Hello world");
+
+        var result = await vm.IsSelectedLogEntryExcludedByFiltersAsync(repositoryContext.Repository, "", exclusions, CancellationToken.None);
+
+        Assert.Equal(expectedExcluded, result);
+    }
+
+    [Theory]
+    [InlineData(LogLevel.Trace, false)]
+    [InlineData(LogLevel.Debug, true)]
+    [InlineData(LogLevel.None, true)]
+    public async Task LogLevelFilters_TraceOnlyExcludesUnspecifiedSeverity(LogLevel entryLogLevel, bool expectedExcluded)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var (minimumLogLevel, exclusions) = StructuredLogsViewModel.CreateLogLevelFilters(new HashSet<LogLevel> { LogLevel.Trace });
+        var vm = CreateViewModel(minimumLogLevel);
+        vm.SelectedLogEntry = await CreateLogDetailsViewModelAsync(repositoryContext.Repository, entryLogLevel, "Hello world");
+
+        var result = await vm.IsSelectedLogEntryExcludedByFiltersAsync(repositoryContext.Repository, "", exclusions, CancellationToken.None);
+
+        Assert.Equal(expectedExcluded, result);
+    }
+
     private static StructuredLogsPageViewModel CreateViewModel(LogLevel? selectedLogLevel)
     {
         return new StructuredLogsPageViewModel

@@ -47,6 +47,24 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
 
+    // The tab shown for each route's first path segment. Any other route shows Overview.
+    private static readonly Dictionary<string, ResourceTab> s_tabsByBasePath = new(StringComparers.UrlPath)
+    {
+        [DashboardUrls.ResourceOverviewBasePath] = ResourceTab.Overview,
+        [DashboardUrls.ParametersBasePath] = ResourceTab.Parameters,
+        [DashboardUrls.ConsoleLogBasePath] = ResourceTab.Console,
+        [DashboardUrls.TerminalsBasePath] = ResourceTab.Terminal,
+        [DashboardUrls.StructuredLogsBasePath] = ResourceTab.StructuredLogs,
+        [DashboardUrls.TracesBasePath] = ResourceTab.Traces,
+        [DashboardUrls.MetricsBasePath] = ResourceTab.Metrics,
+    };
+
+    // Routes whose pages cross-fade when switching between them, mapped to the data-resource-tab value each page
+    // renders. Parameters isn't one of the tab strip's views, so it doesn't animate.
+    private static readonly Dictionary<string, string> s_transitionTabsByBasePath = s_tabsByBasePath
+        .Where(route => route.Value != ResourceTab.Parameters)
+        .ToDictionary(route => route.Key, route => route.Value.ToString());
+
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
@@ -254,6 +272,27 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal const string FooterStatusSectionName = "resource-footer-status";
 
     /// <summary>
+    /// The name of the section where a page renders its own title, such as breadcrumbs, in place of the resource
+    /// title on desktop. The layout only renders it while a page has called <see cref="SetHasPageHeaderTitle"/>.
+    /// </summary>
+    internal const string PageHeaderTitleSectionName = "resource-page-header-title";
+
+    private bool _hasPageHeaderTitle;
+
+    /// <summary>
+    /// Sets whether the current page fills <see cref="PageHeaderTitleSectionName"/>. A section outlet can't report
+    /// whether it has content, so the page tells the layout to show its title instead of the resource title.
+    /// </summary>
+    internal void SetHasPageHeaderTitle(bool value)
+    {
+        if (!_isDisposed && _hasPageHeaderTitle != value)
+        {
+            _hasPageHeaderTitle = value;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
     /// Gets the app model resource that matches <see cref="SelectedResourceName"/>, if any.
     /// </summary>
     internal ResourceViewModel? SelectedResource { get; private set; }
@@ -275,6 +314,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// also includes an app model resource, or a name that doesn't match a resource, isn't telemetry-only.
     /// </summary>
     internal bool IsTelemetryOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.TelemetryOnly is not null);
+
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and none of them write console logs, because each is a
+    /// parameter or a telemetry source.
+    /// </summary>
+    internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
 
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
@@ -638,7 +683,25 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         try
         {
-            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+            if (_jsModule is null)
+            {
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+                if (_isDisposed)
+                {
+                    // DisposeAsync ran while the import was pending, so it had no module to unregister listeners
+                    // from or release. Registering now would attach listeners to a removed layout.
+                    await JSInteropHelpers.SafeDisposeAsync(module);
+                    return;
+                }
+                _jsModule = module;
+                await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
+                if (_isDisposed)
+                {
+                    // DisposeAsync ran during registration. It has already unregistered listeners and released
+                    // the module, so continuing setup would call into a disposed module.
+                    return;
+                }
+            }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
             {
@@ -1109,16 +1172,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return new ResourceLocation(ResourceTab.Traces, RouteResourceName: null, SelectedResourceNames: names, KeepSelection: names.Count == 0);
         }
 
-        var tab = segments[0].ToLowerInvariant() switch
-        {
-            DashboardUrls.ParametersBasePath => ResourceTab.Parameters,
-            DashboardUrls.ConsoleLogBasePath => ResourceTab.Console,
-            DashboardUrls.TerminalsBasePath => ResourceTab.Terminal,
-            DashboardUrls.StructuredLogsBasePath => ResourceTab.StructuredLogs,
-            DashboardUrls.TracesBasePath => ResourceTab.Traces,
-            DashboardUrls.MetricsBasePath => ResourceTab.Metrics,
-            _ => ResourceTab.Overview
-        };
+        var tab = s_tabsByBasePath.GetValueOrDefault(segments[0], ResourceTab.Overview);
 
         string? routeResourceName = null;
         if (tab == ResourceTab.Overview)
@@ -2097,9 +2151,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var endpoints = GetResourceEndpointMenuItems(resource);
         if (endpoints.Count > 0)
         {
-            items.Add(new MenuButtonItem { IsDivider = true });
+            if (items.Count > 0 && !items[^1].IsDivider)
+            {
+                items.Add(new MenuButtonItem { IsDivider = true });
+            }
             items.AddRange(endpoints);
         }
+        ResourceMenuBuilder.AddViewJsonMenuItem(items, resource, _resourceByName);
         return items;
     }
 
@@ -2673,7 +2731,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     /// <summary>
     /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
-    /// the resources support the current tab. Terminals stays open when clearing the selection.
+    /// the resources support the current tab. Console logs stays open to explain selections without logs.
+    /// Terminals stays open when clearing the selection.
     /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
@@ -2681,7 +2740,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
-        if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        if (CurrentTab == ResourceTab.Console || IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
         {
             tab = CurrentTab;
         }
@@ -2689,11 +2748,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection is not [{ Resource: { IsParameter: true } }])
         {
             // Keep the chosen telemetry page so it can explain why the selection has no data.
-            tab = CurrentTab;
-        }
-        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
-        {
-            // Console logs explains that a telemetry source has no console logs.
             tab = CurrentTab;
         }
         else
@@ -2978,6 +3032,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             SetResourceListVisible(false);
         }
 
+        // Every tab choice navigates immediately, so rapidly switching tabs creates a history entry for each
+        // intermediate tab. People are unlikely to switch tabs that rapidly in real use, and holding back
+        // choices until each page renders to coalesce them is too complicated to be worth it.
         NavigationManager.NavigateTo(href);
 
         return Task.CompletedTask;
@@ -3112,6 +3169,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
                 KnownResourceState.Exited when resource.TryGetExitCode(out var exitCode) && exitCode is not 0 => "state-error",
                 KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
+                null when resource.StateStyle == "error" => "state-error",
+                null when resource.StateStyle == "warning" => "state-warning",
+                null when resource.StateStyle == "success" => "state-success",
+                null when resource.IsStateInProgress => "state-pending",
                 _ => "state-neutral"
             };
 
@@ -3144,6 +3205,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 await module.InvokeVoidAsync("unregisterResourcePicker", _layoutElement);
                 await module.InvokeVoidAsync("cancelPaneSelectionReveal", _layoutElement);
                 await module.InvokeVoidAsync("unregisterTabOverflow", _tabOverflowRegistrationId);
+                await module.InvokeVoidAsync("unregisterRouteTransitions", _layoutElement);
             }
             catch (JSDisconnectedException)
             {

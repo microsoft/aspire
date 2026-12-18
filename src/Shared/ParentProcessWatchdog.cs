@@ -58,7 +58,7 @@ internal static class ParentProcessWatchdog
         return ParentProcessLivenessMonitor.Start(
             parentPid,
             expectedStartTimeUnix,
-            stopToken => CancelAndForceExitAsync(operationCts, stopToken, ForceExitGracePeriod, Environment.Exit),
+            stopToken => CancelAndForceExitAsync(operationCts, stopToken, ForceExitGracePeriod, Environment.Exit, TimeProvider.System),
             useRuntimeStartTime: useRuntimeStartTime);
     }
 
@@ -72,7 +72,7 @@ internal static class ParentProcessWatchdog
             KnownConfigNames.CliProcessStarted,
             out useRuntimeStartTime);
 
-    private static long? GetExpectedParentStartTimeUnix(
+    internal static long? GetExpectedParentStartTimeUnix(
         Func<string, string?> getEnvironmentVariable,
         string stableStartVariable,
         string? legacyStartVariable,
@@ -94,11 +94,15 @@ internal static class ParentProcessWatchdog
         CancellationTokenSource operationCts,
         CancellationToken stopToken,
         TimeSpan forceExitGracePeriod,
-        Action<int> exit)
+        Action<int> exit,
+        TimeProvider timeProvider)
     {
-        // Cancellation callbacks run synchronously and can themselves stall. Arm the timer
-        // first so the force-exit backstop remains independent of cooperative shutdown.
-        var forceExitTask = ForceExitAfterDelayAsync(stopToken, forceExitGracePeriod, exit);
+        // Cancellation callbacks run synchronously and can themselves stall. Arm the timer first, on
+        // its own token: while Cancel() is blocked the command can still reach disposal of this monitor,
+        // which cancels stopToken and then waits for this method. Honoring stopToken at that point would
+        // disable the backstop and leave disposal hung on the blocked callback forever.
+        using var gracePeriodCts = new CancellationTokenSource();
+        var forceExitTask = ForceExitAfterDelayAsync(gracePeriodCts.Token, forceExitGracePeriod, exit, timeProvider);
 
         try
         {
@@ -117,15 +121,21 @@ internal static class ParentProcessWatchdog
             // the force-exit backstop because that is what prevents aspire-managed from leaking.
         }
 
+        // Every cancellation callback has returned, so disposal can no longer hang on one. From here a
+        // disarm means the operation unwound cooperatively and the process must not be force-exited.
+        // Register runs the delegate immediately if the disarm already happened.
+        using var disarmRegistration = stopToken.Register(gracePeriodCts.Cancel);
+
         await forceExitTask.ConfigureAwait(false);
     }
 
     private static async Task ForceExitAfterDelayAsync(
         CancellationToken stopToken,
         TimeSpan forceExitGracePeriod,
-        Action<int> exit)
+        Action<int> exit,
+        TimeProvider timeProvider)
     {
-        await Task.Delay(forceExitGracePeriod, stopToken).ConfigureAwait(false);
+        await Task.Delay(forceExitGracePeriod, timeProvider, stopToken).ConfigureAwait(false);
         exit(TerminatedExitCode);
     }
 }

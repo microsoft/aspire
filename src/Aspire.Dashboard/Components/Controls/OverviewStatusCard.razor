@@ -36,7 +36,7 @@
                             <ResourceNameValue Resource="@appResource" Value="@property.Text" FormatName="@FormatName" />
                             break;
                         case StatusPropertyKind.State:
-                            <ResourceStateValue Resource="@appResource" Value="@property.Text" HighlightText="" />
+                            <ResourceStateValue Resource="@appResource" Value="@property.Text" HighlightText="" ShowCustomProgress="true" />
                             break;
                         case StatusPropertyKind.HealthState:
                             <ResourceHealthStateValue Resource="@appResource" Value="@property.Text" HighlightText="" />

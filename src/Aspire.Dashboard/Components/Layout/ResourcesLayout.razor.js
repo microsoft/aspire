@@ -160,6 +160,100 @@ export function unregisterResourcePicker(layoutElement) {
     }
 }
 
+const routeTransitions = new WeakMap();
+
+// tabsByBasePath maps each animated route's first path segment to the data-resource-tab value its page
+// renders, e.g. { "resources": "Overview", "traces": "Traces" }. The server builds it from DashboardUrls.
+export function registerRouteTransitions(layout, tabsByBasePath) {
+    unregisterRouteTransitions(layout);
+    // Blazor resolves a reference to a removed element as null, so a call that arrives after the
+    // layout was removed passes null or a detached element. Neither needs a listener.
+    if (!layout?.isConnected || !window.navigation || !document.startViewTransition) {
+        return;
+    }
+
+    const routeTabs = new Map(Object.entries(tabsByBasePath));
+    const primaryTabs = new Set(routeTabs.values());
+    const body = layout.querySelector(".resource-tab-body");
+    let active = null;
+
+    function end(state) {
+        clearTimeout(state.timeout);
+        state.observer.disconnect();
+        state.complete();
+        if (active === state) {
+            active = null;
+            delete document.documentElement.dataset.routeTransition;
+        }
+    }
+
+    function cancel() {
+        if (active) {
+            const { transition } = active;
+            end(active);
+            transition.skipTransition();
+        }
+    }
+
+    function navigate(event) {
+        // Primary routes have shapes such as /traces/resource/api?type=http. Selection,
+        // filters and trace details within the same tab aren't separate transitions.
+        // Routes outside the map, such as /parameters, don't animate. Route matching is
+        // case-insensitive on the server, and the map's keys are lowercase.
+        const from = body.dataset.resourceTab;
+        const to = routeTabs.get(new URL(event.destination.url).pathname.split("/")[1].toLowerCase());
+        cancel();
+        if (!event.destination.sameDocument || !body.isConnected ||
+            !primaryTabs.has(from) || !to || from === to ||
+            matchMedia("(prefers-reduced-motion: reduce)").matches ||
+            document.visibilityState !== "visible") {
+            return;
+        }
+
+        let complete;
+        const rendered = new Promise(resolve => { complete = resolve; });
+        document.documentElement.dataset.routeTransition = "";
+        // Observe, but never intercept or await, Blazor navigation. Its history commit precedes
+        // the server render, and data-resource-tab changes in that render batch.
+        // https://developer.mozilla.org/en-US/docs/Web/API/Navigation/navigate_event
+        // Starting a transition skips any active one, so rapid navigation needs no queueing.
+        // https://drafts.csswg.org/css-view-transitions-1/#dom-document-startviewtransition
+        const transition = document.startViewTransition(() => rendered);
+        const observer = new MutationObserver(() => {
+            if (body.dataset.resourceTab === to) {
+                complete();
+            }
+        });
+        observer.observe(body, { attributes: true, attributeFilter: ["data-resource-tab"] });
+        // Rendering is paused until the update callback resolves. A slow server render must
+        // not freeze the page behind the old snapshot, so skip the effect instead.
+        const timeout = setTimeout(() => {
+            complete();
+            transition.skipTransition();
+        }, 200);
+        const state = { transition, complete, observer, timeout };
+        active = state;
+        transition.ready.then(() => clearTimeout(timeout), error => {
+            if (error.name !== "AbortError" && error.name !== "InvalidStateError") {
+                console.error("Route transition failed.", error);
+            }
+        });
+        // finished only rejects if the update callback rejects, and rendered never does.
+        transition.finished.then(() => end(state));
+    }
+
+    window.navigation.addEventListener("navigate", navigate);
+    routeTransitions.set(layout, () => {
+        window.navigation.removeEventListener("navigate", navigate);
+        cancel();
+    });
+}
+
+export function unregisterRouteTransitions(layout) {
+    routeTransitions.get(layout)?.();
+    routeTransitions.delete(layout);
+}
+
 // Priority+ overflow for the tab strip in the header. Tabs that no longer fit are marked with data-tab-overflow (hidden
 // by CSS) from the right, and their ids are reported to .NET, which lists them in the "..." menu. Hiding is done in the
 // DOM, rather than by rendering, so resizing never waits for a server round trip.

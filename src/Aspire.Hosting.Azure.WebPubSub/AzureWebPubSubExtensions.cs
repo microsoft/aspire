@@ -3,10 +3,14 @@
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.WebPubSub;
+using Aspire.Hosting.Pipelines;
 using Azure.Provisioning;
 using Azure.Provisioning.Expressions;
 using Azure.Provisioning.WebPubSub;
@@ -101,54 +105,6 @@ public static class AzureWebPubSubExtensions
 
             // Output the resource id for private endpoint support.
             infrastructure.Add(new ProvisioningOutput("id", typeof(string)) { Value = service.Id.ToBicepExpression() });
-
-            var resource = (AzureWebPubSubResource)infrastructure.AspireResource;
-            foreach (var setting in resource.Hubs)
-            {
-                var hubName = setting.Key;
-
-                var hubBuilder = setting.Value;
-                var hubResource = hubBuilder;
-                var hub = new WebPubSubHub(Infrastructure.NormalizeBicepIdentifier(hubResource.Name))
-                {
-                    Name = setting.Key,
-                    Parent = service,
-                    Properties = new WebPubSubHubProperties()
-                };
-
-                var hubProperties = hub.Properties;
-
-                // invoke the configure from AddEventHandler
-                for (var i = 0; i < hubResource.EventHandlers.Count; i++)
-                {
-                    var (url, userEvents, systemEvents, auth) = hubResource.EventHandlers[i];
-                    var urlExpression = url;
-
-                    BicepValue<string> urlParameter;
-                    // A conditional expression has no manifest expressions but is not a literal.
-                    if (!urlExpression.IsConditional && urlExpression.ManifestExpressions.Count == 0)
-                    {
-                        // when urlExpression is literal string, simply add. Format escapes braces for string.Format
-                        // ({{event}}); ValueExpression is the URL template as written ({event}).
-                        urlParameter = urlExpression.ValueExpression;
-                    }
-                    else
-                    {
-                        // otherwise add parameter to the construct
-                        var parameter = new ProvisioningParameter($"{hubName}_url_{i}", typeof(string));
-                        infrastructure.Add(parameter);
-                        resource.Parameters[parameter.BicepIdentifier] = urlExpression;
-                        urlParameter = parameter;
-                    }
-
-                    var eventHandler = GetWebPubSubEventHandler(urlParameter, userEvents, systemEvents, auth);
-
-                    hubProperties.EventHandlers.Add(eventHandler);
-                }
-
-                // add to construct
-                infrastructure.Add(hub);
-            }
         };
 
         var resource = new AzureWebPubSubResource(name, configureInfrastructure);
@@ -196,6 +152,12 @@ public static class AzureWebPubSubExtensions
                 Image = WebPubSubEmulatorContainerImageTags.Image,
                 Tag = WebPubSubEmulatorContainerImageTags.Tag
             });
+
+        // Hubs are configured inside the emulator container rather than provisioned in Azure.
+        foreach (var hub in builder.Resource.Hubs.Values)
+        {
+            MarkHubAsEmulated(hub);
+        }
 
         var surrogate = new AzureWebPubSubEmulatorResource(builder.Resource);
         var surrogateBuilder = builder.ApplicationBuilder.CreateResourceBuilder(surrogate);
@@ -276,6 +238,23 @@ public static class AzureWebPubSubExtensions
     /// <param name="hubName">The name of the Azure WebPubSub Hub. If not provided, this defaults to the same value as <paramref name="name"/>.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// The hub is provisioned by its own Bicep module after the Web PubSub service. Resources that reference
+    /// the hub receive the service endpoint and hub name and depend only on the service, so the hub's
+    /// event handlers can call back into them. Calling this method again with the same hub name returns the
+    /// existing hub resource.
+    /// </remarks>
+    /// <ats-remarks />
+    /// <example>
+    /// <code lang="csharp">
+    /// var webPubSub = builder.AddAzureWebPubSub("webpubsub");
+    /// var chat = webPubSub.AddHub("chat");
+    /// var api = builder.AddProject&lt;Projects.Api&gt;("api")
+    ///     .WithExternalHttpEndpoints()
+    ///     .WithReference(chat);
+    /// chat.AddEventHandler($"{api.GetEndpoint("https")}/eventhandler/{{event}}");
+    /// </code>
+    /// </example>
     [AspireExport]
     public static IResourceBuilder<AzureWebPubSubHubResource> AddHub(this IResourceBuilder<AzureWebPubSubResource> builder, [ResourceName] string name, string? hubName = null)
     {
@@ -287,14 +266,98 @@ public static class AzureWebPubSubExtensions
 
         ModelName.ValidateName(nameof(Resource), name);
 
-        AzureWebPubSubHubResource? hubResource;
-        if (!builder.Resource.Hubs.TryGetValue(hubName, out hubResource))
+        if (builder.Resource.Hubs.TryGetValue(hubName, out var existingHub))
         {
-            hubResource = new AzureWebPubSubHubResource(name, hubName, builder.Resource);
-            builder.Resource.Hubs[hubName] = hubResource;
+            return builder.ApplicationBuilder.CreateResourceBuilder(existingHub);
         }
-        var hubBuilder = builder.ApplicationBuilder.CreateResourceBuilder(hubResource);
-        return hubBuilder;
+
+        var hubResource = new AzureWebPubSubHubResource(name, hubName, builder.Resource)
+        {
+            IsPublishMode = builder.ApplicationBuilder.ExecutionContext.IsPublishMode
+        };
+        builder.Resource.Hubs[hubName] = hubResource;
+
+        if (builder.Resource.IsEmulator)
+        {
+            MarkHubAsEmulated(hubResource);
+        }
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsPublishMode)
+        {
+            // Request deployed URLs at BeforeStartEvent rather than in AddEventHandler so that an
+            // AzureDeployedEndpointUrlAnnotation the app host adds explicitly (for example, routing the
+            // callback through an ingress) takes precedence regardless of call order. BeforeStartEvent
+            // is raised before the compute environments' prepare steps fill in the annotation URLs and
+            // before any module's Bicep is generated and cached.
+            builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+            {
+                foreach (var handler in hubResource.EventHandlers)
+                {
+                    RequestDeployedEndpointUrls(handler.url);
+                }
+
+                return Task.CompletedTask;
+            });
+        }
+
+        // Provisioning dependencies are normally discovered from the module's Bicep parameters, but
+        // that template is generated and cached before deployment targets are prepared, when handler
+        // URLs still resolve through the compute environment. Depend explicitly on each referenced
+        // app's deployment target (and any ingress resource that supplies its URL) so the hub waits
+        // for, and fails with, the app's provisioning step instead of an implicit wait inside it.
+        hubResource.Annotations.Add(new PipelineConfigurationAnnotation(context =>
+        {
+            var provisionSteps = context.GetSteps(hubResource, WellKnownPipelineTags.ProvisionInfrastructure);
+            var handlerEndpoints = new List<EndpointReference>();
+            var handlerOutputs = new List<BicepOutputReference>();
+            foreach (var handler in hubResource.EventHandlers)
+            {
+                CollectEndpointReferences(handler.url, handlerEndpoints, urlEndpoints: null);
+                CollectOutputReferences(handler.url, handlerOutputs);
+            }
+
+            // A handler URL can be an explicit ingress output, for example
+            // frontDoor.Resource.GetEndpointUrl("api"). The ingress is provisioned against the app's
+            // predicted address, so it does not wait for the app. Wait for the apps the ingress
+            // references so callbacks are not registered against a backend that does not exist yet.
+            foreach (var output in handlerOutputs)
+            {
+                foreach (var relationship in output.Resource.Annotations.OfType<ResourceRelationshipAnnotation>())
+                {
+                    if (relationship.Type == KnownRelationshipTypes.Reference &&
+                        relationship.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget is { } deploymentTarget)
+                    {
+                        provisionSteps.DependsOn(context.GetSteps(deploymentTarget, WellKnownPipelineTags.ProvisionInfrastructure));
+                    }
+                }
+            }
+
+            foreach (var endpoint in handlerEndpoints)
+            {
+                if (endpoint.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget is { } deploymentTarget)
+                {
+                    provisionSteps.DependsOn(context.GetSteps(deploymentTarget, WellKnownPipelineTags.ProvisionInfrastructure));
+                }
+
+                foreach (var annotation in endpoint.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>())
+                {
+                    if (annotation.Url is { } url && string.Equals(annotation.EndpointName, endpoint.EndpointName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        provisionSteps.DependsOn(context.GetSteps(url.Resource, WellKnownPipelineTags.ProvisionInfrastructure));
+                    }
+                }
+            }
+        }));
+
+        return builder.ApplicationBuilder.AddResource(hubResource);
+    }
+
+    private static void MarkHubAsEmulated(AzureWebPubSubHubResource hub)
+    {
+        if (!hub.HasAnnotationOfType<EmulatorResourceAnnotation>())
+        {
+            hub.Annotations.Add(new EmulatorResourceAnnotation());
+        }
     }
 
     /// <summary>
@@ -349,6 +412,7 @@ public static class AzureWebPubSubExtensions
         ArgumentException.ThrowIfNullOrEmpty(userEventPattern);
 
         builder.Resource.EventHandlers.Add((urlExpression, userEventPattern, systemEvents, authSettings));
+
         return builder;
     }
 
@@ -369,6 +433,279 @@ public static class AzureWebPubSubExtensions
         string[]? systemEvents = null)
     {
         return AddEventHandler(builder, urlExpression, userEventPattern, systemEvents, authSettings: null);
+    }
+
+    // Builds the hub module. In ARM, event handlers are properties of the
+    // 'Microsoft.SignalRService/webPubSub/hubs' child resource, so the hub is declared against the
+    // existing service and can be provisioned after the apps its event handlers call:
+    //
+    //   webpubsub (service) -> app (receives service endpoint + hub name) -> hub (handler URLs)
+    internal static void ConfigureHubInfrastructure(AzureResourceInfrastructure infrastructure)
+    {
+        var hubResource = (AzureWebPubSubHubResource)infrastructure.AspireResource;
+        var parent = hubResource.Parent;
+
+        // Hubs are child resources, so they must be declared in the service's scope. Generate the
+        // service's template first because customization callbacks and existing-resource
+        // annotations finalize its Scope there, then deploy this module to the same scope.
+        _ = parent.GetBicepTemplateString();
+        if (parent.Scope is { } parentScope)
+        {
+            hubResource.Scope = parentScope;
+        }
+        else if (parent.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existing) && existing.ResourceGroup is { } resourceGroup)
+        {
+            hubResource.Scope = existing.Subscription is { } subscription
+                ? new AzureBicepResourceScope(resourceGroup, subscription)
+                : new AzureBicepResourceScope(resourceGroup);
+        }
+
+        var service = (WebPubSubService)parent.AddAsExistingResource(infrastructure);
+
+        var hubName = hubResource.HubName;
+        var isExisting = hubResource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out _);
+
+        // An existing hub is only referenced, so Bicep cannot apply event handlers to it. Fail instead
+        // of publishing a deployment that silently drops the configured handlers.
+        if (isExisting && hubResource.EventHandlers.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Web PubSub hub '{hubResource.Name}' is configured as an existing resource and cannot also configure event handlers. " +
+                "Remove the event handlers or configure them on the existing hub directly.");
+        }
+
+        var hub = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(
+            infrastructure,
+            (identifier, name) =>
+            {
+                var resource = WebPubSubHub.FromExisting(identifier);
+                resource.Name = name;
+                resource.Parent = service;
+                return resource;
+            },
+            _ => new WebPubSubHub(hubResource.GetBicepIdentifier())
+            {
+                Name = hubName,
+                Parent = service,
+                Properties = new WebPubSubHubProperties()
+            });
+
+        if (isExisting)
+        {
+            return;
+        }
+
+        for (var i = 0; i < hubResource.EventHandlers.Count; i++)
+        {
+            var (urlExpression, userEvents, systemEvents, auth) = hubResource.EventHandlers[i];
+
+            BicepValue<string> urlParameter;
+            // A conditional expression has no manifest expressions but is not a literal.
+            if (!urlExpression.IsConditional && urlExpression.ManifestExpressions.Count == 0)
+            {
+                // when urlExpression is literal string, simply add. Format escapes braces for string.Format
+                // ({{event}}); ValueExpression is the URL template as written ({event}).
+                urlParameter = urlExpression.ValueExpression;
+            }
+            else
+            {
+                var parameter = new ProvisioningParameter(Infrastructure.NormalizeBicepIdentifier($"{hubName}_url_{i}"), typeof(string));
+                infrastructure.Add(parameter);
+                hubResource.Parameters[parameter.BicepIdentifier] = hubResource.IsPublishMode
+                    ? ResolveDeployedEndpoints(urlExpression)
+                    : urlExpression;
+                urlParameter = parameter;
+            }
+
+            hub.Properties.EventHandlers.Add(GetWebPubSubEventHandler(urlParameter, userEvents, systemEvents, auth));
+        }
+    }
+
+    // Requested before Bicep generation because each module's Bicep is generated once and cached;
+    // a request made while generating the hub module could arrive after the app module was generated.
+    private static void RequestDeployedEndpointUrls(ReferenceExpression urlExpression)
+    {
+        var urlEndpoints = new List<EndpointReference>();
+        CollectEndpointReferences(urlExpression, endpoints: null, urlEndpoints);
+
+        foreach (var endpoint in urlEndpoints)
+        {
+            // Several hubs or handlers can call the same endpoint; one annotation (and output) serves them all.
+            var alreadyRequested = endpoint.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
+                .Any(a => string.Equals(a.EndpointName, endpoint.EndpointName, StringComparison.OrdinalIgnoreCase));
+            if (!alreadyRequested)
+            {
+                endpoint.Resource.Annotations.Add(new AzureDeployedEndpointUrlAnnotation(endpoint.EndpointName));
+            }
+        }
+    }
+
+    // Collects every endpoint referenced by a handler URL into 'endpoints', and the endpoints whose
+    // full URL is referenced (the only values a deployed URL output can replace) into 'urlEndpoints'.
+    private static void CollectEndpointReferences(ReferenceExpression expression, List<EndpointReference>? endpoints, List<EndpointReference>? urlEndpoints)
+    {
+        if (expression.IsConditional)
+        {
+            CollectEndpointReferences(expression.WhenTrue!, endpoints, urlEndpoints);
+            CollectEndpointReferences(expression.WhenFalse!, endpoints, urlEndpoints);
+            return;
+        }
+
+        foreach (var valueProvider in expression.ValueProviders)
+        {
+            switch (valueProvider)
+            {
+                case EndpointReference endpoint:
+                    endpoints?.Add(endpoint);
+                    urlEndpoints?.Add(endpoint);
+                    break;
+                case EndpointReferenceExpression endpointExpression:
+                    endpoints?.Add(endpointExpression.Endpoint);
+                    if (endpointExpression.Property == EndpointProperty.Url)
+                    {
+                        urlEndpoints?.Add(endpointExpression.Endpoint);
+                    }
+                    break;
+                case ReferenceExpression nested:
+                    CollectEndpointReferences(nested, endpoints, urlEndpoints);
+                    break;
+            }
+        }
+    }
+
+    private static void CollectOutputReferences(ReferenceExpression expression, List<BicepOutputReference> outputs)
+    {
+        if (expression.IsConditional)
+        {
+            CollectOutputReferences(expression.WhenTrue!, outputs);
+            CollectOutputReferences(expression.WhenFalse!, outputs);
+            return;
+        }
+
+        foreach (var valueProvider in expression.ValueProviders)
+        {
+            switch (valueProvider)
+            {
+                case BicepOutputReference output:
+                    outputs.Add(output);
+                    break;
+                case ReferenceExpression nested:
+                    CollectOutputReferences(nested, outputs);
+                    break;
+            }
+        }
+    }
+
+    // In publish mode an endpoint reference to a compute resource is only resolved by its
+    // compute environment's publisher, so evaluating it here would wait for a local endpoint
+    // allocation that never happens and deployment would hang. Substitute the URL output by the
+    // endpoint's annotation when it provides one, otherwise the address the compute
+    // environment predicts for the deployed resource (the same expression API Management uses for
+    // compute backends).
+    private static ReferenceExpression ResolveDeployedEndpoints(ReferenceExpression expression)
+    {
+        if (expression.IsConditional)
+        {
+            return ReferenceExpression.CreateConditional(
+                expression.Condition!,
+                expression.MatchValue!,
+                ResolveDeployedEndpoints(expression.WhenTrue!),
+                ResolveDeployedEndpoints(expression.WhenFalse!));
+        }
+
+        var changed = false;
+        var valueProviders = new object[expression.ValueProviders.Count];
+        for (var i = 0; i < valueProviders.Length; i++)
+        {
+            var original = expression.ValueProviders[i];
+            var resolved = ResolveDeployedEndpoint(original);
+            changed |= !ReferenceEquals(original, resolved);
+            valueProviders[i] = resolved;
+        }
+
+        if (!changed)
+        {
+            return expression;
+        }
+
+        // Format is a composite format string with indexed placeholders and doubled literal braces:
+        //   "{0}/api/{{event}}"  =>  value provider 0, then the literal "/api/{event}"
+        // Placeholders never carry alignment or format specifiers; those live in StringFormats.
+        // Literal segments are passed to AppendLiteral still escaped: it treats doubled braces as
+        // already escaped, so unescaping them first would lose a level for "{{{{" and similar runs.
+        var builder = new ReferenceExpressionBuilder();
+        var format = expression.Format;
+        var literal = new StringBuilder();
+        for (var i = 0; i < format.Length; i++)
+        {
+            var c = format[i];
+            if ((c is '{' or '}') && i + 1 < format.Length && format[i + 1] == c)
+            {
+                literal.Append(c).Append(c);
+                i++;
+            }
+            else if (c == '{')
+            {
+                var end = format.IndexOf('}', i);
+                var index = int.Parse(format.AsSpan(i + 1, end - i - 1), CultureInfo.InvariantCulture);
+                if (literal.Length > 0)
+                {
+                    builder.AppendLiteral(literal.ToString());
+                    literal.Clear();
+                }
+                builder.AppendValueProvider(valueProviders[index], expression.StringFormats[index]);
+                i = end;
+            }
+            else
+            {
+                literal.Append(c);
+            }
+        }
+
+        if (literal.Length > 0)
+        {
+            builder.AppendLiteral(literal.ToString());
+        }
+
+        return builder.Build();
+    }
+
+    private static object ResolveDeployedEndpoint(IValueProvider valueProvider)
+    {
+        var endpointProperty = valueProvider switch
+        {
+            EndpointReference endpoint => endpoint.Property(EndpointProperty.Url),
+            EndpointReferenceExpression endpointExpression => endpointExpression,
+            _ => null
+        };
+
+        if (endpointProperty is not null)
+        {
+            if (endpointProperty.Property == EndpointProperty.Url)
+            {
+                var endpoint = endpointProperty.Endpoint;
+                var annotation = endpoint.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
+                    .FirstOrDefault(a => string.Equals(a.EndpointName, endpoint.EndpointName, StringComparison.OrdinalIgnoreCase));
+                if (annotation?.Url is { } url)
+                {
+                    return url;
+                }
+            }
+
+            // Resources without a compute environment keep their original reference.
+            if (!ComputeEnvironmentEndpointResolver.TryGetEffectiveComputeEnvironment(endpointProperty.Endpoint.Resource, out var computeEnvironment))
+            {
+                return valueProvider;
+            }
+
+#pragma warning disable ASPIRECOMPUTE002 // Experimental: compute environment endpoint expression
+            return computeEnvironment.GetEndpointPropertyExpression(endpointProperty);
+#pragma warning restore ASPIRECOMPUTE002
+        }
+
+        return valueProvider is ReferenceExpression nested
+            ? ResolveDeployedEndpoints(nested)
+            : valueProvider;
     }
 
     private static WebPubSubEventHandler GetWebPubSubEventHandler(BicepValue<string> urlValue, string userEventPattern, string[]? systemEvents, UpstreamAuthSettings? authSettings)

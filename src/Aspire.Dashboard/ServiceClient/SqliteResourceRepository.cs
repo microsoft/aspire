@@ -197,7 +197,7 @@ public sealed partial class SqliteResourceRepository : IResourceRepository, IRes
             {
                 if (!replacementResourceNames.Contains(resourceName))
                 {
-                    changes.Add(new ResourceViewModelChange(ResourceViewModelChangeType.Delete, viewModel));
+                    changes.Add(new ResourceViewModelChange(ResourceViewModelChangeType.Delete, viewModel) { IsSnapshot = true });
                 }
             }
             var resourcesWithLoadedConsoleLogs = currentResources.Values
@@ -211,7 +211,7 @@ public sealed partial class SqliteResourceRepository : IResourceRepository, IRes
                 viewModel.ConsoleLogsLoaded = resourcesWithLoadedConsoleLogs.Contains(resource.Name);
                 resourcesToSave.Add(new(resource, viewModel.ReplicaIndex, viewModel.ConsoleLogsLoaded));
                 replacementResources[resource.Name] = viewModel;
-                changes.Add(new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, viewModel));
+                changes.Add(new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, viewModel) { IsSnapshot = true });
             }
 
             using var connection = _database.OpenConnection();
