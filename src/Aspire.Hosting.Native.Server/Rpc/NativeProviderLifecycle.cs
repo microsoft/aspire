@@ -81,7 +81,7 @@ internal sealed partial class NativeProviderRegistry
             NativeProviderValueProtocol.ValidatePrimitive(result, metadataProjection.ReturnType);
             logger.LogDebug("Native provider lifecycle {Phase} completed.", authority.Phase);
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // Revocation precedes cancellation acknowledgement: an in-flight
             // callback cannot keep executing native work after its phase ends.
@@ -101,7 +101,8 @@ internal sealed partial class NativeProviderRegistry
             }
             const string message = "The provider lifecycle phase did not complete; it will not be replayed.";
             throw cancellationToken.IsCancellationRequested ? RpcFault.ProviderLifecycleCancelled(message) :
-                deadline.IsCancellationRequested ? RpcFault.ProviderLifecycleTimeout(message) : RpcFault.ProviderLifecycleFailed(message);
+                deadline.IsCancellationRequested || error is RpcFault { FaultCode: RpcFault.ProviderTimeoutCode }
+                    ? RpcFault.ProviderLifecycleTimeout(message) : RpcFault.ProviderLifecycleFailed(message);
         }
         finally
         {
@@ -136,28 +137,32 @@ internal sealed partial class NativeProviderRegistry
         {
             callback.Dispose();
         }
-        if (peer is null || peer.Closed.IsCancellationRequested)
+        if (peer is null || connection is null || peer.Closed.IsCancellationRequested)
         {
             return;
         }
-        using var deadline = new CancellationTokenSource(options.ProviderInvocationTimeout, options.TimeProvider);
         try
         {
+            // The peer owns the release deadline so it can order timeout and closure.
             var result = await peer.RequestAsync("releaseIntegrationResource",
-                new JsonArray(JsonValue.Create(resource.ObjectId)), deadline.Token).ConfigureAwait(false);
+                new JsonArray(JsonValue.Create(resource.ObjectId)), CancellationToken.None).ConfigureAwait(false);
             if (result is not JsonValue success || !success.TryGetValue<bool>(out var released) || !released)
             {
                 throw RpcFault.ProviderDisposalFailed("The provider did not release its retired object.");
             }
         }
+        catch (Exception error) when (error is RpcFault { FaultCode: "PROVIDER_DISCONNECTED" } or IOException or ObjectDisposedException ||
+            error is OperationCanceledException canceled && canceled.CancellationToken.CanBeCanceled && canceled.CancellationToken == peer.Closed)
+        {
+            // A transport write can fail before closure, and canceled requests
+            // must have been stopped by the peer rather than the release deadline.
+            Disconnect(connection);
+        }
         catch
         {
             // A provider that cannot honor release loses its connection, so no
             // callable objects or phase authorities remain registered locally.
-            if (connection is not null)
-            {
-                Disconnect(connection);
-            }
+            Disconnect(connection);
             throw RpcFault.ProviderDisposalFailed("The provider object release did not complete.");
         }
     }

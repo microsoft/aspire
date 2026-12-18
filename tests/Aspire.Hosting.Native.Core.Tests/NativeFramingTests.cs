@@ -12,6 +12,47 @@ namespace Aspire.Hosting.Native.Core.Tests;
 public class NativeFramingTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PeerIgnoresReplyArrivingAfterTimeoutWhileWriteCompletes(bool callerDeadline)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        var timeout = TimeSpan.FromSeconds(5);
+        using var deadline = new CancellationTokenSource(callerDeadline ? timeout : Timeout.InfiniteTimeSpan, clock);
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), cancellationToken);
+        using var stream = new PausedFlushStream(incoming.ToArray(), observesCancellation: false);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions
+        {
+            TimeProvider = clock,
+            ProviderInvocationTimeout = callerDeadline ? timeout * 2 : timeout
+        }, NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], deadline.Token);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            clock.Advance(timeout);
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected a reply, not a request."), cancellationToken);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        if (callerDeadline)
+        {
+            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.Equal(deadline.Token, canceled.CancellationToken);
+        }
+        else
+        {
+            var fault = await Assert.ThrowsAsync<RpcFault>(() => request);
+            Assert.Equal(RpcFault.ProviderTimeoutCode, fault.FaultCode);
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
@@ -46,6 +87,55 @@ public class NativeFramingTests
         {
             Assert.Equal("{}", Encoding.UTF8.GetString((await framing.ReadAsync(TestContext.Current.CancellationToken))!));
         }
+    }
+
+    [Fact]
+    public async Task PeerPreservesElapsedDeadlineEvenWhenClosePrecedesTimerCallback()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        using var stream = new PausedFlushStream([]);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions
+        {
+            TimeProvider = clock,
+            ProviderInvocationTimeout = TimeSpan.FromSeconds(5)
+        }, NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], cancellationToken);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            clock.TimestampOffset = 6 * clock.TimestampFrequency;
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), cancellationToken);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        var fault = await Assert.ThrowsAsync<RpcFault>(() => request);
+        Assert.Equal(RpcFault.ProviderTimeoutCode, fault.FaultCode);
+    }
+
+    [Fact]
+    public async Task PeerKeepsSuccessfulReplyWhenRemoteClosesWhileWriteCompletes()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), cancellationToken);
+        using var stream = new PausedFlushStream(incoming.ToArray());
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], cancellationToken);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected a reply, not a request."), cancellationToken);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        Assert.True((await request)!.GetValue<bool>());
     }
 
     [Fact]
@@ -88,6 +178,92 @@ public class NativeFramingTests
         {
             resume.TrySetResult();
             await run.WaitAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1","error":{"code":-1}}""", false)]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1"}""", false)]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1","result":true,"!":null}""", true)]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1","result":true,"\uD800":null}""", false)]
+    [InlineData("""{"jsonrpc":"2.0","id":"\uD800","result":true}""", false)]
+    public async Task PeerPreservesProtocolFailureWhenMalformedReplyClosesConnection(string reply, bool invalidUtf8)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var incoming = new MemoryStream();
+        var payload = Encoding.UTF8.GetBytes(reply);
+        if (invalidUtf8)
+        {
+            payload[Array.IndexOf(payload, (byte)'!')] = 0xff;
+        }
+        await NativeRpcFraming.WriteAsync(incoming, payload, cancellationToken);
+        using var stream = new PausedFlushStream(incoming.ToArray());
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], cancellationToken);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected a reply, not a request."), cancellationToken);
+            Assert.True(peer.Closed.IsCancellationRequested);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        var fault = await Assert.ThrowsAsync<RpcFault>(() => request);
+        Assert.Equal("PROVIDER_FAILED", fault.FaultCode);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PeerPreservesFirstStopCauseWhenTimeoutAndDisconnectBothOccur(bool disconnectFirst, bool callerDeadline)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        var timeout = TimeSpan.FromSeconds(5);
+        using var deadline = new CancellationTokenSource(callerDeadline ? timeout : Timeout.InfiniteTimeSpan, clock);
+        using var stream = new PausedFlushStream([]);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions
+        {
+            TimeProvider = clock,
+            ProviderInvocationTimeout = callerDeadline ? timeout * 2 : timeout
+        }, NullLogger.Instance);
+
+        var request = peer.RequestAsync("releaseIntegrationResource", [], deadline.Token);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            if (disconnectFirst)
+            {
+                // Cancellation callbacks run in LIFO order. Fire the deadline
+                // after closure starts but before this request is notified.
+                using var race = peer.Closed.Register(() => clock.Advance(timeout));
+                await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), cancellationToken);
+            }
+            else
+            {
+                clock.Advance(timeout);
+                await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), cancellationToken);
+            }
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        if (disconnectFirst || callerDeadline)
+        {
+            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.Equal(disconnectFirst ? peer.Closed : deadline.Token, canceled.CancellationToken);
+        }
+        else
+        {
+            var fault = await Assert.ThrowsAsync<RpcFault>(() => request);
+            Assert.Equal(RpcFault.ProviderTimeoutCode, fault.FaultCode);
         }
     }
 
