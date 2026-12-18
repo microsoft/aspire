@@ -2,6 +2,11 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ko" original="../MessageStrings.resx">
     <body>
+      <trans-unit id="ApplicationAlreadyRunningExceptionMessage">
+        <source>The application can't be run while it's already running or its previous run is still ending.</source>
+        <target state="new">The application can't be run while it's already running or its previous run is still ending.</target>
+        <note>Exception message when AppHost code runs the application (RunAsync in C#, run() in other AppHost languages) while a run of the same application is in progress, including a run that has failed but is still ending.</note>
+      </trans-unit>
       <trans-unit id="ContainerMountAnonymousVolumesReadOnlyExceptionMessage">
         <source>Anonymous volumes cannot be read-only.</source>
         <target state="translated">익명 볼륨은 읽기 전용일 수 없습니다.</target>

@@ -53,6 +53,8 @@ internal sealed class SharedHandleRegistryShutdown(
 
         try
         {
+            // An application whose shutdown outlasts its host's shutdown timeout counts as shut down here, because its
+            // DisposeAsync returns then, so the integration hosts can be stopped while it still shuts down.
             await handles.ShutDownHostsAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

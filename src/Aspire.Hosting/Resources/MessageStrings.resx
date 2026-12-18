@@ -224,4 +224,8 @@
     <value>Ignoring '{1}' value '{0}': it must be 'true', 'false', or an integer. The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.</value>
     <comment>{0} is the configured value. {1} is the configuration key. 'true', 'false', and DefaultResourceWatchEnabled must not be translated.</comment>
   </data>
+  <data name="ApplicationAlreadyRunningExceptionMessage" xml:space="preserve">
+    <value>The application can't be run while it's already running or its previous run is still ending.</value>
+    <comment>Exception message when AppHost code runs the application (RunAsync in C#, run() in other AppHost languages) while a run of the same application is in progress, including a run that has failed but is still ending.</comment>
+  </data>
 </root>

@@ -61,6 +61,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The application can&apos;t be run while it&apos;s already running or its previous run is still ending..
+        /// </summary>
+        internal static string ApplicationAlreadyRunningExceptionMessage {
+            get {
+                return ResourceManager.GetString("ApplicationAlreadyRunningExceptionMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Anonymous volumes cannot be read-only..
         /// </summary>
         internal static string ContainerMountAnonymousVolumesReadOnlyExceptionMessage {
