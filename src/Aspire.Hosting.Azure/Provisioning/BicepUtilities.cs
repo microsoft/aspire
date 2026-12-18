@@ -293,17 +293,19 @@ internal static class BicepUtilities
 
     internal static AzureBicepResourceScope? GetExistingResourceScope(AzureBicepResource resource)
     {
-        if (resource is IAzureComputeEnvironmentResource &&
-            resource is AzureProvisioningResource provisioningResource &&
-            resource.HasAnnotationOfType<ExistingAzureResourceAnnotation>())
+        if (HasScopeFromComputeTemplate(resource))
         {
             // The compute template chooses whether the existing reference or its supporting
             // infrastructure sets the module scope. Run callbacks before reading that scope.
-            _ = provisioningResource.GetBicepTemplateString();
-            return provisioningResource.Scope;
+            _ = resource.GetBicepTemplateString();
         }
 
-        if (resource.Scope is not null)
+        return GetConfiguredScope(resource);
+    }
+
+    internal static AzureBicepResourceScope? GetConfiguredScope(AzureBicepResource resource)
+    {
+        if (resource.Scope is not null || HasScopeFromComputeTemplate(resource))
         {
             return resource.Scope;
         }
@@ -315,6 +317,10 @@ internal static class BicepUtilities
 
         return AzureBicepResourceScope.FromExistingResourceAnnotation(existingResource);
     }
+
+    private static bool HasScopeFromComputeTemplate(AzureBicepResource resource) =>
+        resource is IAzureComputeEnvironmentResource and AzureProvisioningResource &&
+        resource.HasAnnotationOfType<ExistingAzureResourceAnnotation>();
 
     private static async Task SetScopeValueAsync(JsonObject scope, string propertyName, object? value, ValueProviderContext context, CancellationToken cancellationToken)
     {

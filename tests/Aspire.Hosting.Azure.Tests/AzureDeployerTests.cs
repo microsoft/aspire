@@ -160,6 +160,43 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ScopedDeployInitializesParametersUsedOnlyInBicepScope(bool useExistingResourceAnnotation)
+    {
+        using var builder = CreateScopedBuilder();
+        var state = CreateSavedAzureDeployment();
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: new NoOpBicepProvisioner(), deploymentStateManager: state);
+
+        var group = builder.AddParameter("scope-group", TestResourceGroupName);
+        var subscription = builder.AddParameter("scope-subscription", TestSubscriptionId);
+        builder.AddParameter("unused", "unused");
+        var selected = builder.AddBicepTemplateString("selected", "output value string = 'test'")
+            .WithSlices(builder.AddSlice("catalog"));
+        if (useExistingResourceAnnotation)
+        {
+            selected.WithAnnotation(new ExistingAzureResourceAnnotation("selected", group.Resource, subscription.Resource));
+        }
+        else
+        {
+            selected.Resource.Scope = new AzureBicepResourceScope(group.Resource, subscription.Resource);
+        }
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Contains(reporter.CompletedSteps, step => step.StepTitle == "pipeline-execution" && step.CompletionState == CompletionState.Completed);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var savedGroup = await state.AcquireSectionAsync("Parameters:scope-group", cancellationToken);
+        var savedSubscription = await state.AcquireSectionAsync("Parameters:scope-subscription", cancellationToken);
+        var savedUnused = await state.AcquireSectionAsync("Parameters:unused", cancellationToken);
+        Assert.Equal(TestResourceGroupName, Assert.Single(savedGroup.Data).Value!.GetValue<string>());
+        Assert.Equal(TestSubscriptionId, Assert.Single(savedSubscription.Data).Value!.GetValue<string>());
+        Assert.Empty(savedUnused.Data);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task StrictScopedDeployDoesNotCreateAMissingResourceGroup(bool hasSavedDeployment)
     {
         using var builder = CreateScopedBuilder();

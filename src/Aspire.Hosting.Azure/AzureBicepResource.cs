@@ -38,6 +38,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         TemplateResourceName = templateResourceName;
 
         Annotations.Add(new ManifestPublishingCallbackAnnotation(WriteToManifest));
+        Annotations.Add(new DeploymentScopeReferencesAnnotation(this));
 
         // Add pipeline step annotation to provision this bicep resource
         Annotations.Add(new PipelineStepAnnotation((factoryContext) =>
@@ -516,6 +517,30 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             foreach (var reference in vwr.References)
             {
                 ProcessAzureReferences(azureReferences, reference, visited);
+            }
+        }
+    }
+
+    private sealed class DeploymentScopeReferencesAnnotation(AzureBicepResource resource) : IResourceAnnotation, IValueWithReferences
+    {
+        public IEnumerable<object> References
+        {
+            get
+            {
+                // Pipeline configuration already expands the template. Discovery should only read
+                // the configured scope, not run infrastructure callbacks itself.
+                if (BicepUtilities.GetConfiguredScope(resource) is { } scope)
+                {
+                    if (scope.HasResourceGroup)
+                    {
+                        yield return scope.ResourceGroup;
+                    }
+
+                    if (scope.Subscription is { } subscription)
+                    {
+                        yield return subscription;
+                    }
+                }
             }
         }
     }

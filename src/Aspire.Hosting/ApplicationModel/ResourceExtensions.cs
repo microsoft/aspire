@@ -1720,6 +1720,8 @@ public static class ResourceExtensions
                 // here without invoking callbacks before their pipeline prerequisites run.
                 CollectDependenciesFromValues(parameterizedResource.Parameters.Values, dependencies, newDependencies, visited, executionContext);
             }
+
+            CollectDependenciesFromValues(resource.Annotations.OfType<IValueWithReferences>(), dependencies, newDependencies, visited, executionContext);
         }
 
         // Collect raw (unresolved) environment variable and argument values

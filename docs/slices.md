@@ -134,6 +134,9 @@ can be reused when its saved deployment state is unchanged. Run a full
 deployment scope changes. A full deploy refreshes the saved Bicep bindings,
 including when you remove a parameter override to use the template default.
 
+Scoped deploy prompts for parameters needed by the deployment, including
+parameters used only to select an Azure resource group or subscription.
+
 If a selected resource depends on raw Bicep added with `AddBicepTemplate` or
 `AddBicepTemplateString`, include that dependency in the slice or run a full
 `aspire deploy` instead. A prior full deploy does not make raw Bicep eligible for
