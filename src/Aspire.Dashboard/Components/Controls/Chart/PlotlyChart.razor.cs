@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Web;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Extensions;
@@ -59,9 +60,11 @@ public partial class PlotlyChart : ChartBase
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
+        // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
+        // because the metrics table shows the same names as Blazor text.
         var traceDtos = traces.Select(t => new PlotlyTrace
         {
-            Name = t.Name,
+            Name = HttpUtility.HtmlEncode(t.Name),
             Y = t.DiffValues,
             X = xValues,
             Tooltips = t.Tooltips,
@@ -76,10 +79,22 @@ public partial class PlotlyChart : ChartBase
             var is24Hour = BrowserTimeProvider.Is24HourFormat(TimeProvider.ResolvedTimeFormat);
             // Plotly uses d3-time-format https://d3js.org/d3-time-format
             var time = is24Hour ? "%H:%M:%S" : "%-I:%M:%S %p";
+            var formatInfo = GetGregorianFormatInfo(CultureInfo.CurrentCulture);
             var userLocale = new PlotlyUserLocale
             {
-                Periods = [DateTimeFormatInfo.CurrentInfo.AMDesignator, DateTimeFormatInfo.CurrentInfo.PMDesignator],
-                Time = time
+                Periods = [formatInfo.AMDesignator, formatInfo.PMDesignator],
+                Time = time,
+                Days = [.. formatInfo.DayNames],
+                ShortDays = [.. formatInfo.AbbreviatedDayNames],
+                // .NET month name arrays have a 13th entry, which is empty for Gregorian calendars. Plotly expects exactly 12 names.
+                Months = [.. formatInfo.MonthNames.Take(12)],
+                ShortMonths = [.. formatInfo.AbbreviatedMonthNames.Take(12)],
+                Decimal = NumberFormatInfo.CurrentInfo.NumberDecimalSeparator,
+                Thousands = NumberFormatInfo.CurrentInfo.NumberGroupSeparator,
+                Date = ToD3TimeFormat(formatInfo.ShortDatePattern, formatInfo.DateSeparator),
+                DateTime = ToD3TimeFormat(formatInfo.ShortDatePattern, formatInfo.DateSeparator) + " " + time,
+                Month = ToD3TimeFormat(formatInfo.YearMonthPattern, formatInfo.DateSeparator),
+                DayMonth = ToD3TimeFormat(formatInfo.MonthDayPattern, formatInfo.DateSeparator)
             };
 
             _chartInteropReference?.Dispose();
@@ -147,7 +162,7 @@ public partial class PlotlyChart : ChartBase
 
         var exemplarTraceDto = new PlotlyTrace
         {
-            Name = Loc[nameof(ControlsStrings.PlotlyChartExemplars)],
+            Name = HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.PlotlyChartExemplars)]),
             Y = new List<double?>(),
             X = new List<DateTimeOffset>(),
             Tooltips = new List<string?>(),
@@ -210,6 +225,91 @@ public partial class PlotlyChart : ChartBase
     /// <summary>
     /// Handle user clicking on a trace point in the browser.
     /// </summary>
+
+    // Converts a .NET date pattern to a d3-time-format specifier so Plotly orders dates like the culture does.
+    // For example, de-DE "dd.MM.yyyy" -> "%d.%m.%Y" and fr-FR "MMMM yyyy" -> "%B %Y".
+    // Only date fields are converted; these patterns don't include times.
+    // https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings
+    // https://d3js.org/d3-time-format#locale_format
+    internal static string ToD3TimeFormat(string pattern, string dateSeparator)
+    {
+        var builder = new StringBuilder();
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            var c = pattern[i];
+            var count = 1;
+            while (i + count < pattern.Length && pattern[i + count] == c && c is 'y' or 'M' or 'd' or 'g')
+            {
+                count++;
+            }
+
+            switch (c)
+            {
+                case 'y':
+                    builder.Append(count <= 2 ? "%y" : "%Y");
+                    break;
+                case 'M':
+                    builder.Append(count switch { 1 => "%-m", 2 => "%m", 3 => "%b", _ => "%B" });
+                    break;
+                case 'd':
+                    builder.Append(count switch { 1 => "%-d", 2 => "%d", 3 => "%a", _ => "%A" });
+                    break;
+                case 'g':
+                    // Era, e.g. ar-SA "d MMM، yyyy g". d3 has no era specifier and Plotly dates are always A.D.
+                    break;
+                case '/':
+                    // '/' is a placeholder for the culture's date separator, not a literal slash.
+                    foreach (var literal in dateSeparator)
+                    {
+                        AppendLiteral(builder, literal);
+                    }
+                    break;
+                case '\\' when i + 1 < pattern.Length:
+                    AppendLiteral(builder, pattern[++i]);
+                    break;
+                case '\'' or '"':
+                    // Quoted literal text, e.g. the "de" in es-ES "d 'de' MMMM".
+                    var end = pattern.IndexOf(c, i + 1);
+                    end = end < 0 ? pattern.Length : end;
+                    foreach (var literal in pattern.AsSpan(i + 1, end - i - 1))
+                    {
+                        AppendLiteral(builder, literal);
+                    }
+                    i = end;
+                    continue;
+                default:
+                    AppendLiteral(builder, c);
+                    break;
+            }
+
+            i += count - 1;
+        }
+
+        return builder.ToString().Trim();
+
+        static void AppendLiteral(StringBuilder builder, char c) => builder.Append(c == '%' ? "%%" : c.ToString());
+    }
+
+    // Plotly formats JavaScript dates, which are always Gregorian. Some cultures default to another calendar.
+    // For example, ar-SA uses Umm al-Qura, where the first month is "محرم", so take names from the culture's
+    // Gregorian calendar when it has one.
+    internal static DateTimeFormatInfo GetGregorianFormatInfo(CultureInfo culture)
+    {
+        if (culture.DateTimeFormat.Calendar is GregorianCalendar)
+        {
+            return culture.DateTimeFormat;
+        }
+
+        var gregorian = culture.OptionalCalendars.OfType<GregorianCalendar>().FirstOrDefault();
+        if (gregorian is null)
+        {
+            return culture.DateTimeFormat;
+        }
+
+        var formatInfo = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
+        formatInfo.Calendar = gregorian;
+        return formatInfo;
+    }
     private sealed class ChartInterop
     {
         private readonly PlotlyChart _plotlyChart;

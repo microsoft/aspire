@@ -167,6 +167,11 @@
         <target state="translated">匯出 .env</target>
         <note />
       </trans-unit>
+      <trans-unit id="GridValueCopyFailed">
+        <source>Could not copy to clipboard.</source>
+        <target state="new">Could not copy to clipboard.</target>
+        <note>Tooltip and status text shown on a copy button when the browser denies or fails the clipboard write.</note>
+      </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
         <target state="translated">資源圖表。資源清單以易於存取的格式顯示相同的資源</target>

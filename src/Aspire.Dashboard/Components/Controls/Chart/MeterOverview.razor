@@ -1,7 +1,6 @@
 @namespace Aspire.Dashboard.Components
 @inherits LiveSparklinesBase
 
-@using System.Globalization
 @using Aspire.Dashboard.Resources
 @using MetricsResources = Aspire.Dashboard.Resources.Metrics
 
@@ -62,7 +61,7 @@
                         {
                             <span class="metric-instrument-value-label">P50</span>
                         }
-                        <span class="meter-card-value-number metric-instrument-value-number">@FormatCompactValue(latestValue, CultureInfo.CurrentCulture)</span>
+                        <span class="meter-card-value-number metric-instrument-value-number">@FormatCompactValue(latestValue)</span>
                         <span class="metric-instrument-value-unit">@FormatUnit(instrument, latestValue)</span>
                     </div>
                     <MetricSparkline Data="@cardData" />

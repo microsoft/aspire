@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="UnitDaysOne" xml:space="preserve">
+    <value>day</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 day". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitDaysOther" xml:space="preserve">
+    <value>days</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 days". Use the general plural form.</comment>
+  </data>
+  <data name="UnitHoursOne" xml:space="preserve">
+    <value>hour</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 hour". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitHoursOther" xml:space="preserve">
+    <value>hours</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 hours". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMinutesOne" xml:space="preserve">
+    <value>minute</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 minute". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitMinutesOther" xml:space="preserve">
+    <value>minutes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 minutes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitSecondsOne" xml:space="preserve">
+    <value>second</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 second". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitSecondsOther" xml:space="preserve">
+    <value>seconds</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 seconds". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMillisecondsOne" xml:space="preserve">
+    <value>millisecond</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 millisecond". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitMillisecondsOther" xml:space="preserve">
+    <value>milliseconds</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 milliseconds". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMicrosecondsOne" xml:space="preserve">
+    <value>microsecond</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 microsecond". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitMicrosecondsOther" xml:space="preserve">
+    <value>microseconds</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 microseconds". Use the general plural form.</comment>
+  </data>
+  <data name="UnitNanosecondsOne" xml:space="preserve">
+    <value>nanosecond</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 nanosecond". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitNanosecondsOther" xml:space="preserve">
+    <value>nanoseconds</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 nanoseconds". Use the general plural form.</comment>
+  </data>
+  <data name="UnitBytesOne" xml:space="preserve">
+    <value>byte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 byte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitBytesOther" xml:space="preserve">
+    <value>bytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 bytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitKibibytesOne" xml:space="preserve">
+    <value>kibibyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 kibibyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitKibibytesOther" xml:space="preserve">
+    <value>kibibytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 kibibytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMebibytesOne" xml:space="preserve">
+    <value>mebibyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 mebibyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitMebibytesOther" xml:space="preserve">
+    <value>mebibytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 mebibytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitGibibytesOne" xml:space="preserve">
+    <value>gibibyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 gibibyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitGibibytesOther" xml:space="preserve">
+    <value>gibibytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 gibibytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitTebibytesOne" xml:space="preserve">
+    <value>tebibyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 tebibyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitTebibytesOther" xml:space="preserve">
+    <value>tebibytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 tebibytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitKilobytesOne" xml:space="preserve">
+    <value>kilobyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 kilobyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitKilobytesOther" xml:space="preserve">
+    <value>kilobytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 kilobytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMegabytesOne" xml:space="preserve">
+    <value>megabyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 megabyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitMegabytesOther" xml:space="preserve">
+    <value>megabytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 megabytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitGigabytesOne" xml:space="preserve">
+    <value>gigabyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 gigabyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitGigabytesOther" xml:space="preserve">
+    <value>gigabytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 gigabytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitTerabytesOne" xml:space="preserve">
+    <value>terabyte</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 terabyte". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitTerabytesOther" xml:space="preserve">
+    <value>terabytes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 terabytes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitMetersOne" xml:space="preserve">
+    <value>meter</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 meter". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitMetersOther" xml:space="preserve">
+    <value>meters</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 meters". Use the general plural form.</comment>
+  </data>
+  <data name="UnitVoltsOne" xml:space="preserve">
+    <value>volt</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 volt". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitVoltsOther" xml:space="preserve">
+    <value>volts</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 volts". Use the general plural form.</comment>
+  </data>
+  <data name="UnitAmperesOne" xml:space="preserve">
+    <value>ampere</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 ampere". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitAmperesOther" xml:space="preserve">
+    <value>amperes</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 amperes". Use the general plural form.</comment>
+  </data>
+  <data name="UnitJoulesOne" xml:space="preserve">
+    <value>joule</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 joule". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitJoulesOther" xml:space="preserve">
+    <value>joules</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 joules". Use the general plural form.</comment>
+  </data>
+  <data name="UnitWattsOne" xml:space="preserve">
+    <value>watt</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 watt". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitWattsOther" xml:space="preserve">
+    <value>watts</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 watts". Use the general plural form.</comment>
+  </data>
+  <data name="UnitGramsOne" xml:space="preserve">
+    <value>gram</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 gram". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitGramsOther" xml:space="preserve">
+    <value>grams</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 grams". Use the general plural form.</comment>
+  </data>
+  <data name="UnitDegreesCelsiusOne" xml:space="preserve">
+    <value>degree Celsius</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 degree Celsius". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitDegreesCelsiusOther" xml:space="preserve">
+    <value>degrees Celsius</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 degrees Celsius". Use the general plural form.</comment>
+  </data>
+  <data name="UnitHertzOne" xml:space="preserve">
+    <value>hertz</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 hertz". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitHertzOther" xml:space="preserve">
+    <value>hertz</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 hertz". Use the general plural form.</comment>
+  </data>
+  <data name="UnitPercentOne" xml:space="preserve">
+    <value>percent</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 percent". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitPercentOther" xml:space="preserve">
+    <value>percent</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 percent". Use the general plural form.</comment>
+  </data>
+  <data name="UnitDollarsOne" xml:space="preserve">
+    <value>dollar</value>
+    <comment>Metric unit name in lowercase, shown after a single value on metric charts and cards, for example "1 dollar". Use the form that follows the number 1.</comment>
+  </data>
+  <data name="UnitDollarsOther" xml:space="preserve">
+    <value>dollars</value>
+    <comment>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 dollars". Use the general plural form.</comment>
+  </data>
+  <data name="PerUnitSecond" xml:space="preserve">
+    <value>second</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "second" in "bytes per second". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="PerUnitMinute" xml:space="preserve">
+    <value>minute</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "minute" in "bytes per minute". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="PerUnitHour" xml:space="preserve">
+    <value>hour</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "hour" in "bytes per hour". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="PerUnitDay" xml:space="preserve">
+    <value>day</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "day" in "bytes per day". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="PerUnitWeek" xml:space="preserve">
+    <value>week</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "week" in "bytes per week". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="PerUnitMonth" xml:space="preserve">
+    <value>month</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "month" in "bytes per month". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="PerUnitYear" xml:space="preserve">
+    <value>year</value>
+    <comment>Lowercase time unit that follows "per" in a metric rate, for example the "year" in "bytes per year". Use the form your language needs after the word used in UnitRateFormat.</comment>
+  </data>
+  <data name="UnitRateFormat" xml:space="preserve">
+    <value>{0} per {1}</value>
+    <comment>Metric rate unit shown in chart legends and table headers. {0} is the plural unit name (for example, "bytes"). {1} is the time unit (for example, "second"). Example: "bytes per second".</comment>
+  </data>
+  <data name="CompactNumberThousands" xml:space="preserve">
+    <value>{0}K</value>
+    <comment>Short form of a large number on metric cards, where space is limited. {0} is the value already divided by one thousand and formatted for the user's culture (for example, "12.5"). Keep it short, like the abbreviation for thousand in your language. Example: "12.5K".</comment>
+  </data>
+  <data name="CompactNumberMillions" xml:space="preserve">
+    <value>{0}M</value>
+    <comment>Short form of a large number on metric cards, where space is limited. {0} is the value already divided by one million and formatted for the user's culture (for example, "3.2"). Keep it short, like the abbreviation for million in your language. Example: "3.2M".</comment>
+  </data>
+  <data name="CompactNumberBillions" xml:space="preserve">
+    <value>{0}B</value>
+    <comment>Short form of a large number on metric cards, where space is limited. {0} is the value already divided by one billion and formatted for the user's culture (for example, "7.2"). Keep it short, like the abbreviation for billion in your language. Example: "7.2B".</comment>
+  </data>
+  <data name="CompactNumberTrillions" xml:space="preserve">
+    <value>{0}T</value>
+    <comment>Short form of a large number on metric cards, where space is limited. {0} is the value already divided by one trillion and formatted for the user's culture (for example, "3"). Keep it short, like the abbreviation for trillion in your language. Example: "3T".</comment>
+  </data>
+</root>

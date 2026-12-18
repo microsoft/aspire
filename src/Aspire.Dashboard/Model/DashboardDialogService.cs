@@ -8,6 +8,7 @@ using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.FluentUI.AspNetCore.Components.Localization;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Model;
@@ -18,6 +19,7 @@ namespace Aspire.Dashboard.Model;
 public sealed class DashboardDialogService(
     IDialogService dialogService,
     IStringLocalizer<Dialogs> dialogsLoc,
+    IFluentLocalizer fluentLoc,
     DimensionManager dimensionManager)
 {
     private readonly AsyncLock _confirmationLock = new();
@@ -113,7 +115,11 @@ public sealed class DashboardDialogService(
             return DialogResult.Cancel();
         }
 
-        return await dialogService.ShowConfirmationAsync(message).ConfigureAwait(false);
+        return await dialogService.ShowConfirmationAsync(
+            message,
+            title: fluentLoc[LanguageResource.MessageBox_Confirmation],
+            primaryButton: fluentLoc[LanguageResource.MessageBox_ButtonYes],
+            secondaryButton: fluentLoc[LanguageResource.MessageBox_ButtonNo]).ConfigureAwait(false);
     }
 
     internal void CancelPendingConfirmations()
