@@ -16,11 +16,12 @@ FROM mcr.microsoft.com/devcontainers/rust:1
 RUN curl -sS https://dl.yarnpkg.com/debian/pubkey.gpg | gpg --dearmor | sudo tee /etc/apt/keyrings/yarn-archive-keyring.gpg > /dev/null
 
 # Install system dependencies (wget, docker CLI, jq for JSON manipulation)
-RUN apt-get update && apt-get install -y \
+# apt-install.sh retries when the package mirrors are mid-sync (see the script).
+COPY apt-install.sh /scripts/apt-install.sh
+RUN bash /scripts/apt-install.sh \
     wget \
     docker.io \
-    jq \
-    && rm -rf /var/lib/apt/lists/*
+    jq
 
 # Pre-configure Aspire CLI path
 ENV PATH="/root/.aspire/bin:${PATH}"

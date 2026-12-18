@@ -23,7 +23,9 @@ COPY --from=go /usr/local/go /usr/local/go
 # libgd3 dependency drags image libraries (libheif, libtiff, X11, ...) into the image.
 # Validation only needs the explicit packages, and the docker CLI talks to the host
 # daemon through the mounted socket, so docker.io's daemon-side recommends are unused.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# apt-install.sh retries when the package mirrors are mid-sync (see the script).
+COPY apt-install.sh /scripts/apt-install.sh
+RUN bash /scripts/apt-install.sh --no-install-recommends \
     ca-certificates \
     git \
     build-essential \
@@ -32,8 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget \
     docker.io \
     jq \
-    libicu74 \
-    && rm -rf /var/lib/apt/lists/*
+    libicu74
 
 ENV GOPATH=/go
 
