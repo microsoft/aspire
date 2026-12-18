@@ -35,7 +35,7 @@ internal static class RecordingJsonLinesWriter
 {
     private const int FileBufferSize = 64 * 1024;
 
-    public static async Task WriteAsync(ITelemetryRepository repository, string directory, RecordingManifest manifest, CancellationToken cancellationToken)
+    public static async Task WriteAsync(SqliteTelemetryRepository repository, string directory, RecordingManifest manifest, CancellationToken cancellationToken)
     {
         var tracesStream = CreateFile(directory, RecordingConstants.TracesFileName);
         await using var _ = tracesStream.ConfigureAwait(false);

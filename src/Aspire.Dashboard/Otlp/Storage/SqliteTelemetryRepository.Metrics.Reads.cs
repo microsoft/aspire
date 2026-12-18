@@ -359,25 +359,31 @@ public sealed partial class SqliteTelemetryRepository
             var dimension = results[dimensionIndex];
             foreach (var point in points[dimensionId])
             {
-                MetricValueBase value = point.PointType switch
-                {
-                    LongPointType => new MetricValue<long>(point.IntegerValue!.Value, checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
-                    // Stored values are finite, but SQLite's SUM of a delta rollup overflows to infinity when the values add
-                    // up to more than a double can hold, e.g. two exports of 1e308. Infinity isn't a usable metric value:
-                    // tables would show it and chart serialization can't. The largest finite value still reads as off the scale.
-                    DoublePointType => new MetricValue<double>(Math.Clamp(point.DoubleValue!.Value, double.MinValue, double.MaxValue), checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
-                    HistogramPointType => CreateHistogramValue(point),
-                    _ => throw new InvalidOperationException($"Unknown metric point type '{point.PointType}'.")
-                };
-                if (point.PointType != HistogramPointType)
-                {
-                    value.Count = checked((ulong)point.RepeatCount);
-                }
+                var value = CreateMetricValue(point);
                 value.Exemplars.AddRange(exemplars[point.PointId]);
                 dimension.Values.Add(value);
             }
         }
         return results;
+    }
+
+    private static MetricValueBase CreateMetricValue(MetricPointDataRecord point)
+    {
+        MetricValueBase value = point.PointType switch
+        {
+            LongPointType => new MetricValue<long>(point.IntegerValue!.Value, checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
+            // Stored values are finite, but SQLite's SUM of a delta rollup overflows to infinity when the values add
+            // up to more than a double can hold, e.g. two exports of 1e308. Infinity isn't a usable metric value:
+            // tables would show it and chart serialization can't. The largest finite value still reads as off the scale.
+            DoublePointType => new MetricValue<double>(Math.Clamp(point.DoubleValue!.Value, double.MinValue, double.MaxValue), checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
+            HistogramPointType => CreateHistogramValue(point),
+            _ => throw new InvalidOperationException($"Unknown metric point type '{point.PointType}'.")
+        };
+        if (point.PointType != HistogramPointType)
+        {
+            value.Count = checked((ulong)point.RepeatCount);
+        }
+        return value;
     }
 
     private List<StoredMetricDimension> GetMetricDimensions(

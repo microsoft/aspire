@@ -50,9 +50,13 @@ internal sealed class RecordingSession
 
     public DateTimeOffset StartedAt { get; }
 
-    internal TelemetryStorageBudget Budget =>
-        (_dataSourcePool.Current.TelemetryRepository as SqliteTelemetryRepository)?.StorageBudget
-            ?? throw new InvalidOperationException("The recording's telemetry store has no size budget.");
+    internal TelemetryStorageBudget Budget => GetRepository(_dataSourcePool.Current).StorageBudget
+        ?? throw new InvalidOperationException("The recording's telemetry store has no size budget.");
+
+    // A recording always runs on the SQLite store: the size budget and the paged export are features of it.
+    private static SqliteTelemetryRepository GetRepository(DashboardDataSourcePool.Lease lease) =>
+        lease.TelemetryRepository as SqliteTelemetryRepository
+            ?? throw new InvalidOperationException("The recording's telemetry store isn't a SQLite store.");
 
     public bool IsValidControlApiKey(string? apiKey)
     {
@@ -118,7 +122,7 @@ internal sealed class RecordingSession
             // owner-only like the dashboard's own data directory. Users who share a recording can widen access.
             DirectoryHelper.CreateWithOwnerOnlyPermissions(temporaryPath);
             createdTemporaryDirectory = true;
-            await RecordingJsonLinesWriter.WriteAsync(lease.TelemetryRepository, temporaryPath, CreateManifest(budget), cancellationToken).ConfigureAwait(false);
+            await RecordingJsonLinesWriter.WriteAsync(GetRepository(lease), temporaryPath, CreateManifest(budget), cancellationToken).ConfigureAwait(false);
 
             // The CLI refuses a non-empty output directory before recording starts, and users may create an empty one
             // ahead of time. Anything that appeared there since is left alone rather than overwritten.

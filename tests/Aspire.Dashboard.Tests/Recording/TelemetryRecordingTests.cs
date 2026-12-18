@@ -1,11 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Recording;
 using Aspire.Dashboard.Tests.Model;
@@ -15,6 +17,7 @@ using Aspire.Shared.Recording;
 using Google.Protobuf.Collections;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Metrics.V1;
 using OpenTelemetry.Proto.Trace.V1;
@@ -325,6 +328,98 @@ public sealed class TelemetryRecordingTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(1_000)]
+    public async Task ReadInstrumentPages_ReturnsTheSamePointsAsTheWholeInstrumentRead(int maxPointsPerPage)
+    {
+        using var context = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var writer = context.Repository.AsWriter();
+        // Each step is one export, so repeated values merge and the resent delta is stored as a second copy.
+        for (var step = 0; step < 8; step++)
+        {
+            await writer.AddMetricsAsync(new AddContext(), CreatePagingTestMetrics(step));
+        }
+
+        var resource = Assert.Single(context.Repository.GetResources());
+        foreach (var instrumentName in new[] { "requests", "deltas", "latency" })
+        {
+            var whole = await context.Repository.GetInstrumentAsync(new GetInstrumentRequest
+            {
+                ResourceKey = resource.ResourceKey,
+                MeterName = "meter",
+                InstrumentName = instrumentName,
+                StartTime = DateTime.MinValue,
+                EndTime = DateTime.MaxValue
+            }, CancellationToken.None);
+
+            var pages = context.Repository.ReadInstrumentPages(resource.ResourceKey, "meter", instrumentName, maxPointsPerPage, CancellationToken.None).ToList();
+
+            Assert.All(pages, page => Assert.InRange(page.Dimensions.Sum(dimension => dimension.Values.Count), 1, maxPointsPerPage));
+            Assert.Equal(DescribePoints([whole!]), DescribePoints(pages));
+        }
+    }
+
+    [Fact]
+    public async Task JsonLinesRecording_InstrumentLargerThanAPage_IsSplitAndImportsEveryPoint()
+    {
+        var directory = Directory.CreateTempSubdirectory("aspire-tests-recording-");
+        try
+        {
+            using var source = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+            // A value change on every point keeps them from merging, so the instrument holds one more point than a page.
+            const int pointCount = TelemetryPageReader.MetricPointPageSize + 1;
+            var sum = new Sum { AggregationTemporality = AggregationTemporality.Cumulative, IsMonotonic = true };
+            for (var i = 1; i <= pointCount; i++)
+            {
+                var time = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(i));
+                sum.DataPoints.Add(new NumberDataPoint { AsInt = i, StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime), TimeUnixNano = time });
+            }
+            var addContext = new AddContext();
+            await source.Repository.AsWriter().AddMetricsAsync(addContext, CreateResourceMetrics(new Metric { Name = "requests", Sum = sum }));
+            Assert.Equal(pointCount, addContext.SuccessCount);
+
+            await RecordingJsonLinesWriter.WriteAsync(source.Repository, directory.FullName, new RecordingManifest
+            {
+                AspireVersion = "1.0.0",
+                StartedAt = s_testTime,
+                EndedAt = s_testTime,
+                WhenFull = nameof(RecordingWhenFull.Rolling),
+                MaxSizeBytes = RecordingOptions.DefaultMaxSizeBytes,
+                Statistics = new RecordingStatistics()
+            }, CancellationToken.None);
+
+            Assert.Equal(2, ReadJsonLines(directory, RecordingConstants.MetricsFileName).Count);
+
+            using var target = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+            var importService = new TelemetryImportService(
+                target.Repository,
+                new TestOptionsMonitor<DashboardOptions>(new DashboardOptions()),
+                NullLogger<TelemetryImportService>.Instance,
+                new DashboardActivitySource());
+            await importService.ImportFileAsync(directory.FullName, CancellationToken.None);
+
+            var resource = Assert.Single(target.Repository.GetResources());
+            var instrument = await target.Repository.GetInstrumentAsync(new GetInstrumentRequest
+            {
+                ResourceKey = resource.ResourceKey,
+                MeterName = "meter",
+                InstrumentName = "requests",
+                StartTime = DateTime.MinValue,
+                EndTime = DateTime.MaxValue
+            }, CancellationToken.None);
+            var values = Assert.Single(instrument!.Dimensions).Values;
+            Assert.Equal(pointCount, values.Count);
+            Assert.Equal(Enumerable.Range(1, pointCount).Select(i => (long)i), values.Select(value => ((MetricValue<long>)value).Value));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ImportFile_JsonLines_SkipsBlankAndInvalidLines()
     {
@@ -462,6 +557,112 @@ public sealed class TelemetryRecordingTests
             }
         ];
     }
+
+    // One export step of the paging test's instruments:
+    // - "requests", a cumulative counter in two dimensions; repeated values merge into one point, and some points carry
+    //   exemplars.
+    // - "deltas", a delta counter. The last step resends the export of step 2 with a new value: the store keeps both
+    //   copies, and reads return the newest. (It's the last step because GetInstrumentAsync can't yet read exemplars
+    //   when a later delta is stored with the same start as an earlier one, which a resend in the middle causes.)
+    // - "latency", a cumulative histogram whose count stays the same for a step, so that step merges.
+    private static RepeatedField<ResourceMetrics> CreatePagingTestMetrics(int step)
+    {
+        long[] pathAValues = [1, 1, 2, 3, 3, 3, 5, 8];
+        var time = s_testTime.AddSeconds(step + 1);
+        var requests = new Metric
+        {
+            Name = "requests",
+            Sum = new Sum
+            {
+                AggregationTemporality = AggregationTemporality.Cumulative,
+                IsMonotonic = true,
+                DataPoints =
+                {
+                    CreateNumberDataPoint(s_testTime, time, pathAValues[step], "/a", exemplar: step == 3),
+                    CreateNumberDataPoint(s_testTime, time, (step + 1) * 10, "/b", exemplar: step % 2 == 0)
+                }
+            }
+        };
+
+        var (deltaStart, deltaEnd, deltaValue) = step == 7 ? (1, 2, 9) : (step, step + 1, step + 5);
+        var deltas = new Metric
+        {
+            Name = "deltas",
+            Sum = new Sum
+            {
+                AggregationTemporality = AggregationTemporality.Delta,
+                IsMonotonic = true,
+                DataPoints = { CreateNumberDataPoint(s_testTime.AddSeconds(deltaStart), s_testTime.AddSeconds(deltaEnd), deltaValue, path: null, exemplar: step is 1 or 7) }
+            }
+        };
+
+        var count = (ulong)(step == 4 ? 4 : step + 1);
+        var latency = new Metric
+        {
+            Name = "latency",
+            Histogram = new Histogram
+            {
+                AggregationTemporality = AggregationTemporality.Cumulative,
+                DataPoints =
+                {
+                    new HistogramDataPoint
+                    {
+                        Count = count,
+                        Sum = count * 1.5,
+                        ExplicitBounds = { 1, 2 },
+                        BucketCounts = { count, 0, 0 },
+                        StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime),
+                        TimeUnixNano = DateTimeToUnixNanoseconds(time)
+                    }
+                }
+            }
+        };
+
+        return CreateResourceMetrics(requests, deltas, latency);
+    }
+
+    private static NumberDataPoint CreateNumberDataPoint(DateTime start, DateTime end, long value, string? path, bool exemplar)
+    {
+        var point = new NumberDataPoint { AsInt = value, StartTimeUnixNano = DateTimeToUnixNanoseconds(start), TimeUnixNano = DateTimeToUnixNanoseconds(end) };
+        if (path is not null)
+        {
+            point.Attributes.Add(new KeyValue { Key = "path", Value = new AnyValue { StringValue = path } });
+        }
+        if (exemplar)
+        {
+            point.Exemplars.Add(CreateExemplar(end, value));
+        }
+        return point;
+    }
+
+    private static RepeatedField<ResourceMetrics> CreateResourceMetrics(params Metric[] metrics) =>
+    [
+        new ResourceMetrics
+        {
+            Resource = CreateResource(name: "app"),
+            ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "meter"), Metrics = { metrics } } }
+        }
+    ];
+
+    // Describes every point of the instruments in a comparable, order-independent form: the dimension, interval, value,
+    // repeat count and exemplars.
+    private static List<string> DescribePoints(IEnumerable<OtlpInstrumentData> instruments) =>
+        instruments
+            .SelectMany(instrument => instrument.Dimensions)
+            .SelectMany(dimension => dimension.Values.Select(value =>
+            {
+                var description = value switch
+                {
+                    MetricValue<long> number => number.Value.ToString(CultureInfo.InvariantCulture),
+                    MetricValue<double> number => number.Value.ToString(CultureInfo.InvariantCulture),
+                    HistogramValue histogram => $"{histogram.Sum}/{string.Join(",", histogram.Values)}",
+                    _ => throw new InvalidOperationException($"Unexpected value {value.GetType()}.")
+                };
+                var exemplars = string.Join(",", value.Exemplars.Select(exemplar => $"{exemplar.TimeUnixNano}={exemplar.Value}"));
+                return $"{string.Join(",", dimension.Attributes)} {value.StartTimeUnixNano}-{value.EndTimeUnixNano} {description} x{value.Count} [{exemplars}]";
+            }))
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
     private static GetLogsContext CreateLogsContext() => new()
     {
