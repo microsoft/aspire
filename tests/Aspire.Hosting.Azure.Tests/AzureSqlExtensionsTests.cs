@@ -26,6 +26,8 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 {
     private const string LsaFlushFailed = "** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001";
     private const string LsaLaunchFailed = "** ERROR: Failed to launch LSA; status=0xc0000001";
+    private const string AppLoaderLsaLoadFailed = "** ERROR: [AppLoader] Failed to load LSA: 0xc0000001";
+    private const string AppLoaderExited = "AppLoader: Exiting with status=0xc0000001";
 
     [Theory]
     [InlineData(true)]
@@ -154,23 +156,41 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
         try
         {
-            using var builder1 = TestDistributedApplicationBuilder.Create(testOutputHelper);
-            var sql1 = builder1.AddAzureSqlServer("sql");
-            var generatedVolumeName = VolumeNameGenerator.Generate(sql1, nameof(RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations));
-            volumeName = generatedVolumeName;
-            DockerUtils.AttemptDeleteDockerVolume(generatedVolumeName, throwOnFailure: true);
-
-            var password1 = builder1.AddParameter("password", password, secret: true);
-            sql1.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password1).WithDataVolume(generatedVolumeName));
-            var database1 = sql1.AddDatabase("db", databaseName);
-
-            using (var app1 = builder1.Build())
+            for (var initialAttempt = 0; ; initialAttempt++)
             {
+                using var builder1 = TestDistributedApplicationBuilder.Create(testOutputHelper);
+                var sql1 = builder1.AddAzureSqlServer("sql");
+                if (volumeName is null)
+                {
+                    volumeName = VolumeNameGenerator.Generate(sql1, nameof(RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations));
+                    DockerUtils.AttemptDeleteDockerVolume(volumeName, throwOnFailure: true);
+                }
+
+                var password1 = builder1.AddParameter("password", password, secret: true);
+                sql1.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password1).WithDataVolume(volumeName));
+                var database1 = sql1.AddDatabase("db", databaseName);
+
+                await using var app1 = builder1.Build();
+                var initialStartedAt = DateTimeOffset.UtcNow;
                 using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
                 await app1.StartAsync(startupTimeout.Token);
 
                 using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                await app1.ResourceNotifications.WaitForResourceHealthyAsync(database1.Resource.Name, databaseTimeout.Token);
+                try
+                {
+                    await app1.ResourceNotifications.WaitForResourceHealthyAsync(database1.Resource.Name, databaseTimeout.Token);
+                }
+                catch (DistributedApplicationException) when (initialAttempt == 0 && !databaseTimeout.IsCancellationRequested)
+                {
+                    if (!await TryCleanUpLsaStartupFailureAsync(app1, sql1.Resource.Name, initialStartedAt, builder1.Configuration,
+                        databaseTimeout.Token, initialVolume: volumeName) || databaseTimeout.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+
+                    testOutputHelper.WriteLine("Retrying initial SQL emulator startup once with an empty volume after AppLoader LSA failure (exit 1).");
+                    continue;
+                }
 
                 await using (var connection = new SqlConnection(await database1.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token)))
                 {
@@ -189,6 +209,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 Assert.True(await app1.Services.GetRequiredService<ApplicationOrchestratorProxy>()
                     .StopAndWaitForResourceCleanupAsync(cleanupTimeout.Token), "DCP did not confirm cleanup of the initial SQL emulator.");
                 await app1.StopAsync(cleanupTimeout.Token);
+                break;
             }
 
             for (var replacementAttempt = 0; ; replacementAttempt++)
@@ -196,7 +217,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
                 var sql2 = builder2.AddAzureSqlServer("sql");
                 var password2 = builder2.AddParameter("password", password, secret: true);
-                sql2.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password2).WithDataVolume(generatedVolumeName));
+                sql2.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password2).WithDataVolume(volumeName));
                 var database2 = sql2.AddDatabase("db", databaseName);
 
                 await using var app2 = builder2.Build();
@@ -211,7 +232,8 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 }
                 catch (DistributedApplicationException) when (replacementAttempt == 0 && !databaseTimeout.IsCancellationRequested)
                 {
-                    if (!await TryCleanUpLsaStartupFailureAsync(app2, sql2.Resource.Name, replacementStartedAt, builder2.Configuration, databaseTimeout.Token) ||
+                    if (!await TryCleanUpLsaStartupFailureAsync(app2, sql2.Resource.Name, replacementStartedAt, builder2.Configuration,
+                        databaseTimeout.Token, initialVolume: null) ||
                         databaseTimeout.IsCancellationRequested)
                     {
                         throw;
@@ -241,7 +263,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
     }
 
     private async Task<bool> TryCleanUpLsaStartupFailureAsync(DistributedApplication app, string serverName, DateTimeOffset since,
-        IConfiguration configuration, CancellationToken databaseDeadline)
+        IConfiguration configuration, CancellationToken databaseDeadline, string? initialVolume)
     {
         var runtime = configuration["DcpPublisher:ContainerRuntime"];
         if (string.IsNullOrEmpty(runtime))
@@ -251,7 +273,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
         if (!string.IsNullOrEmpty(runtime) && runtime != "docker")
         {
-            testOutputHelper.WriteLine("Not retrying SQL emulator replacement: non-Docker runtime override.");
+            testOutputHelper.WriteLine("Not retrying SQL emulator startup: non-Docker runtime override.");
             return false;
         }
 
@@ -273,20 +295,20 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             var containerId = server.Snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Container.Id)?.Value as string;
             if (containerId is not { Length: 64 } || !containerId.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
             {
-                testOutputHelper.WriteLine("Not retrying SQL emulator replacement: missing full container ID.");
+                testOutputHelper.WriteLine("Not retrying SQL emulator startup: missing full container ID.");
                 return false;
             }
 
             var (components, _) = await RunDockerProbeAsync(["version", "--format", "{{json .Server.Components}}"], databaseDeadline);
             if (!HasDockerEngineComponent(components))
             {
-                testOutputHelper.WriteLine("Not retrying SQL emulator replacement: Docker Engine identity was not confirmed.");
+                testOutputHelper.WriteLine("Not retrying SQL emulator startup: Docker Engine identity was not confirmed.");
                 return false;
             }
 
             if (!HasSqlContainerLifecycle(await ReadLifecycleAsync(databaseDeadline), containerId, since, requireDestroyed: false))
             {
-                testOutputHelper.WriteLine("Not retrying SQL emulator replacement: uninterrupted Docker start and exit 1 were not proven.");
+                testOutputHelper.WriteLine("Not retrying SQL emulator startup: uninterrupted Docker start and exit 1 were not proven.");
                 return false;
             }
 
@@ -294,16 +316,16 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 ["inspect", "--type", "container", "--format", "{{json .HostConfig.LogConfig}}", containerId], databaseDeadline);
             if (!HasLosslessDockerLogConfiguration(logConfig))
             {
-                testOutputHelper.WriteLine("Not retrying SQL emulator replacement: Docker logging is not blocking, unrotated json-file.");
+                testOutputHelper.WriteLine("Not retrying SQL emulator startup: Docker logging is not blocking, unrotated json-file.");
                 return false;
             }
 
             // Read both streams in full after exit and before cleanup can remove the container.
             // https://github.com/docker/cli/blob/v29.5.2/cli/command/container/logs.go
             var (stdout, stderr) = await RunDockerProbeAsync(["logs", "--timestamps", containerId], databaseDeadline, stderrLimit: 65_536);
-            if (!HasExactLsaStartupFailure(stdout, stderr))
+            if (!HasExactLsaStartupFailure(stdout, stderr, initialStartup: initialVolume is not null))
             {
-                testOutputHelper.WriteLine("Not retrying SQL emulator replacement: Docker logs did not prove the LSA startup failure.");
+                testOutputHelper.WriteLine("Not retrying SQL emulator startup: Docker logs did not prove the LSA startup failure.");
                 return false;
             }
             databaseDeadline.ThrowIfCancellationRequested();
@@ -314,6 +336,12 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             await app.StopAsync(cleanupTimeout.Token);
             using var destroyDeadline = CancellationTokenSource.CreateLinkedTokenSource(databaseDeadline, cleanupTimeout.Token);
             await WaitForSqlContainerDestructionAsync(ReadLifecycleAsync, containerId, since, destroyDeadline.Token);
+            if (initialVolume is not null)
+            {
+                // The failed initial container can leave partial initialization on disk (#22919).
+                // Never delete the volume on a replacement retry: it holds the row being tested.
+                await RunDockerProbeAsync(["volume", "rm", initialVolume], destroyDeadline.Token);
+            }
             return true;
 
             async Task<string> ReadLifecycleAsync(CancellationToken cancellationToken)
@@ -331,7 +359,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or TimeoutRejectedException or
             IOException or Win32Exception or JsonException)
         {
-            testOutputHelper.WriteLine($"Not retrying SQL emulator replacement: Docker evidence or cleanup unavailable ({ex.GetType().Name}: {ex.Message}).");
+            testOutputHelper.WriteLine($"Not retrying SQL emulator startup: Docker evidence or cleanup unavailable ({ex.GetType().Name}: {ex.Message}).");
             return false;
         }
     }
@@ -385,12 +413,14 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             (!options.TryGetProperty("mode", out var mode) || mode.ValueKind == JsonValueKind.String && mode.ValueEquals("blocking"));
     }
 
-    private static bool HasExactLsaStartupFailure(string stdout, string stderr)
+    private static bool HasExactLsaStartupFailure(string stdout, string stderr, bool initialStartup)
     {
-        var flushFailures = 0;
-        var launchFailures = 0;
+        var firstMessage = initialStartup ? AppLoaderLsaLoadFailed : LsaFlushFailed;
+        var secondMessage = initialStartup ? AppLoaderExited : LsaLaunchFailed;
+        var firstMatches = 0;
+        var secondMatches = 0;
         var lineCount = 0;
-        return Scan(stdout) && Scan(stderr) && flushFailures == 1 && launchFailures == 1;
+        return Scan(stdout) && Scan(stderr) && firstMatches == 1 && secondMatches == 1;
 
         bool Scan(string output)
         {
@@ -412,13 +442,13 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 }
 
                 var message = line[(separator + 1)..];
-                if (message.SequenceEqual(LsaFlushFailed))
+                if (message.SequenceEqual(firstMessage))
                 {
-                    flushFailures++;
+                    firstMatches++;
                 }
-                else if (message.SequenceEqual(LsaLaunchFailed))
+                else if (message.SequenceEqual(secondMessage))
                 {
-                    launchFailures++;
+                    secondMatches++;
                 }
             }
 
@@ -476,7 +506,8 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             "2026-12-08T03:50:44.066123456Z ** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001\r\n";
         const string stderr = "2026-12-08T03:50:44.067123456Z ** ERROR: Failed to launch LSA; status=0xc0000001\n";
 
-        Assert.Equal(expected, HasExactLsaStartupFailure(stdout, stderr + extraOutput));
+        Assert.Equal(expected, HasExactLsaStartupFailure(stdout, stderr + extraOutput, initialStartup: false));
+        Assert.False(HasExactLsaStartupFailure(stdout, stderr + extraOutput, initialStartup: true));
     }
 
     [Theory]
@@ -487,7 +518,22 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         const string stdout = "2026-12-08T03:50:44.066000000Z ** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001\n";
         var stderr = $"2026-12-08T03:50:44.067000000Z ** ERROR: Failed to launch LSA; status=0xc000{status}\n";
 
-        Assert.False(HasExactLsaStartupFailure(stdout, stderr));
+        Assert.False(HasExactLsaStartupFailure(stdout, stderr, initialStartup: false));
+    }
+
+    [Theory]
+    [InlineData("AppLoader: Exiting with status=0xc0000001", null, true)]
+    [InlineData("AppLoader: Exiting with status=0xc0000002", null, false)]
+    [InlineData("", null, false)]
+    [InlineData("AppLoader: Exiting with status=0xc0000001", "SQL Server is now ready for client connections.", false)]
+    public void SqlEmulatorInitialRetryRequiresExactAppLoaderErrorsAndNoReadinessMarker(string exitMessage, string? extraMessage, bool expected)
+    {
+        const string loadError = "2026-12-11T01:46:31.106399300Z ** ERROR: [AppLoader] Failed to load LSA: 0xc0000001\n";
+        var exit = $"2026-12-11T01:46:31.106425800Z {exitMessage}\n";
+        var extra = extraMessage is null ? "" : $"2026-12-11T01:46:31.106696000Z {extraMessage}\n";
+
+        Assert.Equal(expected, HasExactLsaStartupFailure(extra, loadError + exit, initialStartup: true));
+        Assert.False(HasExactLsaStartupFailure(extra, loadError + exit, initialStartup: false));
     }
 
     [Theory]
