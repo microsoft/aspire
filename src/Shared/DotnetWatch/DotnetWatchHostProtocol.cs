@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace Aspire.Shared.DotnetWatch;
 
 /// <summary>
@@ -108,8 +112,8 @@ internal static class DotnetWatchHostProtocol
     public const string PrivateVariablePrefix = "ASPIRE_DOTNET_WATCH_";
 
     /// <summary>
-    /// <c>proxy</c> variable that names, but does not value, the variables that make up the service's environment:
-    /// a list separated by <see cref="VariableNameSeparator"/>, for example <c>ASPNETCORE_URLS;ConnectionStrings__db</c>.
+    /// <c>proxy</c> variable that names, but does not value, the variables that make up the service's environment, in
+    /// the format of <see cref="FormatVariableNames"/>, for example <c>["ASPNETCORE_URLS","ConnectionStrings__db"]</c>.
     /// </summary>
     /// <remarks>
     /// DCP starts the proxy with the service's environment. The proxy reads each listed variable from its own
@@ -121,8 +125,8 @@ internal static class DotnetWatchHostProtocol
     public const string ForwardedEnvironmentNamesVariable = "ASPIRE_DOTNET_WATCH_FORWARD_ENV";
 
     /// <summary>
-    /// <c>proxy</c> variable that names variables that exist only for the watcher, separated by
-    /// <see cref="VariableNameSeparator"/>. Unless the service's own environment sets a listed name, the proxy resets
+    /// <c>proxy</c> variable that names variables that exist only for the watcher, in the format of
+    /// <see cref="FormatVariableNames"/>. Unless the service's own environment sets a listed name, the proxy resets
     /// it in the service to the proxy's own value, or to an empty value when the proxy does not have it.
     /// </summary>
     /// <remarks>
@@ -147,12 +151,6 @@ internal static class DotnetWatchHostProtocol
     /// </para>
     /// </remarks>
     public const string RestoreEnvironmentNamesVariable = "ASPIRE_DOTNET_WATCH_RESTORE_ENV";
-
-    /// <summary>
-    /// Separates the names in <see cref="ForwardedEnvironmentNamesVariable"/> and
-    /// <see cref="RestoreEnvironmentNamesVariable"/>. Empty entries are ignored.
-    /// </summary>
-    public const char VariableNameSeparator = ';';
 
     /// <summary>
     /// <c>server</c> variable that names the file the server writes once it has verified that no process of the
@@ -244,8 +242,9 @@ internal static class DotnetWatchHostProtocol
     public const int StoppedExitCode = 0;
 
     /// <summary>
-    /// The command line is invalid, or the file named by <see cref="CleanupMarkerVariable"/> already exists when
-    /// <c>server</c> starts (<c>EX_USAGE</c>).
+    /// The command line is invalid, the value of <see cref="ForwardedEnvironmentNamesVariable"/> or
+    /// <see cref="RestoreEnvironmentNamesVariable"/> is not a list of names (<see cref="TryParseVariableNames"/>), or the
+    /// file named by <see cref="CleanupMarkerVariable"/> already exists when <c>server</c> starts (<c>EX_USAGE</c>).
     /// </summary>
     public const int UsageExitCode = 64;
 
@@ -284,5 +283,73 @@ internal static class DotnetWatchHostProtocol
         // variable can reach the watcher or a service. The cost is that on Linux and macOS, where names are
         // case-sensitive, a user variable that differs from the prefix only by case is dropped as well.
         return name.StartsWith(PrivateVariablePrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Formats the value of <see cref="ForwardedEnvironmentNamesVariable"/> or
+    /// <see cref="RestoreEnvironmentNamesVariable"/>: a JSON array of the names, for example
+    /// <c>["ASPNETCORE_URLS","ConnectionStrings__db"]</c>.
+    /// </summary>
+    /// <remarks>
+    /// A variable name can contain every character but <c>=</c>, separators such as <c>;</c> included, so a separated
+    /// list could split a name.
+    /// </remarks>
+    public static string FormatVariableNames(IEnumerable<string> names)
+    {
+        var array = new JsonArray();
+        foreach (var name in names)
+        {
+            // JsonArray.Add(JsonNode) rather than the generic, reflection-based JsonArray.Add<T>.
+            array.Add((JsonNode)name);
+        }
+
+        return array.ToJsonString();
+    }
+
+    /// <summary>
+    /// Reads a value that <see cref="FormatVariableNames"/> wrote. A missing or empty value lists no names, and empty
+    /// names, which no variable has, are skipped.
+    /// </summary>
+    /// <returns><see langword="false"/> when <paramref name="value"/> is not a JSON array of strings.</returns>
+    public static bool TryParseVariableNames(string? value, [NotNullWhen(true)] out IReadOnlyList<string>? names)
+    {
+        names = null;
+        if (string.IsNullOrEmpty(value))
+        {
+            names = [];
+            return true;
+        }
+
+        JsonNode? node;
+        try
+        {
+            node = JsonNode.Parse(value);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        if (node is not JsonArray array)
+        {
+            return false;
+        }
+
+        var parsed = new List<string>(array.Count);
+        foreach (var item in array)
+        {
+            if (item is null || item.GetValueKind() != JsonValueKind.String)
+            {
+                return false;
+            }
+
+            if (item.GetValue<string>() is { Length: > 0 } name)
+            {
+                parsed.Add(name);
+            }
+        }
+
+        names = parsed;
+        return true;
     }
 }

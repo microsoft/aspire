@@ -38,31 +38,34 @@ internal static class ResourceLaunchRequest
     /// Creates the launch request JSON for a service from the proxy's environment, which DCP sets to the service's
     /// environment plus the forwarding and restore lists.
     /// </summary>
+    /// <exception cref="InvalidDataException">The value of
+    /// <see cref="DotnetWatchHostProtocol.ForwardedEnvironmentNamesVariable"/> or
+    /// <see cref="DotnetWatchHostProtocol.RestoreEnvironmentNamesVariable"/> is not a list of names.</exception>
     internal static string Create(
         string entryPoint,
         string? workingDirectory,
         IReadOnlyList<string> applicationArguments,
         Func<string, string?> getEnvironmentVariable)
     {
-        var forwarded = CollectForwardedEnvironment(getEnvironmentVariable(DotnetWatchHostProtocol.ForwardedEnvironmentNamesVariable), getEnvironmentVariable);
+        var forwarded = CollectForwardedEnvironment(ReadNames(DotnetWatchHostProtocol.ForwardedEnvironmentNamesVariable, getEnvironmentVariable), getEnvironmentVariable);
         var runOptions = GetRunOptions(entryPoint, workingDirectory, forwarded);
         var environment = new Dictionary<string, string>(forwarded, StringComparer.Ordinal);
-        AddRestoredEnvironment(environment, getEnvironmentVariable(DotnetWatchHostProtocol.RestoreEnvironmentNamesVariable), getEnvironmentVariable, VariableNameComparer);
+        AddRestoredEnvironment(environment, ReadNames(DotnetWatchHostProtocol.RestoreEnvironmentNamesVariable, getEnvironmentVariable), getEnvironmentVariable, VariableNameComparer);
         return CreateJson(entryPoint, runOptions, applicationArguments, environment);
     }
 
     /// <summary>
-    /// Reads the variables named in <paramref name="names"/> (the value of
+    /// Reads the variables in <paramref name="names"/> (from
     /// <see cref="DotnetWatchHostProtocol.ForwardedEnvironmentNamesVariable"/>) with <paramref name="lookup"/>.
     /// </summary>
     /// <remarks>
     /// Names the proxy does not have are skipped: a variable whose value resolves to nothing is not part of the
     /// service's environment. The watch host's private variables are never forwarded.
     /// </remarks>
-    internal static Dictionary<string, string> CollectForwardedEnvironment(string? names, Func<string, string?> lookup)
+    internal static Dictionary<string, string> CollectForwardedEnvironment(IEnumerable<string> names, Func<string, string?> lookup)
     {
         var environment = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in SplitNames(names))
+        foreach (var name in names)
         {
             if (!DotnetWatchHostProtocol.IsPrivateVariable(name) && lookup(name) is { } value)
             {
@@ -74,7 +77,7 @@ internal static class ResourceLaunchRequest
     }
 
     /// <summary>
-    /// Adds a reset for each variable named in <paramref name="names"/> (the value of
+    /// Adds a reset for each variable in <paramref name="names"/> (from
     /// <see cref="DotnetWatchHostProtocol.RestoreEnvironmentNamesVariable"/>) that <paramref name="environment"/> does not
     /// set: the proxy's own value, or an empty string when the proxy has none.
     /// </summary>
@@ -91,11 +94,11 @@ internal static class ResourceLaunchRequest
     /// </remarks>
     internal static void AddRestoredEnvironment(
         Dictionary<string, string> environment,
-        string? names,
+        IEnumerable<string> names,
         Func<string, string?> lookup,
         StringComparer nameComparer)
     {
-        foreach (var name in SplitNames(names))
+        foreach (var name in names)
         {
             if (!DotnetWatchHostProtocol.IsPrivateVariable(name) && !environment.Keys.Contains(name, nameComparer))
             {
@@ -210,7 +213,10 @@ internal static class ResourceLaunchRequest
             || extension.Equals(".fsproj", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".vbproj", StringComparison.OrdinalIgnoreCase));
 
-    // Name lists look like "ASPNETCORE_URLS;ConnectionStrings__db;;OTEL_SERVICE_NAME"; empty entries are ignored.
-    private static string[] SplitNames(string? names) =>
-        (names ?? string.Empty).Split(DotnetWatchHostProtocol.VariableNameSeparator, StringSplitOptions.RemoveEmptyEntries);
+    // A list is a JSON array of names, for example ["ASPNETCORE_URLS","ConnectionStrings__db"]
+    // (DotnetWatchHostProtocol.FormatVariableNames). One that isn't is a bug in the code that starts the proxy.
+    private static IReadOnlyList<string> ReadNames(string variable, Func<string, string?> getEnvironmentVariable) =>
+        DotnetWatchHostProtocol.TryParseVariableNames(getEnvironmentVariable(variable), out var names)
+            ? names
+            : throw new InvalidDataException($"{variable} is not a JSON array of variable names.");
 }

@@ -65,7 +65,17 @@ internal static class ResourceProxy
             return UsageExitCode;
         }
 
-        var request = ResourceLaunchRequest.Create(options.EntryPoint, options.WorkingDirectory, options.ApplicationArguments, getEnvironmentVariable);
+        string request;
+        try
+        {
+            request = ResourceLaunchRequest.Create(options.EntryPoint, options.WorkingDirectory, options.ApplicationArguments, getEnvironmentVariable);
+        }
+        catch (InvalidDataException ex)
+        {
+            await WriteDiagnosticAsync(error, ex.Message).ConfigureAwait(false);
+            return UsageExitCode;
+        }
+
         var connectTimeoutSeconds = GetConnectTimeoutSeconds(getEnvironmentVariable(ProxyConnectTimeoutVariable));
 
         LaunchGate? gate = null;

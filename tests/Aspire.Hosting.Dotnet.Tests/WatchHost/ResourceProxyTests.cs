@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.InternalTesting;
 using WatchHost::Aspire.Hosting.Dotnet.WatchHost;
+using WatchHostProtocol = WatchHost::Aspire.Shared.DotnetWatch.DotnetWatchHostProtocol;
 
 namespace Aspire.Hosting.Dotnet.Tests.WatchHost;
 
@@ -88,7 +89,7 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         };
 
         var forwarded = ResourceLaunchRequest.CollectForwardedEnvironment(
-            "ASPNETCORE_URLS;;ConnectionStrings__db;EMPTY_SETTING;MISSING_SETTING;ASPIRE_DOTNET_WATCH_CLEANUP_MARKER;aspire_dotnet_watch_restore_env",
+            ["ASPNETCORE_URLS", "ConnectionStrings__db", "EMPTY_SETTING", "MISSING_SETTING", "ASPIRE_DOTNET_WATCH_CLEANUP_MARKER", "aspire_dotnet_watch_restore_env"],
             proxyEnvironment.GetValueOrDefault);
 
         Assert.Equal(new Dictionary<string, string>
@@ -109,7 +110,7 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
 
         ResourceLaunchRequest.AddRestoredEnvironment(
             environment,
-            "TMPDIR;CONFIGURATION;Configuration;MSBuildSDKsPath;;ASPIRE_DOTNET_WATCH_SERVER_SHUTDOWN_GRACE_MS",
+            ["TMPDIR", "CONFIGURATION", "Configuration", "MSBuildSDKsPath", "ASPIRE_DOTNET_WATCH_SERVER_SHUTDOWN_GRACE_MS"],
             proxyEnvironment.GetValueOrDefault,
             ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
@@ -122,6 +123,69 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Equal(expected, environment);
+    }
+
+    [Fact]
+    public void NameListsKeepEveryName()
+    {
+        // A variable name can contain every character but '=', ';' included.
+        string[] names = ["ASPNETCORE_URLS", "FOO;BAR", "quote\"back\\slash", "héllo wörld"];
+
+        Assert.True(WatchHostProtocol.TryParseVariableNames(WatchHostProtocol.FormatVariableNames([.. names, ""]), out var parsed));
+        Assert.Equal(names, parsed);
+        Assert.Equal("""["ASPNETCORE_URLS","ConnectionStrings__db"]""", WatchHostProtocol.FormatVariableNames(["ASPNETCORE_URLS", "ConnectionStrings__db"]));
+
+        // A missing or empty list names no variables.
+        Assert.True(WatchHostProtocol.TryParseVariableNames(null, out var missing));
+        Assert.Empty(missing);
+        Assert.True(WatchHostProtocol.TryParseVariableNames("", out var empty));
+        Assert.Empty(empty);
+    }
+
+    [Theory]
+    [InlineData("ASPNETCORE_URLS;ConnectionStrings__db")]
+    [InlineData("\"ASPNETCORE_URLS\"")]
+    [InlineData("""{"ASPNETCORE_URLS":true}""")]
+    [InlineData("""["ASPNETCORE_URLS",1]""")]
+    [InlineData("""["ASPNETCORE_URLS",null]""")]
+    [InlineData("[\"ASPNETCORE_URLS\"")]
+    public void MalformedNameListsAreRejected(string value)
+    {
+        Assert.False(WatchHostProtocol.TryParseVariableNames(value, out var names));
+        Assert.Null(names);
+    }
+
+    [Fact]
+    public void ListedNamesAreForwardedWhole()
+    {
+        // FOO;BAR is one variable, so the unlisted FOO and BAR stay out of the request.
+        var proxyEnvironment = new Dictionary<string, string>
+        {
+            ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = """["FOO;BAR"]""",
+            ["FOO;BAR"] = "listed",
+            ["FOO"] = "unlisted",
+            ["BAR"] = "unlisted",
+        };
+
+        var request = JsonNode.Parse(ResourceLaunchRequest.Create(EntryPoint, null, [], proxyEnvironment.GetValueOrDefault));
+
+        Assert.True(JsonNode.DeepEquals(new JsonObject { ["FOO;BAR"] = "listed" }, request?["EnvironmentVariables"]));
+    }
+
+    [Theory]
+    [InlineData("ASPIRE_DOTNET_WATCH_FORWARD_ENV")]
+    [InlineData("ASPIRE_DOTNET_WATCH_RESTORE_ENV")]
+    public async Task MalformedNameListExitsWithUsage(string variable)
+    {
+        var environment = new Dictionary<string, string> { [variable] = "APPLICATION_SETTING;OTHER_SETTING" };
+        var output = new MemoryStream();
+        var error = new MemoryStream();
+
+        var exitCode = await ResourceProxy.RunAsync(["--server", "unused", "--entrypoint", EntryPoint], environment.GetValueOrDefault, output, error, CancellationToken.None);
+
+        Assert.Equal(64, exitCode);
+        Assert.Equal(0, output.Length);
+        Assert.Equal($"dotnet-watch proxy: {variable} is not a JSON array of variable names.{Environment.NewLine}", Encoding.UTF8.GetString(error.ToArray()));
     }
 
     [Theory]
@@ -156,8 +220,8 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         [
             (EntryPoint, "/data/run dir", ["--framework", "literal-framework", "two words"], new()
             {
-                ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = "SSL_CERT_DIR;SSL_CERT_FILE;Kestrel__Certificates__Default__Password;APPLICATION_SETTING",
-                ["ASPIRE_DOTNET_WATCH_RESTORE_ENV"] = "TMPDIR;Configuration;APPLICATION_SETTING",
+                ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = """["SSL_CERT_DIR","SSL_CERT_FILE","Kestrel__Certificates__Default__Password","APPLICATION_SETTING"]""",
+                ["ASPIRE_DOTNET_WATCH_RESTORE_ENV"] = """["TMPDIR","Configuration","APPLICATION_SETTING"]""",
                 ["SSL_CERT_DIR"] = "/public certs/roots",
                 ["SSL_CERT_FILE"] = "/public certs/authority.pem",
                 ["Kestrel__Certificates__Default__Password"] = "test-password",
@@ -167,7 +231,7 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
             }),
             ("/src/Scripts/ticker.cs", null, [], new()
             {
-                ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = "SSL_CERT_FILE",
+                ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = """["SSL_CERT_FILE"]""",
                 ["SSL_CERT_FILE"] = "/other public certs/authority.pem",
                 ["Kestrel__Certificates__Default__Password"] = "unlisted-password",
             }),
@@ -251,7 +315,7 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         var server = new FakeResourceServer();
         var environment = new Dictionary<string, string>
         {
-            ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = "APPLICATION_SETTING",
+            ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = """["APPLICATION_SETTING"]""",
             ["APPLICATION_SETTING"] = "pipe-only",
         };
         var output = new MemoryStream();

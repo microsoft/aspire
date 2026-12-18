@@ -273,7 +273,7 @@ public class ServerHostTests(ITestOutputHelper outputHelper)
         using var host = WatchHostProcess.Start(["server", "--", .. WatchHostProcess.FakeWatcher("dump-env", "ASPIRE_")], new()
         {
             [CleanupMarkerVariable] = Path.Combine(workspace.Path, "cleanup"),
-            ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = "APPLICATION_SETTING",
+            ["ASPIRE_DOTNET_WATCH_FORWARD_ENV"] = """["APPLICATION_SETTING"]""",
             ["ASPIRE_DOTNET_WATCH_TOOL_PATH"] = "/tools/watch",
             ["Aspire_Dotnet_Watch_Mixed_Case"] = "private",
             ["ASPIRE_DOTNET_WATCHER"] = "kept",

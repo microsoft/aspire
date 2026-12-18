@@ -1368,7 +1368,8 @@ record them. Across the work items:
   request, a console control event, reaches only `server` (a watcher without web projects exits on it, and the
   guardian's job would then end the services before the grace period); decode the watcher's output as UTF-8; add
   Windows coverage for tree kill and grace, including a watcher without web projects (the spike's
-  `ServerHostTests` skip them on Windows); document the forwarding name lists and why each exists.
+  `ServerHostTests` skip them on Windows); document the forwarding name lists, why each exists, and their format
+  (JSON arrays of names, read with a shared helper, because a name can contain any separator).
 - **Tests.** `ResourceProxyTests`, `LaunchGateTests`, `ServerHostTests` (out of process on every OS, with a
   fake watcher executable).
 
@@ -1583,7 +1584,9 @@ the backchannel RPCs. Opt-in only, and until PR 5 only with CI-built packages (s
   which follows the current watcher's current build and fails requests while that build has failed, or while
   hot reload changes since the group's last full build are missing from its output (D7);
   forwarding and restoring the environment, with the names to forward computed by W3's late configuration
-  callback (D46, D52) and the values read by the proxy from its own environment at launch; the hidden `dotnet-watch` server resource with its health check;
+  callback (D46, D52), written with `DotnetWatchHostProtocol.FormatVariableNames` (a JSON array, because a
+  variable name can contain any character but `=`), and the values read by the proxy from its own environment at
+  launch; the hidden `dotnet-watch` server resource with its health check;
   status monitoring with post-restore revalidation; terminal notices and `[watch]` resource-log lines,
   including the failed-build summary (D35) and, under affected .NET 11 watchers, the launch-failure notice
   for web projects whose browser tools are off, which names the setting that W8's evaluation reports, the
