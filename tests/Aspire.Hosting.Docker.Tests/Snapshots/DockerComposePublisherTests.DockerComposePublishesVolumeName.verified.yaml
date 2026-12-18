@@ -1,0 +1,17 @@
+﻿services:
+  service:
+    image: "nginx:latest"
+    volumes:
+      - type: "volume"
+        target: "/data"
+        source: "data"
+        read_only: false
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"
+volumes:
+  data:
+    driver: "local"
+    name: "fixed-data-volume"
