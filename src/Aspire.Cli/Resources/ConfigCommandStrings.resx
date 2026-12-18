@@ -157,6 +157,10 @@
     <value>Configuration key '{0}' is invalid. Use dots for nested properties and brackets containing a non-negative integer for array indices.</value>
     <comment>{0} is the configuration key.</comment>
   </data>
+  <data name="ConfigurationKeyInvalidEscape" xml:space="preserve">
+    <value>Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</value>
+    <comment>{0} is the configuration key.</comment>
+  </data>
   <data name="ConfigurationArrayRequired" xml:space="preserve">
     <value>Configuration key '{0}' requires an array, but the existing value is not an array.</value>
     <comment>{0} is the configuration key.</comment>
