@@ -57,6 +57,40 @@ public sealed class GoEmptyAppHostTemplateTests(ITestOutputHelper output)
         await RestoreBuildAndRunAsync(auto, counter, workspace, "GoDirectApp");
     }
 
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task CreateGoEmptyAppHostWithoutGoTools_FailsWithoutFilesAndRetrySucceeds()
+    {
+        const string projectName = "GoRetryApp";
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CreateTerminal(repoRoot, strategy, workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        // The Go image puts go and gofmt in /usr/local/go/bin (Dockerfile.e2e-polyglot-go). Drop that entry
+        // for this one command so the CLI's real PATH lookup finds neither tool. The command succeeds only
+        // when `aspire new` exits with 4 (FailedToCreateNewProject) and leaves no output directory behind.
+        var missingToolsCommand =
+            "(export PATH=\"$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep -vx '/usr/local/go/bin' | paste -sd:)\"; " +
+            "! command -v go && ! command -v gofmt && " +
+            $"{{ aspire new aspire-go-empty --name {projectName} --output {projectName} --localhost-tld false --non-interactive; test $? -eq 4; }}) " +
+            $"&& test ! -e {projectName}";
+        await auto.RunCommandAsync(missingToolsCommand, counter, TimeSpan.FromMinutes(2));
+
+        await auto.AspireNewGoEmptyAppHostAsync(projectName, counter);
+
+        var projectRoot = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
+        Assert.True(File.Exists(Path.Combine(projectRoot, "apphost.go")), $"Expected apphost.go in {projectRoot}");
+        Assert.True(Directory.Exists(Path.Combine(projectRoot, ".aspire", "modules")), $"Expected the generated Go SDK in {projectRoot}");
+    }
+
     private Hex1bTerminal CreateTerminal(string repoRoot, CliInstallStrategy strategy, TemporaryWorkspace workspace) =>
         CliE2ETestHelpers.CreateDockerTestTerminal(
             repoRoot,
