@@ -355,11 +355,14 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             {
                 var slice = context.PipelineContext.SliceSelection;
                 var outsideSlice = slice is not null && !slice.Resources.Contains(resource);
-                // The checksum covers the template, not its module files. Conservatively reject raw
-                // templates containing a module token, for example: module storage './storage.bicep' = { ... }.
-                var reuse = !(outsideSlice && resource is not AzureProvisioningResource &&
-                    resource.GetBicepTemplateString().Split([' ', '\t', '\r', '\n', '/', '*'], StringSplitOptions.RemoveEmptyEntries).Contains("module", StringComparer.Ordinal)) &&
-                    await bicepProvisioner.ConfigureResourceAsync(resource, provisioningContext, context.CancellationToken).ConfigureAwait(false);
+                // The checksum only covers the root template. Raw Bicep can read other files at compile time.
+                if (outsideSlice && resource is not AzureProvisioningResource)
+                {
+                    throw new DistributedApplicationException(
+                        $"A scoped deployment cannot reuse raw Bicep outside the slice. Add **{resource.Name}** to the slice or run a full `aspire deploy`.");
+                }
+
+                var reuse = await bicepProvisioner.ConfigureResourceAsync(resource, provisioningContext, context.CancellationToken).ConfigureAwait(false);
                 if (reuse)
                 {
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();

@@ -11,6 +11,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Azure.Core;
+using Azure.Provisioning;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning;
 using Aspire.Hosting.Azure.Provisioning.Internal;
@@ -39,18 +40,17 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     private static string GetTestResourceId(string resourcePath) => $"/subscriptions/{TestSubscriptionId}/resourceGroups/{TestResourceGroupName}{resourcePath}";
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    public async Task ScopedDeployRequiresUnchangedOutOfSliceDependencies(bool cacheHit, bool includeDependency)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScopedDeployOnlyAllowsRawBicepDependenciesInTheSlice(bool includeDependency)
     {
         using var builder = CreateScopedBuilder();
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
-        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => cacheHit && resource.Name == "dependency" };
+        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => !includeDependency && resource.Name == "dependency" };
         ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
 
         var slice = builder.AddSlice("catalog");
-        var dependency = builder.AddBicepTemplateString("dependency", "param moduleName string = 'test'\noutput value string = moduleName");
+        var dependency = builder.AddBicepTemplateString("dependency", "output value string = 'test'");
         if (includeDependency)
         {
             dependency.WithSlices(slice);
@@ -63,22 +63,17 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
         await app.RunAsync().DefaultTimeout();
 
-        if (!cacheHit && !includeDependency)
+        if (!includeDependency)
         {
             Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
             Assert.Empty(provisioner.ProvisionedResources);
             Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
-                task.CompletionMessage?.Contains(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage, StringComparison.Ordinal) == true);
+                task.CompletionMessage?.Contains("Add **dependency** to the slice or run a full `aspire deploy`.", StringComparison.Ordinal) == true);
         }
         else
         {
             Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
-            Assert.Equal(cacheHit ? ["selected"] : ["dependency", "selected"], provisioner.ProvisionedResources);
-            if (cacheHit)
-            {
-                Assert.Contains(reporter.CompletedTasks, task =>
-                    task.CompletionMessage == "Using existing deployment for **dependency**" && task.CompletionState == CompletionState.Completed);
-            }
+            Assert.Equal(["dependency", "selected"], provisioner.ProvisionedResources);
         }
     }
 
@@ -138,12 +133,12 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
                 TestDistributedApplicationBuilder.Create(testOutputHelper, "--operation", "publish", "--step", "deploy");
             var reporter = new TestPipelineActivityReporter(testOutputHelper);
             ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: arm, deploymentStateManager: state);
-            var dependency = builder.AddBicepTemplateString("dependency", """
-                param flavor string = 'default'
-                param location string
-                param userPrincipalId string = ''
-                output value string = flavor
-                """);
+            var dependency = builder.AddAzureInfrastructure("dependency", infrastructure =>
+            {
+                var flavor = new ProvisioningParameter("flavor", typeof(string)) { Value = "default" };
+                infrastructure.Add(flavor);
+                infrastructure.Add(new ProvisioningOutput("value", typeof(string)) { Value = flavor });
+            });
             if (removeOverride && previousBindings)
             {
                 dependency.WithParameter("flavor", "custom");
@@ -160,31 +155,6 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             await app.RunAsync().DefaultTimeout();
             return reporter;
         }
-    }
-
-    [Theory]
-    [InlineData("module storage './storage.bicep' = {\n  name: 'storage'\n}\noutput value string = 'test'")]
-    [InlineData("module\tstorage\n'./storage.bicep' = {\n  name: 'storage'\n}\noutput value string = 'test'")]
-    [InlineData("module/* storage */storage './storage.bicep' = {\n  name: 'storage'\n}\noutput value string = 'test'")]
-    public async Task ScopedDeployRejectsOutOfSliceRawBicepWithModulesEvenWhenTheChecksumMatches(string template)
-    {
-        using var builder = CreateScopedBuilder();
-        var reporter = new TestPipelineActivityReporter(testOutputHelper);
-        var provisioner = new NoOpBicepProvisioner();
-        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
-
-        var dependency = builder.AddBicepTemplateString("dependency", template);
-        builder.AddBicepTemplateString("selected", "param value string\noutput result string = value")
-            .WithParameter("value", dependency.GetOutput("value"))
-            .WithSlices(builder.AddSlice("catalog"));
-
-        using var app = builder.Build();
-        await app.RunAsync().DefaultTimeout();
-
-        Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
-        Assert.Empty(provisioner.ProvisionedResources);
-        Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
-            task.CompletionMessage?.Contains(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage, StringComparison.Ordinal) == true);
     }
 
     [Theory]
