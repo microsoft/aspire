@@ -18,7 +18,7 @@ Whether you want to contribute to Aspire, or just use the latest build of Aspire
 
 WSLc version 3.0.4.0 or later is supported for local development on Windows. `aspire doctor` checks the explicitly configured runtime, or reports all installed runtimes among Docker, Podman, and WSLc. Configured runtimes are marked "explicitly selected" in the report. Failures for non-selected alternatives are non-blocking when a healthy runtime is available; Docker in Windows-container mode remains an error when Docker is selected. When multiple healthy runtimes are available, Docker remains the default; set `ASPIRE_CONTAINER_RUNTIME=wslc` to select WSLc explicitly. WSLc is not supported when Aspire runs inside a Linux WSL distribution.
 
-WSLc is currently only supported for local development. Publish and deployment support will be added soon. See the [container runtime prerequisites](https://aka.ms/aspire/containers).
+WSLc can build Dockerfile and .NET project images for publishing, including image archives (`Destination = Archive`) in Docker or OCI format. Dockerfile builds can target only the host platform: on x64 Windows the publish default of `linux/amd64` works, and otherwise set `TargetPlatform` to `null`. Publishing a .NET image into the WSLc local image store, which `PublishWithContainerFiles` requires, needs .NET SDK 11.0.101 or later. Docker Compose deployment is not supported with WSLc. See the [container runtime prerequisites](https://aka.ms/aspire/containers).
 
 Doctor reports an error when the selected WSLc client or session manager is below version 3.0.4.0, including prereleases of that minimum release, or when required version metadata cannot be validated.
 
