@@ -82,7 +82,7 @@ public class SliceInformationViewModelTests
         var resource = SliceTestHelpers.CreateResource("api", slices: ["Web"], properties: properties);
 
         var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
-        var buildRows = SliceDisplayHelpers.GetProperties(slice, new TestStringLocalizer<Resources.Resources>())
+        var buildRows = SliceDisplayHelpers.GetProperties(slice, information: null, new TestStringLocalizer<Resources.Resources>())
             .Where(property => property.Name == KnownProperties.Resource.SliceBuild)
             .Select(property => property.Value.StringValue);
 
