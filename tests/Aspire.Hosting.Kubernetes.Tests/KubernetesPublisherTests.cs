@@ -439,6 +439,34 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_OnlySerializesConfiguredLifecycleHandler()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("myapp", "nginx:alpine")
+            .PublishAsKubernetesService(resource =>
+            {
+                resource.Workload!.PodTemplate.Spec.Containers[0].Lifecycle = new()
+                {
+                    PreStop = new() { Sleep = new() { Seconds = 5 } }
+                };
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        var content = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "templates/myapp/deployment.yaml"));
+
+        // The API server rejects a lifecycle handler that specifies more than one handler type.
+        Assert.Contains("sleep:", content);
+        Assert.DoesNotContain("exec:", content);
+        Assert.DoesNotContain("httpGet:", content);
+        Assert.DoesNotContain("tcpSocket:", content);
+    }
+
+    [Fact]
     public async Task PublishAsync_GeneratesValidHelmChart()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
