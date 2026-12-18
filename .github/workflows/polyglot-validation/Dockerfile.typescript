@@ -59,15 +59,20 @@ COPY test-typescript.sh /scripts/test-typescript.sh
 COPY test-typescript-playground.sh /scripts/test-typescript-playground.sh
 COPY test-typescript-integrations.sh /scripts/test-typescript-integrations.sh
 COPY test-nuxt-integration.sh /scripts/test-nuxt-integration.sh
-RUN chmod +x /scripts/setup-local-cli.sh /scripts/test-typescript.sh /scripts/test-typescript-playground.sh /scripts/test-typescript-integrations.sh /scripts/test-nuxt-integration.sh
+COPY select-npm-release-cutoff.sh /scripts/select-npm-release-cutoff.sh
+RUN chmod +x /scripts/setup-local-cli.sh /scripts/test-typescript.sh /scripts/test-typescript-playground.sh /scripts/test-typescript-integrations.sh /scripts/test-nuxt-integration.sh /scripts/select-npm-release-cutoff.sh
 
 # Entrypoint: Set up Aspire CLI and run validation
 # Bundle extraction happens lazily on first command that needs the layout
+# The workflow limits every npm invocation to releases at least a day old (npm_config_before). That fixed
+# cutoff can split the Nuxt fixture's large dependency graph, so only the Nuxt step moves to an older
+# cutoff chosen by select-npm-release-cutoff.sh; the other steps keep the workflow's cutoff.
 ENTRYPOINT ["/bin/bash", "-c", "\
     set -e && \
     /scripts/setup-local-cli.sh && \
     /scripts/test-typescript.sh && \
     /scripts/test-typescript-playground.sh && \
     /scripts/test-typescript-integrations.sh /workspace && \
-    /scripts/test-nuxt-integration.sh /workspace \
+    nuxt_npm_cutoff=\"$(/scripts/select-npm-release-cutoff.sh /workspace/playground/NuxtApp/web)\" && \
+    npm_config_before=\"$nuxt_npm_cutoff\" /scripts/test-nuxt-integration.sh /workspace \
 "]
