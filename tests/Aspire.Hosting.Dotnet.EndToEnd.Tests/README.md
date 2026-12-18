@@ -32,7 +32,8 @@ Checks the .NET watch payloads in the packed `Aspire.Hosting.Dotnet` package:
   `global.json`, restores the packed packages and builds, and its assembly records the restored package's
   `tools/dotnet-watch/` and `tools/dotnet-watch-host/` folders.
 - The restored watcher and watch host start with the `dotnet exec` arguments that Aspire uses, without a .NET host
-  failure.
+  failure, and their own command line parsers report usage errors: the watcher's `server` command reports its missing
+  `--sdk` option.
 - Nothing is downloaded or installed after restore: the workspace's NuGet packages, `dotnet` tool stores, Aspire home
   and restore output do not change while the AppHost builds and the tools start.
 
@@ -42,10 +43,11 @@ The scenarios need the packed packages and the test SDKs. On Windows, use `.\bui
 the shell scripts.
 
 1. Restore the repository: `./restore.sh`.
-2. Pack the packages with the .NET watch payloads (see the next section):
+2. Pack the packages with the .NET watch payloads (see the next section). Pass the properties as `/p:`, which both
+   scripts forward to MSBuild; `build.cmd` reads `-p:` as a PowerShell parameter instead:
 
    ```bash
-   ./build.sh -restore -build -pack -p:SkipTestProjects=true -p:SkipNativeBuild=true -p:InstallBrowsersForPlaywright=false -p:IncludeDotnetWatchPayloads=true
+   ./build.sh -restore -build -pack /p:SkipTestProjects=true /p:SkipNativeBuild=true /p:InstallBrowsersForPlaywright=false /p:IncludeDotnetWatchPayloads=true
    ```
 
 3. Provision the test SDKs into `artifacts/bin/dotnet-10` and `artifacts/bin/dotnet-11`:
@@ -63,9 +65,9 @@ the shell scripts.
 ## The packing gate
 
 `Aspire.Hosting.Dotnet` packs the .NET watchers, the watch host, the evaluation adapter and the `buildTransitive` targets
-only when `-p:IncludeDotnetWatchPayloads=true` is set, so official packages leave them out. CI's package build sets it
-(`.github/workflows/build-packages.yml`). When the packed package has no payloads, the tests fail, locally as on CI, with
-a message that gives the pack command; they never pass without testing the payloads.
+only when the `IncludeDotnetWatchPayloads` property is `true`, so official packages leave them out. CI's package build
+sets it (`.github/workflows/build-packages.yml`). When the packed package has no payloads, the tests fail, locally as on
+CI, with a message that gives the pack command; they never pass without testing the payloads.
 
 ## Packages and SDKs
 

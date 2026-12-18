@@ -212,21 +212,32 @@ internal sealed class AppHostWorkspace : IDisposable
     public void Dispose() => _workspace.Dispose();
 
     // Variables of the test process that would change which SDK, packages, tools, or build properties the workspace's
-    // commands use: the MSBuild locations of the repository's SDK that `dotnet test` sets, .NET host and CLI settings
-    // (DOTNET_*, COREHOST_*), NuGet locations (NUGET_*), Aspire settings, and names that MSBuild reads as properties
-    // (environment variables become MSBuild properties), such as AspireDotnetWatchToolsDir, DcpDir, Configuration and
-    // Platform.
+    // commands use, or where they write: the MSBuild locations of the repository's SDK that `dotnet test` sets, .NET host
+    // and CLI settings (DOTNET_*, COREHOST_*), NuGet and restore settings (NUGET_*, and properties such as NuGetPackageRoot,
+    // RestoreSources, and RestorePackagesPath, which NuGet prefers to NUGET_PACKAGES), Aspire settings, and other names
+    // that MSBuild reads as properties (environment variables become MSBuild properties): AspireDotnetWatchToolsDir,
+    // DcpDir, Configuration and Platform, and the output folders, which would move project.assets.json and the build
+    // outputs out of the workspace.
     private static bool IsScrubbed(string name) =>
         name.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("COREHOST_", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("NUGET_", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("NuGet", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("Restore", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("Aspire", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("AppHost__", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("Dcp", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("DEBUG_SESSION_", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Configuration", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("Platform", StringComparison.OrdinalIgnoreCase);
+        name.Equals("Platform", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("BaseIntermediateOutputPath", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("IntermediateOutputPath", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("ProjectAssetsFile", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("BaseOutputPath", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("OutputPath", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("OutDir", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("ArtifactsPath", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("UseArtifactsOutput", StringComparison.OrdinalIgnoreCase);
 
     private static string GetPhysicalPath(string directory)
     {

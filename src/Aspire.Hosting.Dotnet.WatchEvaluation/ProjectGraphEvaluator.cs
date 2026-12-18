@@ -489,15 +489,31 @@ internal sealed class ProjectGraphEvaluator
     //   <CreateItem Include="../Generated/Generated.csproj"><Output TaskParameter="Include" ItemName="ProjectReference" /></CreateItem>
     // Whether a target runs, and with which values, is unknown without running it, so each one counts. Removing references
     // only makes evaluation report references that the build skips, and other metadata leaves the build context alone.
+    // An item element names its item type literally, but MSBuild expands and unescapes the item name of a task output
+    // only when the task runs
+    // (https://github.com/dotnet/msbuild/blob/8b7439e7423993b37d4c4c7c89d96f42d7d044ee/src/Build/BackEnd/Components/RequestBuilder/TaskBuilder.cs#L1186),
+    // so an escaped name counts as the name it stands for, and a name with an expression counts as ProjectReference:
+    //   <Output TaskParameter="Include" ItemName="Project%52eference" />
+    //   <Output TaskParameter="Include" ItemName="$(GeneratedItemType)" />
+    // Expressions in the targets of NuGet packages do not count: packages use them to give each item an item type of its
+    // own, such as XliffTasks' ItemName="%(Xlf.XlfOutputItem)", which every project that imports XliffTasks would
+    // otherwise report. A package's ProjectReference outputs still count.
     // Targets of the .NET installation are trusted: the SDK adds transitive references, which evaluation follows anyway
     // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.PackageDependencyResolution.targets#L489-L495),
     // and keeps the output assembly of JavaScript projects out of references
     // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/msbuild/src/Tasks/Microsoft.Common.CurrentVersion.targets#L1568-L1575).
-    // Projects that a target builds without ProjectReference items, through the MSBuild task or Exec, are not detected.
+    // Projects that a target builds without ProjectReference items, through the MSBuild task or Exec, are not detected,
+    // and neither are references that a package's target adds through an item name with an expression.
     private static void ReadReferenceTargets(Project project, ProjectNodeBuilder node)
     {
         // MSBuildToolsPath is the SDK folder, <installation>/sdk/<version>/, and workload packs are in <installation>/packs/.
         var installationDirectory = Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(project.GetPropertyValue("MSBuildToolsPath"))));
+        // Restore writes both properties into nuget.g.props: the global packages folder, and it with the fallback folders.
+        string[] packageFolders =
+        [
+            project.GetPropertyValue("NuGetPackageRoot"),
+            .. project.GetPropertyValue("NuGetPackageFolders").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+        ];
         foreach (var (name, target) in project.Targets)
         {
             if (IsInDirectory(target.FullPath, installationDirectory))
@@ -505,13 +521,17 @@ internal sealed class ProjectGraphEvaluator
                 continue;
             }
 
+            var countsExpressions = !packageFolders.Any(folder => IsInDirectory(target.FullPath, folder));
             foreach (var child in target.Children)
             {
                 if (child is ProjectTaskInstance task)
                 {
-                    foreach (var output in task.Outputs.OfType<ProjectTaskOutputItemInstance>().Where(static output => IsProjectReference(output.ItemType)))
+                    foreach (var output in task.Outputs.OfType<ProjectTaskOutputItemInstance>())
                     {
-                        node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.TargetAddsReferences, name, output.Location));
+                        if (IsProjectReference(ProjectCollection.Unescape(output.ItemType)) || (countsExpressions && HasExpression(output.ItemType)))
+                        {
+                            node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.TargetAddsReferences, name, output.Location));
+                        }
                     }
                 }
                 else if (child is ProjectItemGroupTaskInstance itemGroup)
@@ -548,6 +568,12 @@ internal sealed class ProjectGraphEvaluator
 
         static bool IsProjectReference(string itemType) => itemType.Equals("ProjectReference", StringComparison.OrdinalIgnoreCase);
 
+        // A property, an item list, or item metadata: $(Name), @(Type), %(Name) or %(Type.Name).
+        static bool HasExpression(string value) =>
+            value.Contains("$(", StringComparison.Ordinal) ||
+            value.Contains("@(", StringComparison.Ordinal) ||
+            value.Contains("%(", StringComparison.Ordinal);
+
         static bool IsBuildContextMetadata(string name) =>
             name.Equals(SetTargetFrameworkMetadataName, StringComparison.OrdinalIgnoreCase) ||
             DotnetWatchProjectEvaluationProtocol.ReferenceGlobalPropertyMetadataNames.Contains(name, StringComparer.OrdinalIgnoreCase);
@@ -560,9 +586,9 @@ internal sealed class ProjectGraphEvaluator
     // Linux). An unknown directory contains nothing.
     private static bool IsInDirectory(string file, string? directory) =>
         !string.IsNullOrEmpty(file) &&
-        !string.IsNullOrEmpty(directory) &&
+        !string.IsNullOrWhiteSpace(directory) &&
         Path.GetFullPath(file).StartsWith(
-            Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar,
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) + Path.DirectorySeparatorChar,
             OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     private void ReadReferences(Project project, ProjectNodeBuilder node, bool hasRuntimeGlobalProperties)

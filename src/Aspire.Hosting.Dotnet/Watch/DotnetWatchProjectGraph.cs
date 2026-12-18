@@ -617,8 +617,8 @@ internal enum DotnetWatchBuildContextProblemKind
     ReferenceChangesGlobalProperties,
 
     /// <summary>
-    /// A target of a project adds references that evaluation cannot see, so the projects that the build builds, and
-    /// their outputs, are unknown.
+    /// A target of a project adds, or may add, references that evaluation cannot see, so the projects that the build
+    /// builds, and their outputs, are unknown.
     /// </summary>
     TargetAddsReferences,
 }
@@ -629,7 +629,7 @@ internal enum DotnetWatchBuildContextProblemKind
 /// <param name="Kind">The kind of problem.</param>
 /// <param name="Project">The project whose evaluation has the problem.</param>
 /// <param name="Name">The property, the reference metadata or property that changes global properties, or the target that
-/// adds references.</param>
+/// adds or may add references.</param>
 /// <param name="File">The file of the reference metadata, property, or target element, when known.</param>
 /// <param name="Line">The line in <paramref name="File"/>, when known.</param>
 /// <param name="Column">The column in <paramref name="File"/>, when known.</param>

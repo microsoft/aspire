@@ -19,8 +19,9 @@ internal sealed class PackedPackages
     public const string DotnetPackageId = "Aspire.Hosting.Dotnet";
 
     // The .NET watch payloads are packed only with this property (off by default, so official packages leave them out).
+    // build.cmd forwards only /p: properties to MSBuild, and build.sh takes both forms.
     private const string PackInstructions =
-        "Pack with -p:IncludeDotnetWatchPayloads=true, for example: ./build.sh -pack -p:IncludeDotnetWatchPayloads=true " +
+        "Pack with /p:IncludeDotnetWatchPayloads=true, for example: ./build.sh -pack /p:IncludeDotnetWatchPayloads=true " +
         "(.\\build.cmd on Windows). On CI, the package build passes it (.github/workflows/build-packages.yml).";
 
     private static readonly Lazy<PackedPackages> s_current = new(Locate);

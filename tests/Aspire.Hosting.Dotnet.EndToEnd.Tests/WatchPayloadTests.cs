@@ -194,8 +194,9 @@ public sealed class WatchPayloadTests(ITestOutputHelper output)
         var watcherPath = Path.Combine(toolsDirectory, sdkMajor.ToString(CultureInfo.InvariantCulture), DotnetWatchPayload.ToolAssemblyFileName);
         var watcherProblems = DotnetWatchPayload.FindToolProblems(watcherPath);
         var watcher = DotnetWatchPayload.CreateWatcherExecTarget(watcherPath);
-        // No arguments: the watcher's own command line parser reports the missing command.
-        var watcherStart = await workspace.RunDotnetAsync([.. watcher.GetExecArguments()], TimeSpan.FromMinutes(1), cancellationToken);
+        // The server command without its options: the watcher's own command line parser reports the missing ones, which a
+        // failure that the watcher handles before parsing would not.
+        var watcherStart = await workspace.RunDotnetAsync([.. watcher.GetExecArguments(), "server"], TimeSpan.FromMinutes(1), cancellationToken);
 
         var watchHostProblems = DotnetWatchPayload.FindWatchHostProblems(watchHostDirectory);
         var watchHost = DotnetWatchPayload.CreateWatchHostExecTarget(watchHostDirectory);
@@ -227,7 +228,7 @@ public sealed class WatchPayloadTests(ITestOutputHelper output)
             () =>
             {
                 // The restored watcher of this SDK major and the watch host pass Aspire's checks and start through the exec
-                // descriptors that Aspire launches them with, without a .NET host failure.
+                // descriptors that Aspire launches them with, far enough to report their usage errors.
                 Assert.True(watcherProblems.Count == 0, $"The .NET {sdkMajor} watcher is incomplete:{Environment.NewLine}{string.Join(Environment.NewLine, watcherProblems)}");
                 Assert.Equal(
                     Path.Combine(Path.GetDirectoryName(watcherPath)!, PinnedWatchers.IsPrerelease(PinnedWatchers.Versions[sdkMajor])
@@ -237,6 +238,11 @@ public sealed class WatchPayloadTests(ITestOutputHelper output)
                 Assert.False(
                     watcherStart.TimedOut || DotnetHostExitCodes.IsHostFailureOrCrash(watcherStart.ExitCode),
                     $"The .NET host did not start the .NET {sdkMajor} watcher:{Environment.NewLine}{watcherStart.Describe()}");
+                // The same message as from the watcher of the build-time layout (DotnetWatchPayloadLayoutTests); the
+                // watchers' messages are English, because the payload has no satellite resource assemblies.
+                Assert.True(
+                    watcherStart.Output.Contains("Option '--sdk' is required.", StringComparison.Ordinal),
+                    $"The .NET {sdkMajor} watcher did not report the missing '--sdk' option of its server command:{Environment.NewLine}{watcherStart.Describe()}");
 
                 Assert.True(watchHostProblems.Count == 0, $"The watch host is incomplete:{Environment.NewLine}{string.Join(Environment.NewLine, watchHostProblems)}");
                 Assert.True(

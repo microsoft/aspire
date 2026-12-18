@@ -1465,8 +1465,11 @@ record them. Across the work items:
   paths is reported, because MSBuild builds it once per path. SDKs older than 10 are unsupported for evaluation.
   No target runs: a target outside the .NET installation that adds `ProjectReference` items, or changes a
   reference's build context, is reported from its body (`TargetAddsReferences`, `ReferenceChangesGlobalProperties`),
-  because the build follows references that evaluation cannot see; file-based apps, whose targets the CLI queries
-  do not show, and projects that a target builds through the `MSBuild` task or `Exec` are not detected (W24).
+  because the build follows references that evaluation cannot see; a task output whose item name has an expression
+  counts as adding them, except in the targets of NuGet packages, which use such names to give each item an item type
+  of its own (XliffTasks); file-based apps, whose targets the CLI queries do not show, projects that a target builds
+  through the `MSBuild` task or `Exec`, and references that a package's target adds through such a name are not
+  detected (W24).
   Requests can carry several roots that share an SDK scope and environment, and each run caches its SDK queries.
   Refresh-only data (Compile items, package references, refresh classification) is left to W13, and
   profiling activities to W22.
@@ -1490,8 +1493,9 @@ record them. Across the work items:
   or hot reload prerequisite, one that assigns and restores its configuration (D25's limitation), an `AddMsTest`
   project that its launch builds without a configuration while the environment has one (SDK 11 passes it as a
   global property), reference metadata that changes global properties, targets that add references or change their
-  build context (reported without running them), and projects reached through symbolic links; and model tests
-  without an SDK.
+  build context (reported without running them; also through task outputs whose item names are escaped or have
+  expressions, except expressions in the targets of NuGet packages), and projects reached through symbolic links; and
+  model tests without an SDK.
 
 ### PR 3 - Watch model
 
@@ -1779,7 +1783,8 @@ and the shared-project rule (D16 and D48, next to `WithWatch(false)` and `WaitFo
 that a multi-project watch group builds through the watcher's temporary solution, so a project whose outputs depend
 on solution properties (for example `$(SolutionDir)`) builds elsewhere than in an unwatched run, which v1 does not
 detect (DQ-3); that references a target adds make a project file's resource run unwatched, while v1 detects no such
-target for file-based apps and no project that a target builds through the `MSBuild` task or `Exec` (W8); a
+target for file-based apps, no project that a target builds through the `MSBuild` task or `Exec`, and no reference
+that a NuGet package's target adds through an item name with an expression (W8); a
 trimmed `playground/DotnetProjectWatch` without historical records, screenshots, or the `SPIKE` header (its
 `package-lock.json` needs explicit approval), or an extension of `playground/DotnetProject`.
 
@@ -2114,7 +2119,7 @@ semantics are established; do not silently fall back after handoff.
 
 | Gate | Required verification | Work items |
 |---|---|---|
-| Build and launch fidelity | The watcher gets nothing that a project can override (D25): `WithBuildEnvironment` resources, and with them RIDs, run unwatched in v1, and preflight rejects graphs that don't end with D25's values (`Configuration=Debug`, `Platform=AnyCPU` for the temporary `.slnx`, and the file-based prerequisites). A configuration that a project changes only temporarily during evaluation, and other solution properties of the temporary `.slnx`, are not detected in v1 (D25, DQ-3); W24 documents both. Evaluation runs no target: targets that add references or change their build context are detected in project files only, and projects that a target builds through the `MSBuild` task or `Exec` are not detected (W8, D16); W24 documents both. Non-Debug configurations are not watched in v1 (D26). | W8, W11, W12 |
+| Build and launch fidelity | The watcher gets nothing that a project can override (D25): `WithBuildEnvironment` resources, and with them RIDs, run unwatched in v1, and preflight rejects graphs that don't end with D25's values (`Configuration=Debug`, `Platform=AnyCPU` for the temporary `.slnx`, and the file-based prerequisites). A configuration that a project changes only temporarily during evaluation, and other solution properties of the temporary `.slnx`, are not detected in v1 (D25, DQ-3); W24 documents both. Evaluation runs no target: targets that add references or change their build context are detected in project files only, and projects that a target builds through the `MSBuild` task or `Exec`, and references that a NuGet package's target adds through an item name with an expression, are not detected (W8, D16); W24 documents them. Non-Debug configurations are not watched in v1 (D26). | W8, W11, W12 |
 | Entry point, arguments, profiles | `--project`/`--file`, the `--` boundary, working directory, and the three-state launch profile across the real wire contract. | W5, W9, W12 |
 | Per-instance control and completion | Replicas and duplicate paths without per-replica attribution; `WaitForCompletion` targets, and `WithTesting` resources under `aspire test`, excluded; proxy completion never presented as application completion. | W10, W12 |
 | Environment fidelity and secrecy | Agent delivery as D24 describes; no secret values on command lines; differences from non-watch runs documented. | W5, W12, W23, W24 |

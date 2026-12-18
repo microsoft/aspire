@@ -345,17 +345,44 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
             </Target>
             """);
 
-        // A task output counts as well, also in a file that the project imports.
+        // A task output counts as well, also in a file that the project imports, and so do an escaped item name and item
+        // names with expressions, which MSBuild expands only when the task runs.
         var referenceTargets = fixture.Write(Path.Combine("Shared", "References.targets"), """
             <Project>
               <Target Name="CreateGeneratedReference" BeforeTargets="AssignProjectConfiguration">
                 <CreateItem Include="$(MSBuildThisFileDirectory)../Library/Library.csproj">
                   <Output TaskParameter="Include" ItemName="ProjectReference" />
+                  <Output TaskParameter="Include" ItemName="Project%52eference" />
+                  <Output TaskParameter="Include" ItemName="$(GeneratedItemType)" />
+                  <Output TaskParameter="Include" ItemName="%(Generated.ItemType)" />
+                  <Output TaskParameter="Include" ItemName="FileWrites" />
                 </CreateItem>
               </Target>
             </Project>
             """);
         var outputs = fixture.Project("Outputs", """<Import Project="../Shared/References.targets" />""");
+
+        // In the targets of NuGet packages, item names with expressions give each item an item type of its own (XliffTasks
+        // has ItemName="%(Xlf.XlfOutputItem)") and do not count, but ProjectReference outputs do.
+        var packageRoot = Path.Combine(fixture.Path, "packages") + Path.DirectorySeparatorChar;
+        var packageTargets = fixture.Write(Path.Combine("packages", "generated.tasks", "1.0.0", "build", "Generated.Tasks.targets"), """
+            <Project>
+              <Target Name="TranslateGeneratedFiles" BeforeTargets="PrepareForBuild">
+                <CreateItem Include="@(Generated)">
+                  <Output TaskParameter="Include" ItemName="%(Generated.ItemType)" />
+                </CreateItem>
+              </Target>
+              <Target Name="CreatePackageReference" BeforeTargets="AssignProjectConfiguration">
+                <CreateItem Include="$(MSBuildProjectDirectory)/../Library/Library.csproj">
+                  <Output TaskParameter="Include" ItemName="ProjectReference" />
+                </CreateItem>
+              </Target>
+            </Project>
+            """);
+        var packaged = fixture.Project("Packaged", $"""
+            <PropertyGroup><NuGetPackageRoot>{packageRoot}</NuGetPackageRoot></PropertyGroup>
+            <Import Project="{packageTargets}" />
+            """);
 
         // Updates that change the build context of existing references: their configuration, and, by removing
         // SetTargetFramework, their framework.
@@ -387,13 +414,21 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
         // IgnoreJavaScriptOutputAssembly), and the .NET installation is trusted.
         var ordinary = fixture.Project("Ordinary");
 
-        var graph = await fixture.EvaluateAsync(fixture.CreateRequest(Ordinary, [adds, outputs, changes, harmless, ordinary], workingDirectory: fixture.Path, sdkSelectionDirectory: fixture.Path));
+        var graph = await fixture.EvaluateAsync(fixture.CreateRequest(Ordinary, [adds, outputs, packaged, changes, harmless, ordinary], workingDirectory: fixture.Path, sdkSelectionDirectory: fixture.Path));
 
         Assert.Equal([new(DotnetWatchProjectIssueKind.TargetAddsReferences, "AddGeneratedReference", adds, 9, 5)], graph.Projects[adds].Issues);
 
         // The reference that the target adds is not in the graph, which is why the issue is reported.
         Assert.Empty(graph.Projects[adds].References);
-        Assert.Equal([new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreateGeneratedReference", referenceTargets, 4, 7)], graph.Projects[outputs].Issues);
+        Assert.Equal(
+            [
+                new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreateGeneratedReference", referenceTargets, 4, 7),
+                new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreateGeneratedReference", referenceTargets, 5, 7),
+                new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreateGeneratedReference", referenceTargets, 6, 7),
+                new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreateGeneratedReference", referenceTargets, 7, 7),
+            ],
+            graph.Projects[outputs].Issues);
+        Assert.Equal([new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreatePackageReference", packageTargets, 9, 7)], graph.Projects[packaged].Issues);
         Assert.Equal(
             [
                 new(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, "SetConfiguration", changes, 10, 7),

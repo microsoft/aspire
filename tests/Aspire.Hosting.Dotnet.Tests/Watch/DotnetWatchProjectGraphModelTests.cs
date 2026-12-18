@@ -17,6 +17,10 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
 {
     private static readonly string s_root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "model"));
 
+    // HRESULT_FROM_WIN32(ERROR_PRIVILEGE_NOT_HELD), the HResult of the IOException that .NET throws for that error
+    // (https://github.com/dotnet/runtime/blob/a268ae1458a33159602499e9490254383df152b8/src/libraries/Common/src/System/IO/Win32Marshal.cs#L66-L77).
+    private const int ErrorPrivilegeNotHeld = unchecked((int)0x80070522);
+
     [Theory]
     [InlineData("output", "output/nested", true)]
     [InlineData("output", "output-neighbor", false)]
@@ -258,9 +262,10 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
         {
             Directory.CreateSymbolicLink(alias, physical);
         }
-        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+        catch (Exception ex) when (OperatingSystem.IsWindows() && ex is UnauthorizedAccessException or IOException { HResult: ErrorPrivilegeNotHeld })
         {
-            // Creating symbolic links can need developer mode on Windows; the casing check below still applies.
+            // Creating symbolic links can need developer mode or elevation on Windows; without them, .NET reports
+            // ERROR_PRIVILEGE_NOT_HELD as an IOException. The casing check below still applies.
             alias = physical;
         }
 
