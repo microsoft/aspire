@@ -117,16 +117,48 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
     {
         await RunTestAsync(async page =>
         {
-            await page.SetViewportSizeAsync(1440, 360);
+            await page.SetViewportSizeAsync(1440, 420);
             await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
             await page.GotoAsync("/resources/api-key");
 
             await page.Locator("#resourcePanePickerButton").ClickAsync();
             var popup = page.Locator(".resource-picker-popover:popover-open");
             var parameter = popup.Locator("[data-resource-name='api-key'] .resource-row-link");
+            var shortcut = popup.Locator(".resource-row-all-copy");
             await Assertions.Expect(parameter).ToHaveAttributeAsync("aria-current", "page");
             await Assertions.Expect(popup.GetByRole(AriaRole.Searchbox)).ToBeFocusedAsync();
             await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(shortcut).ToBeInViewportAsync();
+
+            await page.SetViewportSizeAsync(1440, 320);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(popup).ToHaveCountAsync(0);
+            await page.Locator("#resourcePanePickerButton").ClickAsync();
+            await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Sidebar_ModifierSelectionKeepsClickedRowInView()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 440);
+            await page.GotoAsync("/resources/tag-a");
+            var list = page.Locator(".resources-layout > .resource-pane .resource-pane-list");
+            var first = list.Locator("[data-resource-name='tag-a'] .resource-row-link");
+            var last = list.Locator("[data-resource-name='worker-40'] .resource-row-link");
+            await Assertions.Expect(first).ToHaveAttributeAsync("aria-current", "page");
+            await last.ScrollIntoViewIfNeededAsync();
+            await Assertions.Expect(list.Locator(".resource-row-all-copy")).ToBeInViewportAsync();
+
+            await last.ClickAsync(new() { Modifiers = [KeyboardModifier.ControlOrMeta] });
+            await Assertions.Expect(first).ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(last).ToHaveAttributeAsync("aria-current", "true");
+            await Assertions.Expect(last).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(first).Not.ToBeInViewportAsync();
         });
     }
 

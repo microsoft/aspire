@@ -127,6 +127,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool _hasLocation;
     private string? _lastLocation;
     private string? _sidebarSelectionLocation;
+    private string? _preserveSidebarScrollLocation;
     private bool _isDisposed;
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
@@ -138,7 +139,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string[] _overflowTabIds = [];
     private DotNetObjectReference<ResourcesLayout>? _selfRef;
     private bool _isResizerRegistered;
-    private bool _isOrderingRegistered;
+    private bool _arePaneInteractionsRegistered;
     private string? _orderStatus;
 
     [Inject]
@@ -591,6 +592,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _lastLocation = location;
+        if (string.Equals(location, _preserveSidebarScrollLocation, StringComparison.Ordinal))
+        {
+            _sidebarSelectionLocation = location;
+        }
+        _preserveSidebarScrollLocation = null;
+
         // Only a row selection owns this reveal. Tab changes and unrelated navigation
         // cancel it rather than replaying a stale full-canvas transition.
         _animatePaneTransition = _isPaneFullCanvas && string.Equals(location, _animatedPaneNavigation, StringComparison.Ordinal);
@@ -676,9 +683,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _focusResourcePicker = false;
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
-        var registrationChanged = showResizer != _isResizerRegistered || !_isOrderingRegistered;
-        // Wait for the loaded rows, but don't pull the sidebar back to the selection on unrelated renders.
-        var sidebarSelectionLocation = showResizer && _isLoaded && _selectedResourceNames.Count > 0 ? _lastLocation : null;
+        var registrationChanged = showResizer != _isResizerRegistered || !_arePaneInteractionsRegistered;
+        // The initial snapshot may arrive before the selected resource. Wait for it before consuming the location.
+        var sidebarSelectionLocation = showResizer && _isLoaded && _selectedItems.Any(item => item.Resource is not null || item.TelemetryOnly is not null)
+            ? _lastLocation
+            : null;
         var scrollSidebar = sidebarSelectionLocation is not null &&
             !string.Equals(sidebarSelectionLocation, _sidebarSelectionLocation, StringComparison.Ordinal);
         _sidebarSelectionLocation = sidebarSelectionLocation;
@@ -728,11 +737,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 _isTabOverflowRegistered = true;
                 await _jsModule.InvokeVoidAsync("registerTabOverflow", _tabOverflowRegistrationId, _selfRef);
             }
-            if (!_isOrderingRegistered)
+            if (!_arePaneInteractionsRegistered)
             {
                 // Re-renders can overlap asynchronous setup. Sharing the registration prevents
                 // handlers from being replaced while they hold the initiating selection control.
-                var registration = _paneInteractionsRegistration ??= RegisterPaneInteractionsAsync(_jsModule);
+                var registration = _paneInteractionsRegistration ??= _jsModule.InvokeVoidAsync("registerPaneInteractions", _layoutElement, _selfRef).AsTask();
                 try
                 {
                     await registration;
@@ -748,7 +757,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     }
                     throw;
                 }
-                _isOrderingRegistered = true;
+                if (_isDisposed)
+                {
+                    return;
+                }
+                _arePaneInteractionsRegistered = true;
             }
             if (registrationChanged && showResizer)
             {
@@ -778,14 +791,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             // The circuit disconnected while rendering. There is nothing to register.
         }
-    }
-
-    private async Task RegisterPaneInteractionsAsync(IJSObjectReference jsModule)
-    {
-        await jsModule.InvokeVoidAsync("registerResourceOrdering", _layoutElement, _selfRef);
-        await jsModule.InvokeVoidAsync("registerResourceContextMenu", _layoutElement, _selfRef);
-        await jsModule.InvokeVoidAsync("registerPaneActivityVisibility", _layoutElement, _selfRef);
-        await jsModule.InvokeVoidAsync("registerResourceOverviewShortcut", _layoutElement);
     }
 
     /// <summary>
@@ -2833,7 +2838,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _selectionAnchor = resourceName;
         }
 
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, preserveSidebarScroll: e.ShiftKey || e.CtrlKey || e.MetaKey);
     }
 
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
@@ -2894,7 +2899,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _selectionAnchor = selection is [.., var last] ? last : null;
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, preserveSidebarScroll: false);
     }
 
     private async Task OnAllResourcesClickAsync()
@@ -2949,7 +2954,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames)
+    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames, bool preserveSidebarScroll)
     {
         if (resourceNames.Count == 0)
         {
@@ -2958,10 +2963,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var url = GetSelectionUrl(resourceNames);
-        _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1
-            ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri
+        var location = NavigationManager.ToAbsoluteUri(url).AbsoluteUri;
+        _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1 ? location : null;
+        _resourcePickerSelectionLocation = _isResourcePickerOpen ? location : null;
+        // Modifier selection is an edit in the current list, not a request to reveal its first selected row.
+        _preserveSidebarScrollLocation = preserveSidebarScroll && ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas
+            ? location
             : null;
-        _resourcePickerSelectionLocation = _isResourcePickerOpen ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri : null;
         NavigationManager.NavigateTo(url);
     }
 
@@ -3222,10 +3230,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             try
             {
                 await module.InvokeVoidAsync("unregisterPaneResizer", _layoutElement);
-                await module.InvokeVoidAsync("unregisterResourceOrdering", _layoutElement);
-                await module.InvokeVoidAsync("unregisterResourceContextMenu", _layoutElement);
-                await module.InvokeVoidAsync("unregisterPaneActivityVisibility", _layoutElement);
-                await module.InvokeVoidAsync("unregisterResourceOverviewShortcut", _layoutElement);
+                await module.InvokeVoidAsync("unregisterPaneInteractions", _layoutElement);
                 await module.InvokeVoidAsync("unregisterResourcePicker", _layoutElement);
                 await module.InvokeVoidAsync("cancelPaneSelectionReveal", _layoutElement);
                 await module.InvokeVoidAsync("unregisterTabOverflow", _tabOverflowRegistrationId);

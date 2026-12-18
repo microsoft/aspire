@@ -69,14 +69,8 @@ internal static class ResourceSetupHelpers
         var module = context.JSInterop.SetupModule(invocation => invocation.Arguments[0] is string path && path.Contains(nameof(ResourcesLayout), StringComparison.Ordinal));
         module.SetupVoid("registerPaneResizer", _ => true).SetVoidResult();
         module.SetupVoid("unregisterPaneResizer", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceOrdering", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceOrdering", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceContextMenu", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceContextMenu", _ => true).SetVoidResult();
-        module.SetupVoid("registerPaneActivityVisibility", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterPaneActivityVisibility", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceOverviewShortcut", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceOverviewShortcut", _ => true).SetVoidResult();
+        module.SetupVoid("registerPaneInteractions", _ => true).SetVoidResult();
+        module.SetupVoid("unregisterPaneInteractions", _ => true).SetVoidResult();
         module.SetupVoid("setResourcePickerOpen", _ => true).SetVoidResult();
         module.SetupVoid("scrollSidebarToSelection", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourcePicker", _ => true).SetVoidResult();

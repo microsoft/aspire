@@ -9,7 +9,28 @@
 const registrations = new WeakMap();
 const activityRegistrations = new WeakMap();
 
-export function registerPaneActivityVisibility(layoutElement, dotNetRef) {
+export function registerPaneInteractions(layout, dotNetRef) {
+    // Blazor can deliver a setup call after the layout has been removed.
+    if (!layout?.isConnected) {
+        return;
+    }
+
+    registerResourceOrdering(layout, dotNetRef);
+    registerResourceContextMenu(layout, dotNetRef);
+    registerPaneActivityVisibility(layout, dotNetRef);
+    registerResourceOverviewShortcut(layout);
+    layout.dataset.paneInteractionsReady = "true";
+}
+
+export function unregisterPaneInteractions(layout) {
+    unregisterResourceOrdering(layout);
+    unregisterResourceContextMenu(layout);
+    unregisterPaneActivityVisibility(layout);
+    unregisterResourceOverviewShortcut(layout);
+    layout?.removeAttribute("data-pane-interactions-ready");
+}
+
+function registerPaneActivityVisibility(layoutElement, dotNetRef) {
     unregisterPaneActivityVisibility(layoutElement);
     let frame = 0;
     let reported;
@@ -98,7 +119,7 @@ export function registerPaneActivityVisibility(layoutElement, dotNetRef) {
     resume();
 }
 
-export function unregisterPaneActivityVisibility(layoutElement) {
+function unregisterPaneActivityVisibility(layoutElement) {
     activityRegistrations.get(layoutElement)?.();
     activityRegistrations.delete(layoutElement);
 }
@@ -150,16 +171,22 @@ function scrollPaneToSelection(pane) {
         return;
     }
 
-    // Scroll only the list, not its ancestors, and account for the sticky shortcut if it covers the top.
+    // Reserve room for the delayed shortcut too, so revealing it cannot cover the selection.
+    const overview = list.querySelector(".resource-row-all");
     const top = list.getBoundingClientRect().top + list.clientTop;
     const bottom = top + list.clientHeight;
-    const visibleTop = top + (Number.parseFloat(getComputedStyle(list).scrollPaddingBlockStart) || 0);
+    const visibleTop = top + (selected === overview ? 0 : getOverviewShortcutHeight(list, overview));
     const row = selected.getBoundingClientRect();
     if (row.top < visibleTop) {
         list.scrollBy({ top: row.top - visibleTop, behavior: "instant" });
     } else if (row.bottom > bottom) {
         list.scrollBy({ top: row.bottom - bottom, behavior: "instant" });
     }
+}
+
+function getOverviewShortcutHeight(list, original) {
+    const height = original?.getBoundingClientRect().height ?? 0;
+    return list.clientHeight >= 2 * height ? height : 0;
 }
 
 export function unregisterResourcePicker(layoutElement) {
@@ -172,7 +199,7 @@ export function unregisterResourcePicker(layoutElement) {
 
 const overviewShortcutRegistrations = new WeakMap();
 
-export function registerResourceOverviewShortcut(layout) {
+function registerResourceOverviewShortcut(layout) {
     unregisterResourceOverviewShortcut(layout);
 
     let original;
@@ -201,7 +228,7 @@ export function registerResourceOverviewShortcut(layout) {
     });
 }
 
-export function unregisterResourceOverviewShortcut(layout) {
+function unregisterResourceOverviewShortcut(layout) {
     overviewShortcutRegistrations.get(layout)?.();
     overviewShortcutRegistrations.delete(layout);
 }
@@ -228,12 +255,12 @@ function observeResourceOverviewRow(original) {
         clearTimeout(revealTimer);
         revealTimer = undefined;
     };
-    const hide = () => {
+    const hide = (preventScroll = true) => {
         cancelReveal();
         changes.disconnect();
         original.inert = false;
         if (shortcut.contains(document.activeElement)) {
-            originalLink.focus({ preventScroll: true });
+            originalLink.focus({ preventScroll });
         }
         shortcut.hidden = true;
         shortcut.replaceChildren();
@@ -253,14 +280,19 @@ function observeResourceOverviewRow(original) {
     list.addEventListener('scroll', hideAtTop, { passive: true });
     shortcut.addEventListener('click', onShortcutClick);
 
-    const intersection = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting) {
+    const isAboveList = () => original.getBoundingClientRect().bottom <= list.getBoundingClientRect().top + list.clientTop;
+    const update = () => {
+        if (!getOverviewShortcutHeight(list, original)) {
+            // If resizing removes the focused shortcut, let focus bring the original back into view.
+            hide(false);
+        } else if (list.scrollTop <= 1) {
+            hide();
+        } else if (!isAboveList()) {
             cancelReveal();
         } else if (shortcut.hidden && revealTimer === undefined) {
             revealTimer = setTimeout(() => {
                 revealTimer = undefined;
-                // Recheck the position in case the list was closed or the latest scroll has not reached the observer.
-                if (!list.clientHeight || original.getBoundingClientRect().bottom > list.getBoundingClientRect().top + list.clientTop) {
+                if (!getOverviewShortcutHeight(list, original) || !isAboveList()) {
                     return;
                 }
 
@@ -273,11 +305,16 @@ function observeResourceOverviewRow(original) {
                 });
             }, 400);
         }
-    }, { root: list });
+    };
+    const intersection = new IntersectionObserver(update, { root: list });
     intersection.observe(original);
+    const resize = new ResizeObserver(update);
+    resize.observe(list);
+    resize.observe(original);
     return () => {
         intersection.disconnect();
         intersection.takeRecords();
+        resize.disconnect();
         list.removeEventListener('scroll', hideAtTop);
         shortcut.removeEventListener('click', onShortcutClick);
         hide();
@@ -777,7 +814,7 @@ export function unregisterPaneResizer(layoutElement) {
 
 const orderingRegistrations = new WeakMap();
 
-export function registerResourceOrdering(layoutElement, dotNetRef) {
+function registerResourceOrdering(layoutElement, dotNetRef) {
     unregisterResourceOrdering(layoutElement);
 
     let draggedItem = null;
@@ -903,7 +940,7 @@ export function registerResourceOrdering(layoutElement, dotNetRef) {
     });
 }
 
-export function unregisterResourceOrdering(layoutElement) {
+function unregisterResourceOrdering(layoutElement) {
     const unregister = orderingRegistrations.get(layoutElement);
     if (unregister) {
         orderingRegistrations.delete(layoutElement);
@@ -913,7 +950,7 @@ export function unregisterResourceOrdering(layoutElement) {
 
 const contextMenuRegistrations = new WeakMap();
 
-export function registerResourceContextMenu(layoutElement, dotNetRef) {
+function registerResourceContextMenu(layoutElement, dotNetRef) {
     unregisterResourceContextMenu(layoutElement);
 
     const state = { trigger: null, selectionTrigger: null, disposed: false };
@@ -1180,7 +1217,7 @@ export function restoreResourceContextMenuFocus(layoutElement) {
     }
 }
 
-export function unregisterResourceContextMenu(layoutElement) {
+function unregisterResourceContextMenu(layoutElement) {
     const state = contextMenuRegistrations.get(layoutElement);
     if (state) {
         contextMenuRegistrations.delete(layoutElement);
