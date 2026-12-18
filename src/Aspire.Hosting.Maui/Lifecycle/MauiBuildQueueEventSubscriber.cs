@@ -7,6 +7,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Maui.Annotations;
+using Aspire.Hosting.Maui.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -57,6 +58,16 @@ internal class MauiBuildQueueEventSubscriber(
     /// </summary>
     internal TimeProvider LaunchHandoffTimeProvider { get; set; } = TimeProvider.System;
 
+    /// <summary>
+    /// How often to check for the Android launch signal while the launch is still building and deploying.
+    /// </summary>
+    internal TimeSpan LaunchSignalPollInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// Maximum time to wait for adb to stop the Android app after the resource stops.
+    /// </summary>
+    internal TimeSpan AndroidAppStopTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <inheritdoc/>
     public Task SubscribeAsync(IDistributedApplicationEventing eventing, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
@@ -86,6 +97,13 @@ internal class MauiBuildQueueEventSubscriber(
         if (_nextStartSignals.TryGetValue(resource.Name, out var nextStartSignal))
         {
             nextStartSignal.TrySetResult();
+        }
+
+        // A stop of the previous Android launch may still be stopping its app on the device. Let it
+        // finish before this launch deploys and starts the same package.
+        if (resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var androidLaunch))
+        {
+            await androidLaunch.BeginLaunchAsync(cancellationToken).ConfigureAwait(false);
         }
 
         // Replace the default stop command with one that can cancel queued/building resources.
@@ -129,10 +147,21 @@ internal class MauiBuildQueueEventSubscriber(
 
             await RunBuildAsync(resource, logger, resourceCts.Token).ConfigureAwait(false);
 
+            if (resource.TryGetLastAnnotation<MauiAndroidDeviceSelectionAnnotation>(out var deviceSelection))
+            {
+                deviceSelection.SelectedDevice = await SelectAndroidDeviceAsync(resource, deviceSelection.AdbTarget, logger, resourceCts.Token).ConfigureAwait(false);
+            }
+
+            // A signal left by the previous launch must not release the lock for this one.
+            if (resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var launchSignal))
+            {
+                File.Delete(launchSignal.FilePath);
+            }
+
             // Build succeeded. Keep the semaphore held until DCP starts the launch process.
             // Non-Android platforms launch without rebuilding and can release when DCP reports Running.
-            // Android Run still performs fast-deploy/runtime upload work, so it must retain the lock
-            // until the short-lived Run process reaches a terminal state.
+            // Android's 'dotnet run' still builds and deploys, so it retains the lock until the launch
+            // signals that its MSBuild work is done or the launch process reaches a terminal state.
             var releaseBuildLockOnResourceRunning = !resource.TryGetLastAnnotation<MauiBuildInfoAnnotation>(out var buildInfo)
                 || buildInfo.ReleaseBuildLockOnResourceRunning;
             releaseInFinally = false;
@@ -244,6 +273,56 @@ internal class MauiBuildQueueEventSubscriber(
         logger.LogInformation("Build succeeded for resource '{ResourceName}'.", resource.Name);
     }
 
+    /// <summary>
+    /// Resolves the device an Android launch targets so <c>dotnet run</c> does not have to choose one.
+    /// An emulator chosen for the resource and a <c>-s</c> serial are used as is; <c>-d</c> is resolved
+    /// through adb to the only USB device attached. Returns <see langword="null"/> when no single device matches.
+    /// </summary>
+    internal async Task<string?> SelectAndroidDeviceAsync(IResource resource, string? adbTarget, ILogger logger, CancellationToken cancellationToken)
+    {
+        // An emulator added without a serial is chosen, and started if needed, before the build queue runs.
+        if (resource.TryGetLastAnnotation<SelectedEmulatorAnnotation>(out var selectedEmulator) &&
+            !string.IsNullOrWhiteSpace(selectedEmulator.SelectedId))
+        {
+            return selectedEmulator.SelectedId;
+        }
+
+        if (adbTarget is null)
+        {
+            return null;
+        }
+
+        if (MauiAndroidDeviceSelection.GetSerial(adbTarget) is { } serial)
+        {
+            return serial;
+        }
+
+        if (!MauiAndroidDeviceSelection.IsOnlyUsbDevice(adbTarget))
+        {
+            return null;
+        }
+
+        try
+        {
+            var device = await GetOnlyUsbAndroidDeviceSerialAsync(logger, cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Selected Android device '{Device}'.", device);
+            return device;
+        }
+        catch (DistributedApplicationException ex)
+        {
+            // 'dotnet run' can still pick the device itself when the Android SDK lists exactly one.
+            logger.LogWarning("{Message}", ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Gets the serial of the only USB device attached, as adb resolves <c>-d</c>.
+    /// </summary>
+    /// <exception cref="DistributedApplicationException">adb could not name a single USB device.</exception>
+    internal virtual Task<string> GetOnlyUsbAndroidDeviceSerialAsync(ILogger logger, CancellationToken cancellationToken) =>
+        AndroidEmulatorEnumerator.GetOnlyUsbDeviceSerialAsync(logger, cancellationToken);
+
     internal static IReadOnlyList<string> GetBuildArguments(IResource resource, MauiBuildInfoAnnotation buildInfo)
     {
         // Match DCP's launch configuration so the no-build Run target starts the exact outputs
@@ -326,8 +405,10 @@ internal class MauiBuildQueueEventSubscriber(
     /// is <see langword="true"/>: the pre-build step already compiled the project for the same
     /// configuration that DCP will pass to the launch command. Waiting for a terminal state on
     /// those platforms would hold the semaphore for the entire app lifetime. Android does not
-    /// release on Running because its Run target performs required deploy/runtime upload work
-    /// after Build.
+    /// release on Running because its launch still builds and deploys after DCP starts it. Its
+    /// launch process lives as long as the app, so the release instead follows the launch signal
+    /// written after <c>ComputeRunArguments</c>, or a terminal state when the launch fails or an
+    /// older Android SDK starts the app without waiting for it.
     /// </para>
     /// </remarks>
     internal virtual async Task ReleaseSemaphoreAfterLaunchAsync(
@@ -344,10 +425,25 @@ internal class MauiBuildQueueEventSubscriber(
         {
             using var timeoutCts = new CancellationTokenSource(LaunchHandoffTimeout, LaunchHandoffTimeProvider);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
-            await notificationService.WaitForResourceAsync(
+            using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+            var launchStateTask = notificationService.WaitForResourceAsync(
                 resource.Name,
                 e => ShouldReleaseBuildLockForLaunchState(e.Snapshot.State?.Text, stateAtCallTime, releaseOnRunning),
-                cts.Token).ConfigureAwait(false);
+                waitCts.Token);
+
+            if (!releaseOnRunning && resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var launchSignal))
+            {
+                var completedTask = await Task.WhenAny(
+                    launchStateTask,
+                    WaitForLaunchSignalAsync(launchSignal.FilePath, waitCts.Token)).ConfigureAwait(false);
+
+                await waitCts.CancelAsync().ConfigureAwait(false);
+                await completedTask.ConfigureAwait(false);
+            }
+            else
+            {
+                await launchStateTask.ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -617,7 +713,12 @@ internal class MauiBuildQueueEventSubscriber(
                 }
 
                 // Resource is past the queue (Running) — delegate to original stop.
-                return await originalStop.ExecuteCommand(context).ConfigureAwait(false);
+                if (!resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var androidLaunch))
+                {
+                    return await originalStop.ExecuteCommand(context).ConfigureAwait(false);
+                }
+
+                return await StopAndroidLaunchAsync(resource, androidLaunch, originalStop, context).ConfigureAwait(false);
             },
             displayDescription: null,
             parameter: null,
@@ -627,6 +728,122 @@ internal class MauiBuildQueueEventSubscriber(
             isHighlighted: true));
 
         resource.Annotations.Add(new MauiStopCommandReplacedAnnotation());
+    }
+
+    /// <summary>
+    /// Stops an Android launch and then the app it started. Stopping <c>dotnet run</c> ends
+    /// <c>Microsoft.Android.Run</c> without stopping the app, so the app is stopped through adb, using the
+    /// device and package recorded in the launch signal.
+    /// </summary>
+    private async Task<ExecuteCommandResult> StopAndroidLaunchAsync(
+        IResource resource,
+        MauiAndroidLaunchSignalAnnotation androidLaunch,
+        ResourceCommandAnnotation originalStop,
+        ExecuteCommandContext context)
+    {
+        // Only a launch that is still running owns the app; once it has ended, the same package may
+        // already belong to another launch on the device.
+        var wasRunning = notificationService.TryGetCurrentState(context.ResourceName, out var resourceEvent)
+            && string.Equals(resourceEvent.Snapshot.State?.Text, KnownResourceStates.Running, StringComparisons.ResourceState);
+
+        // Read the launch before stopping it: a start that follows the stop replaces the signal.
+        var launchId = androidLaunch.LaunchId;
+        var launchedApp = wasRunning ? MauiAndroidLaunchSignal.TryRead(androidLaunch.FilePath) : null;
+
+        var result = await originalStop.ExecuteCommand(context).ConfigureAwait(false);
+        if (!result.Success || launchedApp is null)
+        {
+            return result;
+        }
+
+        var logger = loggerService.GetLogger(resource);
+        string? stopAppError = null;
+        var appStopAttempted = await androidLaunch.RunCleanupForLaunchAsync(
+            launchId,
+            async cancellationToken => stopAppError = await StopAndroidAppAsync(launchedApp, logger, cancellationToken).ConfigureAwait(false),
+            context.CancellationToken).ConfigureAwait(false);
+
+        if (!appStopAttempted)
+        {
+            logger.LogDebug("Resource '{ResourceName}' was started again before its Android app '{PackageName}' was stopped; the new launch replaces the app.", resource.Name, launchedApp.PackageName);
+            return result;
+        }
+
+        return stopAppError is null
+            ? result
+            : CommandResults.Failure($"The launch was stopped, but the Android app '{launchedApp.PackageName}' is still running on the device: {stopAppError}");
+    }
+
+    /// <summary>
+    /// Stops the app an Android launch started. Returns <see langword="null"/> when adb stopped the app,
+    /// or a description of why it did not.
+    /// </summary>
+    private async Task<string?> StopAndroidAppAsync(MauiAndroidLaunchSignal launchedApp, ILogger logger, CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo(launchedApp.AdbPath)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+
+        foreach (var arg in launchedApp.GetForceStopArguments())
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        string failure;
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(AndroidAppStopTimeout);
+
+            using var process = Process.Start(psi)
+                ?? throw new InvalidOperationException($"Failed to start '{launchedApp.AdbPath}'.");
+
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                TryKillProcess(process, logger);
+                throw;
+            }
+
+            await stdoutTask.ConfigureAwait(false);
+            var error = (await stderrTask.ConfigureAwait(false)).Trim();
+
+            if (process.ExitCode == 0)
+            {
+                logger.LogInformation("Stopped Android app '{PackageName}'.", launchedApp.PackageName);
+                return null;
+            }
+
+            failure = $"adb exited with code {process.ExitCode}. {error}".TrimEnd();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            failure = $"adb did not finish within {AndroidAppStopTimeout.TotalSeconds:N0} seconds.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            failure = ex.Message;
+        }
+
+        logger.LogWarning("Failed to stop Android app '{PackageName}': {Failure}", launchedApp.PackageName, failure);
+        return failure;
+    }
+
+    private async Task WaitForLaunchSignalAsync(string filePath, CancellationToken cancellationToken)
+    {
+        while (!File.Exists(filePath))
+        {
+            await Task.Delay(LaunchSignalPollInterval, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
