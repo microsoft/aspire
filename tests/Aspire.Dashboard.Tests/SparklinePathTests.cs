@@ -6,6 +6,7 @@ using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Resources;
+using Aspire.TestUtilities;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -132,6 +133,8 @@ public class SparklinePathTests
     }
 
     [Theory]
+    // The real localizer picks resources by UI culture, so pin it to get the English abbreviations.
+    [UseCulture("en-US")]
     [InlineData(0, "0")]
     [InlineData(0.0042, "0.004")]
     [InlineData(999.5, "999.5")]
