@@ -837,6 +837,11 @@
         <target state="new">Inherited from</target>
         <note>Property name in resource details. Its value is the name of the resource this resource got its slice membership from. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
+      <trans-unit id="ResourceSlicesMembers">
+        <source>Members: {0}</source>
+        <target state="new">Members: {0}</target>
+        <note>Tooltip and accessible description on a slice name in Dashboard resource details. Members are resources, not people. {0} is a list of resource names (for example, api, worker) or the localized word for None.</note>
+      </trans-unit>
       <trans-unit id="ResourceSlicesNone">
         <source>None</source>
         <target state="new">None</target>
