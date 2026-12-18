@@ -49,10 +49,16 @@ internal sealed class StartCommand : BaseCommand
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (AppHostLauncher.HasMissingSliceValue(parseResult, AppHostLauncher.s_sliceOption))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, AppHostLauncher.GetInvalidSliceNameError(AppHostLauncher.s_sliceOption));
+        }
+
         var passedAppHostProjectFile = parseResult.GetValue(AppHostLauncher.s_appHostOption);
         var format = parseResult.GetValue(AppHostLauncher.s_formatOption);
         var explicitIsolated = AppHostLauncher.GetExplicitIsolated(parseResult);
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
+        var slices = AppHostLauncher.GetSlices(parseResult);
 
         var noBuild = parseResult.GetValue(s_noBuildOption);
         // The detached start path is always user-initiated. When invoked from the
@@ -112,6 +118,11 @@ internal sealed class StartCommand : BaseCommand
         if (!string.IsNullOrEmpty(launchProfile))
         {
             additionalArgs.Add($"{AppHostLauncher.s_launchProfileOption.Name}={launchProfile}");
+        }
+
+        foreach (var slice in slices)
+        {
+            additionalArgs.Add($"{AppHostLauncher.s_sliceOption.Name}={slice}");
         }
 
         if (appHostArgs.Count > 0)

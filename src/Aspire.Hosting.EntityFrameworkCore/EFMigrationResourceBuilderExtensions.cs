@@ -7,6 +7,7 @@ using Aspire.Hosting.ApplicationModel;
 using System.Globalization;
 using Aspire.Hosting.EntityFrameworkCore;
 using Aspire.Hosting.EntityFrameworkCore.Resources;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -67,6 +68,12 @@ public static class EFMigrationResourceBuilderExtensions
 
         try
         {
+            if (!await ShouldUpdateDatabaseOnStartAsync(serviceProvider, migrationResource, cancellationToken).ConfigureAwait(false))
+            {
+                logger.LogInformation("Skipping the EF Core database update on startup because '{ResourceName}' doesn't start automatically in this run.", migrationResource.Name);
+                return;
+            }
+
             var resourceCommandService = serviceProvider.GetRequiredService<ResourceCommandService>();
             var result = await resourceCommandService.ExecuteCommandAsync(
                 migrationResource,
@@ -89,6 +96,23 @@ public static class EFMigrationResourceBuilderExtensions
         {
             logger.LogError(ex, "EF Core database update on startup failed for resource '{ResourceName}'.", migrationResource.Name);
         }
+    }
+
+    internal static async Task<bool> ShouldUpdateDatabaseOnStartAsync(
+        IServiceProvider serviceProvider,
+        EFMigrationResource migrationResource,
+        CancellationToken cancellationToken)
+    {
+        // RunDatabaseUpdateOnStart removes the explicit-start annotation, so one present after slice
+        // selection means this run left the resource out, for example because it isn't in a selected
+        // slice. The "Update Database" command still works.
+        if (serviceProvider.GetService<SliceService>() is { } sliceService &&
+            serviceProvider.GetRequiredService<DistributedApplicationExecutionContext>().IsRunMode)
+        {
+            await sliceService.SelectionApplied.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return !migrationResource.HasAnnotationOfType<ExplicitStartupAnnotation>();
     }
 
     /// <summary>

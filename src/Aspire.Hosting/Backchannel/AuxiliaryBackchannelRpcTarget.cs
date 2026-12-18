@@ -58,9 +58,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <param name="request">The request (currently unused, for future expansion).</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The capabilities response containing supported versions.</returns>
-#pragma warning disable CA1822 // Mark members as static - RPC methods cannot be static
     public Task<GetCapabilitiesResponse> GetCapabilitiesAsync(GetCapabilitiesRequest? request = null, CancellationToken cancellationToken = default)
-#pragma warning restore CA1822
     {
         _ = cancellationToken;
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetCapabilitiesAsync), streaming: false, request?.TraceContext);

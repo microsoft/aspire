@@ -604,6 +604,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         try
         {
             var config = LoadConfiguration(directory);
+            var sdkVersion = GetPrepareSdkVersion(config);
             if (KnownFeatures.IsAppHostServerV2Enabled(config) && context.Debug)
             {
                 throw new NotSupportedException("AppHost Server v2 does not support server debugging.");
@@ -624,8 +625,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
 
             // Step 2: Build/prepare the AppHost server (dependency install happens after server starts)
-            // Load config - source of truth for SDK version and packages
-            var sdkVersion = GetPrepareSdkVersion(config);
             var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(directory.FullName, appHostFile, cancellationToken);
             using var serverProjectLifetime = appHostServerProject as IDisposable;
 
@@ -667,6 +666,19 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchSettingsEnvVars["DcpPublisher__RandomizePorts"] = "true";
             }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
+
+            // Selectors after "--" reach the builder too, so an older server would ignore them as well.
+            var selectorOption = context.Slices.Count > 0 ? "--slice" :
+                AppHostServerEnvironment.GetSliceOption(launchSettingsEnvVars, _environment) ??
+                AppHostServerEnvironment.GetDefaultArgumentSliceOption(context.UnmatchedTokens);
+            if (selectorOption is not null && !appHostServerProject.SupportsSlices)
+            {
+                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
+                    ErrorStrings.AppHostIncompatibleWithCli, selectorOption));
+                context.BuildCompletionSource?.TrySetResult(false);
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
+
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
             if (appHostServerProject is NativeAppHostServerProject)
             {
@@ -699,6 +711,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 // Apply this after launch-profile/configuration projection so the current run wins.
                 launchSettingsEnvVars[KnownConfigNames.TestOutputPath] = testOutputPath;
             }
+
+            AppHostServerEnvironment.ApplyExplicitSlice(launchSettingsEnvVars, context);
 
             var enableHotReload = !context.NoBuild && !context.IsTestRun && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
 
@@ -1327,17 +1341,19 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// <c>CreateBuilder()</c> instead of <c>CreateBuilder(args)</c> silently runs the application
     /// when the user asked to publish.
     ///
-    /// Newline is the separator because it is the one character an argument never contains in
-    /// practice, whereas spaces are common in paths.
+    /// Newlines delimit arguments, so an argument that contains a newline cannot be forwarded.
+    ///
+    /// The CLI always owns the variable. Without arguments it is set to empty, so a value inherited
+    /// from the parent environment or a launch profile never reaches the guest as AppHost arguments.
     /// </remarks>
     private static void ForwardAppHostArguments(IDictionary<string, string> environmentVariables, string[]? args)
     {
-        if (args is not { Length: > 0 })
+        if (args is not null && args.Any(arg => arg.Contains('\n')))
         {
-            return;
+            throw new InvalidOperationException(ErrorStrings.AppHostArgumentContainsLineBreak);
         }
 
-        environmentVariables["ASPIRE_APPHOST_ARGS"] = string.Join('\n', args);
+        environmentVariables["ASPIRE_APPHOST_ARGS"] = args is { Length: > 0 } ? string.Join('\n', args) : string.Empty;
     }
 
     private static void MergeLaunchProfileEnvironmentVariables(

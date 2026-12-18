@@ -9,6 +9,7 @@ using Aspire.Hosting.Cli;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Pipelines;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
@@ -732,6 +733,12 @@ public class DistributedApplication : IHost, IAsyncDisposable
                     pipelineActivity.SetError(ex);
                     throw;
                 }
+            }
+
+            if (execContext.IsRunMode)
+            {
+                // Final actions can still add resources and relationships, so select only after the complete pipeline.
+                _host.Services.GetRequiredService<SliceService>().Configure(appModel);
             }
 
             if (execContext.IsRunMode && configuration[KnownConfigNames.TestOutputPath] is not null)

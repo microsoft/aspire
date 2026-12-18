@@ -198,6 +198,14 @@
   <data name="LaunchProfileOptionDescription" xml:space="preserve">
     <value>The .NET launch profile to use when starting the AppHost</value>
   </data>
+  <data name="SliceOptionDescription" xml:space="preserve">
+    <value>Slices to start automatically. Separate names with spaces or commas.</value>
+    <comment>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</comment>
+  </data>
+  <data name="InvalidSliceName" xml:space="preserve">
+    <value>The {0} option requires one or more non-empty slice names without semicolons.</value>
+    <comment>{0} is the command-line option name (for example, '--slice') and must not be translated.</comment>
+  </data>
   <data name="LaunchProfileNotSupported" xml:space="preserve">
     <value>The --launch-profile option is not supported for {0} AppHosts.</value>
     <comment>{0} is the AppHost project type display name.</comment>

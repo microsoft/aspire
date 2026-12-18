@@ -90,6 +90,9 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
     public string UserSecretsId => _userSecretsId;
     public string BuildPath => Path.Combine(_projectModelPath, BuildFolder);
 
+    public bool SupportsSlices =>
+        AppHostSliceCapability.IsSupported(Path.Combine(BuildPath, AppHostSliceCapability.HostingFileName), _logger);
+
     internal string? LogFilePath => _logFilePath;
 
     /// <summary>
@@ -612,13 +615,7 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
             }
         }
 
-        if (environmentVariables is not null)
-        {
-            foreach (var (key, value) in environmentVariables)
-            {
-                startInfo.Environment[key] = value;
-            }
-        }
+        AppHostServerEnvironment.Apply(startInfo.Environment, environmentVariables);
 
         if (debug)
         {

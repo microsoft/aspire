@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.IO.Hashing;
 using System.Net.Sockets;
 using System.Text;
@@ -972,15 +973,27 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
-    public void CreateGuestEnvironmentVariables_DoesNotForwardAppHostArgumentsWhenThereAreNone()
+    public void CreateGuestEnvironmentVariables_RejectsArgumentsWithLineBreaks()
     {
-        var envVars = GuestAppHostProject.CreateGuestEnvironmentVariables(
+        var exception = Assert.Throws<InvalidOperationException>(() => GuestAppHostProject.CreateGuestEnvironmentVariables(
             contextEnvironmentVariables: new Dictionary<string, string>(),
             launchProfileEnvironmentVariables: null,
             inheritedEnvironmentVariables: new Dictionary<string, string?>(),
+            args: ["--output-path", "out\n--allow-dependency-changes\ntrue"]));
+
+        Assert.Equal(ErrorStrings.AppHostArgumentContainsLineBreak, exception.Message);
+    }
+
+    [Fact]
+    public void CreateGuestEnvironmentVariables_ClearsAppHostArgumentsWhenThereAreNone()
+    {
+        var envVars = GuestAppHostProject.CreateGuestEnvironmentVariables(
+            contextEnvironmentVariables: new Dictionary<string, string>(),
+            launchProfileEnvironmentVariables: new Dictionary<string, string> { ["ASPIRE_APPHOST_ARGS"] = "--operation\npublish" },
+            inheritedEnvironmentVariables: new Dictionary<string, string?> { ["ASPIRE_APPHOST_ARGS"] = "--operation\npublish" },
             args: []);
 
-        Assert.False(envVars.ContainsKey("ASPIRE_APPHOST_ARGS"));
+        Assert.Equal(string.Empty, envVars["ASPIRE_APPHOST_ARGS"]);
     }
 
     [Fact]
@@ -2054,8 +2067,84 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Contains("after 0 seconds", exception.Message);
     }
 
+    [Theory]
+    [InlineData("catalog")]
+    [InlineData("catalog basket")]
+    public async Task RunAsync_SliceRejectsServerWithoutArtifactMarkerBeforeStartingIt(string slice)
+    {
+        var directory = _workspace.WorkspaceRoot;
+        var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost", TestContext.Current.CancellationToken);
+        new AspireConfigFile { SdkVersion = "17.1.0" }.Save(directory.FullName);
+
+        var interactionService = new TestInteractionService();
+        var serverProject = new FakeSucceedingAppHostServerProject(directory.FullName);
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
+        };
+        var serverSession = new FakeAppHostServerSession();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            identityVersion: "17.1.0");
+        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            Slices = slice.Split(' '),
+            WorkingDirectory = directory,
+            BuildCompletionSource = buildCompletion
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.False(await buildCompletion.Task.DefaultTimeout());
+        Assert.False(serverSession.StartAsyncCalled);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, "--slice"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
     [Fact]
-    public async Task RunAsync_PassesWorkloadIdToAppHostServerEnvironment()
+    public async Task RunAsync_ArgumentSliceSelectorRejectsServerWithoutArtifactMarker()
+    {
+        var directory = _workspace.WorkspaceRoot;
+        var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost", TestContext.Current.CancellationToken);
+        new AspireConfigFile { SdkVersion = "17.1.0" }.Save(directory.FullName);
+
+        var interactionService = new TestInteractionService();
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var serverSession = new FakeAppHostServerSession();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            identityVersion: "17.1.0");
+
+        // aspire run -- --Aspire:Slice=catalog: an older server would ignore the selector and start everything.
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            UnmatchedTokens = ["--Aspire:Slice=catalog"],
+            WorkingDirectory = directory,
+            BuildCompletionSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.False(serverSession.StartAsyncCalled);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, "--slice"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("catalog")]
+    public async Task RunAsync_PassesWorkloadIdAndSliceToAppHostServerEnvironment(string? slice)
     {
         const string image = "example.com/aspire-tunnel:configured";
 
@@ -2063,11 +2152,25 @@ public class GuestAppHostProjectTests : IDisposable
         await File.WriteAllTextAsync(appHostPath, "// test apphost");
         var appHostFile = new FileInfo(appHostPath);
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
+        var propertiesDirectory = Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        await File.WriteAllTextAsync(Path.Combine(propertiesDirectory.FullName, "launchSettings.json"),
+            """
+            {
+              "profiles": {
+                "https": {
+                  "environmentVariables": {
+                    "Aspire__Slice": "basket",
+                    "ASPIRE_SLICE_SELECTION": "profile-selection"
+                  }
+                }
+              }
+            }
+            """, TestContext.Current.CancellationToken);
 
         var projectFactory = new TestAppHostServerProjectFactory
         {
             CreateAsyncCallback = (path, _) =>
-                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path) { SupportsSlices = true })
         };
 
         var serverSession = new FakeAppHostServerSession
@@ -2092,6 +2195,7 @@ public class GuestAppHostProjectTests : IDisposable
         var context = new AppHostProjectContext
         {
             AppHostFile = appHostFile,
+            Slices = slice is null ? [] : [slice],
             WorkingDirectory = _workspace.WorkspaceRoot,
             Isolated = true,
             EnvironmentVariables = new Dictionary<string, string>()
@@ -2104,6 +2208,8 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
+        Assert.Equal("basket", sessionFactory.CapturedEnvironmentVariables["Aspire__Slice"]);
+        Assert.Equal(slice ?? "profile-selection", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.SliceSelection]);
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
     }

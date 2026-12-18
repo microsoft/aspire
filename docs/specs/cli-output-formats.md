@@ -385,6 +385,7 @@ Progress and informational messages go to stderr, so redirection captures only M
 | `resourceTypeDisplayName` | Human-readable type label, such as `Redis` or `PostgreSQL Server`. Falls back to `resourceType` when no label is supplied. Not a stable discriminator for behavior. |
 | `uid` | Resource unique ID, when available. |
 | `state` | Current resource state. |
+| `waitingFor` | Resources this resource is currently waiting for, when applicable. |
 | `stateStyle` | UI style hint for the state. |
 | `creationTimestamp` | Resource creation time, when available. |
 | `startTimestamp` | Resource start time, when available. |

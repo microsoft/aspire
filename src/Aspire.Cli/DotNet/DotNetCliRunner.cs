@@ -92,6 +92,12 @@ internal sealed record DotNetCliOptions : ChildProcessOptions
     public DirectoryInfo? IsolatedRestorePackagesDirectory { get; init; }
 
     public string? LaunchProfile { get; init; }
+
+    /// <summary>
+    /// Environment variables that must override the SDK launch profile on run and watch paths.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? SdkRunEnvironmentOverrides { get; init; }
+
     public bool StartDebugSession { get; init; }
     public bool DisableExtensionLaunch { get; init; }
     public bool Debug { get; init; }
@@ -918,6 +924,15 @@ internal sealed class DotNetCliRunner(
             env is not null && env.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath)
                 ? ["--environment", $"{KnownConfigNames.TestOutputPath}={testOutputPath}"]
                 : [];
+        var environmentSwitches = new List<string>();
+        if (options.SdkRunEnvironmentOverrides is { } overrides)
+        {
+            foreach (var (name, value) in overrides)
+            {
+                environmentSwitches.Add("--environment");
+                environmentSwitches.Add($"{name}={value}");
+            }
+        }
         var suppressCliRunHookProperty = $"/p:{KnownConfigNames.SuppressCliRunHook}=true";
         // Add --non-interactive flag when using watch to prevent interactive prompts during automation
         var nonInteractiveSwitch = watch ? "--non-interactive" : string.Empty;
@@ -926,10 +941,10 @@ internal sealed class DotNetCliRunner(
 
         string[] cliOptions = isSingleFile switch
         {
-            false => [watchOrRunCommand, nonInteractiveSwitch, verboseSwitch, noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, "--project", projectFile.FullName],
+            false => [watchOrRunCommand, nonInteractiveSwitch, verboseSwitch, noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, .. environmentSwitches, "--project", projectFile.FullName],
             // BuildAsync applies the suppression property when it compiles file-based AppHosts, so
             // --no-build can reuse that output without recursively entering the CLI run hook.
-            true => ["run", noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, noBuild ? string.Empty : suppressCliRunHookProperty, "--file", projectFile.FullName]
+            true => ["run", noBuildSwitch, noRestoreSwitch, noProfileSwitch, .. launchProfileSwitch, .. testOutputSwitch, .. environmentSwitches, noBuild ? string.Empty : suppressCliRunHookProperty, "--file", projectFile.FullName]
         };
 
         // Empty extension-owned entries represent omitted optional switches, while empty or

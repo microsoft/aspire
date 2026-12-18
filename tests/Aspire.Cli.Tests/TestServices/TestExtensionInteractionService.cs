@@ -22,6 +22,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
     public Action? LaunchAppHostCallback { get; set; }
+    public List<EnvVar>? LaunchAppHostEnvironment { get; private set; }
     public Func<Task>? LaunchAppHostAsyncCallback { get; set; }
     public Action? NotifyAppHostStartupCompletedCallback { get; set; }
     public Action<DashboardUrlsState>? DisplayDashboardUrlsCallback { get; set; }
@@ -300,6 +301,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public async Task LaunchAppHostAsync(string projectFile, List<string> arguments, List<EnvVar> environment, bool debug)
     {
+        LaunchAppHostEnvironment = environment;
         LaunchAppHostCallback?.Invoke();
         if (LaunchAppHostAsyncCallback is not null)
         {

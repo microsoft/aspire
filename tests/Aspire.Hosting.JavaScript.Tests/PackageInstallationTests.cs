@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
+
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
@@ -648,6 +650,82 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
         await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Running);
         await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Exited);
         await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Starting);
+        Assert.False(await installerStarts.WaitAsync(TimeSpan.FromMilliseconds(500)));
+    }
+
+    [Fact]
+    public async Task StartingAppOutsideSelectedSliceStartsItsInstaller()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        builder.Configuration["Aspire:Slice"] = "backend";
+        builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: true)
+            .WithSlices(frontendSlice);
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var installerStarts = TrackInstallerStarts(builder, installerResource);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        Assert.True(nodeApp.Resource.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _));
+        Assert.True(installerResource.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _));
+
+        await InitializeResourceAsync(app, installerResource);
+        await InitializeResourceAsync(app, nodeApp.Resource);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+        await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Starting);
+
+        Assert.True(await installerStarts.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AppExcludedFromSlicesKeepsItsInstallerStartup(bool install)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        builder.Configuration["Aspire:Slice"] = "backend";
+        builder.AddSlice("backend");
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: install)
+            .ExcludeFromSlices();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+
+        Assert.False(nodeApp.Resource.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _));
+        // The installer follows its exempt app, so selection doesn't defer it. install: false still leaves it manual.
+        Assert.Equal(!install, installerResource.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _));
+    }
+
+    [Fact]
+    public async Task StartingAppOutsideSelectedSliceDoesNotStartDisabledInstaller()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        builder.Configuration["Aspire:Slice"] = "backend";
+        builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: false)
+            .WithSlices(frontendSlice);
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+        var installerStarts = TrackInstallerStarts(builder, installerResource);
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+        await InitializeResourceAsync(app, installerResource);
+        await InitializeResourceAsync(app, nodeApp.Resource);
+        await PublishStateAsync(app, installerResource, KnownResourceStates.NotStarted);
+        await PublishStateAsync(app, nodeApp.Resource, KnownResourceStates.Starting);
+
         Assert.False(await installerStarts.WaitAsync(TimeSpan.FromMilliseconds(500)));
     }
 

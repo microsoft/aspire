@@ -3747,6 +3747,60 @@ suite('Dotnet Debugger Extension Tests', () => {
         }
     });
 
+    test('AppHost CLI slices override the launch profile and debugger environment', async () => {
+        const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-slice-${process.pid}-${Date.now()}`);
+        const propertiesDir = nodePath.join(tempRoot, 'Properties');
+        nodeFs.mkdirSync(propertiesDir, { recursive: true });
+
+        try {
+            const projectPath = nodePath.join(tempRoot, 'AppHost.csproj');
+            nodeFs.writeFileSync(projectPath, '<Project></Project>');
+            nodeFs.writeFileSync(nodePath.join(propertiesDir, 'launchSettings.json'), JSON.stringify({
+                profiles: {
+                    app: {
+                        commandName: 'Project',
+                        commandLineArgs: '--Aspire:Slice=basket',
+                        environmentVariables: {
+                            ASPIRE_SLICE_SELECTION: 'profile-slice',
+                            Aspire__Slice: 'profile-default',
+                            TEST_SLICE_ENVIRONMENT: 'profile'
+                        }
+                    }
+                }
+            }));
+
+            const { extension } = createDebuggerExtension(nodePath.join(tempRoot, 'AppHost.dll'), null, true, true);
+            const launchConfig: ProjectLaunchConfiguration = { type: 'project', project_path: projectPath };
+            const debugSessionConfig: AspireExtendedDebugConfiguration = {
+                type: 'aspire',
+                request: 'launch',
+                name: 'Aspire',
+                program: projectPath,
+                debuggers: { apphost: { env: { ASPIRE_SLICE_SELECTION: 'debugger-slice' } } }
+            };
+            const debugSession = sinon.createStubInstance(AspireDebugSession);
+            debugSession.configuration = debugSessionConfig;
+
+            const debugConfig = await createDebugSessionConfiguration(
+                debugSessionConfig,
+                launchConfig,
+                undefined,
+                [
+                    { name: 'ASPIRE_SLICE_SELECTION', value: 'catalog basket' },
+                    { name: 'TEST_SLICE_ENVIRONMENT', value: 'cli' }
+                ],
+                { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
+                extension);
+
+            assert.strictEqual(debugConfig.env.ASPIRE_SLICE_SELECTION, 'catalog basket');
+            assert.strictEqual(debugConfig.env.Aspire__Slice, 'profile-default');
+            assert.strictEqual(debugConfig.args, '--Aspire:Slice=basket');
+            assert.strictEqual(debugConfig.env.TEST_SLICE_ENVIRONMENT, 'profile');
+        } finally {
+            removeDirectorySafely(tempRoot);
+        }
+    });
+
     test('AppHost preserves CLI environment when no default launch profile exists', async () => {
         const fs = require('fs');
         const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-no-default-profile-${process.pid}-${Date.now()}`);
@@ -4016,6 +4070,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         assert.strictEqual(projectDebuggerExtension.resourceType, 'project');
         assert.strictEqual(externalBuildProjectDebuggerExtension.resourceType, 'project-with-external-build.v1');
         assert.ok(getSupportedCapabilities().includes('project-with-external-build.v1'));
+        assert.ok(getSupportedCapabilities().includes('apphost-slice-environment.v2'));
         assert.strictEqual(projectDebuggerExtension.debugAdapter, 'coreclr');
         assert.deepStrictEqual(projectDebuggerExtension.getSupportedFileTypes(), ['.cs', '.csproj', '.fsproj', '.vbproj']);
         assert.deepStrictEqual(externalBuildProjectDebuggerExtension.getSupportedFileTypes(), projectDebuggerExtension.getSupportedFileTypes());
@@ -4034,7 +4089,8 @@ suite('Dotnet Debugger Extension Tests', () => {
             extensionId === 'Ionide.Ionide-fsharp' ? { id: extensionId } as vscode.Extension<unknown> : undefined);
 
         const projectCapabilities = getSupportedCapabilities().filter(capability =>
-            capability === 'project' || capability === 'project-with-external-build.v1' || capability === csharpExtensionId);
+            capability === 'project' || capability === 'project-with-external-build.v1' ||
+            capability === 'apphost-slice-environment.v2' || capability === csharpExtensionId);
         const projectDebuggers = getResourceDebuggerExtensions().filter(extension =>
             extension.resourceType === 'project' || extension.resourceType === 'project-with-external-build.v1');
 

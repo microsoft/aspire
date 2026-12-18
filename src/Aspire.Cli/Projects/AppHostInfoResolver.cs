@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Aspire.Cli.Caching;
 using Aspire.Cli.DotNet;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Projects;
 
@@ -17,6 +18,10 @@ internal interface IAppHostInfoResolver
 
 internal sealed partial class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoDiskCache diskCache) : IAppHostInfoResolver
 {
+    internal static bool SupportsSlices(string targetPath, ILogger logger) =>
+        File.Exists(targetPath) && Path.GetDirectoryName(targetPath) is { Length: > 0 } directory &&
+        AppHostSliceCapability.IsSupported(Path.Combine(directory, AppHostSliceCapability.HostingFileName), logger);
+
     private readonly ConcurrentDictionary<(string Path, DateTime LastWriteUtc), Task<AppHostProjectInfo>> _cache = new();
 
     public async Task<AppHostProjectInfo> GetAppHostInfoAsync(FileInfo projectFile, CancellationToken cancellationToken)

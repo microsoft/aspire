@@ -14,13 +14,15 @@ internal static class DcpEnvironmentVariables
         "DOTNET_LAUNCH_PROFILE",
         KnownAspNetCoreConfigNames.Environment,
         KnownAspNetCoreConfigNames.DotNetEnvironment,
-        KnownConfigNames.AspireLogLevel
+        KnownConfigNames.AspireLogLevel,
+        // The selection applies to this AppHost only; a nested AppHost started as a resource must not inherit it.
+        KnownConfigNames.SliceSelection
     ];
 
     /// <summary>Determines whether DCP must not inherit the named AppHost environment variable.</summary>
     public static bool IsExcluded(string name, bool excludeMsBuildPaths)
     {
-        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName))
+        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName) || KnownConfigNames.IsSliceEnvironmentVariable(name))
         {
             return true;
         }

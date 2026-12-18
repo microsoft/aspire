@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -83,6 +84,21 @@ internal sealed class AppHostLauncher(
         Description = SharedCommandStrings.LaunchProfileOptionDescription
     };
 
+    // Accepts several names per token so all of these select the same union:
+    //   --slice catalog basket   --slice catalog --slice basket   --slice "catalog basket"
+    // Because run and start forward unmatched tokens to the AppHost, use '--' before AppHost
+    // arguments that follow --slice, for example: aspire run --slice catalog -- --my-arg
+    internal static readonly Option<string[]> s_sliceOption = new("--slice")
+    {
+        Description = SharedCommandStrings.SliceOptionDescription,
+        // A required value can consume the next option, e.g. --slice --launch-profile.
+        // Validate that each occurrence has a value without consuming other options.
+        Arity = ArgumentArity.ZeroOrMore,
+        AllowMultipleArgumentsPerToken = true
+    };
+
+    private static readonly char[] s_sliceSeparators = [',', ' ', '\t', '\r', '\n'];
+
     /// <summary>
     /// Adds the detached launch options to a command so they appear in --help.
     /// Called by both RunCommand and StartCommand to keep options in sync.
@@ -93,7 +109,75 @@ internal sealed class AppHostLauncher(
         command.Options.Add(s_formatOption);
         command.Options.Add(s_isolatedOption);
         command.Options.Add(s_launchProfileOption);
+        AddSliceOptions(command, s_sliceOption);
     }
+
+    internal static void AddSliceOptions(Command command, Option<string[]> sliceOption)
+    {
+        command.Options.Add(sliceOption);
+        command.Validators.Add(result =>
+        {
+            if (result.GetResult(sliceOption) is { Implicit: false } optionResult &&
+                (optionResult.Tokens.Count == 0 ||
+                    optionResult.Tokens.Any(token => token.Value.Contains(';') || SplitSliceNames(token.Value).Length == 0)))
+            {
+                result.AddError(GetInvalidSliceNameError(sliceOption));
+            }
+        });
+    }
+
+    internal static string GetInvalidSliceNameError(Option<string[]> sliceOption) =>
+        string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, sliceOption.Name);
+
+    internal static bool HasMissingSliceValue(ParseResult parseResult, Option<string[]> sliceOption)
+    {
+        if (parseResult.GetResult(sliceOption) is not { Implicit: false, IdentifierTokenCount: > 1 } sliceResult)
+        {
+            return false;
+        }
+
+        // System.CommandLine aggregates the values across occurrences. In
+        // "--slice catalog orders --slice", two values still leave the second option empty.
+        var values = new HashSet<Token>(sliceResult.Tokens, ReferenceEqualityComparer.Instance);
+        var tokens = parseResult.Tokens;
+        for (var i = 0; i < tokens.Count && tokens[i].Type != TokenType.DoubleDash; i++)
+        {
+            if (tokens[i] is { Type: TokenType.Option } token && token.Value == sliceOption.Name &&
+                (i + 1 == tokens.Count || !values.Contains(tokens[i + 1])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the selected slice names in the order given, split on whitespace and commas, without
+    /// case-insensitive duplicates. Returns an empty list when <c>--slice</c> is not specified.
+    /// </summary>
+    internal static IReadOnlyList<string> GetSlices(ParseResult parseResult)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var value in parseResult.GetValue(s_sliceOption) ?? [])
+        {
+            foreach (var name in SplitSliceNames(value))
+            {
+                if (seen.Add(name))
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return names;
+    }
+
+    // Validation and selection must split the same way. Otherwise a value such as "\u00A0" passes
+    // validation as one name and then trims to nothing, which reads as no --slice at all.
+    private static string[] SplitSliceNames(string value) =>
+        value.Split(s_sliceSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
     /// Gets the explicitly supplied isolated option value, or <see langword="null"/> when omitted.

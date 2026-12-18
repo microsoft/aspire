@@ -45,6 +45,103 @@ namespace Aspire.Cli.Tests.Commands;
 public class RunCommandTests(ITestOutputHelper outputHelper)
 {
     [Theory]
+    [InlineData("run")]
+    [InlineData("start")]
+    public void SliceOptionIsParsedWithoutConsumingAppHostArguments(string commandName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse([commandName, "--slice:catalog", "basket", "--slice=orders", "--", "--slice", "guest-value"]);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(["catalog", "basket", "orders"], AppHostLauncher.GetSlices(result));
+        Assert.Equal(["--slice", "guest-value"], result.UnmatchedTokens);
+    }
+
+    [Theory]
+    [InlineData("run", "--slice|catalog|orders|--slice|--launch-profile|http")]
+    [InlineData("start", "--slice|catalog|orders|--slice|--launch-profile|http")]
+    [InlineData("run", "--slice|--slice|catalog|orders")]
+    [InlineData("start", "--slice|--slice|catalog|orders")]
+    [InlineData("run", "--slice|catalog|orders|--slice|--|--slice|guest")]
+    [InlineData("start", "--slice|catalog|orders|--slice|--|--slice|guest")]
+    [InlineData("run", "--slice|catalog|orders|--slice=")]
+    [InlineData("start", "--slice:|--slice|catalog|orders")]
+    public async Task IncompleteSliceOptionDoesNotLaunchAppHost(string commandName, string sliceArguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interactionService = new TestInteractionService();
+        var processFactory = new TestChildProcessFactory { DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost };
+        var launched = false;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                    Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
+            };
+            options.AppHostProjectFactory = _ => new TestAppHostProjectFactory
+            {
+                RunAsyncCallback = (context, _) =>
+                {
+                    launched = true;
+                    context.BuildCompletionSource?.TrySetResult(false);
+                    return Task.FromResult(42);
+                }
+            };
+        });
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse([commandName, "--apphost", appHostFile.FullName, .. sliceArguments.Split('|')])
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.False(launched);
+        Assert.Equal(0, processFactory.AttemptCount);
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, "--slice"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("run", " ")]
+    [InlineData("run", ",")]
+    [InlineData("run", "catalog;basket")]
+    [InlineData("start", " ")]
+    [InlineData("start", ", ")]
+    [InlineData("start", "catalog;basket")]
+    [InlineData("run", "\u00A0")]
+    [InlineData("start", "\v")]
+    public void SliceOptionRejectsInvalidNames(string commandName, string name)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse([commandName, $"--slice={name}"]);
+
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, "--slice"),
+            Assert.Single(result.Errors).Message);
+    }
+
+    [Theory]
+    [InlineData("run")]
+    [InlineData("start")]
+    public void SliceOptionRequiresAValue(string commandName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse([commandName, "--slice"]);
+
+        Assert.Single(result.Errors);
+        Assert.Single(provider.GetRequiredService<RootCommand>().Parse([commandName, "--slice="]).Errors);
+    }
+
+    [Theory]
     [InlineData(false, "dotnet-apphost")]
     [InlineData(true, "apphost-server-v2")]
     public async Task RunCommand_WithBundleAcquisitionFailure_ReportsRecoveryAdvice(bool guest, string bundleCommandName)
@@ -334,8 +431,15 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.True(buildCalled);
     }
 
-    [Fact]
-    public async Task RunCommand_PassesSelectedLaunchProfileToProjectContext()
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("--slice|catalog", "catalog")]
+    [InlineData("--slice|catalog|basket", "catalog|basket")]
+    [InlineData("--slice|catalog|--slice|basket", "catalog|basket")]
+    [InlineData("--slice|catalog basket", "catalog|basket")]
+    [InlineData("--slice|catalog,CATALOG,basket", "catalog|basket")]
+    [InlineData("--slice=catalog,basket", "catalog|basket")]
+    public async Task RunCommand_PassesSelectedLaunchProfileAndSlicesToProjectContext(string sliceArgs, string expectedSlices)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = CreateAppHostFile(workspace);
@@ -345,11 +449,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
         };
         string? launchProfile = null;
+        IReadOnlyList<string>? slices = null;
         var projectFactory = new TestAppHostProjectFactory
         {
             RunAsyncCallback = (context, _) =>
             {
                 launchProfile = context.LaunchProfile;
+                slices = context.Slices;
                 context.BuildCompletionSource?.TrySetResult(false);
                 return Task.FromResult(42);
             }
@@ -362,12 +468,15 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse(["run", "--apphost", appHostFile.FullName, "--launch-profile", "E2E"]);
+        string[] args = ["run", "--apphost", appHostFile.FullName, "--launch-profile", "E2E"];
+        args = [.. args, .. sliceArgs.Split('|', StringSplitOptions.RemoveEmptyEntries)];
+        var result = command.Parse(args);
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(42, exitCode);
         Assert.Equal("E2E", launchProfile);
+        Assert.Equal(expectedSlices.Split('|', StringSplitOptions.RemoveEmptyEntries), slices);
     }
 
     [Fact]
@@ -1898,9 +2007,10 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("--launch-profile")]
-    [InlineData("-lp")]
-    public async Task RunCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string launchProfileOption)
+    [InlineData("--launch-profile", false)]
+    [InlineData("-lp", false)]
+    [InlineData("--launch-profile", true)]
+    public async Task RunCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string launchProfileOption, bool multipleSlices)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = CreateAppHostFile(workspace);
@@ -1940,6 +2050,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             "--apphost", appHostFile.FullName,
             "--no-build",
             $"{launchProfileOption}=--no-build",
+            multipleSlices ? "--slice=--option-shaped,basket" : "--slice=--option-shaped",
             "--",
             .. expectedAppHostArguments
         ]);
@@ -1947,7 +2058,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(result.Errors);
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await result.InvokeAsync().DefaultTimeout());
 
-        AssertDetachedChildArguments(command, processFactory.LastArguments, "--no-build", expectedAppHostArguments);
+        AssertDetachedChildArguments(command, processFactory.LastArguments, "--no-build", expectedAppHostArguments, multipleSlices);
     }
 
     [Fact]
@@ -5626,6 +5737,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             "--detach=false",
             "--no-build",
             "--launch-profile", "E2E",
+            "--slice", "catalog",
             "--isolated=false",
             "--format=table",
             "--wait-for-debugger",
@@ -5652,6 +5764,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 "--capture-profile",
                 "--no-build",
                 "--launch-profile", "E2E",
+                "--slice", "catalog",
                 "--isolated", "false",
                 "--wait-for-debugger",
                 "--capture-profile-output", new FileInfo(relativeCapturePath).FullName,
@@ -6013,7 +6126,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         return socketPath;
     }
 
-    private static void AssertDetachedChildArguments(RootCommand command, string[]? childArguments, string expectedLaunchProfile, string[] expectedAppHostArguments)
+    private static void AssertDetachedChildArguments(RootCommand command, string[]? childArguments, string expectedLaunchProfile, string[] expectedAppHostArguments, bool multipleSlices)
     {
         var forwardedArguments = ExtractForwardedRunArguments(Assert.IsType<string[]>(childArguments));
         var separatorIndex = Array.IndexOf(forwardedArguments, "--");
@@ -6023,12 +6136,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.True(separatorIndex > 0, "Expected a single child/AppHost separator.");
         Assert.True(noBuildIndex > 0, "Expected detached child arguments to include --no-build.");
         Assert.Equal(1, forwardedArguments.Count(argument => argument == "--no-build"));
-        Assert.Equal(["--no-build", $"--launch-profile={expectedLaunchProfile}", "--", .. expectedAppHostArguments], forwardedArguments[noBuildIndex..]);
+        string[] expectedSlices = multipleSlices ? ["--option-shaped", "basket"] : ["--option-shaped"];
+        Assert.Equal(["--no-build", $"--launch-profile={expectedLaunchProfile}", .. expectedSlices.Select(slice => $"--slice={slice}"), "--", .. expectedAppHostArguments], forwardedArguments[noBuildIndex..]);
         Assert.DoesNotContain("--detach", forwardedArguments.Take(separatorIndex));
         var childParseResult = command.Parse(forwardedArguments);
 
         Assert.Empty(childParseResult.Errors);
         Assert.Equal(expectedLaunchProfile, childParseResult.GetValue(AppHostLauncher.s_launchProfileOption));
+        Assert.Equal(expectedSlices, AppHostLauncher.GetSlices(childParseResult));
         Assert.Equal(expectedAppHostArguments, childParseResult.UnmatchedTokens);
     }
 
