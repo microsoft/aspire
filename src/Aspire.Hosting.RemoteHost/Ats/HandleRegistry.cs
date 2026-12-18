@@ -212,6 +212,9 @@ internal sealed class HandleRegistry : IAsyncDisposable
             (exceptions ??= []).AddRange(lateFailures);
         }
 
+        // An application whose shutdown outlasted its host's shutdown timeout still stops while these objects are
+        // disposed, and they can include objects that it owns and that a guest holds handles to, such as its service
+        // provider.
         foreach (var obj in objects)
         {
             if (_hostsDisposedByShutdown.Contains(obj))

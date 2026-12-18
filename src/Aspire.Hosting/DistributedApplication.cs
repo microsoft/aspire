@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Ats;
 using Aspire.Hosting.Cli;
@@ -10,6 +11,7 @@ using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Resources;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,7 +77,8 @@ public class DistributedApplication : IHost, IAsyncDisposable
     // Guards _run and _disposal together, so that a run's registration and the disposal's claim are ordered: the disposal
     // shuts down a run that registered before it, and a run that comes after the claim is rejected. See DisposeAsync.
     private readonly Lock _lifecycleLock = new();
-    // The RunAsync in progress, which completes when it returns, or null.
+    // The run in progress, or null. Its task completes once RunAsync has returned and the cancellation token of the
+    // startup hooks has been canceled and disposed, which can be after RunAsync returned. See RunAsync.
     private Task? _run;
     // The disposal that the first DisposeAsync starts, which the other calls share.
     private Task? _disposal;
@@ -476,12 +479,14 @@ public class DistributedApplication : IHost, IAsyncDisposable
     /// application runs, the application is shut down first: <see cref="RunAsync"/> is asked to stop the application, as
     /// when shutdown is triggered, and the host is disposed once the application has stopped, that is, once
     /// <see cref="RunAsync"/> has returned, the callbacks that the request to stop runs have returned, and the hosted
-    /// services have stopped. The host's services therefore aren't disposed while the application still uses them. This
-    /// method waits for the application to stop for at most <see cref="HostOptions.ShutdownTimeout"/> from the request
-    /// to stop. Code that ignores the shutdown's cancellation, such as a <see cref="BeforeStartEvent"/> handler that
-    /// doesn't observe its token, or a callback that blocks when the token that it's registered on is canceled, doesn't
-    /// hold the disposal: once that time has passed, a warning is logged and this method returns, and the host is
-    /// disposed once the application has stopped.
+    /// services have stopped. A run counts as in progress until the callbacks registered on the cancellation token that
+    /// its startup hooks received have returned, also when that is after <see cref="RunAsync"/> returned, for example
+    /// when such a callback blocks after a startup hook failed. The host's services therefore aren't disposed while the
+    /// application still uses them. This method waits for the application to stop for at most
+    /// <see cref="HostOptions.ShutdownTimeout"/> from the request to stop. Code that ignores the shutdown's cancellation,
+    /// such as a <see cref="BeforeStartEvent"/> handler that doesn't observe its token, or a callback that blocks when the
+    /// token that it's registered on is canceled, doesn't hold the disposal: once that time has passed, a warning is logged
+    /// and this method returns, and the host is disposed once the application has stopped.
     /// </para>
     /// <para>
     /// The application is disposed once. A call made while the disposal is in progress waits for it to complete, and
@@ -557,7 +562,11 @@ public class DistributedApplication : IHost, IAsyncDisposable
         var lifetime = _host.Services.GetRequiredService<IHostApplicationLifetime>();
         var shutdownTimeout = _host.Services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout;
         var stopRequested = Task.Run(lifetime.StopApplication);
-        var stopped = StopOnceRunReturnsAsync(run, stopRequested, lifetime);
+        // Start the wait for the run on the thread pool as well. The run and the request to stop can both have completed
+        // by the time it starts, and the host's stop that it then calls runs the hosted services' StoppingAsync and
+        // StopAsync, the ApplicationStopped callbacks, and the host lifetime's StopAsync on the calling thread until one
+        // of them yields. Code that blocks there mustn't block this call before the wait below is bounded.
+        var stopped = Task.Run(() => StopOnceRunReturnsAsync(run, stopRequested, lifetime));
 
         // Code that the application runs can ignore the shutdown's cancellation, or block in a callback registered on
         // its token, so the wait is bounded by the time that the host gives the application to shut down. Disposing the
@@ -589,11 +598,12 @@ public class DistributedApplication : IHost, IAsyncDisposable
     // Completes once the run and the request to stop have returned, and the host has stopped.
     private async Task StopOnceRunReturnsAsync(Task run, Task stopRequested, IHostApplicationLifetime lifetime)
     {
-        // The run can return while a callback that the request to stop runs still blocks, such as one that startup code
-        // registered on the startup hooks' token, so wait for the request too: the host's stop below mustn't start its
-        // shutdown timeout and its services' StoppingAsync, and the host mustn't be disposed, before the request has
-        // returned. The run's task completes when RunAsync returns, whatever the run's outcome, which is RunAsync's to
-        // report.
+        // Wait for the request to stop too. When the run ends without stopping the host, as after an aborted or failed
+        // start, a callback that the request runs can still block once the run's task has completed, such as one
+        // registered directly on ApplicationStopping, and the host's stop below mustn't start its shutdown timeout and its
+        // services' StoppingAsync, and the host mustn't be disposed, before the request has returned. The run's task
+        // completes once RunAsync has returned and the startup hooks' token has been canceled and disposed, whatever the
+        // run's outcome, which is RunAsync's to report.
         await Task.WhenAll(run, stopRequested).ConfigureAwait(false);
 
         // The run stops the host once the application stops, unless the shutdown aborted the run's start or the start
@@ -681,6 +691,10 @@ public class DistributedApplication : IHost, IAsyncDisposable
     /// <ats-summary>Runs the distributed application</ats-summary>
     /// <param name="cancellationToken">The token to trigger shutdown.</param>
     /// <returns>The <see cref="Task"/> that represents the asynchronous operation.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the application is already running, or when its previous
+    /// run is still ending because a callback registered on the cancellation token that its startup hooks received
+    /// hasn't returned.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when <see cref="DisposeAsync"/> has been called.</exception>
     /// <remarks>
     /// <para>
     /// When the Aspire app host is launched via <see cref="DistributedApplication.RunAsync"/> there are
@@ -705,33 +719,63 @@ public class DistributedApplication : IHost, IAsyncDisposable
     {
         // Register the run before anything awaits, under the lock that DisposeAsync claims the disposal under: a disposal
         // that comes at any point of the run shuts it down through the run instead of disposing the host under it, and a
-        // disposal that came first disposes the host without waiting for a run, so the run mustn't start.
+        // disposal that came first disposes the host without waiting for a run, so the run mustn't start. One run is
+        // registered at a time: another one would start the hosted services again, and a disposal would only wait for
+        // one of them, so it could dispose the host under the other.
         var run = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_lifecycleLock)
         {
             ObjectDisposedException.ThrowIf(_disposal is not null, this);
+            if (_run is not null)
+            {
+                throw new InvalidOperationException(MessageStrings.ApplicationAlreadyRunningExceptionMessage);
+            }
+
             _run = run.Task;
         }
 
+        var tokenCleanup = new StrongBox<Task?>();
         try
         {
-            await RunCoreAsync(cancellationToken).ConfigureAwait(false);
+            await RunCoreAsync(cancellationToken, tokenCleanup).ConfigureAwait(false);
         }
         finally
         {
-            lock (_lifecycleLock)
+            // A callback registered on the startup hooks' token can still run after RunAsync returns (see
+            // CancelAndDisposeRunTokenAsync), and it can use the host's services. The run therefore stays registered until
+            // the token's cleanup has completed, so that a disposal waits for it as for any run instead of disposing the
+            // host under the callback. The cleanup has usually completed by now: the run then ends before RunAsync
+            // returns, so that a disposal that follows disposes the host right away.
+            if (tokenCleanup.Value is { IsCompleted: false } pendingCleanup)
             {
-                if (_run == run.Task)
-                {
-                    _run = null;
-                }
+                _ = EndRunOnceCompletedAsync(run, pendingCleanup);
             }
-
-            run.SetResult();
+            else
+            {
+                EndRun(run);
+            }
         }
     }
 
-    private async Task RunCoreAsync(CancellationToken cancellationToken)
+    private void EndRun(TaskCompletionSource run)
+    {
+        lock (_lifecycleLock)
+        {
+            _run = null;
+        }
+
+        run.SetResult();
+    }
+
+    private async Task EndRunOnceCompletedAsync(TaskCompletionSource run, Task tokenCleanup)
+    {
+        // The cleanup logs the failures of the callbacks that it runs; only its completion matters here.
+        await tokenCleanup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        EndRun(run);
+    }
+
+    // Reports the task that cancels and disposes the startup hooks' token through tokenCleanup, also when the run fails.
+    private async Task RunCoreAsync(CancellationToken cancellationToken, StrongBox<Task?> tokenCleanup)
     {
         ProfilingTelemetry.EnsureInitialized(_host.Services);
         var configuration = _host.Services.GetRequiredService<IConfiguration>();
@@ -799,11 +843,12 @@ public class DistributedApplication : IHost, IAsyncDisposable
             // ApplicationStopping, so work that a startup hook started in the background with the token could never be
             // canceled, for example after a later hook or the host's start failed. The run is over, so cancel the token
             // before disposing it. When the run ends because the application stopped, it's already canceled.
-            await CancelAndDisposeRunTokenAsync(runCancellation, shutdownTimeout, logger).ConfigureAwait(false);
+            tokenCleanup.Value = await CancelAndDisposeRunTokenAsync(runCancellation, shutdownTimeout, logger).ConfigureAwait(false);
         }
     }
 
-    private static async Task CancelAndDisposeRunTokenAsync(CancellationTokenSource runCancellation, TimeSpan shutdownTimeout, ILogger logger)
+    // Returns the cleanup of the token, which still runs when a callback registered on the token outlives the wait.
+    private static async Task<Task> CancelAndDisposeRunTokenAsync(CancellationTokenSource runCancellation, TimeSpan shutdownTimeout, ILogger logger)
     {
         // Canceling the token runs the callbacks that startup code registered on it, synchronously. Disposing it can wait
         // for those callbacks too: when the caller's token or ApplicationStopping is canceled, the canceling thread runs
@@ -812,7 +857,8 @@ public class DistributedApplication : IHost, IAsyncDisposable
         // https://github.com/dotnet/runtime/blob/c3fbb8d0f4161c999d91fbc4c3c205ec8be5d380/src/libraries/System.Private.CoreLib/src/System/Threading/CancellationTokenRegistration.cs#L26-L58
         // A callback that blocks mustn't keep the run from ending and reporting why, such as a later hook's failure: a
         // caller that awaits the run before it disposes the application couldn't even dispose it. Cancel and dispose the
-        // token on the thread pool instead, and wait no longer than the host gives the application to shut down.
+        // token on the thread pool instead, and wait no longer than the host gives the application to shut down. The
+        // cleanup completes only once every callback has returned, so RunAsync keeps the run registered until then.
         var cleanup = Task.Run(() =>
         {
             CancelRunToken(runCancellation, logger);
@@ -823,9 +869,11 @@ public class DistributedApplication : IHost, IAsyncDisposable
         {
             // The source is disposed once the callback returns, rather than while it runs.
             logger.LogWarning(
-                "A callback registered on the startup hooks' cancellation token didn't return within {ShutdownTimeout} when the run ended, so the run ends while the callback still runs.",
+                "A callback registered on the startup hooks' cancellation token didn't return within {ShutdownTimeout} when the run ended, so the run returns while the callback still runs, and DisposeAsync doesn't dispose the application before the callback returns.",
                 shutdownTimeout);
         }
+
+        return cleanup;
     }
 
     private static void CancelRunToken(CancellationTokenSource runCancellation, ILogger logger)
