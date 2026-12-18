@@ -47,6 +47,47 @@ var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.cs
 > via the Azure Developer CLI. Use this resource only if your application code directly integrates with
 > Azure Log Analytics.
 
+## Send Azure resource logs to a workspace
+
+Use `WithDiagnosticSettings` to send the resource logs and platform metrics of an Azure resource to a Log Analytics
+workspace. It adds an Azure Monitor diagnostic setting with defaults that fit each resource, such as the `allLogs`
+category group. It's supported on Azure Key Vault, Azure Storage, Azure Front Door, and Network Security Perimeter
+resources:
+
+```csharp
+var logs = builder.AddAzureLogAnalyticsWorkspace("logs");
+
+builder.AddAzureKeyVault("kv")
+       .WithDiagnosticSettings(logs);
+
+builder.AddAzureStorage("storage")
+       .WithDiagnosticSettings(logs, new AzureDiagnosticSettingsOptions
+       {
+           LogCategories = { "StorageWrite", "StorageDelete" },
+           EnableMetrics = false
+       });
+```
+
+```typescript
+const logs = await builder.addAzureLogAnalyticsWorkspace("logs");
+
+const kv = await builder.addAzureKeyVault("kv");
+await kv.withDiagnosticSettings(logs);
+
+const storage = await builder.addAzureStorage("storage");
+await storage.withDiagnosticSettings(logs, {
+    logCategories: ["StorageWrite", "StorageDelete"],
+    enableMetrics: false
+});
+```
+
+Use `AzureDiagnosticSettingsOptions` to set the diagnostic setting name or replace the default log categories,
+log category groups, or metric categories. For Azure Storage, the diagnostic settings are applied to the storage
+account metrics and to the blob, queue, table, and file services that the account kind supports. Existing storage
+accounts are assumed to be general-purpose v2 accounts.
+
+> NOTE: `WithDiagnosticSettings` is experimental. Suppress the `ASPIREAZURE008` diagnostic to use it.
+
 ## Additional documentation
 
 * https://aspire.dev/integrations/gallery/

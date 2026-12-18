@@ -1,0 +1,34 @@
+﻿@description('The location for the resource(s) to be deployed.')
+param location string = resourceGroup().location
+
+param logs_outputs_loganalyticsworkspaceid string
+
+resource kv 'Microsoft.KeyVault/vaults@2024-11-01' existing = {
+  name: 'existing-kv'
+}
+
+resource kv_logs_diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'logs-diagnostics'
+  properties: {
+    metrics: [
+      {
+        category: 'AllMetrics'
+        enabled: true
+      }
+    ]
+    logs: [
+      {
+        categoryGroup: 'allLogs'
+        enabled: true
+      }
+    ]
+    workspaceId: logs_outputs_loganalyticsworkspaceid
+  }
+  scope: kv
+}
+
+output vaultUri string = kv.properties.vaultUri
+
+output name string = kv.name
+
+output id string = kv.id

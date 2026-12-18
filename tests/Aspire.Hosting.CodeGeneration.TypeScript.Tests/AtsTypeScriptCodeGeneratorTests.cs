@@ -3,6 +3,8 @@
 
 #pragma warning disable ASPIREBROWSERLOGS001 // Type is for evaluation purposes only
 #pragma warning disable ASPIRECOMPUTE002
+#pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only
+#pragma warning disable ASPIREAZURE008 // Type is for evaluation purposes only
 
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -1314,6 +1316,25 @@ public class AtsTypeScriptCodeGeneratorTests
 
         Assert.NotNull(withCommand);
         Assert.Equal("builder", withCommand.TargetParameterName);
+    }
+
+    [Fact]
+    public void Scan_WithDiagnosticSettings_TargetsOnlyDiagnosticSettingsResources()
+    {
+        var scanResult = AtsCapabilityScanner.ScanAssemblies(
+        [
+            typeof(DistributedApplication).Assembly,
+            typeof(AzureProvisioningResource).Assembly,
+            typeof(AzureNetworkSecurityPerimeterResource).Assembly,
+            typeof(AzureLogAnalyticsWorkspaceResource).Assembly
+        ]);
+
+        var capability = Assert.Single(scanResult.Capabilities, c => c.CapabilityId == "Aspire.Hosting.Azure.OperationalInsights/withLogAnalyticsWorkspaceDiagnosticSettings");
+
+        Assert.Equal("withDiagnosticSettings", capability.MethodName);
+        Assert.Equal(AtsTypeMapping.DeriveTypeId(typeof(IAzureDiagnosticSettingsTarget)), capability.TargetTypeId);
+        var target = Assert.Single(capability.ExpandedTargetTypes);
+        Assert.Equal(typeof(AzureNetworkSecurityPerimeterResource), target.ClrType);
     }
 
     [Fact]
