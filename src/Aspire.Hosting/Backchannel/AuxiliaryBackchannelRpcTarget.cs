@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
@@ -1112,7 +1113,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     {
         var appModel = serviceProvider.GetRequiredService<DistributedApplicationModel>();
         var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
-        var results = new List<ResourceSnapshot>();
+        var snapshotFactories = new List<Func<HashSet<string>, ResourceSnapshot>>();
 
         // Get current state for each resource directly using TryGetCurrentState
         foreach (var resource in appModel.Resources)
@@ -1123,22 +1124,23 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             }
         }
 
-        return results;
+        // Preparing later snapshots can await (MCP discovery, for example), and a secret resolved meanwhile can match an
+        // earlier connect entry's literal text. Read the add-only history once, after every await, and build the whole
+        // list synchronously from it so that no entry is checked against an older set.
+        var connectSecretValues = await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false);
+        return snapshotFactories.ConvertAll(createSnapshot => createSnapshot(connectSecretValues));
 
         async Task AddResult(string resourceName)
         {
             if (notificationService.TryGetCurrentState(resourceName, out var resourceEvent))
             {
-                // The secret redaction set is resolved per snapshot inside CreateResourceSnapshotFromEventAsync,
+                // The environment redaction set is resolved per snapshot inside PrepareResourceSnapshotAsync,
                 // not once for the whole batch. Building each snapshot can await MCP tool discovery for up to
                 // s_mcpDiscoveryTimeout, and a parameter can resolve during that window, so a set computed once up
                 // front could miss a secret that a later resource's snapshot already carries and leak it in
                 // plaintext. Resolving per snapshot keeps redaction bound to each snapshot.
-                var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
-                if (snapshot is not null)
-                {
-                    results.Add(snapshot);
-                }
+                var (createSnapshot, _) = await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
+                snapshotFactories.Add(createSnapshot);
             }
         }
     }
@@ -1166,18 +1168,28 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         await foreach (var resourceEvent in resourceEvents.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
-            // The secret redaction set is resolved per event inside CreateResourceSnapshotFromEventAsync, so a
+            // The environment redaction set is resolved per event inside PrepareResourceSnapshotAsync, so a
             // secret resolved (or replaced, or newly referenced after a resource restart) while the watch is open
             // is reflected on later events rather than fixed to when the watch started.
-            var snapshot = await CreateResourceSnapshotFromEventAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
-            if (snapshot is not null)
-            {
-                yield return snapshot;
-            }
+            // A single snapshot has no later await, so the set its environment was redacted with is read after its
+            // connect entry was resolved and is up to date for that entry too. Reusing it avoids walking the model
+            // and copying the redaction history a second time on every event.
+            var (createSnapshot, secretParameterValues) = await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
+            yield return createSnapshot(secretParameterValues);
         }
     }
 
-    private async Task<ResourceSnapshot?> CreateResourceSnapshotFromEventAsync(
+    /// <summary>
+    /// Does all the asynchronous work for a resource snapshot and returns a synchronous function that builds it, with
+    /// the secret values the snapshot's environment was redacted with.
+    /// </summary>
+    /// <remarks>
+    /// The function takes the secret values to check the connect entry against. Those returned here were read after the
+    /// connect entry was resolved, so a single snapshot can use them. A list of snapshots instead reads them again after
+    /// its last await, so that every entry is checked against one up-to-date set. <see cref="ResourceSnapshot"/> is an
+    /// init-only contract type, so the entry cannot be dropped once the snapshot is built.
+    /// </remarks>
+    private async Task<(Func<HashSet<string>, ResourceSnapshot> CreateSnapshot, HashSet<string> SecretParameterValues)> PrepareResourceSnapshotAsync(
         ResourceEvent resourceEvent,
         bool resourcePropertiesAsJson,
         CancellationToken cancellationToken)
@@ -1252,9 +1264,23 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
-        // Resolve the secret redaction set for THIS snapshot, after the MCP discovery await above. The snapshot's
-        // environment values were captured before that await, so any secret they carry was already resolved by the
-        // time we get here. Resolving now (rather than once for a whole describe batch) keeps redaction bound to
+        // Snapshots are built one after another, so connect resolution must not wait on anything: read the container
+        // runtime DCP already selected and cached instead of starting or awaiting runtime discovery. DCP reports it
+        // before it creates any container, so it is known by the time a container command can be shown (the
+        // container must be running). An empty runtime means DCP could not query it.
+        var containerRuntime = serviceProvider.GetService<IDcpDependencyCheckService>()?.CachedDcpInfo?.Containers?.Runtime is { Length: > 0 } dcpRuntime
+            ? dcpRuntime
+            : null;
+        var connect = await ConnectCommandLineResolver.ResolveAsync(
+            resource,
+            snapshot,
+            containerRuntime,
+            logger,
+            cancellationToken).ConfigureAwait(false);
+
+        // Resolve the secret redaction set for THIS snapshot, after the MCP discovery and connect resolution awaits
+        // above. The snapshot's environment values were captured before those awaits, so any secret they carry was
+        // already resolved by the time we get here. Resolving now (rather than once for a whole describe batch) keeps redaction bound to
         // the snapshot even though building each snapshot can block on MCP discovery for up to s_mcpDiscoveryTimeout,
         // during which another parameter can resolve. The redaction history is add-only and AppHost-scoped (see
         // GetResolvedSecretParameterValuesAsync), so resolving per snapshot only ever grows the set and also keeps
@@ -1316,7 +1342,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
-        return new ResourceSnapshot
+        return (connectSecretValues => new ResourceSnapshot
         {
             Name = resourceEvent.ResourceId,
             Version = snapshot.Version,
@@ -1340,8 +1366,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             EnvironmentVariables = environmentVariables,
             Properties = properties,
             McpServer = mcpServer,
-            Commands = commands
-        };
+            Commands = commands,
+            Connect = connect is null ? null : OmitConnectContainingSecretValue(connect, resourceEvent.ResourceId, connectSecretValues)
+        }, secretParameterValues);
     }
 
     /// <summary>
@@ -1388,6 +1415,66 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// </remarks>
     private static string? RedactIfSecretValue(string? value, HashSet<string> secretParameterValues)
         => value is not null && secretParameterValues.Contains(value) ? null : value;
+
+    /// <summary>
+    /// Omits a connect command when any of its displayed fields contains a known resolved secret value.
+    /// </summary>
+    /// <remarks>
+    /// Connect commands can reference only literal text and endpoint values, but an AppHost can still embed a secret in
+    /// that literal text. Unlike environment values, a secret here is typically embedded in a longer command line, so
+    /// this uses substring matching rather than <see cref="RedactIfSecretValue"/>'s exact match. The whole entry is
+    /// dropped rather than masked because a command with a masked argument would no longer run. A short secret value
+    /// that happens to occur in an unrelated command only hides that command, which fails safe.
+    /// Like <see cref="RedactIfSecretValue"/>, this recognizes only values of parameters marked secret. Any other
+    /// sensitive value written into the command's literal text is published as is, which the
+    /// <c>WithConnectCommandLine</c> documentation states.
+    /// This is a best-effort backstop, not a guarantee. Shell syntax offers open-ended ways to rebuild a value from
+    /// pieces, and the check recognizes only the quoting it models (see
+    /// <see cref="ConnectCommandLineResolver.RemoveShellQuotes(string)"/>), failing closed at syntax it does not. The
+    /// guarantee is the documented rule: never write a secret into a connect command's literal text. Read it from the
+    /// container's environment instead, as the built-in integrations do.
+    /// </remarks>
+    private ResourceSnapshotConnect? OmitConnectContainingSecretValue(ResourceSnapshotConnect connect, string resourceName, HashSet<string> secretParameterValues)
+    {
+        // The command is shell text, so a secret in its literal text can be written in quoted form and still reach the
+        // client: s3\'cret, 's3'\''cret' and "s3'cret" all pass s3'cret. A container command quotes its script once
+        // more for `sh -c`, writing each embedded quote as '\'' (see ConnectCommandLineResolver.FormatContainerCommand).
+        // Match against the command as written and after the shell's quote removal, once for a host command line and
+        // twice to undo the container wrapper as well. Removal is applied to the whole line, which can only add matches,
+        // and a match only hides the entry, which fails safe. When the command uses syntax quote removal does not model,
+        // such as "$(...)", a secret could be reassembled in ways the match cannot see, so the entry is hidden whenever
+        // a secret value is known. No built-in integration's command uses that syntax.
+        var unquotedCommand = ConnectCommandLineResolver.RemoveShellQuotes(connect.Command);
+        var twiceUnquotedCommand = unquotedCommand is null ? null : ConnectCommandLineResolver.RemoveShellQuotes(unquotedCommand);
+
+        foreach (var secretValue in secretParameterValues)
+        {
+            // An empty value would match every string; it cannot leak anything.
+            if (secretValue.Length == 0)
+            {
+                continue;
+            }
+
+            if (twiceUnquotedCommand is null)
+            {
+                logger.LogDebug("Omitting the connect command for resource '{ResourceName}' because it uses shell syntax the secret check cannot inspect.", resourceName);
+                return null;
+            }
+
+            if (connect.Command.Contains(secretValue, StringComparison.Ordinal) ||
+                unquotedCommand!.Contains(secretValue, StringComparison.Ordinal) ||
+                twiceUnquotedCommand.Contains(secretValue, StringComparison.Ordinal) ||
+                connect.Tool.Contains(secretValue, StringComparison.Ordinal) ||
+                connect.Append?.Contains(secretValue, StringComparison.Ordinal) == true ||
+                connect.Note?.Contains(secretValue, StringComparison.Ordinal) == true)
+            {
+                logger.LogDebug("Omitting the connect command for resource '{ResourceName}' because it contains a secret parameter value.", resourceName);
+                return null;
+            }
+        }
+
+        return connect;
+    }
 
     /// <summary>
     /// Collects the resolved values of secret parameters reachable from the application model so they can be

@@ -15,6 +15,12 @@ internal interface IDcpDependencyCheckService
     /// The returned <see cref="DcpInfo.Containers"/> is only populated if a full <see cref="GetDcpInfoAsync"/> check already succeeded.
     /// </summary>
     Task<DcpInfo?> GetDcpVersionAsync(CancellationToken cancellationToken = default) => GetDcpInfoAsync(cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// Gets the DCP information fetched so far, or <see langword="null"/> before the first fetch completes. Never runs
+    /// DCP or waits, so callers on latency-sensitive paths can read the runtime orchestration already selected.
+    /// </summary>
+    DcpInfo? CachedDcpInfo { get; }
 }
 
 internal sealed class DcpInfo

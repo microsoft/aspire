@@ -13,6 +13,8 @@ internal sealed class TestDcpDependencyCheckService(DcpInfo? dcpInfo = null) : I
 
     public int GetDcpVersionCallCount => Volatile.Read(ref _getDcpVersionCallCount);
 
+    public DcpInfo? CachedDcpInfo => GetInfo();
+
     public Task<DcpInfo?> GetDcpInfoAsync(bool force = false, CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _getDcpInfoCallCount);

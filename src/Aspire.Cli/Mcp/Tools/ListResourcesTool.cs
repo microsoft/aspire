@@ -71,6 +71,7 @@ internal sealed class McpResourceJson
     public McpResourceUrlJson[] Urls { get; init; } = [];
     public McpResourceRelationshipJson[] Relationships { get; init; } = [];
     public Dictionary<string, McpResourceCommandJson> Commands { get; init; } = [];
+    public ResourceConnectJson? Connect { get; init; }
 }
 
 [JsonSerializable(typeof(McpResourceJson[]))]
@@ -108,6 +109,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
     private const int MaxRelationshipsPerResource = 32;
     private const int MaxWaitingForPerResource = 32;
     private const int MaxTextLength = 256;
+    private const int MaxConnectCommandLineLength = 2048;
 
     private static readonly JsonElement s_inputSchema = JsonDocument.Parse(
         $$"""
@@ -140,7 +142,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
 
     public override string Name => KnownMcpTools.ListResources;
 
-    public override string Description => "List the application resources for the selected AppHost. Includes runtime information such as resource type, state, source, endpoints, health status, whether configured OpenTelemetry export has delivered any telemetry, relationships, and API-visible command names. Set includeCommandDetails to get command descriptions and argument inputs, without current or default argument values. Returns up to 64 resources ordered by runtime name; use offset and limit to page through all visible resources.";
+    public override string Description => "List the application resources for the selected AppHost. Includes runtime information such as resource type, state, source, endpoints, health status, whether configured OpenTelemetry export has delivered any telemetry, relationships, API-visible command names, and, when declared, a connect command that reaches the resource with its own client. Set includeCommandDetails to get command descriptions and argument inputs, without current or default argument values. Returns up to 64 resources ordered by runtime name; use offset and limit to page through all visible resources.";
 
     public override JsonElement GetInputSchema()
     {
@@ -238,7 +240,8 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
                     IsInternal = url.IsInternal
                 }).ToArray(),
                 Relationships = GetBoundedRelationships(snapshot, relationshipTargets),
-                Commands = GetCommandMetadata(snapshot, includeCommandDetails)
+                Commands = GetCommandMetadata(snapshot, includeCommandDetails),
+                Connect = GetBoundedConnect(snapshot.Name, snapshot.Connect)
             }).ToArray();
             var resourceGraphData = JsonSerializer.Serialize(boundedResources, ListResourcesToolJsonContext.RelaxedEscaping.McpResourceJsonArray);
             int? nextOffset = offset < visibleSnapshots.Count - boundedResources.Length
@@ -257,6 +260,7 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
             resource_name is the identifier of resources.
             Console logs for a resource can provide more information about why a resource is not in a running state.
             Command names and argument names can be passed to execute_resource_command. Current and default argument values are never included.
+            When a resource has connect, run connect.command with the client's own arguments appended (described by connect.append when present) to query it directly. connect.command is a POSIX sh command line; on Windows, run it from a POSIX shell such as Git Bash or WSL. Container commands normally reference credentials by variable name and read them from the container's environment. Host commands can contain literal values, such as a local emulator's well-known development key. Treat connect text as public.
             {(includeCommandDetails
                 ? "Command descriptions and argument inputs are included."
                 : "Command descriptions and argument inputs are omitted. Call list_resources with includeCommandDetails set to true before executing a command that has arguments.")}
@@ -334,6 +338,48 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
         }
 
         return (offset, limit, includeCommandDetails);
+    }
+
+    private ResourceConnectJson? GetBoundedConnect(string resourceName, ResourceSnapshotConnect? connect)
+    {
+        if (connect is null)
+        {
+            return null;
+        }
+
+        // A truncated command would run something other than what the integration declared, so drop
+        // the entry instead of shortening it.
+        if (connect.Command.Length > MaxConnectCommandLineLength)
+        {
+            // Debug, not warning: the resource is still listed and `aspire describe` shows the full command.
+            logger.LogDebug(
+                "Omitting the connect command for resource '{ResourceName}' from list_resources: it is {Length} characters long, over the {MaxLength}-character limit.",
+                resourceName,
+                connect.Command.Length,
+                MaxConnectCommandLineLength);
+            return null;
+        }
+
+        // Append can hold argument syntax that callers follow literally, so half of it is worse than none.
+        // The other descriptive fields can be shortened safely.
+        var append = connect.Append;
+        if (append?.EnumerateRunes().Count() > MaxTextLength)
+        {
+            logger.LogDebug(
+                "Omitting the connect append description for resource '{ResourceName}' from list_resources: it is over the {MaxLength}-character limit.",
+                resourceName,
+                MaxTextLength);
+            append = null;
+        }
+
+        return new ResourceConnectJson
+        {
+            Command = connect.Command,
+            Runs = GetBoundedText(connect.Runs),
+            Tool = GetBoundedText(connect.Tool),
+            Append = GetBoundedText(append),
+            Note = GetBoundedText(connect.Note)
+        };
     }
 
     private static Dictionary<string, McpResourceCommandJson> GetCommandMetadata(ResourceSnapshot snapshot, bool includeCommandDetails)

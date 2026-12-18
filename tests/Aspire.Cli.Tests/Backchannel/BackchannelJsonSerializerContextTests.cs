@@ -257,6 +257,63 @@ public class BackchannelJsonSerializerContextTests
     }
 
     [Fact]
+    public void ResourceSnapshot_OldPayloadWithoutConnect_DeserializesWithNullConnect()
+    {
+        // Back-compat: an AppHost that predates connect commands never emits Connect. A newer CLI must accept that
+        // payload and leave Connect null, which describe and MCP then omit from their output.
+        var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
+        var json =
+            """
+            {
+              "Name": "cache-abcdefgh",
+              "DisplayName": "cache",
+              "ResourceType": "Container",
+              "State": "Running",
+              "Commands": []
+            }
+            """;
+
+        var snapshot = JsonSerializer.Deserialize<ResourceSnapshot>(json, options);
+
+        Assert.NotNull(snapshot);
+        Assert.Equal("cache-abcdefgh", snapshot.Name);
+        Assert.Null(snapshot.Connect);
+        Assert.Null(ResourceSnapshotMapper.MapToResourceJson(snapshot, [snapshot]).Connect);
+    }
+
+    [Fact]
+    public void ResourceSnapshot_NewerPayloadWithUnknownMember_IgnoresIt()
+    {
+        // Forward-compat: a CLI that predates connect commands has no Connect member, so to its deserializer the
+        // object a newer AppHost sends is an unmapped member. The backchannel options skip unmapped members, which
+        // this checks with a member that no CLI knows, carrying the same shape a newer AppHost sends for Connect.
+        var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
+        var json =
+            """
+            {
+              "Name": "cache-abcdefgh",
+              "DisplayName": "cache",
+              "ResourceType": "Container",
+              "State": "Running",
+              "Commands": [],
+              "MemberFromANewerAppHost": {
+                "Command": "docker exec -i cache-abcdefgh sh -c 'exec redis-cli -p 6379 \"$@\"' sh",
+                "Runs": "container",
+                "Tool": "redis-cli",
+                "Append": "<command>, for example INFO"
+              }
+            }
+            """;
+
+        var snapshot = JsonSerializer.Deserialize<ResourceSnapshot>(json, options);
+
+        Assert.NotNull(snapshot);
+        Assert.Equal("cache-abcdefgh", snapshot.Name);
+        Assert.Equal("Running", snapshot.State);
+        Assert.Null(snapshot.Connect);
+    }
+
+    [Fact]
     public async Task ListTerminalsResponse_RoundTripsThroughSerializer()
     {
         var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();

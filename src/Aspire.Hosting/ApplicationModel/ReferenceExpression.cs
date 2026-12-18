@@ -197,6 +197,7 @@ public class ReferenceExpression : IExpressionValue, IManifestExpressionProvider
         }
 
         // NOTE: any logical changes to this method should also be made to ExpressionResolver.EvalExpressionAsync
+        // and ConnectCommandLineResolver.RenderAsync
         if (Format.Length == 0)
         {
             return null;
