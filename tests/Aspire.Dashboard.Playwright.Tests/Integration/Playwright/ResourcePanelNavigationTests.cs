@@ -5,6 +5,7 @@ using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Utils;
 using Aspire.TestUtilities;
 using Aspire.Tests.Shared.DashboardModel;
 using Google.Protobuf.WellKnownTypes;
@@ -109,6 +110,87 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             var overflowing = await page.Locator(".resource-pane").EvaluateAsync<bool>("pane => pane.scrollWidth > pane.clientWidth");
             Assert.False(overflowing);
             await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task AllResources_RevealsShortcutAfterScrollingAway(bool usePicker)
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 900);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            if (usePicker)
+            {
+                await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
+            }
+
+            await page.GotoAsync(usePicker ? "/resources/tag-a" : "/");
+            if (usePicker)
+            {
+                await page.Locator("#resourcePanePickerButton").ClickAsync();
+            }
+
+            var list = page.Locator(usePicker
+                ? ".resource-picker-popover:popover-open .resource-pane-list"
+                : ".pane-full-canvas .resource-pane-list");
+            var original = list.Locator(".resource-row-all");
+            var shortcut = list.Locator(".resource-row-all-copy");
+            await Assertions.Expect(list.Locator("[data-resource-name='worker-40']")).ToBeAttachedAsync();
+            await Assertions.Expect(original).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+
+            await page.Clock.InstallAsync();
+            await page.Clock.PauseAtAsync(DateTime.UtcNow.AddMinutes(1));
+            const string scroll = """
+                (list, visibleFraction) => new Promise(resolve => {
+                    const row = list.querySelector('.resource-row-all');
+                    const observer = new IntersectionObserver(([entry]) => {
+                        observer.disconnect();
+                        resolve(entry.intersectionRatio);
+                    }, { root: list });
+                    observer.observe(row);
+                    const bounds = row.getBoundingClientRect();
+                    const listTop = list.getBoundingClientRect().top + list.clientTop;
+                    list.scrollTop = visibleFraction === 0
+                        ? list.scrollHeight
+                        : list.scrollTop + bounds.bottom - listTop - bounds.height * visibleFraction;
+                })
+                """;
+
+            Assert.Equal(0d, await list.EvaluateAsync<double>(scroll, 0));
+            await page.Clock.RunForAsync(399);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+            await page.Clock.RunForAsync(1);
+            await Assertions.Expect(shortcut).ToBeInViewportAsync(new() { Ratio = 1 });
+            Assert.Equal(0d, await shortcut.EvaluateAsync<double>("row => row.getBoundingClientRect().top - row.closest('nav').getBoundingClientRect().top"), precision: 1);
+            Assert.Equal("none", await shortcut.EvaluateAsync<string>("row => getComputedStyle(row, '::after').content"));
+
+            await list.EvaluateAsync("""
+                list => new Promise(resolve => {
+                    list.addEventListener('scroll', () => resolve(), { once: true });
+                    list.scrollTop = 2;
+                })
+                """);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(1);
+            await list.EvaluateAsync("list => list.scrollTop = 1");
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+
+            await list.EvaluateAsync(scroll, 0);
+            await page.Clock.RunForAsync(200);
+            Assert.InRange(await list.EvaluateAsync<double>(scroll, 0.4), 0.35, 0.45);
+            await list.EvaluateAsync(scroll, 0);
+            await page.Clock.RunForAsync(200);
+            await Assertions.Expect(shortcut).ToHaveCountAsync(0);
+            await page.Clock.RunForAsync(200);
+            await Assertions.Expect(shortcut).ToBeInViewportAsync(new() { Ratio = 1 });
+            await page.Clock.ResumeAsync();
+            await shortcut.GetByRole(AriaRole.Link, new() { Name = "All resources", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/resources$"));
+            await Assertions.Expect(page.Locator(".resource-picker-popover:popover-open, .pane-full-canvas")).ToHaveCountAsync(0);
         });
     }
 

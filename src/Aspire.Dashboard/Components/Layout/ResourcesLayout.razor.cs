@@ -774,6 +774,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         await jsModule.InvokeVoidAsync("registerResourceOrdering", _layoutElement, _selfRef);
         await jsModule.InvokeVoidAsync("registerResourceContextMenu", _layoutElement, _selfRef);
         await jsModule.InvokeVoidAsync("registerPaneActivityVisibility", _layoutElement, _selfRef);
+        await jsModule.InvokeVoidAsync("registerResourceOverviewShortcut", _layoutElement);
     }
 
     /// <summary>
@@ -3202,6 +3203,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 await module.InvokeVoidAsync("unregisterResourceOrdering", _layoutElement);
                 await module.InvokeVoidAsync("unregisterResourceContextMenu", _layoutElement);
                 await module.InvokeVoidAsync("unregisterPaneActivityVisibility", _layoutElement);
+                await module.InvokeVoidAsync("unregisterResourceOverviewShortcut", _layoutElement);
                 await module.InvokeVoidAsync("unregisterResourcePicker", _layoutElement);
                 await module.InvokeVoidAsync("cancelPaneSelectionReveal", _layoutElement);
                 await module.InvokeVoidAsync("unregisterTabOverflow", _tabOverflowRegistrationId);

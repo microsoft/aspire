@@ -160,6 +160,120 @@ export function unregisterResourcePicker(layoutElement) {
     }
 }
 
+const overviewShortcutRegistrations = new WeakMap();
+
+export function registerResourceOverviewShortcut(layout) {
+    unregisterResourceOverviewShortcut(layout);
+
+    let original;
+    let stopObserving;
+    const update = () => {
+        if (original && layout.contains(original)) {
+            return;
+        }
+        const row = layout.querySelector('.resource-pane-list > .resource-row-all');
+        if (row === original) {
+            return;
+        }
+
+        stopObserving?.();
+        original = row;
+        stopObserving = row ? observeResourceOverviewRow(row) : undefined;
+    };
+
+    // The list can mount after loading or move between the workspace and the picker.
+    const observer = new MutationObserver(update);
+    observer.observe(layout, { childList: true, subtree: true });
+    update();
+    overviewShortcutRegistrations.set(layout, () => {
+        observer.disconnect();
+        stopObserving?.();
+    });
+}
+
+export function unregisterResourceOverviewShortcut(layout) {
+    overviewShortcutRegistrations.get(layout)?.();
+    overviewShortcutRegistrations.delete(layout);
+}
+
+function observeResourceOverviewRow(original) {
+    const list = original.parentElement;
+    const shortcut = original.previousElementSibling;
+    const originalLink = original.querySelector('.resource-row-link');
+    let revealTimer;
+
+    // Keep the copy current when the selected state, counts or link change without making a JS-to-.NET call.
+    const copyRow = () => {
+        const hadFocus = shortcut.contains(document.activeElement) || original.contains(document.activeElement);
+        const copy = original.cloneNode(true);
+        copy.inert = false;
+        copy.classList.replace('resource-row-all', 'resource-row-all-copy');
+        shortcut.replaceChildren(copy);
+        if (hadFocus) {
+            copy.querySelector('.resource-row-link').focus({ preventScroll: true });
+        }
+    };
+    const changes = new MutationObserver(copyRow);
+    const cancelReveal = () => {
+        clearTimeout(revealTimer);
+        revealTimer = undefined;
+    };
+    const hide = () => {
+        cancelReveal();
+        changes.disconnect();
+        original.inert = false;
+        if (shortcut.contains(document.activeElement)) {
+            originalLink.focus({ preventScroll: true });
+        }
+        shortcut.hidden = true;
+        shortcut.replaceChildren();
+    };
+    const hideAtTop = () => {
+        if (!shortcut.hidden && list.scrollTop <= 1) {
+            hide();
+        }
+    };
+    const onShortcutClick = event => {
+        if (event.target.closest('.resource-row-link')) {
+            event.preventDefault();
+            event.stopPropagation();
+            originalLink.click();
+        }
+    };
+    list.addEventListener('scroll', hideAtTop, { passive: true });
+    shortcut.addEventListener('click', onShortcutClick);
+
+    const intersection = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) {
+            cancelReveal();
+        } else if (shortcut.hidden && revealTimer === undefined) {
+            revealTimer = setTimeout(() => {
+                revealTimer = undefined;
+                // Recheck the position in case the list was closed or the latest scroll has not reached the observer.
+                if (!list.clientHeight || original.getBoundingClientRect().bottom > list.getBoundingClientRect().top + list.clientTop) {
+                    return;
+                }
+
+                shortcut.hidden = false;
+                copyRow();
+                original.inert = true;
+                changes.observe(original, {
+                    attributes: true, attributeFilter: ['class', 'href', 'aria-current', 'aria-label', 'aria-description'],
+                    childList: true, characterData: true, subtree: true
+                });
+            }, 400);
+        }
+    }, { root: list });
+    intersection.observe(original);
+    return () => {
+        intersection.disconnect();
+        intersection.takeRecords();
+        list.removeEventListener('scroll', hideAtTop);
+        shortcut.removeEventListener('click', onShortcutClick);
+        hide();
+    };
+}
+
 const routeTransitions = new WeakMap();
 
 // tabsByBasePath maps each animated route's first path segment to the data-resource-tab value its page
