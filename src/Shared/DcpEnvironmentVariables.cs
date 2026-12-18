@@ -22,7 +22,7 @@ internal static class DcpEnvironmentVariables
     /// <summary>Determines whether DCP must not inherit the named AppHost environment variable.</summary>
     public static bool IsExcluded(string name, bool excludeMsBuildPaths)
     {
-        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName) || IsSliceConfigurationVariable(name))
+        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName) || KnownConfigNames.IsSliceEnvironmentVariable(name))
         {
             return true;
         }
@@ -32,20 +32,5 @@ internal static class DcpEnvironmentVariables
         // variable for individual executables. A resource can still set explicit values for its process with
         // WithEnvironment, and for its coordinated .NET build with WithBuildEnvironment or WithDotnetBuildEnvironment.
         return excludeMsBuildPaths && MsBuildPathEnvironmentVariables.IsName(name);
-    }
-
-    private static bool IsSliceConfigurationVariable(string name)
-    {
-        // A nested AppHost can pick up the parent's default even if the parent used --slice.
-        // Check the unprefixed key first: Aspire__Slice also starts with ASPIRE_.
-        if (KnownConfigNames.IsSliceConfigurationKey(name))
-        {
-            return true;
-        }
-
-        return (name.StartsWith(KnownConfigNames.AspireEnvironmentVariablePrefix, StringComparison.OrdinalIgnoreCase) &&
-                KnownConfigNames.IsSliceConfigurationKey(name[KnownConfigNames.AspireEnvironmentVariablePrefix.Length..])) ||
-            (name.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) &&
-                KnownConfigNames.IsSliceConfigurationKey(name["DOTNET_".Length..]));
     }
 }
