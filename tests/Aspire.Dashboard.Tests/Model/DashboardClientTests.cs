@@ -661,27 +661,24 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WatchResources_ReconnectRefreshesSlices(bool clearMetadata)
+    [InlineData("BackendApp", "backend")]
+    [InlineData("BackendApp", null)]
+    [InlineData(null, null)]
+    public async Task WatchResources_ReconnectRefreshesSlices(string? applicationName, string? selectedSlice)
     {
         var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var subscriptionsStarted = Channel.CreateUnbounded<int>();
         var subscriptionCount = 0;
-        string? selectedSlice = "frontend";
-        var applicationName = "FrontendApp";
+        var applicationInformationRequests = 0;
         await using var client = CreateResourceServiceClient();
         client.SetDashboardServiceClient(new MockDashboardServiceClient
         {
-            ApplicationNameProvider = () => Volatile.Read(ref applicationName),
-            SlicesProvider = () => Volatile.Read(ref selectedSlice) is { } group
-                ? new SliceInformation
-                {
-                    SelectedSlices = { group },
-                    SliceMetadata = { new SliceMetadata { Name = group, Id = $"slice:{group}" } }
-                }
-                : null,
+            ApplicationNameProvider = () =>
+            {
+                Interlocked.Increment(ref applicationInformationRequests);
+                return "FrontendApp";
+            },
             ResourceUpdatesProvider = () =>
             {
                 var attempt = Interlocked.Increment(ref subscriptionCount);
@@ -691,31 +688,47 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         });
         var ready = client.WhenResourcesReady;
         Assert.Equal(1, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
-        var initialData = new InitialResourceData
-        {
-            Resources = { new Resource { Name = "shell", DisplayName = "shell", CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow) } }
-        };
-        await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
+        await first.Writer.WriteAsync(CreateSnapshot("FrontendApp", "frontend"));
         await ready.DefaultTimeout();
         Assert.Equal("FrontendApp", client.ApplicationName);
         Assert.Equal(["frontend"], client.Slices?.SelectedSlices);
 
-        Volatile.Write(ref selectedSlice, clearMetadata ? null : "backend");
-        Volatile.Write(ref applicationName, "BackendApp");
         first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
         Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
-        await second.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
+        await second.Writer.WriteAsync(CreateSnapshot(applicationName, selectedSlice));
         await client.WhenResourcesReady.DefaultTimeout();
 
-        Assert.Equal("BackendApp", client.ApplicationName);
-        if (clearMetadata)
+        Assert.Equal(applicationName ?? "FrontendApp", client.ApplicationName);
+        if (selectedSlice is null)
         {
             Assert.Null(client.Slices);
         }
         else
         {
-            Assert.Equal(["backend"], client.Slices?.SelectedSlices);
-            Assert.Equal(["backend"], client.Slices!.Metadata.Keys);
+            Assert.Equal([selectedSlice], client.Slices?.SelectedSlices);
+            Assert.Equal([selectedSlice], client.Slices!.Metadata.Keys);
+        }
+        Assert.Equal(1, Volatile.Read(ref applicationInformationRequests));
+
+        static WatchResourcesUpdate CreateSnapshot(string? name, string? slice)
+        {
+            var data = new InitialResourceData
+            {
+                Resources = { new Resource { Name = "shell", DisplayName = "shell", CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow) } }
+            };
+            if (name is not null)
+            {
+                data.ApplicationName = name;
+            }
+            if (slice is not null)
+            {
+                data.Slices = new SliceInformation
+                {
+                    SelectedSlices = { slice },
+                    SliceMetadata = { new SliceMetadata { Name = slice, Id = $"slice:{slice}" } }
+                };
+            }
+            return new WatchResourcesUpdate { InitialData = data };
         }
     }
 
@@ -1294,7 +1307,6 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         public string ApplicationName { get; init; } = "TestApplication";
         public Func<string>? ApplicationNameProvider { get; init; }
         public string MinDashboardVersion { get; init; } = "";
-        public Func<SliceInformation?>? SlicesProvider { get; init; }
         public IReadOnlyList<WatchResourceConsoleLogsUpdate> ConsoleLogUpdates { get; init; } = [];
         public IReadOnlyList<WatchResourcesUpdate> ResourceUpdates { get; init; } = [];
         public ChannelReader<WatchResourcesUpdate>? ResourceUpdatesChannel { get; init; }
@@ -1353,8 +1365,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
                 Task.FromResult(new ApplicationInformationResponse
                 {
                     ApplicationName = ApplicationNameProvider?.Invoke() ?? ApplicationName,
-                    MinDashboardVersion = MinDashboardVersion,
-                    Slices = SlicesProvider?.Invoke()
+                    MinDashboardVersion = MinDashboardVersion
                 }),
                 Task.FromResult(new Metadata()),
                 () => Status.DefaultSuccess,

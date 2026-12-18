@@ -656,9 +656,10 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("callable_mapping")]
     [InlineData("hybrid_sequence")]
     [InlineData("hybrid_mapping")]
+    [InlineData("collection_of_callable_dtos")]
+    [InlineData("collection_of_dtos_with_remote_lists")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
-    [InlineData("choice_dto_collection")]
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
@@ -684,9 +685,10 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("callable_mapping")]
     [InlineData("hybrid_sequence")]
     [InlineData("hybrid_mapping")]
+    [InlineData("collection_of_callable_dtos")]
+    [InlineData("collection_of_dtos_with_remote_lists")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
-    [InlineData("choice_dto_collection")]
     [InlineData("dto_nested_collections")]
     [InlineData("dto_remote_mapping")]
     [InlineData("dto_nested_remote_collections")]
@@ -827,15 +829,31 @@ public class AtsPythonCodeGeneratorTests
                     "commandName": "restart",
                     "arguments": options,
                 })], calls
+            elif scenario == "collection_of_callable_dtos":
+                service = aspire_app.AbstractInteractionService(handle, client)
+                service.create_choice_input("environment", choices=[
+                    CallableMapping({"value": "dev", "label": "Development"}),
+                ])
+                assert calls == [("Aspire.Hosting/createChoiceInput", {
+                    "interactionService": handle.to_json(),
+                    "name": "environment",
+                    "choices": [{"value": "dev", "label": "Development"}],
+                })], calls
+            elif scenario == "collection_of_dtos_with_remote_lists":
+                tags_handle = aspire_app.Handle(json.loads(registered_list))
+                dto = {"id": "test", "tags": aspire_app.AspireList(tags_handle, client)}
+                client.invoke_capability("Tests/sendNestedOptions", {
+                    "options": aspire_app._as_collection_argument(
+                        [dto], sequence=True, item_type=aspire_app.TestNestedDto,
+                    ),
+                })
+                assert calls == [
+                    ("Aspire.Hosting/List.toArray", {"list": tags_handle.to_json()}),
+                    ("Tests/sendNestedOptions", {"options": [{"id": "test", "tags": items}]}),
+                ], calls
             elif scenario == "binary_values":
                 client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})
                 assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls
-            elif scenario == "choice_dto_collection":
-                choice = {"value": "dev", "label": "Development"}
-                aspire_app.InteractionInputBuilder(handle, client).with_choice_options([CallableMapping(choice)])
-                assert calls == [("Aspire.Hosting.Ats/withChoiceOptions", {
-                    "context": handle.to_json(), "choices": [choice],
-                })], calls
             elif scenario == "dto_nested_collections":
                 resource.with_process_command("test", "Test", {
                     "successExitCodes": CallableSequence(range(2)),

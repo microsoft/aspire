@@ -297,21 +297,17 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             // Both arrays and read-only list interfaces use the Array category, but only
             // the interfaces can bind to a List<T> handle.
-            AtsTypeCategory.Array or AtsTypeCategory.List => GetCollectionTransportArgument(expression, type.ElementType, sequence: true,
-                copyList: type.Category == AtsTypeCategory.Array && type.ClrType?.IsArray == true),
-            AtsTypeCategory.Dict => GetCollectionTransportArgument(expression, type.ValueType, sequence: false, copyList: false),
+            AtsTypeCategory.Array when type.ClrType?.IsArray == true => $"_as_collection_argument({expression}, sequence=True, copy_list=True{GetCollectionItemTypeArgument(type.ElementType)})",
+            AtsTypeCategory.Array or AtsTypeCategory.List => $"_as_collection_argument({expression}, sequence=True{GetCollectionItemTypeArgument(type.ElementType)})",
+            AtsTypeCategory.Dict => $"_as_collection_argument({expression}, sequence=False{GetCollectionItemTypeArgument(type.ValueType)})",
             AtsTypeCategory.Dto => $"_TransportArgument({expression}, copy_collections=True, dto_type={GetDtoClassName(type.TypeId)})",
             _ => expression
         };
 
-    private string GetCollectionTransportArgument(string expression, AtsTypeRef? itemType, bool sequence, bool copyList)
-    {
-        var itemTypeArgument = itemType is { Category: AtsTypeCategory.Array or AtsTypeCategory.List or AtsTypeCategory.Dict or AtsTypeCategory.Dto }
-            ? $", item_type={MapDtoPropertyTypeToPython(itemType)}"
-            : "";
-        var copyListArgument = copyList ? ", copy_list=True" : "";
-        return $"_as_collection_argument({expression}, sequence={(sequence ? "True" : "False")}{copyListArgument}{itemTypeArgument})";
-    }
+    private string GetCollectionItemTypeArgument(AtsTypeRef? type) =>
+        type?.Category is AtsTypeCategory.Array or AtsTypeCategory.List or AtsTypeCategory.Dict or AtsTypeCategory.Dto
+            ? $", item_type={MapDtoPropertyTypeToPython(type)}"
+            : string.Empty;
 
     private static string GetCallbackRegistrationOptions(AtsParameterInfo parameter)
     {

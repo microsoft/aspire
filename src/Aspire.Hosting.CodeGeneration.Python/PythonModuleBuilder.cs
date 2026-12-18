@@ -1809,7 +1809,7 @@ internal sealed class PythonModuleBuilder
 
         def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False, item_type: typing.Any = None) -> typing.Any:
             if copy_list and isinstance(value, AspireList):
-                return value._to_array()
+                value = value._to_array()
             # A value can be callable or implement both collection interfaces.
             is_collection = _is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)
             if is_collection:
