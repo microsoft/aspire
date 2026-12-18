@@ -8,8 +8,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
-        <source>Record AI agent skill and tool usage telemetry. Invoked by the Aspire agent telemetry hook scripts; not intended to be run directly.</source>
-        <target state="translated">AI エージェントのスキルとツールの使用状況テレメトリを記録します。Aspire エージェン トテレメトリ フック スクリプトによって呼び出されます。直接実行することを意図していません。</target>
+        <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
+        <target state="translated">AI エージェントのスキルとツールの使用状況テレメトリを記録します。Aspire エージェント テレメトリ フックによって呼び出されます。直接実行することを意図していません。</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
@@ -23,8 +23,8 @@
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
-        <source>The opaque AI agent session identifier</source>
-        <target state="translated">不透明な AI エージェント セッション識別子</target>
+        <source>The AI agent session identifier, which must be a GUID</source>
+        <target state="translated">AI エージェントのセッション識別子。これは GUID である必要があります</target>
         <note />
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
@@ -53,9 +53,14 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
-        <source>Run 'aspire agent init' to update configuration</source>
-        <target state="translated">'aspire agent init' を実行して構成を更新してください</target>
-        <note />
+        <source>Run '{0}' interactively, select {1}, and enable MCP configuration</source>
+        <target state="new">Run '{0}' interactively, select {1}, and enable MCP configuration</target>
+        <note>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</note>
+      </trans-unit>
+      <trans-unit id="DeprecatedConfigManualFix">
+        <source>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</source>
+        <target state="new">Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</target>
+        <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json). Keep the command names 'mcp start' and 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
         <source>Update {0} config to use new 'agent mcp' command</source>
@@ -291,12 +296,12 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="new">Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</target>
+        <target state="translated">選択したすべてのエージェントについて、選択したスコープで Aspire スキル プラグインが構成されており、このワークスペースの設定によって無効化されていない場合にのみ、コピーが削除されます。</target>
         <note />
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
         <source>Copies were kept because agent settings could not be read: {0}</source>
-        <target state="new">Copies were kept because agent settings could not be read: {0}</target>
+        <target state="translated">エージェントの設定を読み取れなかったため、コピーは保持されました: {0}</target>
         <note>{0} is the error message, which usually names the settings file.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopyBehindLink">
@@ -445,11 +450,6 @@
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
         <target state="translated">構成がエラーで完了しました。報告された問題を修正し、コマンドを再実行してください。</target>
         <note />
-      </trans-unit>
-      <trans-unit id="TelemetryHookScriptUpdateFailed">
-        <source>Could not update the telemetry hook script '{0}': {1}</source>
-        <target state="translated">テレメトリ フック スクリプト '{0}' を更新できませんでした: {1}</target>
-        <note>{0} is the hook script path. {1} is the underlying error message.</note>
       </trans-unit>
     </body>
   </file>

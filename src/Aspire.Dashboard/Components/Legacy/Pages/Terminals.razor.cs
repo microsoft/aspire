@@ -264,6 +264,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
                 EventCallback.Factory.Create<CommandViewModel>(this, ExecuteResourceCommandAsync),
                 (r, command) => DashboardCommandExecutor.IsExecuting(r.Name, command.Name),
                 showViewDetails: true, showTerminalItem: false, showConsoleLogsItem: true, showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_resourceMenuItems, resource, _resourceByName);
         }
     }
 

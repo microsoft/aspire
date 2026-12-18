@@ -16,6 +16,17 @@ namespace Aspire.Cli.Utils;
 /// </summary>
 internal static class ConsoleHelpers
 {
+    public static void EnsureSelectionPromptAvailable(this IInteractionService interactionService, string promptText, string commandLineExample)
+    {
+        // Callers have already resolved CLI inputs and defaults. The example is diagnostic only.
+        if (!interactionService.SupportsSelectionPrompts)
+        {
+            var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText, commandLineExample);
+            interactionService.DisplayError(exception.Message);
+            throw exception;
+        }
+    }
+
     public static void DisplaySourceDetails(this IInteractionService interactionService, IEnumerable<IReadOnlyList<(string Label, string Value)>> sources)
     {
         var details = sources.Where(source => source.Count > 0).ToArray();
@@ -133,7 +144,7 @@ internal static class ConsoleHelpers
             return false;
         }
 
-        interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{SharedCommandStrings.SourceTrustWarning.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+        interactionService.DisplayWarning($"[yellow]{SharedCommandStrings.SourceTrustWarning.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
         return true;
     }
 
@@ -141,7 +152,7 @@ internal static class ConsoleHelpers
     {
         var message = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NuGetSearchLimitWarning,
             NuGetSearchLimits.MaxResults);
-        interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+        interactionService.DisplayWarning($"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
     }
 
     public static void DisplayNuGetSearchFailureWarnings(this IInteractionService interactionService, IEnumerable<string> failedSources)
@@ -149,7 +160,7 @@ internal static class ConsoleHelpers
         foreach (var source in failedSources.Select(PackageSourceRedactor.RedactForDisplay).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
         {
             var message = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NuGetSearchSourceFailedWarning, source);
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+            interactionService.DisplayWarning($"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
         }
     }
 

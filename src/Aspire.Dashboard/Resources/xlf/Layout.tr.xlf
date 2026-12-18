@@ -374,7 +374,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneChildResources">
         <source>Child resources</source>
-        <target state="new">Child resources</target>
+        <target state="translated">Alt kaynaklar</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
@@ -424,7 +424,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
-        <target state="new">Group by</target>
+        <target state="translated">Gruplandırma ölçütü</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -508,9 +508,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">Parametreler konsol günlüğü oluşturmaz. Bu parametrenin genel bakışını görüntülemek için seçin.</target>
-        <note />
+        <source>Parameters do not produce console logs.</source>
+        <target state="translated">Parametreler konsol günlüğü oluşturmaz.</target>
+        <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
@@ -569,7 +569,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
         <source>Telemetry sources do not produce console logs.</source>
-        <target state="new">Telemetry sources do not produce console logs.</target>
+        <target state="translated">Telemetri kaynakları konsol günlükleri oluşturmaz.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">

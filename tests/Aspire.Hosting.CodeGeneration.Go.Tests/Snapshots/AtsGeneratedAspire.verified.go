@@ -500,6 +500,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEndpoints(
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -518,6 +520,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithEnvironmen
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -802,6 +806,12 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithStatus(sta
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithUnionDependency(dependency any) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
@@ -1716,6 +1726,8 @@ func (s *testDatabaseResource) WithEndpoints(endpoints []string) TestDatabaseRes
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -1734,6 +1746,8 @@ func (s *testDatabaseResource) WithEnvironmentVariables(variables map[string]str
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -2018,6 +2032,12 @@ func (s *testDatabaseResource) WithStatus(status TestResourceStatus) TestDatabas
 func (s *testDatabaseResource) WithUnionDependency(dependency any) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
@@ -2488,6 +2508,12 @@ type TestRedisResource interface {
 	//   - options: Optional parameters; see [WithOptionalCallbackOption].
 	WithOptionalCallback(options ...WithOptionalCallbackOption) TestRedisResource
 
+	// WithOptionalDependency adds an optional dependency
+	//
+	// Parameters:
+	//   - options: Optional parameters; see [WithOptionalDependencyOption].
+	WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource
+
 	// WithOptionalString adds an optional string parameter
 	//
 	// Parameters:
@@ -2938,6 +2964,8 @@ func (s *testRedisResource) WithEndpoints(endpoints []string) TestRedisResource 
 	}
 	if endpoints != nil {
 		reqArgs["endpoints"] = serializeValue(endpoints)
+	} else {
+		reqArgs["endpoints"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEndpoints", reqArgs); err != nil {
 		s.setErr(err)
@@ -2956,6 +2984,8 @@ func (s *testRedisResource) WithEnvironmentVariables(variables map[string]string
 	}
 	if variables != nil {
 		reqArgs["variables"] = serializeValue(variables)
+	} else {
+		reqArgs["variables"] = map[string]any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withEnvironmentVariables", reqArgs); err != nil {
 		s.setErr(err)
@@ -3246,6 +3276,46 @@ func (s *testRedisResource) WithOptionalCallback(options ...WithOptionalCallback
 	return s
 }
 
+// WithOptionalDependency adds an optional dependency
+func (s *testRedisResource) WithOptionalDependency(options ...WithOptionalDependencyOption) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if len(options) > 0 {
+		merged := &WithOptionalDependencyOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		if merged.Dependency != nil {
+			if e, ok := any(*merged.Dependency).(handleReference); ok && !isNil(e) {
+				if err := e.Err(); err != nil {
+					s.setPropagatedErr(err)
+					return s
+				}
+			}
+		}
+		if e, ok := any(merged.Fallback).(handleReference); ok && !isNil(e) {
+			if err := e.Err(); err != nil {
+				s.setPropagatedErr(err)
+				return s
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.Go.Tests/withOptionalDependency", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // WithOptionalString adds an optional string parameter
 func (s *testRedisResource) WithOptionalString(options ...WithOptionalStringOption) TestRedisResource {
 	if s.Err() != nil {
@@ -3398,6 +3468,12 @@ func (s *testRedisResource) WithStatus(status TestResourceStatus) TestRedisResou
 func (s *testRedisResource) WithUnionDependency(dependency any) TestRedisResource {
 	if s.Err() != nil {
 		return s
+	}
+	if e, ok := dependency.(handleReference); ok {
+		if err := e.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
 	}
 	switch dependency.(type) {
 	case string, ResourceWithConnectionString:
@@ -4296,6 +4372,59 @@ func (o *SetCancellationTokenOptions) ToMap() map[string]any {
 	return m
 }
 
+// WithOptionalDependencyOptions carries optional parameters for WithOptionalDependency.
+type WithOptionalDependencyOptions struct {
+	Dependency *ResourceWithConnectionString `json:"dependency,omitempty"`
+	Fallback   any                           `json:"fallback,omitempty"`
+}
+
+// WithOptionalDependencyOption configures WithOptionalDependency.
+type WithOptionalDependencyOption interface {
+	apply(*WithOptionalDependencyOptions)
+}
+
+func (option *WithOptionalDependencyOptions) apply(options *WithOptionalDependencyOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// OptionalDependencyDependency sets Dependency for WithOptionalDependency.
+type optionalDependencyDependency struct{ value ResourceWithConnectionString }
+
+func (option optionalDependencyDependency) apply(options *WithOptionalDependencyOptions) {
+	options.Dependency = &option.value
+}
+
+func OptionalDependencyDependency(value ResourceWithConnectionString) WithOptionalDependencyOption {
+	return optionalDependencyDependency{value: value}
+}
+
+// OptionalDependencyFallback sets Fallback for WithOptionalDependency.
+type optionalDependencyFallback struct{ value any }
+
+func (option optionalDependencyFallback) apply(options *WithOptionalDependencyOptions) {
+	options.Fallback = option.value
+}
+
+func OptionalDependencyFallback(value any) WithOptionalDependencyOption {
+	return optionalDependencyFallback{value: value}
+}
+
+func (o *WithOptionalDependencyOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	if o.Dependency != nil {
+		m["dependency"] = serializeValue(*o.Dependency)
+	}
+	if o.Fallback != nil {
+		m["fallback"] = serializeValue(o.Fallback)
+	}
+	return m
+}
+
 // ============================================================================
 // Per-client handle wrapper registration
 // ============================================================================
@@ -4760,11 +4889,15 @@ func (l *List[T]) resolveListHandle(ctx context.Context) (*handle, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, ok := result.(handleReference)
+	// Collection types without a registered wrapper arrive as raw handles.
+	listHandle, ok := result.(*handle)
 	if !ok {
-		return nil, fmt.Errorf("aspire: list getter %q returned unexpected type %T", l.getterCapabilityID, result)
+		h, ok := result.(handleReference)
+		if !ok {
+			return nil, fmt.Errorf("aspire: list getter %q returned unexpected type %T", l.getterCapabilityID, result)
+		}
+		listHandle = h.getHandle()
 	}
-	listHandle := h.getHandle()
 	l.handleMu.Lock()
 	l.resolvedHandle = listHandle
 	l.handleMu.Unlock()
@@ -4928,11 +5061,15 @@ func (d *Dict[K, V]) resolveDictHandle(ctx context.Context) (*handle, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, ok := result.(handleReference)
+	// Collection types without a registered wrapper arrive as raw handles.
+	dictHandle, ok := result.(*handle)
 	if !ok {
-		return nil, fmt.Errorf("aspire: dict getter %q returned unexpected type %T", d.getterCapabilityID, result)
+		h, ok := result.(handleReference)
+		if !ok {
+			return nil, fmt.Errorf("aspire: dict getter %q returned unexpected type %T", d.getterCapabilityID, result)
+		}
+		dictHandle = h.getHandle()
 	}
-	dictHandle := h.getHandle()
 	d.handleMu.Lock()
 	d.resolvedHandle = dictHandle
 	d.handleMu.Unlock()
@@ -5645,6 +5782,10 @@ func (e *CapabilityError) Error() string      { return e.err.Error() }
 //	}
 //
 // Non-SDK errors are returned via err.Error() unchanged.
+//
+// Callers commonly add context with fmt.Errorf("...: %w", err); the joined
+// failures are still found underneath, and the added context is printed on its
+// own line before them.
 func FormatError(err error) string {
 	if err == nil {
 		return ""
@@ -5653,9 +5794,15 @@ func FormatError(err error) string {
 	if !errors.As(err, &capErr) {
 		return err.Error()
 	}
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+	if aggregate, joined := findJoinedErrors(err); joined != nil {
 		var b strings.Builder
-		for _, child := range joined.Unwrap() {
+		// "building app: " + aggregate.Error() -> "building app"
+		if prefix, ok := strings.CutSuffix(err.Error(), aggregate.Error()); ok {
+			if prefix = strings.TrimSuffix(prefix, ": "); prefix != "" {
+				b.WriteString(prefix)
+			}
+		}
+		for _, child := range joined {
 			formatted := FormatError(child)
 			if formatted == "" {
 				continue
@@ -5696,6 +5843,23 @@ func FormatError(err error) string {
 	return b.String()
 }
 
+// findJoinedErrors walks single-error wrappers (fmt.Errorf with one %w) down to
+// the first error that wraps several, such as the result of errors.Join. It
+// returns that aggregate error and the errors it wraps.
+func findJoinedErrors(err error) (error, []error) {
+	for err != nil {
+		switch u := err.(type) {
+		case interface{ Unwrap() []error }:
+			return err, u.Unwrap()
+		case interface{ Unwrap() error }:
+			err = u.Unwrap()
+		default:
+			return nil, nil
+		}
+	}
+	return nil, nil
+}
+
 // CancellationToken wraps a context.Context to provide cooperative cancellation.
 // Use NewCancellationToken to create one; call Cancel() to cancel it.
 // Pass token.Context() to any standard Go library that accepts a context.
@@ -5704,6 +5868,13 @@ type CancellationToken struct {
 	cancel     context.CancelFunc
 	cancelOnce sync.Once
 	notify     func()
+	// remoteID is the host-issued ID of a token received in a callback. Forwarding
+	// the token to another capability reuses it so the host links the nested
+	// operation to the original cancellation source.
+	remoteID string
+	// remoteClient is the connection that issued remoteID; cancellation IDs are
+	// only meaningful on that connection.
+	remoteClient *client
 }
 
 // NewCancellationToken creates a new cancellation token backed by a cancellable
@@ -5721,6 +5892,8 @@ func newCancellationTokenFrom(parent context.Context) *CancellationToken {
 
 func newRemoteCancellationToken(c *client, id string) *CancellationToken {
 	token := newCancellationTokenFrom(context.Background())
+	token.remoteID = id
+	token.remoteClient = c
 	token.notify = func() {
 		go c.cancelToken(id)
 	}
@@ -6300,6 +6473,12 @@ func (c *client) registerCancellation(token *CancellationToken) string {
 	if token == nil {
 		return ""
 	}
+	// The host already owns this ID on this connection, so there is nothing to register
+	// or watch locally: Cancel on the remote token notifies the host itself. A token
+	// forwarded through a different client takes the normal local registration below.
+	if token.remoteID != "" && token.remoteClient == c {
+		return token.remoteID
+	}
 	id := fmt.Sprintf("ct_%d_%d", c.cancellationCounter.Add(1), time.Now().UnixMilli())
 	c.cancellationsMu.Lock()
 	c.cancellations[id] = &cancellationRegistration{token: token}
@@ -6425,6 +6604,11 @@ func (c *client) invokeCapability(ctx context.Context, capabilityID string, args
 	return wrapIfHandle(result, c)
 }
 
+// clientCallback is a callback shim that needs the registering client, for
+// example to build remote cancellation tokens. DTO ToMap methods have no client
+// in scope, so they emit this type and marshalTransportValue binds the client.
+type clientCallback func(c *client, args ...any) any
+
 func (c *client) marshalTransportValue(value any) any {
 	if callback, ok := value.(func(...any) any); ok {
 		return c.registerCallback(callback)
@@ -6434,6 +6618,8 @@ func (c *client) marshalTransportValue(value any) any {
 	switch v := serialized.(type) {
 	case func(...any) any:
 		return c.registerCallback(v)
+	case clientCallback:
+		return c.registerCallback(func(args ...any) any { return v(c, args...) })
 	case map[string]any:
 		result := make(map[string]any, len(v))
 		for key, nestedValue := range v {

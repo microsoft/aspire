@@ -465,7 +465,7 @@ internal sealed class TemplateNuGetConfigService(
             statusMessage,
             async () =>
             {
-                var options = new ProcessInvocationOptions
+                var options = new DotNetCliOptions
                 {
                     StandardOutputCallback = collector.AppendOutput,
                     StandardErrorCallback = collector.AppendOutput,

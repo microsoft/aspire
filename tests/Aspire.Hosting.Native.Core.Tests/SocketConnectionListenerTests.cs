@@ -21,6 +21,58 @@ public class SocketConnectionListenerTests
                 TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(SocketError.OperationAborted, true, true)]
+    [InlineData(SocketError.OperationAborted, false, false)]
+    [InlineData(SocketError.ConnectionReset, true, false)]
+    public async Task AcceptErrorsAreIgnoredOnlyForAbortedShutdown(SocketError error, bool shutdown, bool expectedSuccess)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var cancellation = new CancellationTokenSource();
+        var accepting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingAccept = new TaskCompletionSource<Socket>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = SocketConnectionListener.RunAsync(listener, 1, (_, _) => Task.CompletedTask, cancellation.Token,
+            (_, _) =>
+            {
+                accepting.SetResult();
+                return new ValueTask<Socket>(pendingAccept.Task);
+            });
+
+        await accepting.Task.WaitAsync(timeout.Token);
+        if (shutdown)
+        {
+            await cancellation.CancelAsync();
+        }
+        pendingAccept.SetException(new SocketException((int)error));
+
+        if (expectedSuccess)
+        {
+            await run.WaitAsync(timeout.Token);
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<SocketException>(() => run.WaitAsync(timeout.Token));
+            Assert.Equal(error, exception.SocketErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task SynchronousAcceptAbortDuringShutdownStopsListener()
+    {
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var cancellation = new CancellationTokenSource();
+
+        await SocketConnectionListener.RunAsync(listener, 1, (_, _) => Task.CompletedTask, cancellation.Token,
+            (_, _) =>
+            {
+                cancellation.Cancel();
+                throw new SocketException((int)SocketError.OperationAborted);
+            });
+
+        Assert.True(cancellation.IsCancellationRequested);
+    }
+
     [Fact]
     public async Task ConnectionsRunIndependentlyAndShutdownDrainsAllHandlers()
     {

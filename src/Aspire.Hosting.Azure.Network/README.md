@@ -153,7 +153,9 @@ storage.WithNetworkSecurityPerimeter(nsp);
 keyVault.WithNetworkSecurityPerimeter(nsp);
 ```
 
-Associations use `Enforced` access mode by default, which blocks non-compliant public traffic. Use `Learning` mode to log violations without blocking, which is useful when onboarding resources to identify required access rules:
+Associations use `Enforced` access mode by default, which blocks non-compliant public traffic. In `Enforced` mode, resources that support it (Azure Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus, and SQL Server) also set `publicNetworkAccess` to `SecuredByPerimeter`, so they stay locked down before the association deploys or if it is removed. This takes precedence over the `Disabled` setting used for private endpoints, and Private Link traffic is still allowed. To use a different value, set it in `ConfigureInfrastructure`.
+
+Use `Learning` mode to log violations without blocking, which is useful when onboarding resources to identify required access rules:
 
 ```csharp
 // Learning mode — logs violations without blocking traffic

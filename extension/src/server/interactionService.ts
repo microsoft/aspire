@@ -466,7 +466,7 @@ export class InteractionService implements IInteractionService {
             const stream = line.stream ?? line.Stream;
             extensionLogOutputChannel.info(formatText(text));
             if (debugSession) {
-                debugSession.sendMessage(text, true, stream !== 'stderr' ? 'stdout' : 'stderr');
+                debugSession.sendMessage(text, true, stream !== 'stderr' ? 'stdout' : 'stderr', 'cli');
             }
         }
 
@@ -539,7 +539,7 @@ export class InteractionService implements IInteractionService {
         // CLIs without `apphost-log-output.v1` deliver AppHost logs here without record
         // identity or provenance. Preserve that output as-is rather than guessing by
         // message text and potentially dropping a distinct record.
-        debugSession.sendMessage(applyTextStyle(message, textStyle), addNewLine, stdout ? 'stdout' : 'stderr');
+        debugSession.sendMessage(applyTextStyle(message, textStyle), addNewLine, stdout ? 'stdout' : 'stderr', 'cliMessage');
     }
 
     writeAppHostLogEntry(entry: AppHostLogEntry) {

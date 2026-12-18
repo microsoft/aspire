@@ -172,6 +172,8 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
     private readonly _workspaceFoldersSubscription: vscode.Disposable;
     private readonly _stoppingAppHostTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
     private readonly _autoExpandedWorkspaceAppHostKeys = new Set<string>();
+    /** How often "Collapse all resources" has collapsed each element, by element id. */
+    private readonly _collapseCounts = new Map<string, number>();
     /** The resolved CLI and baseline actions per exact normalized AppHost path. */
     private readonly _actionSupportByAppHost = new Map<string, AppHostActionSupport | null>();
     private readonly _pendingActionSupportByAppHost = new Map<string, Promise<AppHostActionSupport | null>>();
@@ -761,7 +763,17 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
     }
 
     getTreeItem(element: TreeElement): vscode.TreeItem {
-        return element;
+        const collapseCount = element.id === undefined ? undefined : this._collapseCounts.get(element.id);
+        if (collapseCount === undefined) {
+            return element;
+        }
+
+        // VS Code remembers the expansion state per item id and has no API to collapse an item,
+        // so a collapsed element is rendered under a new id. The element keeps its own id.
+        return Object.assign(Object.create(Object.getPrototypeOf(element)) as vscode.TreeItem, element, {
+            id: `${element.id}:collapsed:${collapseCount}`,
+            collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
+        });
     }
 
     getChildren(element?: TreeElement): TreeElement[] {
@@ -1107,19 +1119,35 @@ export class AspireAppHostTreeProvider implements vscode.TreeDataProvider<TreeEl
         if (!this._treeView || !element) {
             return;
         }
-        await this._collapseSubtree(element);
+
+        const visibleResources = this._collapseResources(element);
+        const selected = this._treeView.selection.find(item => visibleResources.some(resource => resource.id === item.id));
+        this._onDidChangeTreeData.fire();
+
+        // The new item id drops the selection, so restore it for a resource that is still visible.
+        if (selected) {
+            await this._treeView.reveal(selected, { select: true, focus: false, expand: false });
+        }
     }
 
-    // VS Code has no API to collapse a single subtree, so focus each expandable node
-    // (children first) and run the built-in `list.collapse` on it.
-    private async _collapseSubtree(element: TreeElement): Promise<void> {
-        for (const child of this.getChildren(element)) {
-            if (child.collapsibleState !== vscode.TreeItemCollapsibleState.None) {
-                await this._collapseSubtree(child);
+    /** Marks everything expandable below the element as collapsed and returns the resources that stay visible. */
+    private _collapseResources(element: TreeElement): TreeElement[] {
+        return this.getChildren(element).flatMap(child => {
+            if (child.collapsibleState === vscode.TreeItemCollapsibleState.None) {
+                return [];
             }
-        }
-        await this._treeView!.reveal(element, { select: true, focus: true, expand: false });
-        await vscode.commands.executeCommand('list.collapse');
+
+            const visibleResources = this._collapseResources(child);
+            if (child instanceof ResourcesGroupItem) {
+                // Keep the "Resources" group open so the collapsed resources can be seen.
+                return visibleResources;
+            }
+
+            if (child.id !== undefined) {
+                this._collapseCounts.set(child.id, (this._collapseCounts.get(child.id) ?? 0) + 1);
+            }
+            return [child];
+        });
     }
 
     async openDashboard(element?: TreeElement): Promise<void> {

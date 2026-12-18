@@ -297,6 +297,21 @@ export async function waitForTreeItemDescription(section: TreeSection, label: st
     }
 }
 
+export async function waitForTreeItemState(section: TreeSection, label: string, expected: { expanded: boolean; selected?: boolean }, timeoutMs = 30000): Promise<void> {
+    await VSBrowser.instance.driver.wait(async () => {
+        try {
+            const item = await section.findItem(label, 4);
+            return item !== undefined
+                && await item.isExpanded() === expected.expanded
+                && (expected.selected === undefined || (await item.getAttribute('aria-selected') === 'true') === expected.selected);
+        }
+        catch (error) {
+            throwIfWebDriverSessionFailure(error);
+            return false;
+        }
+    }, timeoutMs, `Timed out waiting for tree item '${label}' to be ${JSON.stringify(expected)}.`);
+}
+
 // ExTester's openContextMenu() only waits for the menu on the first right-click of a session. Once
 // VS Code has created the shared `.context-view` container (it stays in the DOM after the menu closes),
 // later calls right-click and immediately look up `.monaco-menu`, so a slow render fails with:
@@ -655,8 +670,10 @@ export async function takeNotificationAction(expectedText: string, actionTitle: 
                 await VSBrowser.instance.driver.actions().sendKeys(escapeKey).perform();
                 return false;
             }
+            // A toast's message can be readable before its action slides into the viewport.
             if (error instanceof webDriverError.StaleElementReferenceError
-                || error instanceof webDriverError.NoSuchElementError) {
+                || error instanceof webDriverError.NoSuchElementError
+                || error instanceof webDriverError.ElementNotInteractableError) {
                 return false;
             }
 
@@ -802,8 +819,29 @@ export async function getNotificationCount(): Promise<number> {
 }
 
 export async function getNotificationMessages(): Promise<string[]> {
-    const notifications = await new Workbench().getNotifications();
-    return await Promise.all(notifications.map(notification => notification.getMessage()));
+    const driver = VSBrowser.instance.driver;
+    return await driver.wait(async () => {
+        try {
+            // ExTester can hide lookup failures or skip stale rows; query standalone toasts directly.
+            const elements = await driver.findElements(By.css(
+                '.monaco-workbench .notifications-toasts .monaco-list-row .notification-list-item-message',
+            ));
+            const messages: string[] = [];
+            // Read one toast at a time so a stale read cannot mask a concurrent driver failure.
+            for (const element of elements) {
+                messages.push(await element.getText());
+            }
+
+            return messages;
+        }
+        catch (error) {
+            if (error instanceof webDriverError.StaleElementReferenceError) {
+                return false;
+            }
+
+            throw error;
+        }
+    }, 5000, 'Timed out reading VS Code notification messages.');
 }
 
 export async function dismissAllNotifications(timeoutMs = 30000): Promise<void> {

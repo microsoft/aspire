@@ -98,6 +98,8 @@ namespace Aspire.Hosting.Azure
 
         public object Value { get { throw null; } }
 
+        System.Threading.Tasks.ValueTask<string?> ApplicationModel.IValueProvider.GetValueAsync(ApplicationModel.ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
+
         System.Threading.Tasks.ValueTask<string?> ApplicationModel.IValueProvider.GetValueAsync(System.Threading.CancellationToken cancellationToken) { throw null; }
     }
 }

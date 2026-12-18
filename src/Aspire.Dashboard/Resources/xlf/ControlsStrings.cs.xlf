@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="ParameterEditValueAction">
         <source>Edit value</source>
-        <target state="new">Edit value</target>
+        <target state="translated">Upravit hodnotu</target>
         <note />
       </trans-unit>
       <trans-unit id="PauseWarningText">

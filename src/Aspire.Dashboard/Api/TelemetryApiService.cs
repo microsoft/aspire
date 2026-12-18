@@ -155,7 +155,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     /// Returns null if resource filter is specified but not found.
     /// Supports multiple resource names.
     /// </summary>
-    public async Task<TelemetryApiResponse?> GetLogsAsync(string[]? resourceNames, string? traceId, string? severity, int? limit, CancellationToken cancellationToken, string? search = null)
+    public async Task<TelemetryApiResponse?> GetLogsAsync(string[]? resourceNames, string? traceId, LogLevel? minimumSeverity, int? limit, CancellationToken cancellationToken, string? search = null)
     {
         // Resolve resource keys for all specified resources
         var resources = telemetryRepository.GetResources();
@@ -180,20 +180,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             });
         }
 
-        // Severity filter uses GreaterThanOrEqual - e.g., "error" returns Error and Critical
-        if (!string.IsNullOrEmpty(severity) && Enum.TryParse<LogLevel>(severity, ignoreCase: true, out var logLevel))
-        {
-            // Trace is the lowest level, so no filter needed for it
-            if (logLevel != LogLevel.Trace)
-            {
-                filters.Add(new FieldTelemetryFilter
-                {
-                    Field = nameof(OtlpLogEntry.Severity),
-                    Value = logLevel.ToString(),
-                    Condition = FilterCondition.GreaterThanOrEqual
-                });
-            }
-        }
+        AddMinimumSeverityFilter(filters, minimumSeverity);
 
         var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
 
@@ -265,7 +252,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
     public async IAsyncEnumerable<string> FollowLogsAsync(
         string[]? resourceNames,
         string? traceId,
-        string? severity,
+        LogLevel? minimumSeverity,
         string? search,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -286,19 +273,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
             });
         }
 
-        if (!string.IsNullOrEmpty(severity) && Enum.TryParse<LogLevel>(severity, ignoreCase: true, out var parsedLevel))
-        {
-            // Trace is the lowest level, so no filter needed for it
-            if (parsedLevel != LogLevel.Trace)
-            {
-                filters.Add(new FieldTelemetryFilter
-                {
-                    Field = nameof(OtlpLogEntry.Severity),
-                    Value = parsedLevel.ToString(),
-                    Condition = FilterCondition.GreaterThanOrEqual
-                });
-            }
-        }
+        AddMinimumSeverityFilter(filters, minimumSeverity);
 
         var searchTextFragments = ParseAndApplySearchFilters(search, filters, AddLogFiltersFromQualifiers, key => ResolveLogFieldKey(key) is not null);
 
@@ -359,6 +334,24 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Adds a filter that keeps logs at or above <paramref name="minimumSeverity"/>. For example, <see cref="LogLevel.Error"/>
+    /// keeps Error and Critical logs.
+    /// </summary>
+    private static void AddMinimumSeverityFilter(List<TelemetryFilter> filters, LogLevel? minimumSeverity)
+    {
+        // Trace is the lowest level, so it doesn't need a filter.
+        if (minimumSeverity is { } level && level != LogLevel.Trace)
+        {
+            filters.Add(new FieldTelemetryFilter
+            {
+                Field = nameof(OtlpLogEntry.Severity),
+                Value = level.ToString(),
+                Condition = FilterCondition.GreaterThanOrEqual
+            });
+        }
     }
 
     /// <summary>

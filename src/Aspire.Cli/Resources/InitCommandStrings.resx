@@ -108,6 +108,14 @@
   <data name="FileBasedRequiresCSharp" xml:space="preserve">
     <value>The --file-based option requires C#. Select --language csharp or omit --file-based.</value>
   </data>
+  <data name="UnknownLanguage" xml:space="preserve">
+    <value>Unknown language '{0}'. Supported languages: {1}.</value>
+    <comment>{0} is the language provided by the user, {1} is a comma-separated list of supported language IDs.</comment>
+  </data>
+  <data name="LanguageNotEnabled" xml:space="preserve">
+    <value>The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</value>
+    <comment>{0} is the language provided by the user, {1} is the feature flag name. Do not translate the command.</comment>
+  </data>
   <data name="AppHostCreatedRunOne" xml:space="preserve">
     <value>Aspire AppHost created! To complete setup, run:</value>
   </data>

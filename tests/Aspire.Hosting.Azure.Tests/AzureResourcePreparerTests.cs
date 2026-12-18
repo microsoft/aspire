@@ -353,6 +353,26 @@ public class AzureResourcePreparerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task PublishDeploymentTargetIncludesEnforcedPerimeterForKeyVaultSecretReference()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var nsp = builder.AddNetworkSecurityPerimeter("nsp");
+        var vault = builder.AddAzureKeyVault("vault").WithNetworkSecurityPerimeter(nsp);
+        var api = builder.AddProject<Project>("api", launchProfileName: null)
+            .WithEnvironment("SECRET", vault.GetSecret("secret"));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var deploymentTarget = Assert.IsAssignableFrom<AzureBicepResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        Assert.Contains(nsp.Resource, deploymentTarget.References);
+        Assert.Empty(vault.Resource.Annotations.OfType<DeploymentPrerequisitesAnnotation>());
+        Assert.Empty(nsp.Resource.Annotations.OfType<DeploymentPrerequisitesAnnotation>());
+    }
+
+    [Fact]
     public async Task PipelineStepAfterBeforeStartCanInspectRoleAssignmentsForTargetAzureResource()
     {
         const string inspectRoleAssignmentsStepName = "inspect-keyvault-role-assignments";

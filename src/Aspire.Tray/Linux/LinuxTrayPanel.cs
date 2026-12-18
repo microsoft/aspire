@@ -427,12 +427,12 @@ internal sealed class LinuxTrayPanel : IDisposable
         _monitor = LinuxPanelNative.gdk_display_get_monitor_at_point(display, _anchorX, _anchorY);
         LinuxPanelNative.gdk_monitor_get_workarea(_monitor, out var workarea);
         _workarea = new(workarea.X, workarea.Y, workarea.Width, workarea.Height);
-        if (workarea.Width < (TrayPanel.Width + 8) * _scale
-            || workarea.Height < (TrayPanel.HeaderHeight + TrayPanel.FooterHeight + TrayPanel.RowHeight + 16) * _scale)
+        if (workarea.Width < (TrayPanelLayout.Width + 8) * _scale
+            || workarea.Height < (TrayPanelLayout.HeaderHeight + TrayPanelLayout.FooterHeight + TrayPanelLayout.RowHeight + 16) * _scale)
         {
             throw new InvalidOperationException("The output is too small to display the Aspire panel.");
         }
-        _panel.MaxHeight = Math.Min(TrayPanel.DefaultMaxHeight, workarea.Height / _scale - 16);
+        _panel.MaxHeight = Math.Min(TrayPanelLayout.DefaultMaxHeight, workarea.Height / _scale - 16);
     }
 
     private static double ReadScale()
@@ -465,7 +465,7 @@ internal sealed class LinuxTrayPanel : IDisposable
     internal static PanelRect Place(PanelRect workarea, double anchorX, double anchorY, double height, double scale)
     {
         var margin = 4 * scale;
-        var width = TrayPanel.Width * scale;
+        var width = TrayPanelLayout.Width * scale;
         height *= scale;
         var left = workarea.X + margin;
         var right = Math.Max(left, workarea.Right - width - margin);
@@ -555,6 +555,15 @@ internal sealed class LinuxTrayPanel : IDisposable
                     return 1;
                 }
                 LinuxPanelNative.gdk_event_get_button(nativeEvent, out var button);
+                if (button == 3)
+                {
+                    // The secondary button opens the row's action list on press, as GTK context menus do.
+                    if (LinuxPanelNative.gdk_event_get_event_type(nativeEvent) == 4)
+                    {
+                        Apply(_panel.SecondaryClick(x, y));
+                    }
+                    return 1;
+                }
                 if (button != 1)
                 {
                     return 0;
@@ -686,8 +695,11 @@ internal sealed class LinuxTrayPanel : IDisposable
             LinuxPanelNative.pango_font_description_set_absolute_size(font, PanelFonts.Size(text.Font) * 1024);
             LinuxPanelNative.pango_font_description_set_weight(font, PanelFonts.IsSemibold(text.Font) ? 600 : 400);
             LinuxPanelNative.pango_layout_set_font_description(layout, font);
-            LinuxPanelNative.pango_layout_set_text(layout, text.Text, -1);
-            LinuxPanelNative.pango_layout_set_width(layout, (int)Math.Round(text.Bounds.Width * 1024));
+            var width = (int)Math.Round(text.Bounds.Width * 1024);
+            // A fresh layout has no width constraint, so measure before enabling wrap and ellipsis.
+            var fitted = text.TruncatablePath is not null ? text.FitMiddle(width, Measure) : text.Text;
+            LinuxPanelNative.pango_layout_set_text(layout, fitted, -1);
+            LinuxPanelNative.pango_layout_set_width(layout, width);
             LinuxPanelNative.pango_layout_set_height(layout, -text.MaxLines);
             LinuxPanelNative.pango_layout_set_wrap(layout, 2); // PANGO_WRAP_WORD_CHAR
             LinuxPanelNative.pango_layout_set_ellipsize(layout, text.Truncation == PanelTruncation.Middle ? 2 : 3);
@@ -707,6 +719,13 @@ internal sealed class LinuxTrayPanel : IDisposable
             LinuxPanelNative.cairo_move_to(context, text.Bounds.X, y);
             LinuxPanelNative.pango_cairo_show_layout(context, layout);
             LinuxPanelNative.cairo_restore(context);
+
+            double Measure(string candidate)
+            {
+                LinuxPanelNative.pango_layout_set_text(layout, candidate, -1);
+                LinuxPanelNative.pango_layout_get_size(layout, out var measuredWidth, out _);
+                return measuredWidth;
+            }
         }
         finally
         {
@@ -937,4 +956,5 @@ internal static partial class LinuxPanelNative
     [LibraryImport("libpango-1.0.so.0")] internal static partial void pango_layout_set_ellipsize(nint layout, int ellipsize);
     [LibraryImport("libpango-1.0.so.0")] internal static partial void pango_layout_set_alignment(nint layout, int alignment);
     [LibraryImport("libpango-1.0.so.0")] internal static partial int pango_layout_get_baseline(nint layout);
+    [LibraryImport("libpango-1.0.so.0")] internal static partial void pango_layout_get_size(nint layout, out int width, out int height);
 }

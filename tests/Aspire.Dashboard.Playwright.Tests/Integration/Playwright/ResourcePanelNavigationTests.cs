@@ -377,7 +377,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
     [InlineData(768)]
     [InlineData(1440)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task ParameterRows_ExplainEachUnavailableFeatureAndKeyboardSelectionOpensOverview(int width)
+    public async Task ParameterRows_ExplainEachUnavailableFeatureAndKeyboardSelectionOpensView(int width)
     {
         await RunTestAsync(async page =>
         {
@@ -399,8 +399,9 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 }
                 var row = page.Locator(".resource-row[data-resource-name='api-key']");
                 var link = row.Locator(".resource-row-link");
+                var expectedUrl = path == "consolelogs" ? "/consolelogs/resource/api-key" : "/resources/api-key";
                 await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
-                await Assertions.Expect(link).ToHaveAttributeAsync("href", "/resources/api-key");
+                await Assertions.Expect(link).ToHaveAttributeAsync("href", expectedUrl);
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-description", new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(reason)));
                 await Assertions.Expect(link).ToBeEnabledAsync();
                 Assert.Null(await link.GetAttributeAsync("aria-disabled"));
@@ -412,15 +413,24 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 await Assertions.Expect(tooltip).ToBeVisibleAsync();
                 await Assertions.Expect(tooltip).ToHaveTextAsync(reason);
                 await link.PressAsync("Enter");
-                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/resources/api-key$"));
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"{expectedUrl}$"));
                 await Assertions.Expect(page.Locator("h1.resource-title")).ToHaveTextAsync("api-key");
                 await Assertions.Expect(page.Locator(".resource-content")).ToBeVisibleAsync();
                 if (width <= 768)
                 {
                     await page.Locator(".resource-picker").ClickAsync();
                 }
-                await Assertions.Expect(row).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
-                Assert.Null(await link.GetAttributeAsync("data-resource-unavailable-reason"));
+                if (path == "consolelogs")
+                {
+                    await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
+                    await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
+                    await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource);
+                }
+                else
+                {
+                    await Assertions.Expect(row).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
+                    Assert.Null(await link.GetAttributeAsync("data-resource-unavailable-reason"));
+                }
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.Locator(".resource-row.selected")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();

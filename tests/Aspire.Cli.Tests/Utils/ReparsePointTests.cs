@@ -1,12 +1,25 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Utils;
 
 namespace Aspire.Cli.Tests.Utils;
 
 public class ReparsePointTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public void UnixRenameFailure_WhenDiskIsFull_PreservesErrnoForBundleActivation()
+    {
+        const int noSpaceErrno = 28;
+        var renameException = ReparsePoint.CreateUnixRenameException("bundle.tmp", "bundle", noSpaceErrno);
+
+        var failure = new BundleExtractionException(BundleExtractionPhase.ActivateLink, renameException);
+
+        Assert.Equal(BundleExtractionFailureReason.DiskFull, failure.Reason);
+        Assert.Same(renameException, failure.InnerException);
+    }
+
     [Fact]
     public void CreateOrReplace_CreatesReparsePointToTargetDirectory()
     {

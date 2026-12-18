@@ -646,6 +646,8 @@ public sealed class DcpHostNotificationTests
             [KnownAspNetCoreConfigNames.Environment] = "Development",
             [KnownAspNetCoreConfigNames.DotNetEnvironment] = "Development",
             ["aspire_loglevel"] = "Debug",
+            ["MSBuildSDKsPath"] = "/other-sdk/Sdks",
+            ["MSBuildExtensionsPath"] = "/other-sdk",
         };
 
         var options = new RemoteInvokeOptions();
@@ -676,6 +678,8 @@ public sealed class DcpHostNotificationTests
                 KnownAspNetCoreConfigNames.Environment,
                 KnownAspNetCoreConfigNames.DotNetEnvironment,
                 "aspire_loglevel",
+                "MSBuildSDKsPath",
+                "MSBuildExtensionsPath",
             ];
 
             foreach (var key in expectedExcluded)
@@ -690,6 +694,75 @@ public sealed class DcpHostNotificationTests
             Assert.Equal("keep-me-too", processSpec.EnvironmentVariables["ASPNETCORE_URLS_FOO"]);
             Assert.Equal("keep-me-three", processSpec.EnvironmentVariables["ASPIRE_LOGLEVEL_EXTRA"]);
         }, options).Dispose();
+    }
+
+    [Theory]
+    [InlineData("no-ide", true)]
+    [InlineData("ide-without-capabilities", false)]
+    [InlineData("ide-without-suppress-capability", false)]
+    [InlineData("ide-with-suppress-capability", true)]
+    public void CreateDcpProcessSpec_InheritsMsBuildPathsOnlyForIdeSessionsThatDoNotSuppressThem(string session, bool expectRemoved)
+    {
+        var options = new RemoteInvokeOptions();
+        options.StartInfo.Environment["MSBuildSDKsPath"] = "/other-sdk/Sdks";
+        options.StartInfo.Environment["MSBuildExtensionsPath"] = "/other-sdk";
+        options.StartInfo.Environment["DOTNET_LAUNCH_PROFILE"] = "MyProfile";
+
+        RemoteExecutor.Invoke(static (session, expectRemovedValue) =>
+        {
+            // DEBUG_SESSION_INFO uses the shape the VS Code extension sends:
+            //   {"protocols_supported":["2024-03-03"],"supported_launch_configurations":["project", ...]}
+            const string debugSessionPort = "12345";
+            var settings = session switch
+            {
+                "no-ide" => new Dictionary<string, string?>(),
+                "ide-without-capabilities" => new Dictionary<string, string?>
+                {
+                    [KnownConfigNames.DebugSessionPort] = debugSessionPort,
+                },
+                "ide-without-suppress-capability" => new Dictionary<string, string?>
+                {
+                    [KnownConfigNames.DebugSessionPort] = debugSessionPort,
+                    [KnownConfigNames.DebugSessionInfo] = """{"protocols_supported":["2024-03-03"],"supported_launch_configurations":["project","project-with-external-build.v1"]}""",
+                },
+                "ide-with-suppress-capability" => new Dictionary<string, string?>
+                {
+                    [KnownConfigNames.DebugSessionPort] = debugSessionPort,
+                    [KnownConfigNames.DebugSessionInfo] = """{"protocols_supported":["2024-03-03"],"supported_launch_configurations":["project","project-with-external-build.v1","build-environment-suppress.v1"]}""",
+                },
+                _ => throw new ArgumentOutOfRangeException(nameof(session), session, null)
+            };
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+            // Use the test assembly as a dummy CliPath since CreateDcpProcessSpec validates the file exists.
+            var dummyPath = typeof(DcpHostNotificationTests).Assembly.Location;
+            var dcpOptions = new DcpOptions { CliPath = dummyPath, DashboardPath = "/dummy/dashboard" };
+            var dcpHost = CreateDcpHostForProcessSpecTests(configuration: configuration, dcpOptions: dcpOptions);
+
+            var processSpec = dcpHost.CreateDcpProcessSpec(CreateTestLocations());
+
+            var msBuildPaths = processSpec.EnvironmentVariables
+                .Where(variable => variable.Key is "MSBuildSDKsPath" or "MSBuildExtensionsPath")
+                .OrderBy(variable => variable.Key, StringComparer.Ordinal)
+                .ToArray();
+            if (bool.Parse(expectRemovedValue))
+            {
+                Assert.Empty(msBuildPaths);
+            }
+            else
+            {
+                Assert.Equal(
+                    new KeyValuePair<string, string>[]
+                    {
+                        new("MSBuildExtensionsPath", "/other-sdk"),
+                        new("MSBuildSDKsPath", "/other-sdk/Sdks"),
+                    },
+                    msBuildPaths);
+            }
+
+            // IDE capabilities don't affect the other exclusions.
+            Assert.False(processSpec.EnvironmentVariables.ContainsKey("DOTNET_LAUNCH_PROFILE"));
+        }, session, expectRemoved.ToString(), options).Dispose();
     }
 
     [Fact]
