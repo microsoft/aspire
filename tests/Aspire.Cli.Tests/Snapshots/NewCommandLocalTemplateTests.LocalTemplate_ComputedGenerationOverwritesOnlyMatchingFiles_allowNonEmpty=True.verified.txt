@@ -1,0 +1,4 @@
+﻿{
+  existing.txt: Keep me,
+  versions.json: {"sdk":"17.1.0-dev","integration":"1.2.3"}
+}

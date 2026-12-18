@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Packaging;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
@@ -25,6 +26,145 @@ namespace Aspire.Cli.Tests.Templating;
 /// </summary>
 public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task CreateNuGetConfig_DoesNotMergeConfigAppearingAfterCreateOnlyCheck()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configPath = Path.Combine(workspace.Path, "nuget.config");
+        const string original = """<configuration><config><add key="globalPackagesFolder" value="project-packages" /></config></configuration>""";
+        var injected = false;
+        var nuGetService = NuGetTestHelper.CreateService(beforeLoadSettings: _ =>
+        {
+            if (!injected)
+            {
+                File.WriteAllText(configPath, original);
+                injected = true;
+            }
+        });
+        var service = CreateService(executionContext: workspace.CreateExecutionContext(), nuGetService: nuGetService);
+
+        await Assert.ThrowsAsync<IOException>(() => service.CreateNuGetConfigForSourceOverrideAsync(
+            "https://selected.example/v3/index.json", channelName: null, workspace.Path, allowExistingConfig: false, TestContext.Current.CancellationToken));
+
+        Assert.True(injected);
+        Assert.Equal(original, await File.ReadAllTextAsync(configPath));
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "Unprivileged symbolic link creation is not reliably available on Windows.")]
+    public async Task CreateNuGetConfig_ConsentDoesNotPermitWritingThroughSymbolicLinks()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var externalPath = Path.Combine(workspace.Path, "external.config");
+        const string original = "<configuration />";
+        await File.WriteAllTextAsync(externalPath, original);
+        File.CreateSymbolicLink(Path.Combine(output.FullName, "NuGet.Config"), externalPath);
+        var service = CreateService(executionContext: workspace.CreateExecutionContext());
+
+        await Assert.ThrowsAsync<IOException>(() => service.CreateNuGetConfigForSourceOverrideAsync(
+            "https://selected.example/v3/index.json", channelName: null, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken));
+
+        Assert.Equal(original, await File.ReadAllTextAsync(externalPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateNuGetConfig_UpdatesExistingConfigWithConsent(bool sourceOverride)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var configPath = Path.Combine(output.FullName, "NuGet.Config");
+        await File.WriteAllTextAsync(configPath, """
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="project-local" value="https://project.example/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="project-local"><package pattern="Project.*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+        const string selectedSource = "https://selected.example/v3/index.json";
+        var channel = PackageChannel.CreateExplicitChannel(
+            "daily", PackageChannelQuality.Both, [new PackageMapping("Aspire*", selectedSource)],
+            new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance);
+        var service = CreateService(executionContext: workspace.CreateExecutionContext());
+
+        if (sourceOverride)
+        {
+            Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(
+                selectedSource, channel, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            await service.PromptToCreateNuGetConfigAsync(
+                channel, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(["NuGet.Config"], output.EnumerateFiles().Select(file => file.Name));
+        Assert.Equal(["https://project.example/v3/index.json"], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Project.Example"));
+        Assert.Equal([selectedSource], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Aspire.Hosting"));
+        await Verify(await File.ReadAllTextAsync(configPath))
+            .UseParameters(sourceOverride)
+            .ScrubLinesWithReplace(line => Regex.Replace(line, "aspire-apphost-[a-f0-9]{16}", "aspire-apphost-source"));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CreateNuGetConfig_StagingMergePreservesExplicitPackageFolder(bool sourceOverride, bool configuredPackageFolder)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var configPath = Path.Combine(output.FullName, "NuGet.Config");
+        var folderSetting = configuredPackageFolder ? """<add key="globalPackagesFolder" value="project-packages" />""" : "";
+        await File.WriteAllTextAsync(configPath, $$"""
+            <configuration>
+              <config>{{folderSetting}}</config>
+              <packageSources>
+                <clear />
+                <add key="project-local" value="https://project.example/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="project-local"><package pattern="Project.*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+        const string selectedSource = "https://selected.example/v3/index.json";
+        var channel = PackageChannel.CreateExplicitChannel(
+            "staging", PackageChannelQuality.Both, [new PackageMapping("Aspire*", selectedSource)],
+            new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance, configureGlobalPackagesFolder: true);
+        var service = CreateService(executionContext: workspace.CreateExecutionContext());
+
+        if (sourceOverride)
+        {
+            Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(
+                selectedSource, channel, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            await service.PromptToCreateNuGetConfigAsync(
+                channel, output.FullName, allowExistingConfig: true, TestContext.Current.CancellationToken);
+        }
+
+        var content = await File.ReadAllTextAsync(configPath);
+        var settings = XDocument.Parse(content).Root!.Element("config")!.Elements("add");
+        var folder = Assert.Single(settings, setting => (string?)setting.Attribute("key") == "globalPackagesFolder");
+        Assert.Equal(configuredPackageFolder ? "project-packages" : ".nugetpackages", (string?)folder.Attribute("value"));
+        Assert.Equal(["https://project.example/v3/index.json"], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Project.Example"));
+        Assert.Equal([selectedSource], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Aspire.Hosting"));
+        await Verify(content)
+            .UseParameters(sourceOverride, configuredPackageFolder)
+            .ScrubLinesWithReplace(line => Regex.Replace(line, "aspire-apphost-[a-f0-9]{16}", "aspire-apphost-source"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -52,7 +192,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         var service = CreateService(executionContext: workspace.CreateExecutionContext());
 
         await Assert.ThrowsAsync<ProjectUpdaterException>(() => builtInScaffolding
-            ? service.PromptToCreateNuGetConfigAsync(channel, output.FullName, TestContext.Current.CancellationToken)
+            ? service.PromptToCreateNuGetConfigAsync(channel, output.FullName, allowExistingConfig: false, TestContext.Current.CancellationToken)
             : service.CreateNuGetConfigIfMissingAsync(channel, output.FullName, TestContext.Current.CancellationToken));
 
         Assert.Equal(ambient, await File.ReadAllTextAsync(ambientPath));
@@ -99,7 +239,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 
         if (builtInScaffolding)
         {
-            await service.PromptToCreateNuGetConfigAsync(channel, output.FullName, CancellationToken.None);
+            await service.PromptToCreateNuGetConfigAsync(channel, output.FullName, allowExistingConfig: false, CancellationToken.None);
         }
         else
         {
@@ -140,7 +280,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
             new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance);
         var service = CreateService(executionContext: workspace.CreateExecutionContext());
 
-        await service.PromptToCreateNuGetConfigAsync(channel, builtInOutput.FullName, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channel, builtInOutput.FullName, allowExistingConfig: false, CancellationToken.None);
         await service.CreateNuGetConfigIfMissingAsync(channel, templateEngineOutput.FullName, CancellationToken.None);
 
         Assert.Equal(builtInCreatesConfig, File.Exists(Path.Combine(builtInOutput.FullName, "nuget.config")));
@@ -188,7 +328,11 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         await service.CreateNuGetConfigIfMissingAsync(channel, output.FullName, CancellationToken.None);
 
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
-        Assert.Equal([fileName], Directory.GetFiles(output.FullName).Select(Path.GetFileName));
+        var recognizedByNuGet = global::NuGet.Configuration.Settings.OrderedSettingsFileNames
+            .Any(name => File.Exists(Path.Combine(output.FullName, name)) && string.Equals(name, fileName,
+                global::NuGet.Common.PathUtility.IsFileSystemCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+        Assert.Equal(recognizedByNuGet ? [fileName] : new[] { fileName, "nuget.config" }.Order(),
+            Directory.GetFiles(output.FullName).Select(Path.GetFileName).Order());
     }
 
     [Fact]
@@ -274,7 +418,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         var service = CreateService();
         var sourceOverride = workspace.CreateDirectory("aspire-pr-hive/packages").FullName;
 
-        Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride, channelName: null, outputDirectory.FullName, CancellationToken.None));
+        Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride, channelName: null, outputDirectory.FullName, allowExistingConfig: false, CancellationToken.None));
 
         Assert.Equal([sourceOverride], NuGetTestHelper.GetEligiblePackageSources(outputDirectory.FullName, "Aspire.Hosting"));
         Assert.Empty(NuGetTestHelper.GetEligiblePackageSources(outputDirectory.FullName, "Contoso.Package"));
@@ -321,7 +465,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
             }
         };
         var service = CreateService(packagingService: packagingService);
-        Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride, channelName: "daily", outputDirectory.FullName, CancellationToken.None));
+        Assert.True(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride, channelName: "daily", outputDirectory.FullName, allowExistingConfig: false, CancellationToken.None));
 
         var doc = XDocument.Load(Path.Combine(outputDirectory.FullName, "nuget.config"));
         Assert.Equal(["Aspire*"], GetPackagePatternsForSource(doc, sourceOverride));
@@ -371,7 +515,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         var originalParentContent = await File.ReadAllTextAsync(parentConfigPath);
 
         await Assert.ThrowsAsync<IOException>(() => service.CreateNuGetConfigForSourceOverrideAsync(
-            sourceOverride, channelName: null, outputDirectory.FullName, CancellationToken.None));
+            sourceOverride, channelName: null, outputDirectory.FullName, allowExistingConfig: false, CancellationToken.None));
         Assert.Equal(originalProjectContent, await File.ReadAllTextAsync(projectConfigPath));
         Assert.Equal(originalParentContent, await File.ReadAllTextAsync(parentConfigPath));
     }
@@ -386,9 +530,9 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         };
         var service = CreateService(packagingService: packagingService);
 
-        Assert.False(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride: null, channelName: "daily", workspace.WorkspaceRoot.FullName, CancellationToken.None));
-        Assert.False(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride: "", channelName: "daily", workspace.WorkspaceRoot.FullName, CancellationToken.None));
-        Assert.False(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride: "   ", channelName: "daily", workspace.WorkspaceRoot.FullName, CancellationToken.None));
+        Assert.False(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride: null, channelName: "daily", workspace.WorkspaceRoot.FullName, allowExistingConfig: false, CancellationToken.None));
+        Assert.False(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride: "", channelName: "daily", workspace.WorkspaceRoot.FullName, allowExistingConfig: false, CancellationToken.None));
+        Assert.False(await service.CreateNuGetConfigForSourceOverrideAsync(sourceOverride: "   ", channelName: "daily", workspace.WorkspaceRoot.FullName, allowExistingConfig: false, CancellationToken.None));
     }
 
     [Theory]
@@ -405,6 +549,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
                 sourceOverride,
                 channelName: null,
                 workspace.WorkspaceRoot.FullName,
+                allowExistingConfig: false,
                 CancellationToken.None));
         Assert.False(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "nuget.config")));
     }
@@ -416,9 +561,9 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         // ambient channel source. No exception, no implicit-channel work requested.
         var service = CreateService();
 
-        await service.PromptToCreateNuGetConfigAsync(channelName: null, outputPath: Directory.CreateTempSubdirectory().FullName, CancellationToken.None);
-        await service.PromptToCreateNuGetConfigAsync(channelName: "", outputPath: Directory.CreateTempSubdirectory().FullName, CancellationToken.None);
-        await service.PromptToCreateNuGetConfigAsync(channelName: "   ", outputPath: Directory.CreateTempSubdirectory().FullName, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channelName: null, outputPath: Directory.CreateTempSubdirectory().FullName, allowExistingConfig: false, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channelName: "", outputPath: Directory.CreateTempSubdirectory().FullName, allowExistingConfig: false, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channelName: "   ", outputPath: Directory.CreateTempSubdirectory().FullName, allowExistingConfig: false, CancellationToken.None);
     }
 
     [Fact]
@@ -1355,7 +1500,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 
         var service = CreateService(packagingService: packagingService);
 
-        await service.PromptToCreateNuGetConfigAsync(channelName: "daily", outputDir.FullName, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channelName: "daily", outputDir.FullName, allowExistingConfig: false, CancellationToken.None);
 
         // nuget.config should be created because the daily channel routes Aspire* to a custom feed
         var configPath = Path.Combine(outputDir.FullName, "nuget.config");
@@ -1394,7 +1539,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 
         var service = CreateService(packagingService: packagingService);
 
-        await service.PromptToCreateNuGetConfigAsync(channelName: "stable", outputDir.FullName, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channelName: "stable", outputDir.FullName, allowExistingConfig: false, CancellationToken.None);
 
         // No nuget.config should be created because the stable channel maps to nuget.org
         Assert.False(File.Exists(Path.Combine(outputDir.FullName, "nuget.config")));
@@ -1441,7 +1586,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         var configPath = Path.Combine(outputDir.FullName, "nuget.config");
         var originalContent = await File.ReadAllTextAsync(configPath);
 
-        await service.PromptToCreateNuGetConfigAsync(channelName: "stable", outputDir.FullName, CancellationToken.None);
+        await service.PromptToCreateNuGetConfigAsync(channelName: "stable", outputDir.FullName, allowExistingConfig: false, CancellationToken.None);
 
         Assert.Equal(originalContent, await File.ReadAllTextAsync(configPath));
     }
@@ -1565,7 +1710,8 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 
     private static TemplateNuGetConfigService CreateService(
         TestPackagingService? packagingService = null,
-        CliExecutionContext? executionContext = null)
+        CliExecutionContext? executionContext = null,
+        BundleNuGetService? nuGetService = null)
     {
         return new TemplateNuGetConfigService(
             new TestInteractionService(),
@@ -1573,7 +1719,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
             packagingService ?? MockPackagingServiceFactory.Create(),
             new StubTemplateVersionPrompter(),
             new StubCliHostEnvironment(),
-            NuGetTestHelper.CreateService());
+            nuGetService ?? NuGetTestHelper.CreateService());
     }
 
     private sealed class StubTemplateVersionPrompter : Aspire.Cli.Commands.ITemplateVersionPrompter

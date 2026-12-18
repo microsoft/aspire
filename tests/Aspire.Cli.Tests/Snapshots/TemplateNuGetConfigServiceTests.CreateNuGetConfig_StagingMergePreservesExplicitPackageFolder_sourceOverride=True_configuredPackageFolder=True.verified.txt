@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <config><add key="globalPackagesFolder" value="project-packages" /></config>
+  <packageSources>
+    <clear />
+    <add key="project-local" value="https://project.example/v3/index.json" />
+    <add key="aspire-apphost-source" value="https://selected.example/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <clear />
+    <packageSource key="project-local"><package pattern="Project.*" /></packageSource>
+    <packageSource key="aspire-apphost-source">
+      <package pattern="Aspire*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>

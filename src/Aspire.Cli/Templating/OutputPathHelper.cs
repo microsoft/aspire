@@ -1,9 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.CommandLine;
 using System.Globalization;
+using Aspire.Cli.Commands;
+using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Utils;
 using Spectre.Console;
 
 namespace Aspire.Cli.Templating;
@@ -14,11 +18,14 @@ internal static class OutputPathHelper
     /// Resolves the output path by prompting if not provided, validating if explicit,
     /// and converting to an absolute path.
     /// </summary>
-    internal static async Task<string?> ResolveOutputPathAsync(
+    internal static async Task<TemplateOutputPath?> ResolveOutputPathAsync(
         string? outputPath,
         string workingDirectory,
         Func<Task<string>> promptCallback,
-        IInteractionService interactionService)
+        IInteractionService interactionService,
+        ParseResult parseResult,
+        ICliHostEnvironment hostEnvironment,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(outputPath))
         {
@@ -26,7 +33,7 @@ internal static class OutputPathHelper
         }
         else
         {
-            var earlyError = ValidateOutputPath(outputPath, workingDirectory);
+            var earlyError = ValidateOutputPath(outputPath, workingDirectory, allowNonEmpty: true);
             if (earlyError is not null)
             {
                 interactionService.DisplayError(earlyError);
@@ -34,7 +41,115 @@ internal static class OutputPathHelper
             }
         }
 
-        return Path.GetFullPath(outputPath, workingDirectory);
+        var fullPath = Path.GetFullPath(outputPath, workingDirectory);
+        var allowNonEmpty = parseResult.GetValue(NewCommand.s_allowNonEmptyOption);
+        if (IsNonEmptyDirectory(fullPath))
+        {
+            var supportsPrompts = hostEnvironment.SupportsInteractiveInput ||
+                (ExtensionHelper.IsExtensionHost(interactionService, out _, out _) && interactionService.SupportsSelectionPrompts);
+            if (!supportsPrompts && !parseResult.GetValue(NewCommand.s_allowNonEmptyOption))
+            {
+                interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonEmptyOutputRequiresConsent, fullPath));
+                throw NonInteractiveException.ForRequiredInput($"'{NewCommand.s_allowNonEmptyOption.Name}'");
+            }
+
+            var confirmed = await interactionService.PromptConfirmAsync(
+                NewCommandStrings.ConfirmNonEmptyOutput,
+                binding: PromptBinding.Create(parseResult, NewCommand.s_allowNonEmptyOption, defaultValue: false),
+                cancellationToken: cancellationToken);
+            if (!confirmed)
+            {
+                interactionService.DisplayCancellationMessage();
+                return null;
+            }
+
+            allowNonEmpty = true;
+        }
+
+        return new TemplateOutputPath(fullPath, allowNonEmpty);
+    }
+
+    internal static void EnsureOutputDirectoryCanBeWritten(TemplateOutputPath output)
+    {
+        var error = ValidateOutputPath(output.Path, output.Path, allowNonEmpty: output.AllowNonEmpty);
+        if (error is not null)
+        {
+            throw new IOException(error);
+        }
+    }
+
+    internal static void EnsureOutputFileCanBeWritten(string outputPath, string filePath)
+    {
+        EnsureOutputPathIsNotLinked(outputPath, filePath);
+        EnsureOutputDirectoryCanBeCreated(outputPath, Path.GetDirectoryName(filePath)!);
+        if (Directory.Exists(filePath))
+        {
+            throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+        }
+    }
+
+    internal static void EnsureOutputDirectoryCanBeCreated(string outputPath, string directoryPath)
+    {
+        EnsureOutputPathIsNotLinked(outputPath, directoryPath);
+        var currentPath = Path.GetFullPath(directoryPath);
+        while (true)
+        {
+            if (File.Exists(currentPath))
+            {
+                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, currentPath));
+            }
+            if (Path.GetRelativePath(outputPath, currentPath) == ".")
+            {
+                break;
+            }
+            currentPath = Path.GetDirectoryName(currentPath)!;
+        }
+    }
+
+    internal static void NormalizeDestinationNuGetConfigCasing(string outputPath, IEnumerable<string> relativePaths)
+    {
+        var renames = new List<(string Source, string Destination)>();
+        foreach (var configPath in relativePaths.Where(path =>
+            DotNetAppHostNuGetConfigMerger.IsNuGetConfigFileName(Path.GetFileName(path))))
+        {
+            var destination = Path.GetFullPath(configPath, outputPath);
+            var directory = new DirectoryInfo(Path.GetDirectoryName(destination)!);
+            if (directory.Exists &&
+                DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(directory, out var existingConfig) &&
+                !string.Equals(existingConfig.Name, Path.GetFileName(destination), StringComparison.Ordinal))
+            {
+                EnsureOutputFileCanBeWritten(outputPath, existingConfig.FullName);
+                // Config discovery rejects multiple case variants. Keep one config,
+                // using the template's filename.
+                renames.Add((existingConfig.FullName, destination));
+            }
+        }
+        foreach (var (source, destination) in renames)
+        {
+            File.Move(source, destination);
+        }
+    }
+
+    internal static void EnsureOutputPathIsNotLinked(string outputPath, string filePath)
+    {
+        var relativePath = Path.GetRelativePath(outputPath, filePath);
+        if (Path.IsPathRooted(relativePath) || relativePath == ".." ||
+            relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        {
+            throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+        }
+
+        // Consent covers regular output files, not writes redirected outside the
+        // selected directory by an existing file or parent-directory symbolic link.
+        var currentPath = outputPath;
+        foreach (var segment in relativePath.Split(Path.DirectorySeparatorChar))
+        {
+            currentPath = Path.Combine(currentPath, segment);
+            if (new FileInfo(currentPath).LinkTarget is not null)
+            {
+                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, currentPath));
+            }
+        }
     }
 
     /// <summary>
@@ -71,11 +186,11 @@ internal static class OutputPathHelper
     /// Creates a validator that checks whether the given output path contains invalid characters
     /// or refers to a non-empty existing directory.
     /// </summary>
-    internal static Func<string, ValidationResult> CreateOutputPathValidator(string workingDirectory)
+    internal static Func<string, ValidationResult> CreateOutputPathValidator(string workingDirectory, bool allowNonEmpty = false)
     {
         return path =>
         {
-            var validationResult = ValidateOutputPath(path, workingDirectory, isExplicitOutput: false);
+            var validationResult = ValidateOutputPath(path, workingDirectory, isExplicitOutput: false, allowNonEmpty: allowNonEmpty);
             if (validationResult is not null)
             {
                 return ValidationResult.Error(validationResult);
@@ -123,7 +238,7 @@ internal static class OutputPathHelper
     /// Validates a (possibly relative) output path before resolution. Returns an error message if the path
     /// contains invalid characters or targets a non-empty existing directory, or <see langword="null"/> if valid.
     /// </summary>
-    internal static string? ValidateOutputPath(string path, string workingDirectory, bool isExplicitOutput = true)
+    internal static string? ValidateOutputPath(string path, string workingDirectory, bool isExplicitOutput = true, bool allowNonEmpty = false)
     {
         // Validate the path before calling Path.GetFullPath to avoid exceptions from invalid characters.
         if (ContainsInvalidPathChars(path))
@@ -132,7 +247,7 @@ internal static class OutputPathHelper
         }
 
         var fullPath = Path.GetFullPath(path, workingDirectory);
-        if (IsNonEmptyDirectory(fullPath))
+        if (!allowNonEmpty && IsNonEmptyDirectory(fullPath))
         {
             var format = isExplicitOutput ? NewCommandStrings.OutputDirectoryNotEmptyNonInteractive : NewCommandStrings.OutputDirectoryNotEmptyInteractive;
             return string.Format(CultureInfo.CurrentCulture, format, fullPath);
@@ -165,8 +280,12 @@ internal static class OutputPathHelper
         return path.AsSpan().IndexOfAny(Path.GetInvalidPathChars()) >= 0;
     }
 
-    private static bool IsNonEmptyDirectory(string fullPath)
+    internal static bool IsNonEmptyDirectory(string fullPath)
     {
         return Path.IsPathRooted(fullPath) && Directory.Exists(fullPath) && Directory.EnumerateFileSystemEntries(fullPath).Any();
     }
 }
+
+// Directory contents can change during later prompts; generation must retain
+// the user's consent rather than infer overwrite permission from those contents.
+internal sealed record TemplateOutputPath(string Path, bool AllowNonEmpty);

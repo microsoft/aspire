@@ -23,6 +23,250 @@ public partial class NewCommandLocalTemplateTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
+    public async Task LocalTemplate_ComputedVersionUsesRetainedFeedFromTemplateConfig(bool nested, bool templateHasFeed)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, $$"""
+            {"kind":"nugetPackageVersion","packageId":"Example.Package","versionRange":"*","workingDirectory":"{{(nested ? "AppHost" : ".")}}"}
+            """);
+        var feed = workspace.CreateDirectory("out/feed");
+        NuGetTestHelper.CreatePackage(feed, "Example.Package", "1.2.3", new Dictionary<string, string>());
+        if (templateHasFeed)
+        {
+            var templateFeed = workspace.CreateDirectory("template/feed");
+            NuGetTestHelper.CreatePackage(templateFeed, "Example.Package", "1.0.0", new Dictionary<string, string>());
+        }
+        var templateConfigDirectory = nested ? workspace.CreateDirectory("template/AppHost") : new DirectoryInfo(Path.Combine(workspace.Path, "template"));
+        var config = $$"""
+            <configuration>
+              <packageSources><clear /><add key="local" value="{{(nested ? "../feed" : "feed")}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="local"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(Path.Combine(templateConfigDirectory.FullName, "NuGet.Config"), config);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(config, await File.ReadAllTextAsync(Path.Combine(workspace.Path, "out", nested ? "AppHost" : ".", "NuGet.Config")));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "out", "versions.json"))).UseParameters(nested, templateHasFeed);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LocalTemplate_ComputedVersionUsesStagedFeedFromRetainedConfig(bool nested, bool retainedHasFeed)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, $$"""
+            {"kind":"nugetPackageVersion","packageId":"Example.Package","versionRange":"*","workingDirectory":"{{(nested ? "AppHost" : ".")}}"}
+            """);
+        var templateFeed = workspace.CreateDirectory("template/feed");
+        NuGetTestHelper.CreatePackage(templateFeed, "Example.Package", "2.0.0", new Dictionary<string, string>());
+        var output = workspace.CreateDirectory("out");
+        if (retainedHasFeed)
+        {
+            var retainedFeed = workspace.CreateDirectory("out/feed");
+            NuGetTestHelper.CreatePackage(retainedFeed, "Example.Package", "1.0.0", new Dictionary<string, string>());
+        }
+        var configDirectory = nested ? workspace.CreateDirectory("out/AppHost") : output;
+        var config = $$"""
+            <configuration>
+              <packageSources><clear /><add key="local" value="{{(nested ? "../feed" : "feed")}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="local"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(Path.Combine(configDirectory.FullName, "NuGet.Config"), config);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        if (nested)
+        {
+            var templateProject = workspace.CreateDirectory("template/AppHost");
+            await File.WriteAllTextAsync(Path.Combine(templateProject.FullName, "project.txt"), "Project");
+        }
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(config, await File.ReadAllTextAsync(Path.Combine(configDirectory.FullName, "NuGet.Config")));
+        var generated = await File.ReadAllTextAsync(Path.Combine(output.FullName, "versions.json"));
+        Assert.Equal("2.0.0", JsonNode.Parse(generated)!["integration"]!.GetValue<string>());
+        await Verify(generated).UseParameters(nested, retainedHasFeed);
+    }
+
+    [Fact]
+    public async Task LocalTemplate_ComputedVersionUsesNativeNuGetFilenameCasing()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example.Package","versionRange":"*"}
+            """);
+        var retainedFeed = workspace.CreateDirectory("out/feed");
+        var ambientFeed = workspace.CreateDirectory("ambient-feed");
+        NuGetTestHelper.CreatePackage(retainedFeed, "Example.Package", "9.9.9", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(ambientFeed, "Example.Package", "1.2.3", new Dictionary<string, string>());
+        var output = new DirectoryInfo(Path.Combine(workspace.Path, "out"));
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "NUGET.CONFIG"), """
+            <configuration>
+              <packageSources><clear /><add key="local" value="feed" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="local"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"), $$"""
+            <configuration>
+              <packageSources><clear /><add key="ambient" value="{{ambientFeed.FullName}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="ambient"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """);
+        var nativeRecognizesConfig = global::NuGet.Configuration.Settings.OrderedSettingsFileNames
+            .Any(name => File.Exists(Path.Combine(output.FullName, name)));
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        var generated = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(output.FullName, "versions.json")))!.AsObject();
+        Assert.Equal(nativeRecognizesConfig ? "9.9.9" : "1.2.3", generated["integration"]!.GetValue<string>());
+        // The native filename policy is platform-dependent; normalize only after checking its result.
+        generated["integration"] = "native-policy-version";
+        await Verify(generated.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_ComputedVersionUsesConfigThatReplacesDestinationConfig(bool differentCasing)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example.Package","versionRange":"*"}
+            """);
+        var templateFeed = workspace.CreateDirectory("template-feed");
+        var retainedFeed = workspace.CreateDirectory("retained-feed");
+        NuGetTestHelper.CreatePackage(templateFeed, "Example.Package", "1.2.3", new Dictionary<string, string>());
+        NuGetTestHelper.CreatePackage(retainedFeed, "Example.Package", "9.9.9", new Dictionary<string, string>());
+        var templateConfig = $$"""
+            <configuration>
+              <packageSources><clear /><add key="template" value="{{templateFeed.FullName}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="template"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "NuGet.Config"), templateConfig);
+        var output = workspace.CreateDirectory("out");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, differentCasing ? "nuget.config" : "NuGet.Config"), $$"""
+            <configuration>
+              <packageSources><clear /><add key="retained" value="{{retainedFeed.FullName}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="retained"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(templateConfig, await File.ReadAllTextAsync(Path.Combine(output.FullName, "NuGet.Config")));
+        Assert.Equal(["NuGet.Config"], output.EnumerateFiles().Where(file =>
+            string.Equals(file.Name, "NuGet.Config", StringComparison.OrdinalIgnoreCase)).Select(file => file.Name));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(output.FullName, "versions.json"))).UseParameters(differentCasing);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task LocalTemplate_ComputedVersionUsesRetainedDestinationNuGetConfiguration(bool nested, bool createNuGetConfig)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, $$"""
+            {
+              "kind": "nugetPackageVersion", "packageId": "Example.Package",
+              "versionRange": "*", "workingDirectory": "{{(nested ? "AppHost" : ".")}}"
+            }
+            """);
+        var feed = workspace.CreateDirectory("out/feed");
+        NuGetTestHelper.CreatePackage(feed, "Example.Package", "1.2.3", new Dictionary<string, string>());
+        var configDirectory = nested ? workspace.CreateDirectory("out/AppHost") : new DirectoryInfo(Path.Combine(workspace.Path, "out"));
+        var configPath = Path.Combine(configDirectory.FullName, "NuGet.Config");
+        var retainedConfig = $$"""
+            <configuration>
+              <packageSources><clear /><add key="destination" value="{{(nested ? "../feed" : "feed")}}" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="destination"><package pattern="Example.Package" /></packageSource></packageSourceMapping>
+            </configuration>
+            """;
+        await File.WriteAllTextAsync(configPath, retainedConfig);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"),
+            "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        if (nested)
+        {
+            workspace.CreateDirectory("template/AppHost");
+            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "AppHost", "project.txt"), "Project");
+            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "NuGet.Config"),
+                "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
+        }
+        if (createNuGetConfig)
+        {
+            var hostPath = Path.Combine(workspace.Path, "template", ".template.config", "aspirecli.host.json");
+            var host = JsonNode.Parse(await File.ReadAllTextAsync(hostPath))!;
+            host["createNuGetConfig"] = true;
+            await File.WriteAllTextAsync(hostPath, host.ToJsonString());
+        }
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "daily", identityVersion: "13.6.3"));
+        services.AddSingleton<IPackagingService>(new TestPackagingService
+        {
+            GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+            [
+                PackageChannel.CreateExplicitChannel("daily", PackageChannelQuality.Prerelease,
+                    [new PackageMapping("Aspire*", workspace.CreateDirectory("unused-feed").FullName)],
+                    new FakeNuGetPackageCache(), new TestFeatures(), NullLogger.Instance)
+            ])
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(retainedConfig, await File.ReadAllTextAsync(configPath));
+        Assert.Equal([feed.FullName], NuGetTestHelper.GetEligiblePackageSources(configDirectory.FullName, "Example.Package"));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "out", "versions.json"))).UseParameters(nested, createNuGetConfig);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
     public async Task LocalTemplate_ComputesPackageVersionFromTemplatePolicy(bool prerelease, bool interactive)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -465,6 +709,72 @@ public partial class NewCommandLocalTemplateTests
         Assert.Empty(interaction.DisplayedSuccess);
         Assert.Empty(Directory.GetFileSystemEntries(workspace.Path, ".aspire-template-*"));
         await Verify(ReadOutput(workspace));
+    }
+
+    [Fact]
+    public async Task LocalTemplate_ComputedGenerationRetainsExplicitConsentForInitiallyEmptyOutput()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example","versionRange":"*"}
+            """);
+        var output = workspace.CreateDirectory("out");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        services.AddSingleton<INuGetClient>(new FakeNuGetClient
+        {
+            GetPackageVersionsCallback = async (_, _, token) =>
+            {
+                await File.WriteAllTextAsync(Path.Combine(output.FullName, "versions.json"), "Concurrent user content", token);
+                await File.WriteAllTextAsync(Path.Combine(output.FullName, "keep.txt"), "Keep me", token);
+                return [NuGetVersion.Parse("1.2.3")];
+            }
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.Empty(interaction.BooleanPromptCalls);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "keep.txt")));
+        await Verify(ReadOutput(workspace));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_ComputedGenerationOverwritesOnlyMatchingFiles(bool allowNonEmpty)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example","versionRange":"*"}
+            """);
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "versions.json");
+        await File.WriteAllTextAsync(existingFile, "Keep me");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "existing.txt"), "Keep me");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
+        var services = CreateServices(workspace, interaction, interactive: !allowNonEmpty);
+        services.AddSingleton(workspace.CreateExecutionContext(identityChannel: "stable", identityVersion: "17.1.0-dev"));
+        services.AddSingleton<INuGetClient>(new FakeNuGetClient
+        {
+            GetPackageVersionsCallback = (_, _, _) => Task.FromResult<IReadOnlyList<NuGetVersion>>([NuGetVersion.Parse("1.2.3")])
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new --template-path template --name Demo --output out --suppress-agent-init{consentOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "existing.txt")));
+        Assert.Empty(interaction.DisplayedErrors);
+        await Verify(ReadOutput(workspace)).UseParameters(allowNonEmpty);
     }
 
     [Fact]

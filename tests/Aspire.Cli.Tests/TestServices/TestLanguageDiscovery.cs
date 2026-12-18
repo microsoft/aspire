@@ -73,6 +73,10 @@ internal sealed class TestLanguageDiscovery : ILanguageDiscovery
 
     public LanguageInfo? GetLanguageById(LanguageId languageId)
     {
+        if (languageId.Value == KnownLanguageId.TypeScriptAlias)
+        {
+            languageId = new LanguageId(KnownLanguageId.TypeScript);
+        }
         return _allLanguages.FirstOrDefault(l =>
             string.Equals(l.LanguageId.Value, languageId.Value, StringComparison.OrdinalIgnoreCase));
     }

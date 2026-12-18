@@ -20,7 +20,10 @@ internal record ScaffoldContext(
     string? ProjectName = null,
     string? SdkVersion = null,
     string? Channel = null,
-    string? PackageSourceOverride = null);
+    string? PackageSourceOverride = null)
+{
+    public bool OverwriteExistingFiles { get; init; }
+}
 
 /// <summary>
 /// Service for scaffolding new AppHost projects.

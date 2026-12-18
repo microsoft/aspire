@@ -51,6 +51,11 @@ internal sealed class NewCommand : BaseCommand
         Description = NewCommandStrings.OutputArgumentDescription,
         Recursive = true
     };
+    internal static readonly Option<bool> s_allowNonEmptyOption = new("--allow-non-empty")
+    {
+        Description = NewCommandStrings.AllowNonEmptyOptionDescription,
+        Recursive = true
+    };
     internal static readonly Option<string?> s_sourceOption = new("--source", "-s")
     {
         Description = NewCommandStrings.SourceArgumentDescription,
@@ -108,6 +113,7 @@ internal sealed class NewCommand : BaseCommand
 
         Options.Add(s_nameOption);
         Options.Add(s_outputOption);
+        Options.Add(s_allowNonEmptyOption);
         Options.Add(s_sourceOption);
         Options.Add(s_versionOption);
         Options.Add(s_templatePathOption);
