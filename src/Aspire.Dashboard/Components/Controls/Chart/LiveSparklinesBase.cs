@@ -399,6 +399,8 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         var abs = Math.Abs(value);
         var (scaled, format) = abs switch
         {
+            // Gauges can report infinity, which shouldn't get a trillions suffix.
+            double.PositiveInfinity => (value, null),
             >= 1e12 => (value / 1e12, nameof(MetricUnits.CompactNumberTrillions)),
             >= 1e9 => (value / 1e9, nameof(MetricUnits.CompactNumberBillions)),
             >= 1e6 => (value / 1e6, nameof(MetricUnits.CompactNumberMillions)),

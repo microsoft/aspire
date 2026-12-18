@@ -141,6 +141,8 @@ public class SparklinePathTests
     [InlineData(-2500000, "-2.5M")]
     [InlineData(7.2e9, "7.2B")]
     [InlineData(3e12, "3T")]
+    [InlineData(double.PositiveInfinity, "Infinity")]
+    [InlineData(double.NegativeInfinity, "-Infinity")]
     public void FormatCompactValue_FormatsWithSuffix(double value, string expected)
     {
         var loc = new StringLocalizer<MetricUnits>(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
