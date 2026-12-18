@@ -130,6 +130,9 @@ ignore:
   # Other inputs with no PR-CI consumer.
   - eng/refreshManifests.ps1                           # manifest regeneration in schedule/dispatch-only refresh-manifests.yml
   - benchmarks/**                                    # local profiling harnesses; outside Aspire.slnx and PR build/test inputs
+  # The unconditional package job checks these baselines; no additional test selection is needed.
+  - src/HardcodedTextBaseline.json
+  - src/DashboardHardcodedTextBaseline.json
   # Used only by the independently scheduled outerloop Podman deployment scenario.
   - tests/Shared/Docker/Dockerfile.e2e-podman
   # NOTE: src/Shared/**/*.cs and tests/Shared/**/*.cs are deliberately NOT ignored -- Layer 1 attributes
@@ -270,6 +273,11 @@ path_rules:
     reason: Azure hosting integrations have no dedicated test; Aspire.Hosting.Azure.Tests is the aggregate
   - paths: [src/Aspire.Hosting.Integration.Analyzers/**]
     targets: [test:Aspire.Hosting.Analyzers.Tests]
+  - paths:
+      - src/Aspire.Localization.Analyzers/**
+      - src/HardcodedTextSinks.txt
+    targets: [test:Aspire.Hosting.Analyzers.Tests]
+    reason: HardcodedTextAnalyzerTests covers ASPIRELOC001 and checks the sink list against Aspire.Hosting
 
   # --- non-.NET jobs: loose-file & sub-project triggers ---------------------------------------
   # Production-project triggers for these jobs live in affected_project_rules (keyed off the
@@ -627,6 +635,8 @@ path_rules:
       - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1
+      - eng/scripts/report-dashboard-hardcoded-text.cs
+      - eng/scripts/report-hardcoded-text.cs
       - eng/scripts/stage-native-cli-tool-packages.ps1
       - eng/scripts/stage-cli-starter-validation-diagnostics.ps1
       - eng/scripts/stabilization-smoke-init-restore.sh
