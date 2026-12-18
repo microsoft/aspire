@@ -111,7 +111,7 @@ public class AtsRustCodeGeneratorTests
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "terminal.rs"), """
                 use terminal_callback_probe::{
                     ref_expr, CertificateTrustExecutionConfigurationContext, ContainerResource,
-                    ExecutableResource, ReferenceExpression, SliceHandle, TerminalOptions,
+                    ExecutableResource, IResourceWithEnvironment, ReferenceExpression, SliceHandle, TerminalOptions,
                 };
                 use serde_json::json;
 
@@ -132,12 +132,12 @@ public class AtsRustCodeGeneratorTests
                         container: &ContainerResource,
                         executable: &ExecutableResource,
                     ) -> Result<(), Box<dyn std::error::Error>> {
-                        container.with_slices(vec![slice.clone()])?
-                            .with_environment("REGION", json!("west"))?
-                            .with_entrypoint("server")?;
-                        executable.with_slices(vec![slice])?
-                            .with_working_directory("/app")?;
-                        container.exclude_from_slices()?.with_entrypoint("server")?;
+                        container.with_slices(vec![slice.clone()])?;
+                        let _: IResourceWithEnvironment = container.with_environment("REGION", json!("west"))?;
+                        container.with_entrypoint("server")?;
+                        executable.with_slices(vec![slice])?;
+                        executable.with_working_directory("/app")?;
+                        container.exclude_from_slices()?;
                         Ok(())
                     }
 

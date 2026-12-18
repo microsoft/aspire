@@ -191,6 +191,10 @@
     <value>None</value>
     <comment>Shown when a slice has no member resources, or a resource has no slices. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
+  <data name="ResourceSlicesMembers" xml:space="preserve">
+    <value>Members: {0}</value>
+    <comment>Tooltip and accessible description on a slice name in Dashboard resource details. Members are resources, not people. {0} is a list of resource names (for example, api, worker) or the localized word for None.</comment>
+  </data>
   <data name="ResourceSlicesYes" xml:space="preserve">
     <value>Yes</value>
     <comment>Value for the "Explicit start" property in resource details.</comment>

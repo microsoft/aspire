@@ -81,6 +81,8 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     [InlineData("Aspire__Slice", "ASPIRE:SLICE")]
     [InlineData("Aspire:Slice", "ASPIRE__SLICE")]
     [InlineData("ASPIRE:SLICE", "Aspire:Slice")]
+    [InlineData("ASPIRE_Aspire__Slice", "Aspire__Slice")]
+    [InlineData("DOTNET_Aspire__Slice", "ASPIRE_Aspire__Slice")]
     public void Apply_ProfileSelectionOverridesInheritedSelection(string profileName, string inheritedName)
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -97,6 +99,8 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     [InlineData("Aspire__Slice__0")]
     [InlineData("ASPIRE:SLICE:1")]
     [InlineData("aspire__slice__2")]
+    [InlineData("ASPIRE_Aspire__Slice__0")]
+    [InlineData("dotnet_ASPIRE:SLICE:1")]
     public void Apply_RemovesInheritedSliceArrayEntries(string inheritedName)
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -115,22 +119,26 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("", null)]
-    [InlineData(" ", null)]
-    [InlineData("catalog basket", "--slice")]
-    public void GetSliceOption_OnlyAValueWithNamesSetsTheSelector(string value, string? expected)
+    [InlineData("Aspire__Slice", "", null)]
+    [InlineData("Aspire__Slice", " ", null)]
+    [InlineData("Aspire__Slice", "catalog basket", "--slice")]
+    [InlineData("ASPIRE_Aspire__Slice", "catalog", "--slice")]
+    [InlineData("dotnet_Aspire:Slice", "basket", "--slice")]
+    [InlineData("DOTNET_Aspire__Slice", "", null)]
+    [InlineData("ASPIRE_Aspire__SliceOther", "catalog", null)]
+    public void GetSliceOption_OnlyAValueWithNamesSetsTheSelector(string name, string value, string? expected)
     {
-        var actual = AppHostServerEnvironment.GetSliceOption(new Dictionary<string, string>
-        {
-            ["Aspire__Slice"] = value,
-        }, new TestEnvironment());
-
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, AppHostServerEnvironment.GetSliceOption(
+            new Dictionary<string, string> { [name] = value }, new TestEnvironment()));
+        Assert.Equal(expected, AppHostServerEnvironment.GetSliceOption(
+            new Dictionary<string, string>(), new TestEnvironment(new Dictionary<string, string?> { [name] = value })));
     }
 
     [Theory]
     [InlineData("Aspire__Slice__0", "catalog")]
     [InlineData("ASPIRE:SLICE:1", "")]
+    [InlineData("ASPIRE_Aspire__Slice__0", "catalog")]
+    [InlineData("DOTNET_Aspire:Slice:1", "")]
     public void GetSliceOption_AnyIndexedEntryIsASelector(string name, string value)
     {
         Assert.Equal("--slice", AppHostServerEnvironment.GetSliceOption(
@@ -154,6 +162,8 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     [InlineData("Aspire__Slice", "catalog", "Aspire__Slice", "", null)]
     [InlineData("Aspire__Slice", "", "Aspire__Slice", "catalog", "--slice")]
     [InlineData("Aspire__Slice__0", "catalog", "Aspire__Slice__0", "", "--slice")]
+    [InlineData("ASPIRE_Aspire__Slice", "catalog", "ASPIRE_Aspire__Slice", "", null)]
+    [InlineData("DOTNET_Aspire__Slice__0", "catalog", "Aspire__Slice", "", "--slice")]
     public void GetOverlaidSliceOption_KeepsInheritedVariablesTheProfileDoesNotSet(
         string inheritedName, string inheritedValue, string profileName, string profileValue, string? expected)
     {
