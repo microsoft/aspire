@@ -6,10 +6,16 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+#if !ASPIRE_HOSTING_CORE
 using Aspire.Hosting;
+#endif
 using Microsoft.Extensions.Logging;
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Contains a command in a guardian process that monitors its owner's stable process identity.
