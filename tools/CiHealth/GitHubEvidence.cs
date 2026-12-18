@@ -95,18 +95,26 @@ internal static partial class GitHubEvidence
         // A changed listing can omit an artifact entirely. A clean read of
         // the surviving archives cannot disprove failures they don't contain.
         if (ReuseVerifiedFailure() is { } retained &&
-            (currentReasons is { Count: > 0 } || !sameArtifacts || HasReason(retained, "missing_artifact")) &&
-            Integer(retained["failed_test_cases"]) > Integer(evidence["failed_test_cases"]))
+            (currentReasons is { Count: > 0 } || !sameArtifacts || HasReason(retained, "missing_artifact")))
         {
             var reasons = new SortedSet<string>(currentReasons is { Count: > 0 }
-                ? currentReasons.Select(node => node!.GetValue<string>()) : ["missing_artifact"], StringComparer.Ordinal);
-            if (retained["incomplete_reasons"] is JsonArray priorReasons)
+                ? currentReasons.Select(node => node!.GetValue<string>()) : [], StringComparer.Ordinal);
+            // The digest doesn't identify which artifacts changed. Preserve
+            // possible loss even if the surviving archives count more failures.
+            if (!sameArtifacts || HasReason(retained, "missing_artifact"))
             {
-                reasons.UnionWith(priorReasons.Select(node => node!.GetValue<string>()));
+                reasons.Add("missing_artifact");
             }
-            evidence["kind"] = "test";
-            evidence["reason"] = "structured_failed_test";
-            evidence["failed_test_cases"] = retained["failed_test_cases"]!.DeepClone();
+            if (Integer(retained["failed_test_cases"]) > Integer(evidence["failed_test_cases"]))
+            {
+                if (retained["incomplete_reasons"] is JsonArray priorReasons)
+                {
+                    reasons.UnionWith(priorReasons.Select(node => node!.GetValue<string>()));
+                }
+                evidence["kind"] = "test";
+                evidence["reason"] = "structured_failed_test";
+                evidence["failed_test_cases"] = retained["failed_test_cases"]!.DeepClone();
+            }
             WithCompleteness(evidence, reasons);
         }
         evidence["run_id"] = runId;
@@ -150,8 +158,8 @@ internal static partial class GitHubEvidence
         var reason = Text(cached["reason"]);
         return HasReason(cached, "collection_time_limit") || HasReason(cached, "malformed_archive") ||
             (completed is { } end && now - end < TimeSpan.FromHours(24) &&
-             reason is "missing_artifact" or "expired_artifact" or "artifact_outside_attempt" or
-                 "unverifiable_provenance" or "missing_attempt_window");
+             (HasReason(cached, "missing_artifact") || reason is "expired_artifact" or "artifact_outside_attempt" or
+                 "unverifiable_provenance" or "missing_attempt_window"));
     }
 
     private static bool HasReason(JsonObject evidence, string reason) =>

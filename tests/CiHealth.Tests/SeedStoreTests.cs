@@ -133,6 +133,100 @@ public class SeedStoreTests
         }
     }
 
+    [Fact]
+    public void CleanupRemovesReadOnlyGitObjects()
+    {
+        var scratch = Directory.CreateTempSubdirectory("seed-cleanup-");
+        try
+        {
+            var objects = Directory.CreateDirectory(Path.Combine(scratch.FullName, ".git", "objects", "ab"));
+            var file = Path.Combine(objects.FullName, "object");
+            File.WriteAllText(file, "object");
+            File.SetAttributes(file, File.GetAttributes(file) | FileAttributes.ReadOnly);
+
+            SeedStore.DeleteScratch(scratch);
+
+            Assert.False(Directory.Exists(scratch.FullName));
+        }
+        finally
+        {
+            if (Directory.Exists(scratch.FullName))
+            {
+                var file = Path.Combine(scratch.FullName, ".git", "objects", "ab", "object");
+                if (File.Exists(file))
+                {
+                    File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
+                }
+                scratch.Delete(recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task CleanupFailureDoesNotMaskPublishOutcome(bool pushFails, bool diagnosticFails)
+    {
+        var scratch = Directory.CreateTempSubdirectory("seed-publish-");
+        DirectoryInfo? publicationScratch = null;
+        using var errors = new StringWriter();
+        try
+        {
+            var cancellation = TestContext.Current.CancellationToken;
+            var remote = Path.Combine(scratch.FullName, pushFails ? "unavailable.git" : "destination.git");
+            if (!pushFails)
+            {
+                Assert.Equal(0, (await SeedStore.RunGitAsync(scratch.FullName, ["init", "--bare", remote], cancellation)).ExitCode);
+            }
+            var store = new SeedStore(remote, githubCredentials: false)
+            {
+                Cleanup = directory =>
+                {
+                    publicationScratch = directory;
+                    throw new IOException("cleanup failed");
+                },
+                CleanupErrors = errors
+            };
+            var seed = Path.Combine(scratch.FullName, SeedStore.FileName);
+            using (var file = File.Create(seed))
+            using (var gzip = new GZipStream(file, CompressionMode.Compress))
+            {
+                gzip.Write(File.ReadAllBytes(SeedCodecTests.Fixture("github-seed-v3.json")));
+            }
+            if (diagnosticFails)
+            {
+                errors.Dispose();
+            }
+            var now = DateTimeOffset.Parse("2026-12-14T17:00:00Z");
+            if (pushFails)
+            {
+                var error = await Assert.ThrowsAsync<SeedGitException>(() =>
+                    store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation));
+                Assert.Matches("Push outcome unknown for CI seed commit [a-f0-9]{40} on refs/heads/memory/ci-health", error.Message);
+            }
+            else
+            {
+                var commit = await store.PublishAsync(seed, "", "microsoft/aspire", now, cancellation);
+                Assert.Equal(commit, await store.LookupAsync(cancellation));
+            }
+            Assert.NotNull(publicationScratch);
+            if (!diagnosticFails)
+            {
+                Assert.Equal($"Warning: could not clean up CI seed publication directory '{publicationScratch.FullName}': cleanup failed{Environment.NewLine}", errors.ToString());
+            }
+        }
+        finally
+        {
+            if (publicationScratch is not null)
+            {
+                SeedStore.DeleteScratch(publicationScratch);
+            }
+            SeedStore.DeleteScratch(scratch);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

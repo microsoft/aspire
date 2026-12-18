@@ -21,7 +21,7 @@ concurrency:
 jobs:
   collect:
     # GitHub runs schedules on the default branch; the schedule payload has no repository field.
-    if: ${{ github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    if: ${{ github.repository == 'microsoft/aspire' && (github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.rebuild && 360 || 165 }}
     outputs:
@@ -72,7 +72,7 @@ jobs:
     if: ${{ github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     needs: collect
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

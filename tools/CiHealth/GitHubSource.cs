@@ -131,7 +131,9 @@ internal sealed class GitHubSource(GitHubApiClient client, GitHubQuotaHandler qu
             ["url"] = FormattableString.Invariant($"https://github.com/{SeedConfig.Repository}/actions/runs/{id}"),
             ["raw_result"] = run["conclusion"]?.DeepClone(), ["raw_reason"] = lane.Event,
             ["lane_id"] = lane.Id, ["workflow"] = lane.Workflow, ["event"] = lane.Event,
-            ["branch"] = run["head_branch"]?.DeepClone(), ["created_at"] = run["created_at"]!.DeepClone(),
+            ["branch"] = lane.Event == "pull_request" && run["head_branch"]?.GetValue<string>() is { } branch &&
+                !SeedValidation.ValidBranch(branch) ? null : run["head_branch"]?.DeepClone(),
+            ["created_at"] = run["created_at"]!.DeepClone(),
             ["latest_attempt"] = latest, ["final_status"] = run["status"]?.DeepClone(), ["final_conclusion"] = run["conclusion"]?.DeepClone(),
             ["initial_attempt"] = initial is null ? null : JsonValue.Create(initial["run_attempt"]?.GetValue<int>() ?? 1),
             ["initial_conclusion"] = initial?["conclusion"]?.DeepClone(), ["initial_started_at"] = initial?["run_started_at"]?.DeepClone(),

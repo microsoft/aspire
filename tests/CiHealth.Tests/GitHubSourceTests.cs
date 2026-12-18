@@ -99,6 +99,26 @@ public class GitHubSourceTests
         Assert.Equal(5, quota.ApiRequests);
     }
 
+    [Theory]
+    [InlineData("refs/topic", null)]
+    [InlineData("feature/topic", "feature/topic")]
+    public async Task PrBranchMetadataIsNormalizedWithoutRejectingTheRun(string branch, string? expected)
+    {
+        using var quota = new GitHubQuotaHandler(new AttemptResponses(branch), TimeProvider.System, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        using var http = new HttpClient(quota, disposeHandler: false);
+        using var client = new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/"));
+        var source = new GitHubSource(client, quota);
+        var cutoff = DateTimeOffset.Parse("2026-12-14T17:00:00Z");
+        var day = DateOnly.FromDateTime(cutoff.UtcDateTime);
+
+        var pr = Assert.Single(await source.CollectLaneAsync(
+            new LaneRefresh(new Population("github-pr-ci", "ci.yml", "pull_request", null, false), false, [day]),
+            cutoff, TestContext.Current.CancellationToken));
+
+        Assert.Equal(expected, pr["branch"]?.GetValue<string>());
+        Assert.Equal(9007199254740993L, pr["id"]!.GetValue<long>());
+    }
+
     [Fact]
     public void TruncatedOrDuplicateRunPagesDoNotClaimCoverage()
     {
@@ -109,7 +129,7 @@ public class GitHubSourceTests
         Assert.Throws<InvalidDataException>(() => GitHubSource.CompletePageRows(duplicate, "workflow_runs", cap: 1000));
     }
 
-    private sealed class AttemptResponses : HttpMessageHandler
+    private sealed class AttemptResponses(string branch = "main") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -121,7 +141,7 @@ public class GitHubSourceTests
                 _ => $$"""
                   {"total_count":1,"workflow_runs":[{"id":9007199254740993,
                   "run_attempt":2,"event":"{{(uri.Query.Contains("event=pull_request", StringComparison.Ordinal) ? "pull_request" : "push")}}",
-                  "head_branch":"main","status":"completed","conclusion":"success","created_at":"2026-12-14T10:00:00Z"}]}
+                  "head_branch":"{{branch}}","status":"completed","conclusion":"success","created_at":"2026-12-14T10:00:00Z"}]}
                   """,
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload) });

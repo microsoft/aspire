@@ -14,6 +14,7 @@ internal sealed class GitHubQuotaHandler(HttpMessageHandler inner, TimeProvider 
     private readonly long _started = clock.GetTimestamp();
     private TimeSpan _waited;
     private DateTimeOffset? _reset;
+    private bool _minimumBackoffPending;
 
     public int Requests { get; private set; }
     public int ApiRequests { get; private set; }
@@ -23,27 +24,36 @@ internal sealed class GitHubQuotaHandler(HttpMessageHandler inner, TimeProvider 
     {
         cancellationToken.ThrowIfCancellationRequested();
         var now = clock.GetUtcNow();
-        if (_reset is { } reset && reset > now)
+        if (_reset is { } reset)
         {
             var delay = reset - now;
-            if (delay > waitBudget - _waited || delay >= deadline - clock.GetElapsedTime(_started))
+            if (_minimumBackoffPending && delay < TimeSpan.FromSeconds(1))
             {
-                throw new Aspire.TestTools.GitHubApiException("GitHub quota reset exceeds the wait or collection budget.",
-                    HttpStatusCode.TooManyRequests);
+                // A stale primary reset must consume budget even if the caller was delayed.
+                delay = TimeSpan.FromSeconds(1);
             }
-            Console.Error.WriteLine(FormattableString.Invariant($"Waiting {delay.TotalSeconds:F0}s for GitHub quota reset."));
-            var started = clock.GetTimestamp();
-            try
+            if (delay > TimeSpan.Zero)
             {
-                await Task.Delay(delay, clock, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                // An artifact deadline can interrupt a wait without ending the collection.
-                _waited += clock.GetElapsedTime(started);
+                if (delay > waitBudget - _waited || delay >= deadline - clock.GetElapsedTime(_started))
+                {
+                    throw new Aspire.TestTools.GitHubApiException("GitHub quota reset exceeds the wait or collection budget.",
+                        HttpStatusCode.TooManyRequests);
+                }
+                Console.Error.WriteLine(FormattableString.Invariant($"Waiting {delay.TotalSeconds:F0}s for GitHub quota reset."));
+                var started = clock.GetTimestamp();
+                try
+                {
+                    await Task.Delay(delay, clock, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // An artifact deadline can interrupt a wait without ending the collection.
+                    _waited += clock.GetElapsedTime(started);
+                }
             }
         }
         _reset = null;
+        _minimumBackoffPending = false;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -62,15 +72,22 @@ internal sealed class GitHubQuotaHandler(HttpMessageHandler inner, TimeProvider 
             ApiRequests++;
         }
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (api && Header(response, "X-RateLimit-Remaining") == "0" &&
+        var throttled = api && response.StatusCode is (HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests);
+        var primaryLimit = false;
+        if (api && long.TryParse(Header(response, "X-RateLimit-Remaining"), NumberStyles.None, CultureInfo.InvariantCulture, out var remaining) &&
+            remaining == 0 &&
             long.TryParse(Header(response, "X-RateLimit-Reset"), NumberStyles.None, CultureInfo.InvariantCulture, out var unix) &&
             unix is >= 0 and < 253402300799)
         {
             // Header timestamps have one-second resolution; don't retry just
             // before the server's clock enters the next quota window.
             _reset = DateTimeOffset.FromUnixTimeSeconds(unix + 1);
+            primaryLimit = throttled;
+            // Clock skew or a stale reset must not cause an unbudgeted hot loop.
+            _minimumBackoffPending = primaryLimit && _reset <= clock.GetUtcNow();
         }
-        if (api && response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests &&
+        var retryAfterLimit = false;
+        if (throttled &&
             response.Headers.RetryAfter is { } retry &&
             (retry.Delta ?? retry.Date - clock.GetUtcNow()) is { } delay)
         {
@@ -83,6 +100,11 @@ internal sealed class GitHubQuotaHandler(HttpMessageHandler inner, TimeProvider 
             {
                 _reset = retryAt;
             }
+            retryAfterLimit = true;
+        }
+        if (primaryLimit || retryAfterLimit)
+        {
+            // Prevent the shared client's internal retry sleeps from bypassing the quota budget.
             response.Dispose();
             throw new Aspire.TestTools.GitHubApiException("GitHub quota reset is pending.", HttpStatusCode.TooManyRequests);
         }

@@ -34,8 +34,8 @@ internal static partial class GitHubEvidence
         using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         var budget = new ArchiveBudget(timeProvider, deadline.Token);
         var inLogs = false;
-        var artifactExpired = false;
         var failed = 0;
+        var aggregateFailed = 0;
         var findings = new Findings();
         var seenFailures = new HashSet<CaseDigest>();
         DirectoryInfo? staging = null;
@@ -53,24 +53,15 @@ internal static partial class GitHubEvidence
                 var isAggregate = Priority(artifact) == 0;
                 if (!isAggregate && !inLogs)
                 {
-                    // Reject the aggregate as a tier, not a source of partial log evidence.
+                    // Aggregates and logs can overlap, so retain their separate lower
+                    // bounds and take the maximum rather than adding them.
                     inLogs = true;
-                    var archiveUnavailable = findings.Incomplete.Contains("malformed_archive");
-                    findings = new();
-                    if (archiveUnavailable)
-                    {
-                        findings.Add("malformed_archive");
-                    }
-                    if (artifactExpired)
-                    {
-                        findings.Add("expired_artifact");
-                    }
+                    seenFailures.Clear();
                 }
 
                 if (artifact["expired"] is JsonValue expiry && expiry.TryGetValue<bool>(out var expired) && expired)
                 {
                     findings.Add("expired_artifact");
-                    artifactExpired |= window.Value.Contains(Text(artifact["created_at"]));
                     continue;
                 }
                 if (!window.Value.Contains(Text(artifact["created_at"])))
@@ -120,12 +111,11 @@ internal static partial class GitHubEvidence
                     budget.CompressedRemaining -= file.Length;
                     result = ReadArchive(file, window.Value, budget, seenFailures, cancellationToken);
                 }
-                catch (GitHubApiException ex) when (ex.StatusCode == HttpStatusCode.Gone)
+                catch (GitHubApiException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                 {
-                    // GitHub can expire the artifact between listing and download.
+                    // GitHub can delete or expire the artifact between listing and download.
                     cancellationToken.ThrowIfCancellationRequested();
                     findings.Add("expired_artifact");
-                    artifactExpired = true;
                     continue;
                 }
                 catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.ResponseBody)
@@ -160,6 +150,7 @@ internal static partial class GitHubEvidence
                         return WithCompleteness(Evidence(result.Reason, result.Failed), []);
                     }
 
+                    aggregateFailed = Math.Max(aggregateFailed, result.Failed);
                     seenFailures.Clear();
                     var reason = result.Incomplete.Order(StringComparer.Ordinal).FirstOrDefault() ?? result.Reason;
                     findings.Add(reason, result.Incomplete);
@@ -178,6 +169,7 @@ internal static partial class GitHubEvidence
                 }
             }
 
+            failed = Math.Max(failed, aggregateFailed);
             return WithCompleteness(Evidence(failed > 0 ? "structured_failed_test" : findings.Best!, failed), findings.Incomplete);
         }
         finally

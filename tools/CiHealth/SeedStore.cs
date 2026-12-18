@@ -12,6 +12,9 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
     internal const string Ref = "refs/heads/memory/ci-health";
     internal const string FileName = "ci-health-seed.json.gz";
 
+    internal Action<DirectoryInfo> Cleanup { get; init; } = DeleteScratch;
+    internal TextWriter CleanupErrors { get; init; } = Console.Error;
+
     public async Task<string> LookupAsync(CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
@@ -138,8 +141,42 @@ internal sealed class SeedStore(string remote, bool githubCredentials)
         }
         finally
         {
-            scratch.Delete(recursive: true);
+            try
+            {
+                Cleanup(scratch);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Neither cleanup nor a broken diagnostic stream may hide the push outcome.
+                try
+                {
+                    CleanupErrors.WriteLine($"Warning: could not clean up CI seed publication directory '{scratch.FullName}': {ex.Message}");
+                }
+                catch (Exception error) when (error is IOException or ObjectDisposedException)
+                {
+                }
+            }
         }
+    }
+
+    internal static void DeleteScratch(DirectoryInfo scratch)
+    {
+        // Git object files are read-only on Windows, where recursive deletion otherwise fails.
+        // Include hidden entries such as .git, but do not traverse links outside the scratch tree.
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false
+        };
+        foreach (var entry in scratch.EnumerateFileSystemInfos("*", options))
+        {
+            if ((entry.Attributes & FileAttributes.ReadOnly) != 0)
+            {
+                entry.Attributes &= ~FileAttributes.ReadOnly;
+            }
+        }
+        scratch.Delete(recursive: true);
     }
 
     private async Task<string> ResolveRemoteAsync(CancellationToken cancellationToken)
