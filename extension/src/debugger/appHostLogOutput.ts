@@ -115,6 +115,7 @@ export class AppHostLogOutputCoordinator {
     // Match BackchannelLoggerProvider's 1,000-entry replay buffer.
     private static readonly _maxRememberedBackchannelSequences = 1000;
     private static readonly _idleFlushDelayMs = 250;
+    private static readonly _maxUnparsedConsoleLines = 1000;
 
     private readonly _correlatedRecords: CorrelatedRecord[] = [];
     private readonly _lowLevelCorrelatedRecords: CorrelatedRecord[] = [];
@@ -131,6 +132,8 @@ export class AppHostLogOutputCoordinator {
     // formatter can produce. Older AppHosts never report them.
     private _consoleGrammar = fallbackConsoleLoggerGrammar;
     private _consoleFormatKey: string | undefined;
+    // Console lines shown as written before the AppHost reported its format.
+    private readonly _unparsedConsoleLines: { output: string; category: string }[] = [];
 
     constructor(
         private readonly _onIdleFlush?: (output: AppHostParentOutput) => void,
@@ -246,6 +249,7 @@ export class AppHostLogOutputCoordinator {
         this._lastDebugAdapterCategory = undefined;
         this._consoleGrammar = fallbackConsoleLoggerGrammar;
         this._consoleFormatKey = undefined;
+        this._unparsedConsoleLines.length = 0;
     }
 
     private useConsoleFormat(format: AppHostConsoleFormat): void {
@@ -254,6 +258,28 @@ export class AppHostLogOutputCoordinator {
         if (key !== this._consoleFormatKey) {
             this._consoleFormatKey = key;
             this._consoleGrammar = createReportedConsoleLoggerGrammar(format);
+            this.correlateUnparsedConsoleLines();
+        }
+    }
+
+    // Startup lines can be shown before the first backchannel entry reports the format. Parse them again
+    // with the reported grammar so the backchannel copies of the same records are not shown as well.
+    private correlateUnparsedConsoleLines(): void {
+        const lines = this._unparsedConsoleLines.splice(0);
+        if (lines.length === 0) {
+            return;
+        }
+
+        const parser = new AppHostLogOutputCoordinator();
+        parser._consoleGrammar = this._consoleGrammar;
+        parser._consoleFormatKey = this._consoleFormatKey;
+        for (const { output, category } of lines) {
+            parser.handleDebugAdapterOutput(output, category);
+        }
+        parser.flush();
+
+        for (const { identity } of [...parser._correlatedRecords, ...parser._lowLevelCorrelatedRecords]) {
+            this.correlate(identity, 'consoleLogger', false);
         }
     }
 
@@ -291,7 +317,8 @@ export class AppHostLogOutputCoordinator {
             const hasConsoleIndentation =
                 pending.record.singleLine !== true && isConsoleLoggerContinuation(line);
             if (pending.allowsContinuation
-                && (hasConsoleIndentation || isWindowsBareLfContinuation(pending, line, pending.grammar))) {
+                && (hasConsoleIndentation
+                    || isWindowsBareLfContinuation(pending, line, pending.grammar) && !this.startsRecordInNewGrammar(pending, line))) {
                 if (pending.overflowed) {
                     this.emitRawConsoleLoggerOutput(line, pending.category, pending.record.logLevel, outputs);
                     updatePendingConsoleLineEnding(pending, line);
@@ -371,6 +398,12 @@ export class AppHostLogOutputCoordinator {
         }
 
         this.emitFallback(line, category, outputs);
+    }
+
+    private startsRecordInNewGrammar(pending: PendingConsoleRecord, line: string): boolean {
+        return pending.grammar !== this._consoleGrammar
+            && (parseMultilineConsoleLoggerHeader(line, this._consoleGrammar)
+                ?? parseSingleLineConsoleLoggerRecord(line, this._consoleGrammar)) !== undefined;
     }
 
     private tryStartConsoleLoggerRecord(line: string, category: string): boolean {
@@ -901,6 +934,12 @@ export class AppHostLogOutputCoordinator {
         const filtered = this.fallbackFilterFor(category).filter(output, category);
         if (filtered) {
             outputs.push(filtered);
+            if (this._consoleFormatKey === undefined && category !== 'console') {
+                this._unparsedConsoleLines.push({ output: filtered.output, category });
+                if (this._unparsedConsoleLines.length > AppHostLogOutputCoordinator._maxUnparsedConsoleLines) {
+                    this._unparsedConsoleLines.shift();
+                }
+            }
         }
     }
 

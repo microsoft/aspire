@@ -2627,6 +2627,42 @@ suite('AppHost log output coordinator with reported console formatter options', 
         ]);
     });
 
+    for (const [name, format, output] of [
+        ['multiline', { timestampFormat: '[HH|mm|ss] ', singleLine: false, includeScopes: false }, '[17|40|09] warn: Example.Category[7]\n      Port is busy.\n'],
+        ['SingleLine', { timestampFormat: '[HH|mm|ss] ', singleLine: true, includeScopes: false }, '[17|40|09] warn: Example.Category[7] Port is busy.\n']
+    ] as const) {
+        test(`deduplicates ${name} console output shown before the AppHost reported its format`, () => {
+            const coordinator = new AppHostLogOutputCoordinator();
+            const entry = { logLevel: 'Warning', message: 'Port is busy.', consoleFormat: format } as const;
+
+            // The fallback parser does not know this timestamp, so the line is shown as written.
+            const startup = [...coordinator.handleDebugAdapterOutput(output, 'stdout'), ...coordinator.flush()];
+            assert.strictEqual(startup.map(item => item.output).join(''), output);
+
+            assert.strictEqual(coordinator.handleBackchannelEntry(createEntry(entry)), undefined);
+            // Only the copy that was already shown is suppressed.
+            assert.ok(coordinator.handleBackchannelEntry(createEntry({ ...entry, sequenceNumber: 2 })));
+        });
+    }
+
+    test('starts a new record when a header in the new format follows a pending record in the old format', () => {
+        const coordinator = new AppHostLogOutputCoordinator();
+        assert.ok(coordinator.handleBackchannelEntry(createEntry({
+            message: 'Earlier record.',
+            consoleFormat: { timestampFormat: null, singleLine: true, includeScopes: false }
+        })));
+        assert.deepStrictEqual(coordinator.handleDebugAdapterOutput('info: Example.Category[7] first\n', 'stdout'), []);
+
+        assert.ok(coordinator.handleBackchannelEntry(createEntry({
+            sequenceNumber: 2,
+            message: 'Later record.',
+            consoleFormat: { timestampFormat: 'HH:mm:ss ', singleLine: false, includeScopes: false }
+        })));
+        assert.deepStrictEqual(
+            renderConsole(coordinator, '17:40:09 info: Example.Category[7]\n      Later record.\n', 'stdout'),
+            [{ output: 'Example.Category: Information: first\n', category: 'stdout' }]);
+    });
+
     test('deduplicates SingleLine output', () => {
         assertDeduplicatedInBothOrders(
             { timestampFormat: 'HH:mm:ss ', singleLine: true, includeScopes: false },
