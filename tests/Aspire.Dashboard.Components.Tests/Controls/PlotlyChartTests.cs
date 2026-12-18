@@ -220,7 +220,7 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Fact]
-    [UseCulture("hi-IN")]
+    [UseCulture("fr-FR")]
     public async Task Render_HasInstrument_InitializeChartSendsCultureLocale()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -262,21 +262,6 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.Equal(formatInfo.AbbreviatedMonthNames.Take(12), locale.ShortMonths);
         Assert.Equal(numberFormat.NumberDecimalSeparator, locale.Decimal);
         Assert.Equal(numberFormat.NumberGroupSeparator, locale.Thousands);
-        Assert.Equal(PlotlyChart.GetPlotlyGrouping(numberFormat.NumberGroupSizes), locale.Grouping);
-    }
-
-    [Theory]
-    [InlineData(new[] { 3 }, "3,3,3,3")]
-    [InlineData(new[] { 3, 2 }, "3,2,2,2")]
-    [InlineData(new[] { 3, 0 }, "3,400")]
-    [InlineData(new int[0], "400")]
-    public void GetPlotlyGrouping_ConvertsDotNetGroupSizes(int[] groupSizes, string expectedStart)
-    {
-        var grouping = PlotlyChart.GetPlotlyGrouping(groupSizes);
-
-        // d3-format cycles its sizes, so they must cover every digit of a double without wrapping.
-        Assert.StartsWith(expectedStart, string.Join(",", grouping));
-        Assert.True(grouping.Sum() >= 400);
     }
 
     [Fact]

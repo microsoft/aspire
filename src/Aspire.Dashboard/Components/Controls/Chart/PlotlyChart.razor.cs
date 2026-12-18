@@ -89,8 +89,7 @@ public partial class PlotlyChart : ChartBase
                 Months = [.. formatInfo.MonthNames.Take(12)],
                 ShortMonths = [.. formatInfo.AbbreviatedMonthNames.Take(12)],
                 Decimal = NumberFormatInfo.CurrentInfo.NumberDecimalSeparator,
-                Thousands = NumberFormatInfo.CurrentInfo.NumberGroupSeparator,
-                Grouping = GetPlotlyGrouping(NumberFormatInfo.CurrentInfo.NumberGroupSizes)
+                Thousands = NumberFormatInfo.CurrentInfo.NumberGroupSeparator
             };
 
             _chartInteropReference?.Dispose();
@@ -221,45 +220,6 @@ public partial class PlotlyChart : ChartBase
     /// <summary>
     /// Handle user clicking on a trace point in the browser.
     /// </summary>
-
-    // .NET and d3-format, which Plotly uses for numbers, read group sizes from the right but differ after the
-    // last size. .NET repeats the last size, or stops grouping if it's 0. d3 cycles back to the first size and
-    // drops the remaining digits when it reaches 0. For example, hi-IN is [3, 2] in .NET: 1,23,45,678. Given
-    // [3, 2], d3 would write 123,45,678. See https://github.com/d3/d3-format#locale_format and
-    // https://learn.microsoft.com/dotnet/api/system.globalization.numberformatinfo.numbergroupsizes.
-    // Write out sizes that cover any number Plotly shows so d3 never cycles, and use one group too wide
-    // to fill for "no more grouping".
-    internal static List<int> GetPlotlyGrouping(int[] groupSizes)
-    {
-        const int MaxDigits = 400;
-        var grouping = new List<int>();
-        var digits = 0;
-        var last = MaxDigits;
-
-        foreach (var size in groupSizes)
-        {
-            last = size > 0 ? size : MaxDigits;
-            grouping.Add(last);
-            digits += last;
-            if (size == 0)
-            {
-                return grouping;
-            }
-        }
-
-        if (grouping.Count == 0)
-        {
-            return [MaxDigits];
-        }
-
-        while (digits < MaxDigits)
-        {
-            grouping.Add(last);
-            digits += last;
-        }
-
-        return grouping;
-    }
 
     // Plotly formats JavaScript dates, which are always Gregorian. Some cultures default to another calendar.
     // For example, ar-SA uses Umm al-Qura, where the first month is "محرم", so take names from the culture's
