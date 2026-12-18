@@ -972,21 +972,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task GetApplicationInformation_SucceedsWithoutFinalizedSliceMetadata()
-    {
-        using var serviceData = CreateDashboardServiceData();
-        var dashboardService = CreateDashboardService(serviceData, hostEnvironment: new TestHostEnvironment { ApplicationName = "InspectApp" });
-
-        var response = await dashboardService.GetApplicationInformation(
-            new ApplicationInformationRequest(),
-            TestServerCallContext.Create());
-
-        Assert.Equal("InspectApp", response.ApplicationName);
-        Assert.Null(response.Slices);
-    }
-
-    [Fact]
-    public async Task GetApplicationInformation_ReturnsSelectedSlicesAndMetadata()
+    public async Task WatchResources_InitialDataIncludesSelectedSlicesAndMetadata()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.AddSlice("catalog").WithDisplayName("Catalog").WithDescription("Catalog services.");
@@ -996,9 +982,10 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         await using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
+        using var serviceData = CreateDashboardServiceData();
         var dashboardService = new DashboardServiceImpl(
-            CreateDashboardServiceData(),
-            new TestHostEnvironment { ApplicationName = "SliceApp" },
+            serviceData,
+            new TestHostEnvironment { ApplicationName = "SliceApp.AppHost" },
             new TestHostApplicationLifetime(),
             new ConfigurationBuilder().Build(),
             NullLogger<DashboardServiceImpl>.Instance,
@@ -1006,12 +993,24 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             TestTerminalService.Create(),
             app.Services.GetRequiredService<SliceService>());
 
-        var response = await dashboardService.GetApplicationInformation(
-            new ApplicationInformationRequest(),
-            TestServerCallContext.Create());
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var context = TestServerCallContext.Create(cancellationToken: cts.Token);
+        var writer = new TestServerStreamWriter<WatchResourcesUpdate>(context);
+        var watch = dashboardService.WatchResources(new WatchResourcesRequest(), writer, context);
+        InitialResourceData snapshot;
+        try
+        {
+            snapshot = (await writer.ReadNextAsync().DefaultTimeout()).InitialData;
+        }
+        finally
+        {
+            await cts.CancelAsync();
+            await watch.DefaultTimeout();
+        }
 
-        Assert.Equal(["basket", "catalog"], response.Slices.SelectedSlices);
-        Assert.Collection(response.Slices.SliceMetadata.OrderBy(slice => slice.Name, StringComparer.Ordinal),
+        Assert.Equal("SliceApp", snapshot.ApplicationName);
+        Assert.Equal(["basket", "catalog"], snapshot.Slices.SelectedSlices);
+        Assert.Collection(snapshot.Slices.SliceMetadata.OrderBy(slice => slice.Name, StringComparer.Ordinal),
             slice => Assert.Equal(new SliceMetadata { Name = "basket", Id = "slice:basket" }, slice),
             slice => Assert.Equal(new SliceMetadata { Name = "catalog", Id = "slice:catalog", DisplayName = "Catalog", Description = "Catalog services." }, slice),
             slice => Assert.Equal(new SliceMetadata { Name = "orders", Id = "slice:orders" }, slice));
@@ -2034,7 +2033,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             NullLogger<SliceService>.Instance);
         return new DashboardServiceImpl(
             dashboardServiceData,
-            hostEnvironment ?? new TestHostEnvironment(),
+            hostEnvironment ?? new TestHostEnvironment { ApplicationName = "TestAppHost" },
             new TestHostApplicationLifetime(),
             configuration,
             logger ?? NullLogger<DashboardServiceImpl>.Instance,

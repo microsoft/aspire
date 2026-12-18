@@ -100,7 +100,7 @@
                                 }
                             </div>
                         }
-                        <div class="@(!_hideResourceGraph ? "resource-tabs" : string.Empty)">
+                        <div class="resource-tabs">
                             @*
                                 Tab content isn't nested inside FluentTab elements. The tab control is just used to display the tabs.
                                 Content is located in manually created divs so they can be placed in their own CSS grid row.
@@ -181,10 +181,6 @@
                                                         }
                                                     </span>
                                                     <ResourceNameDisplay Resource="context.Resource" FilterText="@PageViewModel.TextFilter" FormatName="GetResourceName" ShowHiddenIndicator="true" />
-                                                    @if (SliceInformationViewModel.IsExcludedFromSelection(context.Resource))
-                                                    {
-                                                        <span class="resource-row-slice-status">@Loc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotInSelected)]</span>
-                                                    }
                                                 </span>
                                             </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@StateColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesStateColumnHeader)]" Sortable="true" SortBy="@_stateSort" Tooltip="true" TooltipText="@(c => ResourceStateViewModel.GetResourceStateTooltip(c.Resource, ColumnsLoc, _resourceByName.Values))">
