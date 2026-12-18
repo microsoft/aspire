@@ -39,6 +39,12 @@ internal abstract class PipelineCommandBase : BaseCommand
     private const int MinimumHostingMajorVersionForListSteps = 13;
     private const int MinimumHostingMinorVersionForListSteps = 6;
 
+    private static readonly Dictionary<string, string> s_sliceDeploymentSwitchMappings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["--step"] = "Pipeline:Step",
+        ["--slice"] = "--slice"
+    };
+
     // A closed backchannel normally means the AppHost process is already exiting. This bounds how long
     // the command waits to observe the exit code before treating the AppHost as still running.
     private static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
@@ -193,21 +199,28 @@ internal abstract class PipelineCommandBase : BaseCommand
         var listSteps = parseResult.GetValue(s_listStepsOption);
         var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
         var scopedDeploy = RequiresSliceDeployment(parseResult);
-        // A forwarded --slice belongs to the AppHost unless it would replace the
-        // selection passed to the deploy-slice step.
-        if (unmatchedTokens.Length > 0 &&
-            (scopedDeploy ? unmatchedTokens : ParseResultHelper.GetUnmatchedTokensBeforeDoubleDash(parseResult)).Any(IsSliceSwitch))
+
+        if (unmatchedTokens.Length > 0)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand,
-                string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy"));
-        }
-        if (scopedDeploy && unmatchedTokens.Any(static token =>
-        {
-            var key = token.Split('=', 2)[0].TrimStart('-', '/');
-            return key.Equals("step", StringComparison.OrdinalIgnoreCase) || key.Equals("Pipeline:Step", StringComparison.OrdinalIgnoreCase);
-        }))
-        {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceCannotOverrideStep);
+            // Only scoped deploy owns these keys. Other invocations can pass an AppHost's
+            // own --slice option after the CLI's argument separator.
+            // Match the AppHost's configuration parser rather than matching raw token prefixes.
+            using var forwardedConfiguration = scopedDeploy ? new ConfigurationManager() : null;
+            forwardedConfiguration?.AddCommandLine(unmatchedTokens, s_sliceDeploymentSwitchMappings);
+
+            var hasForwardedSlice = forwardedConfiguration is not null
+                ? forwardedConfiguration["--slice"] is not null
+                : ParseResultHelper.GetUnmatchedTokensBeforeDoubleDash(parseResult).Any(IsSliceSwitch);
+            if (hasForwardedSlice)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand,
+                    string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy"));
+            }
+
+            if (forwardedConfiguration?["Pipeline:Step"] is not null)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceCannotOverrideStep);
+            }
         }
 
         var targetStep = GetTargetStepName(parseResult);

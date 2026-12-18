@@ -116,6 +116,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     [InlineData("deploy --slice catalog -- --slice=other", "SliceOptionsRequireDeploy")]
     [InlineData("publish -- --slice catalog", null, "--slice|catalog")]
     [InlineData("deploy -- --slice catalog", null, "--slice|catalog")]
+    [InlineData("deploy --slice catalog -- --slice-label \"Catalog services\"", null, "--slice-label|Catalog services")]
     [InlineData("publish --slice-label catalog", null, "--slice-label|catalog")]
     public async Task PipelineSliceOptionsRespectAppHostBoundary(string arguments, string? resourceName, string? forwardedArguments = null)
     {
