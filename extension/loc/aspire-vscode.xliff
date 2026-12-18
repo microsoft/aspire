@@ -1217,6 +1217,10 @@
       <source xml:lang="en">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</source>
       <note>Description of an Aspire setting in the VS Code Settings editor. Chrome, Edge, and Firefox are browser names.</note>
     </trans-unit>
+    <trans-unit id="command.collapseAll">
+      <source xml:lang="en">Collapse all resources</source>
+      <note>Action on an AppHost in the Aspire panel&apos;s AppHosts tree. Collapses every resource under it and keeps the AppHost itself open.</note>
+    </trans-unit>
     <trans-unit id="extension.debug.debuggers">
       <source xml:lang="en">Configuration to apply when launching resources of specific types</source>
       <note>Hover help for the &quot;debuggers&quot; property of an Aspire configuration in launch.json. Its keys are launch configuration types such as project or node, which stay in English.</note>

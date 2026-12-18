@@ -2262,6 +2262,10 @@
         <source xml:lang="en">Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.</source>
         <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
       </trans-unit>
+      <trans-unit id="command.collapseAll">
+        <source xml:lang="en">Collapse all resources</source>
+        <note>Action on an AppHost in the Aspire panel's AppHosts tree. Collapses every resource under it and keeps the AppHost itself open.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>
