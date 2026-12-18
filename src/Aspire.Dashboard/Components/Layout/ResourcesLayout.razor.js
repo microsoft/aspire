@@ -129,24 +129,34 @@ export function setResourcePickerOpen(layoutElement, dotNetRef, open) {
     if (picker.matches(":popover-open") !== open) {
         picker.togglePopover(open);
         if (open) {
-            scrollPickerToSelection(picker);
+            scrollPaneToSelection(picker);
         }
     }
 }
 
-function scrollPickerToSelection(picker) {
-    const list = picker.querySelector(".resource-pane-list");
+export function scrollSidebarToSelection(layout, location) {
+    if (layout?.dataset.paneLocation === location) {
+        const sidebar = layout.querySelector(":scope:not(.pane-full-canvas) > .resource-pane:not([hidden])");
+        if (sidebar) {
+            scrollPaneToSelection(sidebar);
+        }
+    }
+}
+
+function scrollPaneToSelection(pane) {
+    const list = pane.querySelector(".resource-pane-list");
     const selected = list?.querySelector(".resource-row.selected");
     if (!selected) {
         return;
     }
 
-    // Scroll only the list, not its ancestors. The search box stays in view and keeps its focus behavior.
+    // Scroll only the list, not its ancestors, and account for the sticky shortcut if it covers the top.
     const top = list.getBoundingClientRect().top + list.clientTop;
     const bottom = top + list.clientHeight;
+    const visibleTop = top + (Number.parseFloat(getComputedStyle(list).scrollPaddingBlockStart) || 0);
     const row = selected.getBoundingClientRect();
-    if (row.top < top) {
-        list.scrollBy({ top: row.top - top, behavior: "instant" });
+    if (row.top < visibleTop) {
+        list.scrollBy({ top: row.top - visibleTop, behavior: "instant" });
     } else if (row.bottom > bottom) {
         list.scrollBy({ top: row.bottom - bottom, behavior: "instant" });
     }

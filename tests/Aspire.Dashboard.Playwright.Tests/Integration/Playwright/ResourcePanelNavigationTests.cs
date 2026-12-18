@@ -84,6 +84,33 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
         });
     }
 
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task Sidebar_ScrollsToSelectedRowOnOpenAndNavigation()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 900);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+
+            var list = page.Locator(".resources-layout > .resource-pane .resource-pane-list");
+            var parameter = list.Locator("[data-resource-name='api-key'] .resource-row-link");
+            var firstResource = list.Locator("[data-resource-name='tag-a'] .resource-row-link");
+
+            // Parameters appear after the resources and start below the fold on a fresh page.
+            await page.GotoAsync("/resources/api-key");
+            await Assertions.Expect(parameter).ToHaveAttributeAsync("aria-current", "page");
+            await Assertions.Expect(parameter).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(firstResource).Not.ToBeInViewportAsync();
+
+            // Navigate without clicking a sidebar row: Playwright would scroll that row into view itself.
+            await page.EvaluateAsync("path => Blazor.navigateTo(path)", "/resources/tag-a");
+            await Assertions.Expect(firstResource).ToHaveAttributeAsync("aria-current", "page");
+            await Assertions.Expect(firstResource).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Assertions.Expect(parameter).Not.ToBeInViewportAsync();
+        });
+    }
+
     [Theory]
     [InlineData(320, 740)]
     [InlineData(390, 844)]

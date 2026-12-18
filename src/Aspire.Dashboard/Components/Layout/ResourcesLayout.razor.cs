@@ -125,6 +125,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string? _persistedPaneMode;
     private bool _hasLocation;
     private string? _lastLocation;
+    private string? _sidebarSelectionLocation;
     private bool _isDisposed;
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
@@ -675,8 +676,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_isOrderingRegistered;
+        // Wait for the loaded rows, but don't pull the sidebar back to the selection on unrelated renders.
+        var sidebarSelectionLocation = showResizer && _isLoaded && _selectedResourceNames.Count > 0 ? _lastLocation : null;
+        var scrollSidebar = sidebarSelectionLocation is not null &&
+            !string.Equals(sidebarSelectionLocation, _sidebarSelectionLocation, StringComparison.Ordinal);
+        _sidebarSelectionLocation = sidebarSelectionLocation;
         if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
-            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null)
+            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar)
         {
             return;
         }
@@ -711,6 +717,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             if (focusResourcePicker && _resourcePaneSearch is { } search)
             {
                 await search.Element.FocusAsync();
+            }
+            if (scrollSidebar && string.Equals(sidebarSelectionLocation, _sidebarSelectionLocation, StringComparison.Ordinal))
+            {
+                await _jsModule.InvokeVoidAsync("scrollSidebarToSelection", _layoutElement, sidebarSelectionLocation);
             }
             if (!_isTabOverflowRegistered)
             {

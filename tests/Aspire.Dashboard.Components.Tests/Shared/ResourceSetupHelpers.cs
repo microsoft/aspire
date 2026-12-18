@@ -78,6 +78,7 @@ internal static class ResourceSetupHelpers
         module.SetupVoid("registerResourceOverviewShortcut", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourceOverviewShortcut", _ => true).SetVoidResult();
         module.SetupVoid("setResourcePickerOpen", _ => true).SetVoidResult();
+        module.SetupVoid("scrollSidebarToSelection", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourcePicker", _ => true).SetVoidResult();
         module.SetupVoid("restoreResourceContextMenuFocus", _ => true).SetVoidResult();
         module.SetupVoid("startPaneSelectionReveal", _ => true).SetVoidResult();
