@@ -91,7 +91,10 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
     public string BuildPath => Path.Combine(_projectModelPath, BuildFolder);
 
     public bool SupportsSlices =>
-        AppHostSliceCapability.IsSupported(Path.Combine(BuildPath, AppHostSliceCapability.HostingFileName), _logger);
+        AppHostSliceCapability.IsSupported(Path.Combine(BuildPath, AppHostSliceCapability.HostingFileName), _logger, AppHostSliceCapability.RunVersion);
+
+    public bool SupportsSliceDeployment =>
+        AppHostSliceCapability.IsSupported(Path.Combine(BuildPath, AppHostSliceCapability.HostingFileName), _logger, AppHostSliceCapability.DeployVersion);
 
     internal string? LogFilePath => _logFilePath;
 

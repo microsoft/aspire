@@ -135,4 +135,28 @@
   <data name="ClearCacheOptionDescription" xml:space="preserve">
     <value>Clear the deployment cache associated with the current environment and do not save deployment state</value>
   </data>
+  <data name="SliceCannotListSteps" xml:space="preserve">
+    <value>--list-steps cannot be used with --slice.</value>
+    <comment>Error shown when 'aspire deploy --slice' is combined with --list-steps. Do not translate the option names.</comment>
+  </data>
+  <data name="SliceCannotClearCache" xml:space="preserve">
+    <value>A scoped deployment cannot use --clear-cache.</value>
+    <comment>Error shown when 'aspire deploy --slice' is combined with --clear-cache. A scoped deployment deploys only the selected slices. Do not translate --clear-cache.</comment>
+  </data>
+  <data name="SliceCannotOverrideStep" xml:space="preserve">
+    <value>The pipeline step cannot be overridden during a scoped deployment.</value>
+    <comment>Error shown when 'aspire deploy --slice' is combined with an argument that selects a different pipeline step.</comment>
+  </data>
+  <data name="SliceDeploymentRequiresSupportedAppHost" xml:space="preserve">
+    <value>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice.</value>
+    <comment>Error shown when 'aspire deploy --slice' targets an AppHost built with an Aspire version that cannot deploy individual slices. "AppHost" and "Aspire Hosting" are product names. Do not translate --slice.</comment>
+  </data>
+  <data name="SliceOptionsRequireDeploy" xml:space="preserve">
+    <value>Pass '{0}' directly to '{1}'.</value>
+    <comment>{0} is the --slice option. {1} is the aspire deploy command.</comment>
+  </data>
+  <data name="SliceOptionDescription" xml:space="preserve">
+    <value>Deploy only these slices to Azure. Separate names with spaces or commas</value>
+    <comment>Help text for the 'aspire deploy --slice' option. A slice is a named group of AppHost resources.</comment>
+  </data>
 </root>

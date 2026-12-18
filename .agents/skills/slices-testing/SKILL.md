@@ -1,6 +1,6 @@
 ---
 name: slices-testing
-description: Validate Aspire slice selection, first-start .NET builds, and manual dependency startup in a local AppHost. Use when testing named or multiple selected slices, slice diagnostics, deferred builds, or the Dashboard's Waiting for links.
+description: Validate Aspire slice selection, first-start .NET builds, manual dependency startup, and scoped `aspire deploy --slice` in a local AppHost. Use when testing named or multiple selected slices, slice diagnostics, deferred builds, scoped deployment plans, or the Dashboard's Waiting for links.
 ---
 
 # Test Aspire slices
@@ -60,5 +60,20 @@ selected and check:
   tooltip names the build resource. After fixing the error, Start builds again and
   `resource.sliceBuildFailedIn` goes away.
 - Named volumes for containers outside the selection still exist after startup.
+
+## Check a scoped deploy
+
+Scoped deploy needs an Azure subscription and an Azure Container Apps or App Service
+environment. Unknown slice names, `--list-steps`, `--clear-cache`, `aspire publish --slice`, and
+`aspire destroy --slice` must fail before the AppHost starts, and an AppHost
+built against an older Aspire.Hosting must stop with an incompatibility error
+instead of deploying everything.
+
+When you deploy for real, start with a full `aspire deploy`, then deploy one
+slice with no changes and check that it reuses the environment. Change only the
+environment (for example, its dashboard) and check that the scoped deploy stops
+and asks for a full `aspire deploy`. Missing out-of-slice infrastructure, a changed
+Azure target, and raw Bicep dependencies containing modules must also ask for a full
+deploy. Unselected apps must remain untouched.
 
 See [Slices](../../../docs/slices.md) for the selection, dependency, and build rules.

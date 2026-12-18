@@ -52,6 +52,9 @@ public class AzureContainerAppEnvironmentResource :
     public AzureContainerAppEnvironmentResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
         : base(name, configureInfrastructure)
     {
+        var prepareStepName = $"{AzureContainerAppExtensions.PrepareContainerAppsStepNamePrefix}{name}";
+        Annotations.Add(new SliceDeploymentSupportAnnotation([prepareStepName], [$"provision-{name}"]));
+
         // Add pipeline step annotation to create steps and expand deployment target steps
         Annotations.Add(new PipelineStepAnnotation(async (factoryContext) =>
         {
@@ -63,7 +66,7 @@ public class AzureContainerAppEnvironmentResource :
             // BeforeStartEvent subscribers (and downstream code) can observe the deployment targets.
             var prepareStep = new PipelineStep
             {
-                Name = $"{AzureContainerAppExtensions.PrepareContainerAppsStepNamePrefix}{name}",
+                Name = prepareStepName,
                 Description = $"Prepares Azure Container Apps deployment targets for {name}.",
                 Action = ctx => PrepareDeploymentTargetsAsync(ctx),
                 DependsOnSteps =

@@ -733,6 +733,58 @@ public class BicepUtilitiesTests(ITestOutputHelper testOutputHelper)
         Assert.NotEqual(legacyChecksum, result);
     }
 
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    public async Task GetCurrentChecksumAsync_RejectsRemovedBindingsOnlyWhenRequired(bool requireCurrentBindings, bool removeBinding, bool canReuse)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var bicep = builder.AddBicepTemplateString("test", "param name string = 'default'")
+            .WithParameter("name", "override")
+            .Resource;
+        bicep.HasLocationParameter = false;
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var parameters = new JsonObject();
+        await BicepUtilities.SetParametersAsync(parameters, bicep, builder.ExecutionContext, cancellationToken: cancellationToken);
+        var savedChecksum = BicepUtilities.GetChecksum(bicep, parameters, scope: null);
+        var section = new DeploymentStateSection("test", new JsonObject
+        {
+            [BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString()
+        }, 0);
+
+        if (removeBinding)
+        {
+            bicep.Parameters.Remove("name");
+        }
+
+        var deploymentContext = requireCurrentBindings ? ProvisioningTestHelpers.CreateTestProvisioningContext() : null;
+        var actualChecksum = await BicepUtilities.GetCurrentChecksumAsync(
+            bicep, section, builder.ExecutionContext, NullLogger.Instance, deploymentContext, cancellationToken);
+
+        Assert.Equal(canReuse ? savedChecksum : null, actualChecksum);
+    }
+
+    [Theory]
+    [InlineData("westus", true)]
+    [InlineData("eastus", false)]
+    public async Task GetCurrentChecksumAsync_UsesCurrentInferredLocationForDeploy(string location, bool canReuse)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var bicep = builder.AddBicepTemplateString("test", "param location string").Resource;
+        var parameters = new JsonObject { ["location"] = new JsonObject { ["value"] = "westus" } };
+        var section = new DeploymentStateSection("test", new JsonObject
+        {
+            [BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString()
+        }, 0);
+
+        var deploymentContext = ProvisioningTestHelpers.CreateTestProvisioningContext(location: location);
+        var actualChecksum = await BicepUtilities.GetCurrentChecksumAsync(
+            bicep, section, builder.ExecutionContext, NullLogger.Instance, deploymentContext, TestContext.Current.CancellationToken);
+
+        Assert.Equal(canReuse, BicepUtilities.GetChecksum(bicep, parameters, scope: null) == actualChecksum);
+    }
+
     /// <summary>
     /// Ensures that known parameters are not overwritten when calculating the checksum.
     /// This is important because if these known parameters are overwritten, it means the "roles"

@@ -39,6 +39,12 @@ internal abstract class PipelineCommandBase : BaseCommand
     private const int MinimumHostingMajorVersionForListSteps = 13;
     private const int MinimumHostingMinorVersionForListSteps = 6;
 
+    private static readonly Dictionary<string, string> s_sliceDeploymentSwitchMappings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["--step"] = "Pipeline:Step",
+        ["--slice"] = "--slice"
+    };
+
     // A closed backchannel normally means the AppHost process is already exiting. This bounds how long
     // the command waits to observe the exit code before treating the AppHost as still running.
     private static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
@@ -163,9 +169,18 @@ internal abstract class PipelineCommandBase : BaseCommand
     /// <summary>
     /// Gets command-specific arguments to forward when starting a debug session from the extension context.
     /// Subclasses should override to include their specific positional arguments.
-    /// Unmatched tokens are always included automatically.
+    /// Unmatched AppHost arguments are appended after the separator.
     /// </summary>
     protected virtual string[] GetCommandArgs(ParseResult parseResult) => [];
+
+    protected virtual bool RequiresSliceDeployment(ParseResult parseResult) => false;
+
+    private static bool IsSliceSwitch(string token)
+    {
+        var separator = token.AsSpan().IndexOfAny('=', ':');
+        return (separator < 0 ? token.AsSpan() : token.AsSpan(0, separator))
+            .Equals("--slice", StringComparison.OrdinalIgnoreCase);
+    }
 
     protected override bool IsJsonFormatRequested(ParseResult parseResult)
     {
@@ -183,6 +198,31 @@ internal abstract class PipelineCommandBase : BaseCommand
         var explicitAppHost = passedAppHostProjectFile is not null;
         var listSteps = parseResult.GetValue(s_listStepsOption);
         var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
+        var scopedDeploy = RequiresSliceDeployment(parseResult);
+
+        if (unmatchedTokens.Length > 0)
+        {
+            // Only scoped deploy owns these keys. Other invocations can pass an AppHost's
+            // own --slice option after the CLI's argument separator.
+            // Match the AppHost's configuration parser rather than matching raw token prefixes.
+            using var forwardedConfiguration = scopedDeploy ? new ConfigurationManager() : null;
+            forwardedConfiguration?.AddCommandLine(unmatchedTokens, s_sliceDeploymentSwitchMappings);
+
+            var hasForwardedSlice = forwardedConfiguration is not null
+                ? forwardedConfiguration["--slice"] is not null
+                : ParseResultHelper.GetUnmatchedTokensBeforeDoubleDash(parseResult).Any(IsSliceSwitch);
+            if (hasForwardedSlice)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand,
+                    string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy"));
+            }
+
+            if (forwardedConfiguration?["Pipeline:Step"] is not null)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceCannotOverrideStep);
+            }
+        }
+
         var targetStep = GetTargetStepName(parseResult);
         var outputFormat = OutputFormat.Table;
         if (listSteps && !TryResolveListStepsInvocation(parseResult, out outputFormat, out targetStep, out unmatchedTokens))
@@ -207,7 +247,11 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
             }
 
-            var commandArgs = GetCommandArgs(parseResult).Concat(parseResult.UnmatchedTokens).ToArray();
+            var commandArgs = GetCommandArgs(parseResult);
+            if (unmatchedTokens.Length > 0)
+            {
+                commandArgs = [.. commandArgs, "--", .. unmatchedTokens];
+            }
 
             extensionInteractionService.DisplayConsolePlainText($"Detected aspire {Name} inside the Aspire extension, starting a debug session in VS Code...");
             await extensionInteractionService.StartDebugSessionAsync(
@@ -310,7 +354,8 @@ internal abstract class PipelineCommandBase : BaseCommand
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
                 Debug = debugMode,
                 StartDebugSession = startDebugSession,
-                NoBuild = noBuild
+                NoBuild = noBuild,
+                RequiresSliceDeployment = scopedDeploy
             };
 
             var runTask = project.PublishAsync(publishContext, cancellationToken);

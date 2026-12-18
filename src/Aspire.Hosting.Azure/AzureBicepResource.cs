@@ -38,6 +38,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         TemplateResourceName = templateResourceName;
 
         Annotations.Add(new ManifestPublishingCallbackAnnotation(WriteToManifest));
+        Annotations.Add(new DeploymentScopeReferencesAnnotation(this));
 
         // Add pipeline step annotation to provision this bicep resource
         Annotations.Add(new PipelineStepAnnotation((factoryContext) =>
@@ -316,6 +317,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
     /// </summary>
     /// <param name="context">The pipeline step context.</param>
     /// <param name="resource">The Azure Bicep resource to provision.</param>
+#pragma warning disable ASPIRESLICES001 // Bicep provisioning enforces the slice dependency policy.
     private static async Task ProvisionAzureBicepResourceAsync(PipelineStepContext context, AzureBicepResource resource)
     {
         // Skip if the resource is excluded from publish
@@ -352,8 +354,17 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         {
             try
             {
-                if (await bicepProvisioner.ConfigureResourceAsync(
-                    resource, context.CancellationToken).ConfigureAwait(false))
+                var slice = context.PipelineContext.SliceSelection;
+                var outsideSlice = slice is not null && !slice.Resources.Contains(resource);
+                // The checksum only covers the root template. Raw Bicep can read other files at compile time.
+                if (outsideSlice && resource is not AzureProvisioningResource)
+                {
+                    throw new DistributedApplicationException(
+                        $"A scoped deployment cannot reuse raw Bicep outside the slice. Add **{resource.Name}** to the slice or run a full `aspire deploy`.");
+                }
+
+                var reuse = await bicepProvisioner.ConfigureResourceAsync(resource, provisioningContext, context.CancellationToken).ConfigureAwait(false);
+                if (reuse)
                 {
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();
                     await resourceTask.CompleteAsync(
@@ -363,6 +374,11 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 }
                 else
                 {
+                    if (outsideSlice)
+                    {
+                        throw new DistributedApplicationException(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage);
+                    }
+
                     await bicepProvisioner.GetOrCreateResourceAsync(
                         resource, provisioningContext, context.CancellationToken)
                         .ConfigureAwait(false);
@@ -390,6 +406,8 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             }
         }
     }
+
+#pragma warning restore ASPIRESLICES001
 
     /// <summary>
     /// Extracts detailed error information from Azure RequestFailedException responses.
@@ -499,6 +517,30 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             foreach (var reference in vwr.References)
             {
                 ProcessAzureReferences(azureReferences, reference, visited);
+            }
+        }
+    }
+
+    private sealed class DeploymentScopeReferencesAnnotation(AzureBicepResource resource) : IResourceAnnotation, IValueWithReferences
+    {
+        public IEnumerable<object> References
+        {
+            get
+            {
+                // Pipeline configuration already expands the template. Discovery should only read
+                // the configured scope, not run infrastructure callbacks itself.
+                if (BicepUtilities.GetConfiguredScope(resource) is { } scope)
+                {
+                    if (scope.HasResourceGroup)
+                    {
+                        yield return scope.ResourceGroup;
+                    }
+
+                    if (scope.Subscription is { } subscription)
+                    {
+                        yield return subscription;
+                    }
+                }
             }
         }
     }

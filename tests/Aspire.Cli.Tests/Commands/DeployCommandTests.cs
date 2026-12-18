@@ -1,7 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
@@ -24,6 +30,247 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class DeployCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData("--slice catalog", "catalog")]
+    [InlineData("--slice catalog orders", "catalog,orders")]
+    [InlineData("--slice catalog,orders --slice Catalog", "catalog,orders")]
+    [InlineData("--slice:catalog --slice=orders", "catalog,orders")]
+    public async Task ScopedDeployLaunchesVerifiedAssemblyWithoutExtensionHandoff(string arguments, string value)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
+        File.WriteAllBytes(target, []);
+        WriteHostingAssembly(Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName), "3");
+        string[]? forwarded = null;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
+                BuildAsyncCallback = (_, _, _, _) => 0,
+                RunAppHostCommandAsyncCallback = async (_, command, _, args, _, backchannelCompletionSource, options, _) =>
+                {
+                    Assert.Equal("dotnet", command);
+                    Assert.True(options.DisableExtensionLaunch);
+                    Assert.NotNull(backchannelCompletionSource);
+                    forwarded = args;
+                    var completed = new TaskCompletionSource();
+                    backchannelCompletionSource.SetResult(new TestAppHostBackchannel { RequestStopAsyncCalled = completed });
+                    await completed.Task.DefaultTimeout();
+                    return 0;
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse($"deploy {arguments}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(forwarded);
+        Assert.Equal(["exec", target, "--operation", "publish", "--step", "deploy-slice", "--slice", value], forwarded);
+    }
+
+    [Theory]
+    [InlineData("deploy --slice catalog;other", nameof(SharedCommandStrings.InvalidSliceName))]
+    [InlineData("deploy --slice \",\"", nameof(SharedCommandStrings.InvalidSliceName))]
+    [InlineData("deploy --slice catalog --clear-cache", nameof(DeployCommandStrings.SliceCannotClearCache))]
+    [InlineData("deploy --slice catalog --list-steps", nameof(DeployCommandStrings.SliceCannotListSteps))]
+    [InlineData("deploy --slice catalog --list-steps --format json", nameof(DeployCommandStrings.SliceCannotListSteps))]
+    public void DeployRejectsInvalidSliceArguments(string arguments, string resourceName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+        var expected = GetExpectedSliceError(resourceName);
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(arguments);
+
+        Assert.Contains(result.Errors, error => error.Message == expected);
+    }
+
+    [Theory]
+    [InlineData("\u00A0")]
+    [InlineData("\v")]
+    public void DeployRejectsSlicesThatContainOnlyWhitespace(string slice)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        // An explicit selection that normalizes to nothing must not fall back to a full deployment.
+        var result = provider.GetRequiredService<RootCommand>().Parse(["deploy", "--slice", slice]);
+
+        Assert.Equal(GetExpectedSliceError(nameof(SharedCommandStrings.InvalidSliceName)), Assert.Single(result.Errors).Message);
+    }
+
+    [Theory]
+    [InlineData("deploy --slice catalog orders --slice --clear-cache", "SliceCannotClearCache")]
+    [InlineData("deploy --slice catalog orders --slice --list-steps", "SliceCannotListSteps")]
+    [InlineData("deploy --slice catalog orders --slice --environment staging", "InvalidSliceName")]
+    [InlineData("deploy --slice catalog orders --slice --", "InvalidSliceName")]
+    [InlineData("publish --slice catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("publish --slice=catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("publish --slice:catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("destroy --slice:catalog", "Unmatched")]
+    [InlineData("destroy -- --slice:catalog", "Unmatched")]
+    [InlineData("do deploy --SLICE:catalog", "SliceOptionsRequireDeploy")]
+    [InlineData("deploy --slice catalog -- --slice=other", "SliceOptionsRequireDeploy")]
+    [InlineData("publish -- --slice catalog", null, "--slice|catalog")]
+    [InlineData("deploy -- --slice catalog", null, "--slice|catalog")]
+    [InlineData("deploy --slice catalog -- --slice-label \"Catalog services\"", null, "--slice-label|Catalog services")]
+    [InlineData("publish --slice-label catalog", null, "--slice-label|catalog")]
+    public async Task PipelineSliceOptionsRespectAppHostBoundary(string arguments, string? resourceName, string? forwardedArguments = null)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
+        File.WriteAllBytes(target, []);
+        WriteHostingAssembly(Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName), "3");
+        var interactionService = new TestInteractionService();
+        string[]? forwarded = null;
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
+                BuildAsyncCallback = (_, _, _, _) => 0,
+                RunAsyncCallback = (_, _, _, _, args, _, backchannel, _, _) => RecordLaunchAsync(args, backchannel),
+                RunAppHostCommandAsyncCallback = (_, _, _, args, _, backchannel, _, _) => RecordLaunchAsync(args, backchannel)
+            };
+        }).BuildServiceProvider();
+
+        using var error = new StringWriter();
+        var result = provider.GetRequiredService<RootCommand>().Parse(arguments);
+        var exitCode = await result.InvokeAsync(new System.CommandLine.InvocationConfiguration { Error = error }).DefaultTimeout();
+
+        if (resourceName is not null)
+        {
+            Assert.Null(forwarded);
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            if (resourceName == "Unmatched")
+            {
+                Assert.Single(result.Errors);
+            }
+            else
+            {
+                var expected = GetExpectedSliceError(resourceName);
+                Assert.Equal(expected, interactionService.DisplayedErrors.Count == 0 ? error.ToString().Trim() : Assert.Single(interactionService.DisplayedErrors));
+            }
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.NotNull(forwarded);
+            var expected = forwardedArguments!.Split('|');
+            Assert.Equal(expected, forwarded[^expected.Length..]);
+        }
+
+        async Task<int> RecordLaunchAsync(string[] args, TaskCompletionSource<IAppHostCliBackchannel>? backchannel)
+        {
+            forwarded = args;
+            Assert.NotNull(backchannel);
+            var completed = new TaskCompletionSource();
+            backchannel.SetResult(new TestAppHostBackchannel { RequestStopAsyncCalled = completed });
+            await completed.Task.DefaultTimeout();
+            return 0;
+        }
+    }
+
+    [Theory]
+    [InlineData("--step deploy")]
+    [InlineData("Pipeline:Step=deploy")]
+    public async Task ScopedDeployRejectsAnAppHostStepOverride(string stepOverride)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"deploy --slice catalog -- {stepOverride}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    public async Task ScopedDeployNeverLaunchesAnAppHostWithoutTheRuntimeProtocol(string version)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
+        File.WriteAllBytes(target, []);
+        var assemblyPath = Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName);
+        WriteHostingAssembly(assemblyPath, version);
+        Assert.True(AppHostSliceCapability.IsSupported(assemblyPath, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, AppHostSliceCapability.RunVersion));
+        var launched = false;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
+                BuildAsyncCallback = (_, _, _, _) => 0,
+                RunAsyncCallback = (_, _, _, _, _, _, _, _, _) =>
+                {
+                    launched = true;
+                    return Task.FromResult(0);
+                },
+                RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) =>
+                {
+                    launched = true;
+                    return Task.FromResult(0);
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse("deploy --slice catalog").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
+        Assert.False(launched);
+    }
+
+    private static string? GetExpectedSliceError(string resourceName) => resourceName switch
+    {
+        nameof(SharedCommandStrings.InvalidSliceName) =>
+            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.InvalidSliceName, "--slice"),
+        nameof(DeployCommandStrings.SliceOptionsRequireDeploy) =>
+            string.Format(CultureInfo.CurrentCulture, DeployCommandStrings.SliceOptionsRequireDeploy, "--slice", "aspire deploy"),
+        _ => DeployCommandStrings.ResourceManager.GetString(resourceName)
+    };
+
+    private static (int, JsonDocument) CreateAppHostInformation(string targetPath) => (0, JsonDocument.Parse(JsonSerializer.Serialize(new
+    {
+        Properties = new
+        {
+            IsAspireHost = "true",
+            AspireHostingSDKVersion = VersionHelper.GetDefaultTemplateVersion(),
+            TargetPath = targetPath,
+            RunCommand = "old-apphost",
+            RunArguments = "--step deploy"
+        },
+        Items = new { }
+    })));
+
+    private static void WriteHostingAssembly(string path, string sliceCapabilityVersion)
+    {
+        var metadata = new MetadataBuilder();
+        var module = metadata.AddModule(0, metadata.GetOrAddString(AppHostSliceCapability.HostingFileName), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
+        var assembly = metadata.AddAssembly(metadata.GetOrAddString(AppHostSliceCapability.HostingAssemblyName), new Version(1, 0), default, default, 0, AssemblyHashAlgorithm.None);
+        var attributeType = metadata.AddTypeReference(module, metadata.GetOrAddString("System.Reflection"), metadata.GetOrAddString("AssemblyMetadataAttribute"));
+        // Instance constructor: void .ctor(string key, string value).
+        var signature = metadata.GetOrAddBlob(new byte[] { 0x20, 2, 1, 0x0e, 0x0e });
+        var constructor = metadata.AddMemberReference(attributeType, metadata.GetOrAddString(".ctor"), signature);
+        var attribute = new BlobBuilder();
+        attribute.WriteUInt16(1);
+        attribute.WriteSerializedString("Aspire.Hosting.Slices");
+        attribute.WriteSerializedString(sliceCapabilityVersion);
+        attribute.WriteUInt16(0);
+        metadata.AddCustomAttribute(assembly, constructor, metadata.GetOrAddBlob(attribute));
+        var image = new BlobBuilder();
+        new ManagedPEBuilder(new PEHeaderBuilder(), new MetadataRootBuilder(metadata), new BlobBuilder()).Serialize(image);
+        File.WriteAllBytes(path, image.ToArray());
+    }
+
     [Fact]
     public async Task DeployCommandWithHelpArgumentReturnsZero()
     {
@@ -81,14 +328,16 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     [InlineData("deploy", "deploy", null, true, "explicit-cli")]
     [InlineData("publish", "publish", null, false, "default-discovery")]
     [InlineData("publish", "publish", null, true, "explicit-cli")]
-    [InlineData("do", "do deploy", "deploy", false, "default-discovery")]
-    [InlineData("do", "do deploy", "deploy", true, "explicit-cli")]
-    public async Task PipelineCommands_WhenDelegatingToExtension_CarryAppHostSelectionOrigin(
+    [InlineData("do", "do deploy", new string[] { "deploy" }, false, "default-discovery")]
+    [InlineData("do", "do deploy", new string[] { "deploy" }, true, "explicit-cli")]
+    [InlineData("deploy", "deploy --slice catalog", new string[] { "--slice", "catalog", "--", "--greeting", "hello there" }, true, "explicit-cli", " -- --greeting \"hello there\"")]
+    public async Task PipelineCommands_WhenDelegatingToExtension_ForwardAppHostSelectionAndArguments(
         string commandName,
         string commandText,
-        string? expectedCommandArg,
+        string[]? expectedArgs,
         bool explicitAppHost,
-        string expectedOrigin)
+        string expectedOrigin,
+        string? appHostArgs = null)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
@@ -127,7 +376,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         });
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var invocation = explicitAppHost ? $"{commandText} --apphost \"{appHostFile.FullName}\"" : commandText;
+        var invocation = (explicitAppHost ? $"{commandText} --apphost \"{appHostFile.FullName}\"" : commandText) + appHostArgs;
 
         var result = command.Parse(invocation);
         var exitCode = await result.InvokeAsync().DefaultTimeout();
@@ -138,14 +387,14 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         Assert.True(debug);
         Assert.NotNull(capturedOptions);
         Assert.Equal(commandName, capturedOptions.Command);
-        if (expectedCommandArg is null)
+        if (expectedArgs is null)
         {
             Assert.Null(capturedOptions.Args);
         }
         else
         {
             Assert.NotNull(capturedOptions.Args);
-            Assert.Equal([expectedCommandArg], capturedOptions.Args);
+            Assert.Equal(expectedArgs, capturedOptions.Args);
         }
         Assert.Equal(
             new Dictionary<string, string>

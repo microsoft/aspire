@@ -19,6 +19,12 @@ internal sealed class DeployCommand : PipelineCommandBase
     internal override HelpGroup HelpGroup => HelpGroup.Deployment;
 
     private readonly Option<bool> _clearCacheOption;
+    private readonly Option<string[]> _sliceOption = new("--slice")
+    {
+        Description = DeployCommandStrings.SliceOptionDescription,
+        Arity = ArgumentArity.ZeroOrMore,
+        AllowMultipleArgumentsPerToken = true
+    };
 
     public DeployCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DeployCommand> logger, IAnsiConsole ansiConsole,
         CommonCommandServices services)
@@ -29,15 +35,35 @@ internal sealed class DeployCommand : PipelineCommandBase
             Description = DeployCommandStrings.ClearCacheOptionDescription
         };
         Options.Add(_clearCacheOption);
+        AppHostLauncher.AddSliceOptions(this, _sliceOption);
+        Validators.Add(result =>
+        {
+            var hasSelection = result.GetResult(_sliceOption) is { Tokens.Count: > 0 };
+            if (hasSelection && result.GetValue(_clearCacheOption))
+            {
+                result.AddError(DeployCommandStrings.SliceCannotClearCache);
+            }
+            if (hasSelection && result.GetValue(s_listStepsOption))
+            {
+                result.AddError(DeployCommandStrings.SliceCannotListSteps);
+            }
+        });
     }
 
     protected override string OperationCompletedPrefix => DeployCommandStrings.OperationCompletedPrefix;
     protected override string OperationFailedPrefix => DeployCommandStrings.OperationFailedPrefix;
     protected override string GetOutputPathDescription() => DeployCommandStrings.OutputPathArgumentDescription;
 
+    protected override Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken) =>
+        AppHostLauncher.HasMissingSliceValue(parseResult, _sliceOption)
+            ? Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand, AppHostLauncher.GetInvalidSliceNameError(_sliceOption)))
+            : base.ExecuteAsync(parseResult, cancellationToken);
+
     protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
     {
-        var baseArgs = new List<string> { "--operation", "publish", "--step", "deploy" };
+        // The launched AppHost can differ from the artifact inspected by the capability check.
+        // An older host must see an unknown step, not a request for a full deployment.
+        var baseArgs = new List<string> { "--operation", "publish", "--step", RequiresSliceDeployment(parseResult) ? "deploy-slice" : "deploy" };
 
         if (fullyQualifiedOutputPath != null)
         {
@@ -49,6 +75,8 @@ internal sealed class DeployCommand : PipelineCommandBase
         {
             baseArgs.AddRange(["--clear-cache", "true"]);
         }
+
+        baseArgs.AddRange(GetCommandArgs(parseResult));
 
         // Add --log-level and --envionment flags if specified
         var logLevel = parseResult.GetValue(s_pipelineLogLevelOption);
@@ -78,6 +106,20 @@ internal sealed class DeployCommand : PipelineCommandBase
     protected override string CancellationMessage => DeployCommandStrings.DeploymentCanceled;
 
     protected override string? GetTargetStepName(ParseResult parseResult) => "deploy";
+
+    protected override bool RequiresSliceDeployment(ParseResult parseResult) =>
+        AppHostLauncher.GetSlices(parseResult, _sliceOption).Count > 0;
+
+    protected override string[] GetCommandArgs(ParseResult parseResult)
+    {
+        var args = new List<string>();
+        // The AppHost reads a single --slice value, so send every selected name in one comma-separated token.
+        if (AppHostLauncher.GetSlices(parseResult, _sliceOption) is { Count: > 0 } slices)
+        {
+            args.AddRange(["--slice", string.Join(',', slices)]);
+        }
+        return [.. args];
+    }
 
     protected override string GetProgressMessage(ParseResult parseResult)
     {

@@ -112,6 +112,9 @@ internal sealed class AppHostLauncher(
         AddSliceOptions(command, s_sliceOption);
     }
 
+    /// <summary>
+    /// Adds a multi-name <c>--slice</c> option and its validation to a command.
+    /// </summary>
     internal static void AddSliceOptions(Command command, Option<string[]> sliceOption)
     {
         command.Options.Add(sliceOption);
@@ -157,10 +160,17 @@ internal sealed class AppHostLauncher(
     /// case-insensitive duplicates. Returns an empty list when <c>--slice</c> is not specified.
     /// </summary>
     internal static IReadOnlyList<string> GetSlices(ParseResult parseResult)
+        => GetSlices(parseResult, s_sliceOption);
+
+    /// <summary>
+    /// Gets the selected slice names for <paramref name="sliceOption"/> in the order given, split on
+    /// whitespace and commas, without case-insensitive duplicates.
+    /// </summary>
+    internal static IReadOnlyList<string> GetSlices(ParseResult parseResult, Option<string[]> sliceOption)
     {
         var names = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var value in parseResult.GetValue(s_sliceOption) ?? [])
+        foreach (var value in parseResult.GetValue(sliceOption) ?? [])
         {
             foreach (var name in SplitSliceNames(value))
             {

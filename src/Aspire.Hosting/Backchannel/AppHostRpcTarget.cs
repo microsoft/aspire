@@ -340,7 +340,6 @@ internal class AppHostRpcTarget(
 
         var resolvedSteps = await pipeline.ResolveStepsAsync(pipelineContext).ConfigureAwait(false);
 
-        // If a target step is specified, filter to its transitive dependencies
         if (!string.IsNullOrEmpty(request?.Step))
         {
             var stepsByName = resolvedSteps.ToDictionary(s => s.Name, StringComparer.Ordinal);

@@ -979,7 +979,7 @@ public class GuestAppHostProjectTests : IDisposable
             contextEnvironmentVariables: new Dictionary<string, string>(),
             launchProfileEnvironmentVariables: null,
             inheritedEnvironmentVariables: new Dictionary<string, string?>(),
-            args: ["--output-path", "out\n--allow-dependency-changes\ntrue"]));
+            args: ["--output-path", "out\n--step\ndeploy"]));
 
         Assert.Equal(ErrorStrings.AppHostArgumentContainsLineBreak, exception.Message);
     }
@@ -2676,6 +2676,36 @@ public class GuestAppHostProjectTests : IDisposable
             await cancellationSource.CancelAsync();
             await run.DefaultTimeout();
         }
+    }
+
+    [Fact]
+    public async Task PublishAsync_RejectsSliceDeploymentBeforeLaunchingARunOnlyGuestServer()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var sessionFactory = new FakeAppHostServerSessionFactory();
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path) { SupportsSlices = true })
+            },
+            serverSessionFactory: sessionFactory);
+        var backchannel = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannel,
+            RequiresSliceDeployment = true,
+            Arguments = ["--operation", "publish", "--step", "deploy", "--slice", "catalog"]
+        };
+
+        await project.PublishAsync(context, TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<AppHostIncompatibleException>(() => backchannel.Task.DefaultTimeout());
+        Assert.Equal(DeployCommandStrings.SliceDeploymentRequiresSupportedAppHost, exception.Message);
+        Assert.Empty(sessionFactory.CreatedSessionEnvironments);
     }
 
     [Fact]

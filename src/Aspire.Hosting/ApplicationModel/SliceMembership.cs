@@ -75,7 +75,7 @@ internal static class SliceMembership
         return names;
     }
 
-    private static SliceSelection ResolveMembership(
+    internal static SliceSelection ResolveMembership(
         DistributedApplicationModel model,
         IReadOnlyList<string> selectedSlices)
     {

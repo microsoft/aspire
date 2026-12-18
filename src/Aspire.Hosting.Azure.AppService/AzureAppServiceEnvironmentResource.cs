@@ -85,6 +85,9 @@ public class AzureAppServiceEnvironmentResource :
     public AzureAppServiceEnvironmentResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
         : base(name, configureInfrastructure)
     {
+        var prepareStepName = $"prepare-azure-app-service-{name}";
+        Annotations.Add(new SliceDeploymentSupportAnnotation([prepareStepName], [$"provision-{name}"]));
+
         // Add pipeline step annotation to create steps and expand deployment target steps
         Annotations.Add(new PipelineStepAnnotation(async (factoryContext) =>
         {
@@ -96,7 +99,7 @@ public class AzureAppServiceEnvironmentResource :
             // BeforeStartEvent subscribers (and downstream code) can observe the deployment targets.
             var prepareStep = new PipelineStep
             {
-                Name = $"prepare-azure-app-service-{name}",
+                Name = prepareStepName,
                 Description = $"Prepares Azure App Service deployment targets for {name}.",
                 Action = ctx => PrepareDeploymentTargetsAsync(ctx),
                 DependsOnSteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.ValidateComputeEnvironments],

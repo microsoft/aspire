@@ -32,6 +32,36 @@
         <target state="translated">Ruta de acceso de salida opcional para los artefactos de implementación</target>
         <note />
       </trans-unit>
+      <trans-unit id="SliceCannotClearCache">
+        <source>A scoped deployment cannot use --clear-cache.</source>
+        <target state="new">A scoped deployment cannot use --clear-cache.</target>
+        <note>Error shown when 'aspire deploy --slice' is combined with --clear-cache. A scoped deployment deploys only the selected slices. Do not translate --clear-cache.</note>
+      </trans-unit>
+      <trans-unit id="SliceCannotListSteps">
+        <source>--list-steps cannot be used with --slice.</source>
+        <target state="new">--list-steps cannot be used with --slice.</target>
+        <note>Error shown when 'aspire deploy --slice' is combined with --list-steps. Do not translate the option names.</note>
+      </trans-unit>
+      <trans-unit id="SliceCannotOverrideStep">
+        <source>The pipeline step cannot be overridden during a scoped deployment.</source>
+        <target state="new">The pipeline step cannot be overridden during a scoped deployment.</target>
+        <note>Error shown when 'aspire deploy --slice' is combined with an argument that selects a different pipeline step.</note>
+      </trans-unit>
+      <trans-unit id="SliceDeploymentRequiresSupportedAppHost">
+        <source>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice.</source>
+        <target state="new">This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice.</target>
+        <note>Error shown when 'aspire deploy --slice' targets an AppHost built with an Aspire version that cannot deploy individual slices. "AppHost" and "Aspire Hosting" are product names. Do not translate --slice.</note>
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>Deploy only these slices to Azure. Separate names with spaces or commas</source>
+        <target state="new">Deploy only these slices to Azure. Separate names with spaces or commas</target>
+        <note>Help text for the 'aspire deploy --slice' option. A slice is a named group of AppHost resources.</note>
+      </trans-unit>
+      <trans-unit id="SliceOptionsRequireDeploy">
+        <source>Pass '{0}' directly to '{1}'.</source>
+        <target state="new">Pass '{0}' directly to '{1}'.</target>
+        <note>{0} is the --slice option. {1} is the aspire deploy command.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>
