@@ -1184,7 +1184,8 @@ public sealed class TestTriggerMapTests
     [Theory]
     [InlineData(".github/workflows/build-packages.yml")]
     [InlineData(".github/workflows/build-cli-native-archives.yml")]
-    public void ArtifactProducerWorkflowSelectsEveryArtifactConsumingTestProject(string path)
+    [InlineData("build.cmd")]
+    public void ArtifactProducerInputSelectsEveryArtifactConsumingTestProject(string path)
     {
         // The narrowed routing above is only safe while the producer consumer groups still list every test
         // project that consumes a produced artifact in regular PR CI. Those projects declare artifact
@@ -1241,13 +1242,16 @@ public sealed class TestTriggerMapTests
         var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
         var packageSelectedJobs = SelectWithRealMap(".github/workflows/build-packages.yml").Jobs.ToHashSet(StringComparer.Ordinal);
         var cliArchiveSelectedJobs = SelectWithRealMap(".github/workflows/build-cli-native-archives.yml").Jobs.ToHashSet(StringComparer.Ordinal);
+        var windowsArchiveSelectedJobs = SelectWithRealMap("build.cmd").Jobs.ToHashSet(StringComparer.Ordinal);
 
         var packageConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_packages").ToList();
         var cliArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_").ToList();
+        var windowsArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_windows").ToList();
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "polyglot_validation");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "extension_e2e_tests");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.Contains(cliArchiveConsumerTargets, target => target.WorkflowJobId == "native_dashboard_validation_linux_x64");
+        Assert.Contains(windowsArchiveConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.DoesNotContain(packageSelectedJobs, job => job == "job:native-dashboard-validation");
 
         foreach (var (workflowJobId, target) in packageConsumerTargets)
@@ -1263,6 +1267,10 @@ public sealed class TestTriggerMapTests
                 cliArchiveSelectedJobs.Contains(target),
                 $"{workflowJobId} consumes build_cli_archive_* artifacts, so {target} must be selected.");
         }
+
+        Assert.Equal(
+            windowsArchiveConsumerTargets.Select(target => target.Target).Distinct().Order(StringComparer.Ordinal),
+            windowsArchiveSelectedJobs.Order(StringComparer.Ordinal));
     }
 
     [Theory]
