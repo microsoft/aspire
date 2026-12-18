@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable AZPROVISION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using System.Net;
@@ -130,7 +131,7 @@ public static class AzureKustoBuilderExtensions
         KustoConnectionStringBuilder? kcsb = null;
         resourceBuilder.OnConnectionStringAvailable(async (db, evt, ct) =>
         {
-            var connectionString = await db.ConnectionStringExpression.GetValueAsync(
+            var connectionString = await db.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, db), ct).ConfigureAwait(false) ??
             throw new DistributedApplicationException($"ConnectionStringAvailableEvent published for resource '{db.Name}', but the connection string was null.");
 
@@ -176,24 +177,16 @@ public static class AzureKustoBuilderExtensions
         // Mark this resource as an emulator for consistent resource identification and tooling support
         builder.WithAnnotation(new EmulatorResourceAnnotation());
 
-        // Add HTTP endpoint to the original resource so the connection string logic can detect emulator mode
+        // The projection builds its connection string from the owner's endpoint so references retain canonical identity.
         builder.WithHttpEndpoint(targetPort: AzureKustoEmulatorContainerDefaults.DefaultTargetPort, name: "http");
 
-        var surrogate = new AzureKustoEmulatorResource(builder.Resource);
-        var surrogateBuilder = builder.ApplicationBuilder.CreateResourceBuilder(surrogate);
-
-        surrogateBuilder
-            .WithAnnotation(new ContainerImageAnnotation
+        return builder.RunAsContainerImage<AzureKustoClusterResource, AzureKustoEmulatorResource>(
+            $"{AzureKustoEmulatorContainerImageTags.Registry}/{AzureKustoEmulatorContainerImageTags.Image}:{AzureKustoEmulatorContainerImageTags.Tag}",
+            container =>
             {
-                Registry = AzureKustoEmulatorContainerImageTags.Registry,
-                Image = AzureKustoEmulatorContainerImageTags.Image,
-                Tag = AzureKustoEmulatorContainerImageTags.Tag
-            })
-            .WithEnvironment("ACCEPT_EULA", "Y");
-
-        configureContainer?.Invoke(surrogateBuilder);
-
-        return builder;
+                container.WithEnvironment("ACCEPT_EULA", "Y");
+                configureContainer?.Invoke(container);
+            });
     }
 
     /// <summary>
@@ -247,7 +240,7 @@ public static class AzureKustoBuilderExtensions
         KustoConnectionStringBuilder? kcsb = null;
         resourceBuilder.OnConnectionStringAvailable(async (resource, evt, ct) =>
         {
-            var connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+            var connectionString = await resource.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(resourceBuilder.ApplicationBuilder.ExecutionContext, resource), ct).ConfigureAwait(false) ??
             throw new DistributedApplicationException($"ConnectionStringAvailableEvent published for resource '{resource.Name}', but the connection string was null.");
 
@@ -408,9 +401,7 @@ public static class AzureKustoBuilderExtensions
 
         static async Task<ExecuteCommandResult> OnOpenInKustoExplorerDesktop(IResourceBuilder<AzureKustoClusterResource> resourceBuilder, ExecuteCommandContext context)
         {
-            var connectionString = await resourceBuilder
-                .Resource
-                .ConnectionStringExpression
+            var connectionString = await resourceBuilder.Resource.GetValueProvider<IResourceWithConnectionString>()
                 .GetValueAsync(context.CancellationToken)
                 .ConfigureAwait(false) ??
                 throw new DistributedApplicationException($"Connection string for Kusto resource '{resourceBuilder.Resource.Name}' is not set.");
@@ -423,9 +414,7 @@ public static class AzureKustoBuilderExtensions
 
         static async Task<ExecuteCommandResult> OnOpenInKustoExplorerWeb(IResourceBuilder<AzureKustoClusterResource> resourceBuilder, ExecuteCommandContext context)
         {
-            var connectionString = await resourceBuilder
-                .Resource
-                .ConnectionStringExpression
+            var connectionString = await resourceBuilder.Resource.GetValueProvider<IResourceWithConnectionString>()
                 .GetValueAsync(context.CancellationToken)
                 .ConfigureAwait(false) ??
                 throw new DistributedApplicationException($"Connection string for Kusto resource '{resourceBuilder.Resource.Name}' is not set.");

@@ -61,9 +61,10 @@ internal static class ExpressionResolver
 
     static async Task<ResolvedValue> ResolveConnectionStringReferenceAsync(ConnectionStringReference cs, ValueProviderContext context, CancellationToken cancellationToken)
     {
-        // We are substituting our own logic for ConnectionStringReference's GetValueAsync.
-        // However, ConnectionStringReference#GetValueAsync will throw if the connection string is not optional but is not present.
-        // so we need to do the same here.
+        // We are substituting our own logic for ConnectionStringReference's GetValueAsync so nested parameter waits
+        // and secrets are tracked. The reference's expression is the selected projection's expression unless the
+        // reference selects another connection-string value. ConnectionStringReference#GetValueAsync throws if the
+        // connection string is not optional but is not present, so we need to do the same here.
         var value = await EvalExpressionAsync(cs.ConnectionStringExpression, context, cancellationToken).ConfigureAwait(false);
 
         // Throw if the connection string is required but not present
@@ -84,7 +85,9 @@ internal static class ExpressionResolver
         return value switch
         {
             ConnectionStringReference cs => await ResolveConnectionStringReferenceAsync(cs, context, cancellationToken).ConfigureAwait(false),
-            IResourceWithConnectionString cs and not ConnectionStringParameterResource => await EvalExpressionAsync(cs.ConnectionStringExpression, context, cancellationToken).ConfigureAwait(false),
+            // A resource nested directly in an expression uses the same projection-aware selection as a reference.
+            IResourceWithConnectionString cs and not ConnectionStringParameterResource =>
+                await EvalExpressionAsync(cs.GetConnectionStringExpression(), context, cancellationToken).ConfigureAwait(false),
             ReferenceExpression ex => await EvalExpressionAsync(ex, context, cancellationToken).ConfigureAwait(false),
             _ => await EvalValueProvider(value, context, cancellationToken).ConfigureAwait(false)
         };

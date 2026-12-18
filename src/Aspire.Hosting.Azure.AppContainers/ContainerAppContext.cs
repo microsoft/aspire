@@ -153,7 +153,8 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
 
         // Express does not support platform language-stack configuration.
         // Otherwise default autoConfigureDataProtection to true for .NET projects.
-        if (!_containerAppEnvironmentContext.Environment.IsExpress && Resource is IDotnetProgramResource)
+        // A projected container no longer runs on the .NET platform stack, so it does not receive this default.
+        if (!_containerAppEnvironmentContext.Environment.IsExpress && Resource is IDotnetProgramResource && Resource.AsContainer() is null)
         {
             // Data protection is still preview-only, including in the 2026-07-01 stable API.
             // https://learn.microsoft.com/azure/templates/microsoft.app/2026-03-02-preview/containerapps
@@ -258,7 +259,8 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
             // We're processed the http ingress, remove it from the list
             endpointsByTargetPort.Remove(httpIngress);
 
-            var targetPort = httpIngress.Port ?? (Resource is IDotnetProgramResource ? null : 80);
+            var targetPort = httpIngress.Port ??
+                (Resource is IDotnetProgramResource && Resource.AsContainer() is null ? null : 80);
 
             _httpIngress = (targetPort, httpIngress.AnyH2, httpIngress.External);
 

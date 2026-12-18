@@ -48,8 +48,11 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         database ??= sql.AddDatabase("db", "appdb");
 
         Assert.Same(sql, result);
-        var server = Assert.IsType<SqlServerServerResource>(builder.Resources.Single(resource => resource.Name == "sql"));
-        var innerDatabase = Assert.IsType<SqlServerDatabaseResource>(builder.Resources.Single(resource => resource.Name == "db"));
+        // The Azure resources remain the model owners; the emulator is the effective SQL Server projection.
+        var server = Assert.IsAssignableFrom<SqlServerServerResource>(builder.Resources.Single(resource => resource.Name == "sql"));
+        var innerDatabase = Assert.IsAssignableFrom<SqlServerDatabaseResource>(builder.Resources.Single(resource => resource.Name == "db"));
+        ProjectionTestHelpers.AssertProjection(sql, Assert.IsType<AzureSqlServerContainerResource>(server));
+        Assert.Same(database.Resource, innerDatabase.GetOwnerOrSelf());
         Assert.Same(server, innerDatabase.Parent);
         Assert.Same(server, sql.Resource.InnerResource);
         Assert.Same(innerDatabase, database.Resource.InnerResource);
@@ -867,6 +870,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
         var sql = builder.AddAzureSqlServer("sql");
         IResourceBuilder<AzureSqlDatabaseResource>? db = null;
+        SqlServerServerResource? projection = null;
 
         if (addDatabaseBefore)
         {
@@ -881,6 +885,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
         sql.RunAsContainer(c =>
         {
+            projection = c.Resource;
             c.WithAnnotation(new Dummy2Annotation());
         });
 
@@ -904,6 +909,10 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         var sqlResourceInModel = builder.Resources.Single(r => r.Name == "sql");
         var dbResourceInModel = builder.Resources.Single(r => r.Name == "db1");
 
+        Assert.Same(projection, sqlResourceInModel);
+        Assert.Same(projection, Assert.Single(builder.Resources.OfType<SqlServerServerResource>()));
+        Assert.Empty(builder.Resources.OfType<AzureSqlServerResource>());
+        Assert.True(builder.Resources.Contains(sql.Resource));
         Assert.True(sqlResourceInModel.TryGetAnnotationsOfType<Dummy1Annotation>(out var sqlAnnotations1));
         Assert.Single(sqlAnnotations1);
 
@@ -912,7 +921,64 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
         Assert.True(dbResourceInModel.TryGetAnnotationsOfType<Dummy1Annotation>(out var dbAnnotations));
         Assert.Single(dbAnnotations);
-    }   
+        Assert.Contains(db!.Resource.Annotations, annotation => annotation is HealthCheckAnnotation);
+        ProjectionTestHelpers.AssertProjection(sql, Assert.IsType<AzureSqlServerContainerResource>(projection));
+        Assert.IsAssignableFrom<SqlServerDatabaseResource>(dbResourceInModel);
+        Assert.NotSame(db.Resource, dbResourceInModel);
+        Assert.Same(db.Resource, dbResourceInModel.GetOwnerOrSelf());
+        Assert.Same(
+            db.Resource,
+            Assert.Single(builder.Resources.GetResourceOwners(), resource => resource.Name == db.Resource.Name));
+        Assert.Same(
+            dbResourceInModel,
+            Assert.Single(builder.Resources.GetEffectiveResources(), resource => resource.Name == db.Resource.Name));
+    }
+
+    [Fact]
+    public void RunAsContainerInPublishModeKeepsAzureDatabaseAsEffectiveResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var sql = builder.AddAzureSqlServer("sql")
+            .RunAsContainer();
+        var database = sql.AddDatabase("db1");
+
+        Assert.Same(database.Resource, Assert.Single(builder.Resources, resource => resource.Name == "db1"));
+        Assert.Same(
+            database.Resource,
+            Assert.Single(builder.Resources.GetResourceOwners(), resource => resource.Name == "db1"));
+        Assert.Empty(builder.Resources.OfType<SqlServerDatabaseResource>());
+    }
+
+    [Fact]
+    public async Task RunAsContainerReappliesContainerDefaults()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var sql = builder.AddAzureSqlServer("sql").RunAsContainer();
+        var container = Assert.IsAssignableFrom<SqlServerServerResource>(sql.Resource.AsContainer());
+        Assert.True(container.TryGetContainerImageName(out var defaultImage));
+
+        sql.RunAsContainer(container => container
+            .WithImage("custom")
+            .WithEnvironment("ACCEPT_EULA", "N")
+            .WithEnvironment("MSSQL_SA_PASSWORD", "incorrect"));
+        Assert.True(sql.Resource.AsContainer()!.TryGetContainerImageName(out var customImage));
+        Assert.Equal("mcr.microsoft.com/custom:latest", customImage);
+
+        sql.RunAsContainer();
+        Assert.True(sql.Resource.AsContainer()!.TryGetContainerImageName(out var reappliedImage));
+        Assert.Equal(defaultImage, reappliedImage);
+        container = Assert.IsAssignableFrom<SqlServerServerResource>(sql.Resource.AsContainer());
+
+        var environment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            sql.Resource,
+            DistributedApplicationOperation.Run,
+            TestServiceProvider.Instance);
+        Assert.Equal("Y", environment["ACCEPT_EULA"]);
+        Assert.Equal(
+            await container.PasswordParameter.GetValueAsync(CancellationToken.None),
+            environment["MSSQL_SA_PASSWORD"]);
+    }
 
     private sealed class Dummy1Annotation : IResourceAnnotation
     {

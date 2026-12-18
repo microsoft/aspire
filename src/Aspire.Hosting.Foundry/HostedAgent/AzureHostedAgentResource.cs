@@ -433,7 +433,7 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
 
                     return connectionString;
                 case IResourceWithConnectionString connectionStringResource and not ParameterResource:
-                    return await ResolveReferenceExpressionAsync(connectionStringResource.ConnectionStringExpression, context, hostedAgent, resource, environmentVariableName, cancellationToken).ConfigureAwait(false);
+                    return await ResolveReferenceExpressionAsync(connectionStringResource.GetConnectionStringExpression(), context, hostedAgent, resource, environmentVariableName, cancellationToken).ConfigureAwait(false);
             }
         }
 

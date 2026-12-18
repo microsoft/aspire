@@ -2550,6 +2550,13 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	handleReference
 	isContainerResource()
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 	//
@@ -3869,6 +3876,31 @@ func newAspire_Hosting_CodeGeneration_Go_TestsTestVaultResourceFromHandle(h *han
 
 // aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource implements the marker of each accepting interface for its own type and its base types.
 func (*aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) isContainerResource() {}
+
+// AsContainer gets a resource's effective container.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
 
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
@@ -7085,6 +7117,13 @@ type CSharpAppResource interface {
 	handleReference
 	isProjectResource()
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 	//
@@ -7196,11 +7235,10 @@ type CSharpAppResource interface {
 	// PublishAsDockerFile publishes a project as a Docker file with optional
 	// container configuration
 	//
-	// When the executable resource is converted to a container resource, the
-	// arguments to the executable are not used. This is because arguments to the
-	// project often contain physical paths that are not valid in the container. The
-	// container can be set up with the correct arguments using the configure
-	// action.
+	// When the project resource is projected as a container resource, the arguments
+	// to the project are not used. This is because arguments to the project often
+	// contain physical paths that are not valid in the container. The container can
+	// be set up with the correct arguments using the configure action.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [PublishAsDockerFileOption].
@@ -7216,6 +7254,25 @@ type CSharpAppResource interface {
 	//   - destinationPath: The destination path within the resource's container
 	//     where the files will be copied.
 	PublishWithContainerFiles(source ResourceWithContainerFiles, destinationPath string) CSharpAppResource
+
+	// RunAsContainerImage runs the resource as a container built from a prebuilt
+	// image, leaving how it is published unchanged.
+	//
+	// The image is required so a projection can never exist without a valid
+	// container source. Configuration written inside configure applies only to the
+	// run-mode container; configuration written on builder applies to the resource
+	// itself and is seen by every projection of it. The callback's resource is a
+	// distinct container view. Use GetOwnerOrSelf when capturing its logical
+	// identity rather than its container-specific configuration.
+	//
+	// Parameters:
+	//   - image: The container image reference, for example contoso/worker:dev or
+	//     mcr.microsoft.com/dotnet/aspnet:10.0. The registry, image, and tag or
+	//     digest are recorded separately.
+	//   - options: Optional parameters; see [RunAsContainerImageOption].
+	//
+	// Returns: The resource builder.
+	RunAsContainerImage(image string, options ...RunAsContainerImageOption) CSharpAppResource
 
 	// SubscribeHttpsEndpointsUpdate subscribes to the [BeforeStartEvent] and
 	// invokes the specified callback when an HTTPS certificate is determined to be
@@ -8181,6 +8238,31 @@ func newCSharpAppResourceFromHandle(h *handle, c *client) CSharpAppResource {
 // cSharpAppResource implements the marker of each accepting interface for its own type and its base types.
 func (*cSharpAppResource) isProjectResource() {}
 
+// AsContainer gets a resource's effective container.
+func (s *cSharpAppResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 func (s *cSharpAppResource) AsHttp2Service() CSharpAppResource {
@@ -8517,6 +8599,42 @@ func (s *cSharpAppResource) PublishWithContainerFiles(source ResourceWithContain
 	reqArgs["source"] = serializeValue(source)
 	reqArgs["destinationPath"] = serializeValue(destinationPath)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishWithContainerFilesFromResource", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// RunAsContainerImage runs the resource as a container built from a prebuilt
+// image, leaving how it is published unchanged.
+func (s *cSharpAppResource) RunAsContainerImage(image string, options ...RunAsContainerImageOption) CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["image"] = serializeValue(image)
+	if len(options) > 0 {
+		merged := &RunAsContainerImageOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Configure != nil {
+			cb := merged.Configure
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newContainerResourceFromHandle))
+				return nil
+			}
+			reqArgs["configure"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runAsContainerImage", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -12524,6 +12642,13 @@ func (s *containerPortReference) ValueExpression() (string, error) {
 type ContainerRegistryResource interface {
 	handleReference
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// CreateExecutionConfiguration creates an execution configuration builder for
 	// the specified resource.
 	//
@@ -12601,6 +12726,25 @@ type ContainerRegistryResource interface {
 	//
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) ContainerRegistryResource
+
+	// RunAsContainerImage runs the resource as a container built from a prebuilt
+	// image, leaving how it is published unchanged.
+	//
+	// The image is required so a projection can never exist without a valid
+	// container source. Configuration written inside configure applies only to the
+	// run-mode container; configuration written on builder applies to the resource
+	// itself and is seen by every projection of it. The callback's resource is a
+	// distinct container view. Use GetOwnerOrSelf when capturing its logical
+	// identity rather than its container-specific configuration.
+	//
+	// Parameters:
+	//   - image: The container image reference, for example contoso/worker:dev or
+	//     mcr.microsoft.com/dotnet/aspnet:10.0. The registry, image, and tag or
+	//     digest are recorded separately.
+	//   - options: Optional parameters; see [RunAsContainerImageOption].
+	//
+	// Returns: The resource builder.
+	RunAsContainerImage(image string, options ...RunAsContainerImageOption) ContainerRegistryResource
 
 	// SubscribeHttpsEndpointsUpdate subscribes to the [BeforeStartEvent] and
 	// invokes the specified callback when an HTTPS certificate is determined to be
@@ -13126,6 +13270,31 @@ func newContainerRegistryResourceFromHandle(h *handle, c *client) ContainerRegis
 	return &containerRegistryResource{resourceBuilderBase: newResourceBuilderBase(h, c)}
 }
 
+// AsContainer gets a resource's effective container.
+func (s *containerRegistryResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // CreateExecutionConfiguration creates an execution configuration builder for
 // the specified resource.
 func (s *containerRegistryResource) CreateExecutionConfiguration() ExecutionConfigurationBuilder {
@@ -13325,6 +13494,42 @@ func (s *containerRegistryResource) OnResourceStopped(callback func(arg Resource
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/onResourceStopped", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// RunAsContainerImage runs the resource as a container built from a prebuilt
+// image, leaving how it is published unchanged.
+func (s *containerRegistryResource) RunAsContainerImage(image string, options ...RunAsContainerImageOption) ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["image"] = serializeValue(image)
+	if len(options) > 0 {
+		merged := &RunAsContainerImageOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Configure != nil {
+			cb := merged.Configure
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newContainerResourceFromHandle))
+				return nil
+			}
+			reqArgs["configure"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runAsContainerImage", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -14629,6 +14834,13 @@ func (s *containerRegistryResource) WithValidator(validator func(arg TestResourc
 type ContainerResource interface {
 	handleReference
 	isContainerResource()
+
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
 
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
@@ -15946,6 +16158,21 @@ func newContainerResourceFromHandle(h *handle, c *client) ContainerResource {
 
 // containerResource implements the marker of each accepting interface for its own type and its base types.
 func (*containerResource) isContainerResource() {}
+
+// AsContainer gets a resource's effective container.
+func (s *containerResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
 
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
@@ -20606,6 +20833,9 @@ func (s *distributedApplicationModel) FindResourceByName(name string) Resource {
 		s.setErr(err)
 		return nil
 	}
+	if result == nil {
+		return nil
+	}
 	typed, ok := result.(Resource)
 	if !ok {
 		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/findResourceByName returned unexpected type %T", result))
@@ -21462,6 +21692,13 @@ type DotnetToolResource interface {
 	handleReference
 	isExecutableResource()
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 	//
@@ -21566,7 +21803,7 @@ type DotnetToolResource interface {
 
 	// PublishAsDockerFile publishes an executable as a Docker file
 	//
-	// When the executable resource is converted to a container resource, the
+	// When the executable resource is projected as a container resource, the
 	// arguments to the executable are not used. This is because arguments to the
 	// executable often contain physical paths that are not valid in the container.
 	// The container can be set up with the correct arguments using the configure
@@ -21577,6 +21814,25 @@ type DotnetToolResource interface {
 	//
 	// Returns: The resource builder.
 	PublishAsDockerFile(configure func(obj ContainerResource)) DotnetToolResource
+
+	// RunAsContainerImage runs the resource as a container built from a prebuilt
+	// image, leaving how it is published unchanged.
+	//
+	// The image is required so a projection can never exist without a valid
+	// container source. Configuration written inside configure applies only to the
+	// run-mode container; configuration written on builder applies to the resource
+	// itself and is seen by every projection of it. The callback's resource is a
+	// distinct container view. Use GetOwnerOrSelf when capturing its logical
+	// identity rather than its container-specific configuration.
+	//
+	// Parameters:
+	//   - image: The container image reference, for example contoso/worker:dev or
+	//     mcr.microsoft.com/dotnet/aspnet:10.0. The registry, image, and tag or
+	//     digest are recorded separately.
+	//   - options: Optional parameters; see [RunAsContainerImageOption].
+	//
+	// Returns: The resource builder.
+	RunAsContainerImage(image string, options ...RunAsContainerImageOption) DotnetToolResource
 
 	// SubscribeHttpsEndpointsUpdate subscribes to the [BeforeStartEvent] and
 	// invokes the specified callback when an HTTPS certificate is determined to be
@@ -22626,6 +22882,31 @@ func newDotnetToolResourceFromHandle(h *handle, c *client) DotnetToolResource {
 // dotnetToolResource implements the marker of each accepting interface for its own type and its base types.
 func (*dotnetToolResource) isExecutableResource() {}
 
+// AsContainer gets a resource's effective container.
+func (s *dotnetToolResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 func (s *dotnetToolResource) AsHttp2Service() DotnetToolResource {
@@ -22910,6 +23191,42 @@ func (s *dotnetToolResource) PublishAsDockerFile(configure func(obj ContainerRes
 		reqArgs["configure"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsDockerFile", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// RunAsContainerImage runs the resource as a container built from a prebuilt
+// image, leaving how it is published unchanged.
+func (s *dotnetToolResource) RunAsContainerImage(image string, options ...RunAsContainerImageOption) DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["image"] = serializeValue(image)
+	if len(options) > 0 {
+		merged := &RunAsContainerImageOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Configure != nil {
+			cb := merged.Configure
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newContainerResourceFromHandle))
+				return nil
+			}
+			reqArgs["configure"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runAsContainerImage", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -25404,6 +25721,11 @@ type EndpointReference interface {
 	Property(property EndpointProperty) EndpointReferenceExpression
 
 	// Resource gets the resource owner of the endpoint reference.
+	//
+	// For a projection, returns the model owner when it implements
+	// [ResourceWithEndpoints]; otherwise, retains the typed projection that
+	// supplies the endpoint contract. Use GetOwnerOrSelf when logical resource
+	// identity is required.
 	Resource() ResourceWithEndpoints
 
 	// Scheme gets the scheme for this endpoint.
@@ -26813,6 +27135,13 @@ type ExecutableResource interface {
 	handleReference
 	isExecutableResource()
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 	//
@@ -26917,7 +27246,7 @@ type ExecutableResource interface {
 
 	// PublishAsDockerFile publishes an executable as a Docker file
 	//
-	// When the executable resource is converted to a container resource, the
+	// When the executable resource is projected as a container resource, the
 	// arguments to the executable are not used. This is because arguments to the
 	// executable often contain physical paths that are not valid in the container.
 	// The container can be set up with the correct arguments using the configure
@@ -26928,6 +27257,25 @@ type ExecutableResource interface {
 	//
 	// Returns: The resource builder.
 	PublishAsDockerFile(configure func(obj ContainerResource)) ExecutableResource
+
+	// RunAsContainerImage runs the resource as a container built from a prebuilt
+	// image, leaving how it is published unchanged.
+	//
+	// The image is required so a projection can never exist without a valid
+	// container source. Configuration written inside configure applies only to the
+	// run-mode container; configuration written on builder applies to the resource
+	// itself and is seen by every projection of it. The callback's resource is a
+	// distinct container view. Use GetOwnerOrSelf when capturing its logical
+	// identity rather than its container-specific configuration.
+	//
+	// Parameters:
+	//   - image: The container image reference, for example contoso/worker:dev or
+	//     mcr.microsoft.com/dotnet/aspnet:10.0. The registry, image, and tag or
+	//     digest are recorded separately.
+	//   - options: Optional parameters; see [RunAsContainerImageOption].
+	//
+	// Returns: The resource builder.
+	RunAsContainerImage(image string, options ...RunAsContainerImageOption) ExecutableResource
 
 	// SubscribeHttpsEndpointsUpdate subscribes to the [BeforeStartEvent] and
 	// invokes the specified callback when an HTTPS certificate is determined to be
@@ -27904,6 +28252,31 @@ func newExecutableResourceFromHandle(h *handle, c *client) ExecutableResource {
 // executableResource implements the marker of each accepting interface for its own type and its base types.
 func (*executableResource) isExecutableResource() {}
 
+// AsContainer gets a resource's effective container.
+func (s *executableResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 func (s *executableResource) AsHttp2Service() ExecutableResource {
@@ -28188,6 +28561,42 @@ func (s *executableResource) PublishAsDockerFile(configure func(obj ContainerRes
 		reqArgs["configure"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishAsDockerFile", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// RunAsContainerImage runs the resource as a container built from a prebuilt
+// image, leaving how it is published unchanged.
+func (s *executableResource) RunAsContainerImage(image string, options ...RunAsContainerImageOption) ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["image"] = serializeValue(image)
+	if len(options) > 0 {
+		merged := &RunAsContainerImageOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Configure != nil {
+			cb := merged.Configure
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newContainerResourceFromHandle))
+				return nil
+			}
+			reqArgs["configure"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runAsContainerImage", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -30896,6 +31305,13 @@ func (s *executionConfigurationResult) GetHttpsCertificateData() (*HttpsCertific
 type ExternalServiceResource interface {
 	handleReference
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// CreateExecutionConfiguration creates an execution configuration builder for
 	// the specified resource.
 	//
@@ -30973,6 +31389,25 @@ type ExternalServiceResource interface {
 	//
 	// Returns: The resource builder.
 	OnResourceStopped(callback func(arg ResourceStoppedEvent)) ExternalServiceResource
+
+	// RunAsContainerImage runs the resource as a container built from a prebuilt
+	// image, leaving how it is published unchanged.
+	//
+	// The image is required so a projection can never exist without a valid
+	// container source. Configuration written inside configure applies only to the
+	// run-mode container; configuration written on builder applies to the resource
+	// itself and is seen by every projection of it. The callback's resource is a
+	// distinct container view. Use GetOwnerOrSelf when capturing its logical
+	// identity rather than its container-specific configuration.
+	//
+	// Parameters:
+	//   - image: The container image reference, for example contoso/worker:dev or
+	//     mcr.microsoft.com/dotnet/aspnet:10.0. The registry, image, and tag or
+	//     digest are recorded separately.
+	//   - options: Optional parameters; see [RunAsContainerImageOption].
+	//
+	// Returns: The resource builder.
+	RunAsContainerImage(image string, options ...RunAsContainerImageOption) ExternalServiceResource
 
 	// SubscribeHttpsEndpointsUpdate subscribes to the [BeforeStartEvent] and
 	// invokes the specified callback when an HTTPS certificate is determined to be
@@ -31505,6 +31940,31 @@ func newExternalServiceResourceFromHandle(h *handle, c *client) ExternalServiceR
 	return &externalServiceResource{resourceBuilderBase: newResourceBuilderBase(h, c)}
 }
 
+// AsContainer gets a resource's effective container.
+func (s *externalServiceResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // CreateExecutionConfiguration creates an execution configuration builder for
 // the specified resource.
 func (s *externalServiceResource) CreateExecutionConfiguration() ExecutionConfigurationBuilder {
@@ -31704,6 +32164,42 @@ func (s *externalServiceResource) OnResourceStopped(callback func(arg ResourceSt
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/onResourceStopped", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// RunAsContainerImage runs the resource as a container built from a prebuilt
+// image, leaving how it is published unchanged.
+func (s *externalServiceResource) RunAsContainerImage(image string, options ...RunAsContainerImageOption) ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["image"] = serializeValue(image)
+	if len(options) > 0 {
+		merged := &RunAsContainerImageOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Configure != nil {
+			cb := merged.Configure
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newContainerResourceFromHandle))
+				return nil
+			}
+			reqArgs["configure"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runAsContainerImage", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -35670,6 +36166,13 @@ func (s *loggerFactory) CreateLogger(categoryName string) Logger {
 type ParameterResource interface {
 	handleReference
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// AsOptional marks the parameter resource as optional.
 	//
 	// Optional parameters that do not have values are not prompted for during run
@@ -36332,6 +36835,31 @@ type parameterResource struct {
 // newParameterResourceFromHandle wraps an existing handle as ParameterResource.
 func newParameterResourceFromHandle(h *handle, c *client) ParameterResource {
 	return &parameterResource{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// AsContainer gets a resource's effective container.
+func (s *parameterResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // AsOptional marks the parameter resource as optional.
@@ -38925,6 +39453,13 @@ type ProjectResource interface {
 	handleReference
 	isProjectResource()
 
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
+
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 	//
@@ -39036,11 +39571,10 @@ type ProjectResource interface {
 	// PublishAsDockerFile publishes a project as a Docker file with optional
 	// container configuration
 	//
-	// When the executable resource is converted to a container resource, the
-	// arguments to the executable are not used. This is because arguments to the
-	// project often contain physical paths that are not valid in the container. The
-	// container can be set up with the correct arguments using the configure
-	// action.
+	// When the project resource is projected as a container resource, the arguments
+	// to the project are not used. This is because arguments to the project often
+	// contain physical paths that are not valid in the container. The container can
+	// be set up with the correct arguments using the configure action.
 	//
 	// Parameters:
 	//   - options: Optional parameters; see [PublishAsDockerFileOption].
@@ -39056,6 +39590,25 @@ type ProjectResource interface {
 	//   - destinationPath: The destination path within the resource's container
 	//     where the files will be copied.
 	PublishWithContainerFiles(source ResourceWithContainerFiles, destinationPath string) ProjectResource
+
+	// RunAsContainerImage runs the resource as a container built from a prebuilt
+	// image, leaving how it is published unchanged.
+	//
+	// The image is required so a projection can never exist without a valid
+	// container source. Configuration written inside configure applies only to the
+	// run-mode container; configuration written on builder applies to the resource
+	// itself and is seen by every projection of it. The callback's resource is a
+	// distinct container view. Use GetOwnerOrSelf when capturing its logical
+	// identity rather than its container-specific configuration.
+	//
+	// Parameters:
+	//   - image: The container image reference, for example contoso/worker:dev or
+	//     mcr.microsoft.com/dotnet/aspnet:10.0. The registry, image, and tag or
+	//     digest are recorded separately.
+	//   - options: Optional parameters; see [RunAsContainerImageOption].
+	//
+	// Returns: The resource builder.
+	RunAsContainerImage(image string, options ...RunAsContainerImageOption) ProjectResource
 
 	// SubscribeHttpsEndpointsUpdate subscribes to the [BeforeStartEvent] and
 	// invokes the specified callback when an HTTPS certificate is determined to be
@@ -40021,6 +40574,31 @@ func newProjectResourceFromHandle(h *handle, c *client) ProjectResource {
 // projectResource implements the marker of each accepting interface for its own type and its base types.
 func (*projectResource) isProjectResource() {}
 
+// AsContainer gets a resource's effective container.
+func (s *projectResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
 func (s *projectResource) AsHttp2Service() ProjectResource {
@@ -40357,6 +40935,42 @@ func (s *projectResource) PublishWithContainerFiles(source ResourceWithContainer
 	reqArgs["source"] = serializeValue(source)
 	reqArgs["destinationPath"] = serializeValue(destinationPath)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/publishWithContainerFilesFromResource", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// RunAsContainerImage runs the resource as a container built from a prebuilt
+// image, leaving how it is published unchanged.
+func (s *projectResource) RunAsContainerImage(image string, options ...RunAsContainerImageOption) ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["image"] = serializeValue(image)
+	if len(options) > 0 {
+		merged := &RunAsContainerImageOptions{}
+		for _, opt := range options {
+			if opt != nil {
+				opt.apply(merged)
+			}
+		}
+		for k, v := range merged.ToMap() {
+			reqArgs[k] = v
+		}
+		if merged.Configure != nil {
+			cb := merged.Configure
+			shim := func(args ...any) any {
+				cb(callbackHandleArg(s.client, args, 0, newContainerResourceFromHandle))
+				return nil
+			}
+			reqArgs["configure"] = s.client.registerCallback(shim)
+		}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/runAsContainerImage", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -44389,8 +45003,8 @@ func (s *resourceUrlsCallbackContext) ExecutionContext() DistributedApplicationE
 
 // GetEndpoint gets an endpoint reference from the associated resource
 func (s *resourceUrlsCallbackContext) GetEndpoint(name string) EndpointReference {
-	if err := s.Err(); err != nil {
-		return &endpointReference{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	if s.Err() != nil {
+		return nil
 	}
 	ctx := context.Background()
 	reqArgs := map[string]any{
@@ -44399,12 +45013,16 @@ func (s *resourceUrlsCallbackContext) GetEndpoint(name string) EndpointReference
 	reqArgs["name"] = serializeValue(name)
 	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/getEndpoint", reqArgs)
 	if err != nil {
-		return &endpointReference{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
 	}
 	href, ok := result.(handleReference)
 	if !ok {
-		err := fmt.Errorf("aspire: Aspire.Hosting.ApplicationModel/getEndpoint returned unexpected type %T", result)
-		return &endpointReference{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting.ApplicationModel/getEndpoint returned unexpected type %T", result))
+		return nil
 	}
 	return &endpointReference{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
@@ -45175,6 +45793,13 @@ func (s *testCollectionContext) Metadata() *Dict[string, string] {
 type TestDatabaseResource interface {
 	handleReference
 	isContainerResource()
+
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
 
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
@@ -46492,6 +47117,31 @@ func newTestDatabaseResourceFromHandle(h *handle, c *client) TestDatabaseResourc
 
 // testDatabaseResource implements the marker of each accepting interface for its own type and its base types.
 func (*testDatabaseResource) isContainerResource() {}
+
+// AsContainer gets a resource's effective container.
+func (s *testDatabaseResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
 
 // AsHttp2Service configures a resource to mark all endpoints' transport as
 // HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
@@ -49615,6 +50265,334 @@ func (s *testEnvironmentContext) SetPriority(value int) TestEnvironmentContext {
 	return s
 }
 
+// TestHandlePropertyContext is the public interface for handle type
+// TestHandlePropertyContext.
+type TestHandlePropertyContext interface {
+	handleReference
+
+	// OptionalContext gets the OptionalContext property
+	OptionalContext() TestEnvironmentContext
+
+	// OptionalResource gets the OptionalResource property
+	OptionalResource() TestResourceContext
+
+	// ReadOnlyOptionalContext gets the ReadOnlyOptionalContext property
+	ReadOnlyOptionalContext() TestEnvironmentContext
+
+	// ReadOnlyOptionalResource gets the ReadOnlyOptionalResource property
+	ReadOnlyOptionalResource() TestResourceContext
+
+	// ReadOnlyRequiredContext gets the ReadOnlyRequiredContext property
+	ReadOnlyRequiredContext() TestEnvironmentContext
+
+	// ReadOnlyRequiredResource gets the ReadOnlyRequiredResource property
+	ReadOnlyRequiredResource() TestResourceContext
+
+	// RequiredContext gets the RequiredContext property
+	RequiredContext() TestEnvironmentContext
+
+	// RequiredResource gets the RequiredResource property
+	RequiredResource() TestResourceContext
+
+	// SetOptionalContext sets the OptionalContext property
+	SetOptionalContext(value TestEnvironmentContext) TestHandlePropertyContext
+
+	// SetOptionalResource sets the OptionalResource property
+	SetOptionalResource(value TestResourceContext) TestHandlePropertyContext
+
+	// SetRequiredContext sets the RequiredContext property
+	SetRequiredContext(value TestEnvironmentContext) TestHandlePropertyContext
+
+	// SetRequiredResource sets the RequiredResource property
+	SetRequiredResource(value TestResourceContext) TestHandlePropertyContext
+
+	// Err returns the first error recorded on this wrapper, or nil if the wrapper
+	// resolved successfully and no chained operation has failed.
+	Err() error
+}
+
+// testHandlePropertyContext is the unexported impl of TestHandlePropertyContext.
+type testHandlePropertyContext struct {
+	*resourceBuilderBase
+}
+
+// newTestHandlePropertyContextFromHandle wraps an existing handle as TestHandlePropertyContext.
+func newTestHandlePropertyContextFromHandle(h *handle, c *client) TestHandlePropertyContext {
+	return &testHandlePropertyContext{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// OptionalContext gets the OptionalContext property
+func (s *testHandlePropertyContext) OptionalContext() TestEnvironmentContext {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.optionalContext", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.optionalContext returned unexpected type %T", result))
+		return nil
+	}
+	return &testEnvironmentContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// OptionalResource gets the OptionalResource property
+func (s *testHandlePropertyContext) OptionalResource() TestResourceContext {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.optionalResource", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.optionalResource returned unexpected type %T", result))
+		return nil
+	}
+	return &testResourceContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// ReadOnlyOptionalContext gets the ReadOnlyOptionalContext property
+func (s *testHandlePropertyContext) ReadOnlyOptionalContext() TestEnvironmentContext {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyOptionalContext", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyOptionalContext returned unexpected type %T", result))
+		return nil
+	}
+	return &testEnvironmentContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// ReadOnlyOptionalResource gets the ReadOnlyOptionalResource property
+func (s *testHandlePropertyContext) ReadOnlyOptionalResource() TestResourceContext {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyOptionalResource", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyOptionalResource returned unexpected type %T", result))
+		return nil
+	}
+	return &testResourceContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// ReadOnlyRequiredContext gets the ReadOnlyRequiredContext property
+func (s *testHandlePropertyContext) ReadOnlyRequiredContext() TestEnvironmentContext {
+	if err := s.Err(); err != nil {
+		return &testEnvironmentContext{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyRequiredContext", reqArgs)
+	if err != nil {
+		return &testEnvironmentContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyRequiredContext returned unexpected type %T", result)
+		return &testEnvironmentContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &testEnvironmentContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// ReadOnlyRequiredResource gets the ReadOnlyRequiredResource property
+func (s *testHandlePropertyContext) ReadOnlyRequiredResource() TestResourceContext {
+	if err := s.Err(); err != nil {
+		return &testResourceContext{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyRequiredResource", reqArgs)
+	if err != nil {
+		return &testResourceContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.readOnlyRequiredResource returned unexpected type %T", result)
+		return &testResourceContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &testResourceContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// RequiredContext gets the RequiredContext property
+func (s *testHandlePropertyContext) RequiredContext() TestEnvironmentContext {
+	if err := s.Err(); err != nil {
+		return &testEnvironmentContext{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.requiredContext", reqArgs)
+	if err != nil {
+		return &testEnvironmentContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.requiredContext returned unexpected type %T", result)
+		return &testEnvironmentContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &testEnvironmentContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// RequiredResource gets the RequiredResource property
+func (s *testHandlePropertyContext) RequiredResource() TestResourceContext {
+	if err := s.Err(); err != nil {
+		return &testResourceContext{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.requiredResource", reqArgs)
+	if err != nil {
+		return &testResourceContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.requiredResource returned unexpected type %T", result)
+		return &testResourceContext{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &testResourceContext{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// SetOptionalContext sets the OptionalContext property
+func (s *testHandlePropertyContext) SetOptionalContext(value TestEnvironmentContext) TestHandlePropertyContext {
+	if s.Err() != nil {
+		return s
+	}
+	if value != nil {
+		if err := value.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.setOptionalContext", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetOptionalResource sets the OptionalResource property
+func (s *testHandlePropertyContext) SetOptionalResource(value TestResourceContext) TestHandlePropertyContext {
+	if s.Err() != nil {
+		return s
+	}
+	if value != nil {
+		if err := value.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.setOptionalResource", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetRequiredContext sets the RequiredContext property
+func (s *testHandlePropertyContext) SetRequiredContext(value TestEnvironmentContext) TestHandlePropertyContext {
+	if s.Err() != nil {
+		return s
+	}
+	if value != nil {
+		if err := value.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.setRequiredContext", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetRequiredResource sets the RequiredResource property
+func (s *testHandlePropertyContext) SetRequiredResource(value TestResourceContext) TestHandlePropertyContext {
+	if s.Err() != nil {
+		return s
+	}
+	if value != nil {
+		if err := value.Err(); err != nil {
+			s.setPropagatedErr(err)
+			return s
+		}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestHandlePropertyContext.setRequiredResource", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // TestMutableCollectionContext is the public interface for handle type
 // TestMutableCollectionContext.
 type TestMutableCollectionContext interface {
@@ -49779,6 +50757,13 @@ type TestRedisResource interface {
 	// Parameters:
 	//   - options: Optional parameters; see [AddTestChildDatabaseOption].
 	AddTestChildDatabase(name string, options ...AddTestChildDatabaseOption) TestDatabaseResource
+
+	// AsContainer gets a resource's effective container.
+	//
+	// Returns: The resource itself when it is a [ContainerResource], its selected
+	// container projection, or nil when the resource has no projection or is
+	// classified as a container only through legacy annotations.
+	AsContainer() ContainerResource
 
 	// AsHttp2Service configures a resource to mark all endpoints' transport as
 	// HTTP/2. This is useful for HTTP/2 services that need prior knowledge.
@@ -51255,6 +52240,31 @@ func (s *testRedisResource) AddTestChildDatabase(name string, options ...AddTest
 		return &testDatabaseResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
 	}
 	return &testDatabaseResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// AsContainer gets a resource's effective container.
+func (s *testRedisResource) AsContainer() ContainerResource {
+	if s.Err() != nil {
+		return nil
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"resource": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/asContainer", reqArgs)
+	if err != nil {
+		s.setErr(err)
+		return nil
+	}
+	if result == nil {
+		return nil
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		s.setErr(fmt.Errorf("aspire: Aspire.Hosting/asContainer returned unexpected type %T", result))
+		return nil
+	}
+	return &containerResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // AsHttp2Service configures a resource to mark all endpoints' transport as
@@ -57709,6 +58719,38 @@ func (o *WithHiddenOnCompletionOptions) ToMap() map[string]any {
 	return m
 }
 
+// RunAsContainerImageOptions carries optional parameters for RunAsContainerImage.
+type RunAsContainerImageOptions struct {
+	// Configure - Optional configuration applied to the container.
+	Configure func(obj ContainerResource) `json:"-"`
+}
+
+// RunAsContainerImageOption configures RunAsContainerImage.
+type RunAsContainerImageOption interface {
+	apply(*RunAsContainerImageOptions)
+}
+
+func (option *RunAsContainerImageOptions) apply(options *RunAsContainerImageOptions) {
+	if option != nil {
+		*options = *deepUpdate(options, option)
+	}
+}
+
+// RunAsContainerImageConfigure sets Configure for RunAsContainerImage.
+type RunAsContainerImageConfigure func(obj ContainerResource)
+
+func (value RunAsContainerImageConfigure) apply(options *RunAsContainerImageOptions) {
+	options.Configure = (func(obj ContainerResource))(value)
+}
+
+func (o *RunAsContainerImageOptions) ToMap() map[string]any {
+	m := map[string]any{}
+	if o == nil {
+		return m
+	}
+	return m
+}
+
 // WithTerminalOptions carries optional parameters for WithTerminal.
 type WithTerminalOptions struct {
 	// Configure is an optional callback to configure the terminal options.
@@ -60728,6 +61770,9 @@ func registerWrappers(c *client) {
 	})
 	c.registerHandleWrapper("Aspire.Hosting.CodeGeneration.Go.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext", func(h *handle, c *client) any {
 		return newTestEnvironmentContextFromHandle(h, c)
+	})
+	c.registerHandleWrapper("Aspire.Hosting.CodeGeneration.Go.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestHandlePropertyContext", func(h *handle, c *client) any {
+		return newTestHandlePropertyContextFromHandle(h, c)
 	})
 	c.registerHandleWrapper("Aspire.Hosting.CodeGeneration.Go.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext", func(h *handle, c *client) any {
 		return newTestMutableCollectionContextFromHandle(h, c)

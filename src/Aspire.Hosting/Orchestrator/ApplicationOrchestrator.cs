@@ -85,9 +85,13 @@ internal sealed class ApplicationOrchestrator
 
     private async Task PublishConnectionStringValue(ConnectionStringAvailableEvent @event, CancellationToken token)
     {
-        if (@event.Resource is IResourceWithConnectionString resourceWithConnectionString)
+        var owner = @event.Resource.GetOwnerOrSelf();
+        var resourceWithConnectionString = owner.GetEffectiveCapability<IResourceWithConnectionString>();
+
+        if (resourceWithConnectionString is not null)
         {
-            var valueContext = ValueProviderContext.ForHost(_executionContext, resourceWithConnectionString);
+            // The effective provider supplies the value, while waits are attributed to the canonical owner.
+            var valueContext = ValueProviderContext.ForHost(_executionContext, owner);
             var connectionString = await resourceWithConnectionString.GetConnectionStringAsync(valueContext, token).ConfigureAwait(false);
             var connectionProperties = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             foreach (var property in resourceWithConnectionString.GetConnectionProperties())
@@ -106,7 +110,7 @@ internal sealed class ApplicationOrchestrator
                 }
             }
 
-            await _notificationService.PublishUpdateAsync(resourceWithConnectionString, state => state with
+            await _notificationService.PublishUpdateAsync(owner, state => state with
             {
                 Properties = state.Properties.SetResourcePropertyRange(
                 [
@@ -884,7 +888,7 @@ internal sealed class ApplicationOrchestrator
         await _parameterProcessor.InitializeParametersAsync(_model.Resources.OfType<ParameterResource>(), waitForResolution: false).ConfigureAwait(false);
 
         // Publish the initial state of the resources that have a snapshot annotation.
-        foreach (var resource in _model.Resources)
+        foreach (var resource in _model.Resources.GetResourceOwners())
         {
             // Process relationships for the resource.
             var relationships = ApplicationModel.ResourceSnapshotBuilder.BuildRelationships(resource);
@@ -928,8 +932,12 @@ internal sealed class ApplicationOrchestrator
 
     private async Task PublishConnectionStringAvailableEvent(IResource resource, CancellationToken cancellationToken)
     {
-        // If the resource itself has a connection string then publish that the connection string is available.
-        if (resource is IResourceWithConnectionString)
+        resource = resource.GetOwnerOrSelf();
+
+        // The event retains canonical owner identity even when the selected projection supplies the effective
+        // connection-string contract consumed by PublishConnectionStringValue.
+        if (resource is IResourceWithConnectionString ||
+            resource.GetEffectiveResource() is IResourceWithConnectionString)
         {
             var connectionStringAvailableEvent = new ConnectionStringAvailableEvent(resource, _serviceProvider);
             await _eventing.PublishAsync(connectionStringAvailableEvent, cancellationToken).ConfigureAwait(false);

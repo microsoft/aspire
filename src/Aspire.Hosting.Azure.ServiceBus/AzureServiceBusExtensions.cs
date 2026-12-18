@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using System.Text;
@@ -421,134 +422,128 @@ public static class AzureServiceBusExtensions
             .WithEndpoint(name: "emulator", targetPort: 5672)
             .WithHttpEndpoint(name: EmulatorHealthEndpointName, targetPort: 5300)
             .WithEndpoint(EmulatorHealthEndpointName, e => e.ExcludeReferenceEndpoint = true)
-            .WithAnnotation(new ContainerImageAnnotation
-            {
-                Registry = ServiceBusEmulatorContainerImageTags.Registry,
-                Image = ServiceBusEmulatorContainerImageTags.Image,
-                Tag = ServiceBusEmulatorContainerImageTags.Tag
-            })
             .WithUrlForEndpoint(EmulatorHealthEndpointName, u => u.DisplayLocation = UrlDisplayLocation.DetailsOnly);
 
-        var surrogate = new AzureServiceBusEmulatorResource(builder.Resource);
-        var surrogateBuilder = builder.ApplicationBuilder.CreateResourceBuilder(surrogate);
-
-        configureContainer?.Invoke(surrogateBuilder);
-
-        // The emulator needs a SQL Server instance to store its state. By default a dedicated SQL Server
-        // resource is created, but WithSqlServer can be used to point the emulator at an existing SQL Server
-        // resource, in which case a SqlServerConnectionAnnotation is already present. The two options are
-        // mutually exclusive, which the extension methods enforce. Annotations added through the surrogate
-        // land on the inner resource (AzureServiceBusEmulatorResource forwards its Annotations collection),
-        // so they are visible on builder.Resource here.
-        if (!builder.Resource.HasAnnotationOfType<SqlServerConnectionAnnotation>())
-        {
-            // Preserve the password parameter name used before the SQL Server integration owned this resource.
-            // Existing configuration and persisted emulator stores can depend on that stable parameter name.
-            var password = ParameterResourceBuilderExtensions.CreateDefaultPasswordParameter(
-                builder.ApplicationBuilder,
-                $"{builder.Resource.Name}-sql-pwd",
-                minLower: 1,
-                minUpper: 1,
-                minNumeric: 1);
-            var passwordBuilder = builder.ApplicationBuilder.CreateResourceBuilder(password);
-
-            var sqlServerBuilder = builder.ApplicationBuilder
-                .AddSqlServer($"{builder.Resource.Name}-mssql", passwordBuilder)
-                .WithParentRelationship(builder);
-
-            if (configureContainer != null)
+        builder.RunAsContainerImage<AzureServiceBusResource, AzureServiceBusEmulatorResource>(
+            $"{ServiceBusEmulatorContainerImageTags.Registry}/{ServiceBusEmulatorContainerImageTags.Image}:{ServiceBusEmulatorContainerImageTags.Tag}",
+            container =>
             {
-                sqlServerBuilder = sqlServerBuilder.WithLifetimeOf(surrogateBuilder);
-            }
+                configureContainer?.Invoke(container);
 
-            // Apply the WithSqlServer customizations last so they take precedence over the defaults.
-            foreach (var sqlServerConfiguration in builder.Resource.Annotations.OfType<SqlServerConfigurationAnnotation>())
-            {
-                sqlServerConfiguration.Configure(sqlServerBuilder);
-            }
-
-            if (!sqlServerBuilder.Resource.Annotations.OfType<EndpointAnnotation>().Any(e => e.Name == SqlServerEndpointName))
-            {
-                throw new InvalidOperationException($"The SQL Server resource for the Azure Service Bus emulator must keep its '{SqlServerEndpointName}' endpoint. Update the 'WithSqlServer' callback so it does not remove or rename the endpoint.");
-            }
-
-            // The emulator fails to start when its backing store isn't accepting connections yet.
-            surrogateBuilder.WaitFor(sqlServerBuilder);
-
-            builder.WithAnnotation(new SqlServerConnectionAnnotation(sqlServerBuilder.Resource, []));
-        }
-
-        // The environment callback is registered after the SQL Server connection has been resolved so a failed
-        // configuration callback doesn't leak a callback into the model. The values are set as defaults (only
-        // when not already present) so user-provided overrides always win, regardless of the order in which the
-        // environment callbacks run.
-        builder.WithAnnotation(new EnvironmentCallbackAnnotation((EnvironmentCallbackContext context) =>
-        {
-            if (!builder.Resource.TryGetLastAnnotation<SqlServerConnectionAnnotation>(out var sqlConnection))
-            {
-                throw new InvalidOperationException("The SQL Server instance for the Azure Service Bus emulator was not configured. This indicates that 'RunAsEmulator' did not complete successfully.");
-            }
-
-            context.EnvironmentVariables.TryAdd("ACCEPT_EULA", "Y");
-            // The endpoint is resolved in the emulator container's network context, so the SQL Server
-            // resolves to its container-network address rather than to an address that is only reachable
-            // from the host.
-            context.EnvironmentVariables.TryAdd("SQL_SERVER", sqlConnection.Endpoint.Property(EndpointProperty.HostAndPort));
-            context.EnvironmentVariables.TryAdd("MSSQL_SA_PASSWORD", sqlConnection.Password);
-        }));
-
-        // RunAsEmulator() can be followed by custom model configuration so we need to delay the creation of the Config.json file
-        // until all resources are about to be prepared and annotations can't be updated anymore.
-        surrogateBuilder.WithContainerFiles(
-            AzureServiceBusEmulatorResource.EmulatorConfigFilesPath,
-            (_, _) =>
-            {
-                var customConfigFile = builder.Resource.Annotations.OfType<ConfigFileAnnotation>().FirstOrDefault();
-                if (customConfigFile != null)
+                // The emulator needs a SQL Server instance to store its state. By default a dedicated SQL Server
+                // resource is created, but WithSqlServer can be used to point the emulator at an existing SQL Server
+                // resource, in which case a SqlServerConnectionAnnotation is already present. The two options are
+                // mutually exclusive, which the extension methods enforce. The projection shares the owner's
+                // annotations, so configuration applied through the container is visible on builder.Resource here.
+                if (!builder.Resource.HasAnnotationOfType<SqlServerConnectionAnnotation>())
                 {
-                    return Task.FromResult<IEnumerable<ContainerFileSystemItem>>([
-                        new ContainerFile
-                        {
-                            Name = AzureServiceBusEmulatorResource.EmulatorConfigJsonFile,
-                            SourcePath = customConfigFile.SourcePath,
-                        },
-                    ]);
-                }
+                    // Preserve the password parameter name used before the SQL Server integration owned this resource.
+                    // Existing configuration and persisted emulator stores can depend on that stable parameter name.
+                    var password = ParameterResourceBuilderExtensions.CreateDefaultPasswordParameter(
+                        builder.ApplicationBuilder,
+                        $"{builder.Resource.Name}-sql-pwd",
+                        minLower: 1,
+                        minUpper: 1,
+                        minNumeric: 1);
+                    var passwordBuilder = builder.ApplicationBuilder.CreateResourceBuilder(password);
 
-                // Create default Config.json file content
-                var tempConfig = JsonNode.Parse(CreateEmulatorConfigJson(builder.Resource));
+                    var sqlServerBuilder = builder.ApplicationBuilder
+                        .AddSqlServer($"{builder.Resource.Name}-mssql", passwordBuilder)
+                        .WithParentRelationship(builder);
 
-                if (tempConfig == null)
-                {
-                    throw new InvalidOperationException("The configuration file mount could not be parsed.");
-                }
-
-                // Apply ConfigJsonAnnotation modifications
-                var configJsonAnnotations = builder.Resource.Annotations.OfType<ConfigJsonAnnotation>();
-
-                if (configJsonAnnotations.Any())
-                {
-                    foreach (var annotation in configJsonAnnotations)
+                    if (configureContainer != null)
                     {
-                        annotation.Configure(tempConfig);
+                        sqlServerBuilder = sqlServerBuilder.WithLifetimeOf(container);
                     }
+
+                    // Apply the WithSqlServer customizations last so they take precedence over the defaults.
+                    foreach (var sqlServerConfiguration in builder.Resource.Annotations.OfType<SqlServerConfigurationAnnotation>())
+                    {
+                        sqlServerConfiguration.Configure(sqlServerBuilder);
+                    }
+
+                    if (!sqlServerBuilder.Resource.Annotations.OfType<EndpointAnnotation>().Any(e => e.Name == SqlServerEndpointName))
+                    {
+                        throw new InvalidOperationException($"The SQL Server resource for the Azure Service Bus emulator must keep its '{SqlServerEndpointName}' endpoint. Update the 'WithSqlServer' callback so it does not remove or rename the endpoint.");
+                    }
+
+                    // The emulator fails to start when its backing store isn't accepting connections yet.
+                    container.WaitFor(sqlServerBuilder);
+
+                    builder.WithAnnotation(new SqlServerConnectionAnnotation(sqlServerBuilder.Resource, []));
                 }
 
-                using var writeStream = new MemoryStream();
-                using var writer = new Utf8JsonWriter(writeStream, new JsonWriterOptions { Indented = true });
-                tempConfig.WriteTo(writer);
-
-                writer.Flush();
-
-                return Task.FromResult<IEnumerable<ContainerFileSystemItem>>([
-                    new ContainerFile
+                // The environment callback is registered after the SQL Server connection has been resolved so a failed
+                // configuration callback doesn't leak a callback into the model. The values are set as defaults (only
+                // when not already present) so user-provided overrides always win, regardless of the order in which the
+                // environment callbacks run.
+                builder.WithAnnotation(new EnvironmentCallbackAnnotation((EnvironmentCallbackContext context) =>
+                {
+                    if (!builder.Resource.TryGetLastAnnotation<SqlServerConnectionAnnotation>(out var sqlConnection))
                     {
-                        Name = AzureServiceBusEmulatorResource.EmulatorConfigJsonFile,
-                        Contents = Encoding.UTF8.GetString(writeStream.ToArray()),
-                    },
-                ]);
-            }
-        );
+                        throw new InvalidOperationException("The SQL Server instance for the Azure Service Bus emulator was not configured. This indicates that 'RunAsEmulator' did not complete successfully.");
+                    }
+
+                    context.EnvironmentVariables.TryAdd("ACCEPT_EULA", "Y");
+                    // The endpoint is resolved in the emulator container's network context, so the SQL Server
+                    // resolves to its container-network address rather than to an address that is only reachable
+                    // from the host.
+                    context.EnvironmentVariables.TryAdd("SQL_SERVER", sqlConnection.Endpoint.Property(EndpointProperty.HostAndPort));
+                    context.EnvironmentVariables.TryAdd("MSSQL_SA_PASSWORD", sqlConnection.Password);
+                }));
+
+                // RunAsEmulator() can be followed by custom model configuration so we need to delay the creation of the Config.json file
+                // until all resources are about to be prepared and annotations can't be updated anymore.
+                container.WithContainerFiles(
+                    AzureServiceBusEmulatorResource.EmulatorConfigFilesPath,
+                    (_, _) =>
+                    {
+                        var customConfigFile = builder.Resource.Annotations.OfType<ConfigFileAnnotation>().FirstOrDefault();
+                        if (customConfigFile != null)
+                        {
+                            return Task.FromResult<IEnumerable<ContainerFileSystemItem>>([
+                                new ContainerFile
+                                {
+                                    Name = AzureServiceBusEmulatorResource.EmulatorConfigJsonFile,
+                                    SourcePath = customConfigFile.SourcePath,
+                                },
+                            ]);
+                        }
+
+                        // Create default Config.json file content
+                        var tempConfig = JsonNode.Parse(CreateEmulatorConfigJson(builder.Resource));
+
+                        if (tempConfig == null)
+                        {
+                            throw new InvalidOperationException("The configuration file mount could not be parsed.");
+                        }
+
+                        // Apply ConfigJsonAnnotation modifications
+                        var configJsonAnnotations = builder.Resource.Annotations.OfType<ConfigJsonAnnotation>();
+
+                        if (configJsonAnnotations.Any())
+                        {
+                            foreach (var annotation in configJsonAnnotations)
+                            {
+                                annotation.Configure(tempConfig);
+                            }
+                        }
+
+                        using var writeStream = new MemoryStream();
+                        using var writer = new Utf8JsonWriter(writeStream, new JsonWriterOptions { Indented = true });
+                        tempConfig.WriteTo(writer);
+
+                        writer.Flush();
+
+                        return Task.FromResult<IEnumerable<ContainerFileSystemItem>>([
+                            new ContainerFile
+                            {
+                                Name = AzureServiceBusEmulatorResource.EmulatorConfigJsonFile,
+                                Contents = Encoding.UTF8.GetString(writeStream.ToArray()),
+                            },
+                        ]);
+                    });
+            });
 
         builder.WithHttpHealthCheck(endpointName: EmulatorHealthEndpointName, path: "/health");
 

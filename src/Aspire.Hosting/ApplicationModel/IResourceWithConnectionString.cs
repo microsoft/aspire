@@ -51,7 +51,8 @@ public interface IResourceWithConnectionString : IResource, IExpressionValue, IV
 
     string IManifestExpressionProvider.ValueExpression => $"{{{Name}.connectionString}}";
 
-    ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken) => GetConnectionStringAsync(cancellationToken);
+    ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken) =>
+        GetConnectionStringAsync(cancellationToken);
 
     ValueTask<string?> IValueProvider.GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken) =>
         GetConnectionStringImplementations(this.GetType()).Contextual
@@ -72,7 +73,9 @@ public interface IResourceWithConnectionString : IResource, IExpressionValue, IV
     /// </summary>
     public string? ConnectionStringEnvironmentVariable => null;
 
-    IEnumerable<object> IValueWithReferences.References => [ConnectionStringExpression];
+    // Report the selected provider's expression so dependency discovery follows the connection string that will
+    // actually be used when a projection supplies connection behavior for this resource.
+    IEnumerable<object> IValueWithReferences.References => [this.GetConnectionStringExpression()];
 
     /// <summary>
     /// Retrieves a collection of connection property name and value pairs associated with the current context.
