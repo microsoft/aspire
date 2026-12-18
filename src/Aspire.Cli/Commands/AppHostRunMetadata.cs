@@ -2,9 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Git;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
@@ -131,6 +131,8 @@ internal static class AppHostRunMetadata
 
         // Hosting reports an English message. When the duplicate ID came from --run-id, show the localized
         // message that names the option; an ID from another source (such as a launch profile) keeps Hosting's text.
+        // Setting the run ID with both --run-id and a launch profile isn't supported and isn't guarded against:
+        // the profile's value wins, so this message may name the requested ID rather than the rejected one.
         var message = dashboardUrls.RunErrorCode == RunIdAlreadyExistsErrorCode && requestedRunId is not null && dashboardUrls.DataDirectory is not null
             ? string.Format(CultureInfo.CurrentCulture, Resources.RunCommandStrings.RunIdAlreadyExists, requestedRunId, dashboardUrls.DataDirectory, AppHostLauncher.s_runIdOption.Name)
             : dashboardUrls.RunErrorMessage;
@@ -195,14 +197,8 @@ internal static class AppHostRunMetadata
     {
         try
         {
-            var startInfo = new ProcessStartInfo("git", arguments)
-            {
-                WorkingDirectory = directory.FullName,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            var result = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            var startInfo = GitProcess.CreateStartInfo(directory, arguments);
+            var result = await GitProcess.RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
             if (result.ExitStatus.ExitCode != 0)
             {
                 logger.LogDebug("Git provenance command {Command} failed with exit code {ExitCode}: {Error}",

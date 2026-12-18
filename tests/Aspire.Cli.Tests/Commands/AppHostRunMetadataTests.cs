@@ -5,6 +5,7 @@ using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Hosting;
 using Aspire.Hosting.Utils;
+using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -352,6 +353,33 @@ public class AppHostRunMetadataTests(ITestOutputHelper outputHelper)
         Assert.Equal("False", environment[DashboardConfigNames.DashboardGitIsDirtyName.EnvVarName]);
         Assert.Equal(repositoryUrl, environment[DashboardConfigNames.DashboardGitRepositoryName.EnvVarName]);
         Assert.Equal(detached ? string.Empty : "Feature/Worktree", environment[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
+    }
+
+    [Fact]
+    public async Task PrepareAsync_IgnoresInheritedGitRepositoryEnvironment()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var repository = workspace.CreateDirectory("repository");
+        await RunGitAsync(repository, ["init", "--initial-branch=main"]);
+        await RunGitAsync(repository, ["remote", "add", "origin", "https://example.invalid/Owner/AppHost.git"]);
+        var other = workspace.CreateDirectory("other");
+        await RunGitAsync(other, ["init", "--initial-branch=other"]);
+        await RunGitAsync(other, ["remote", "add", "origin", "https://example.invalid/Owner/Other.git"]);
+
+        // Git hooks and wrapper scripts export these variables. Provenance must still describe the AppHost repository.
+        var options = new RemoteInvokeOptions();
+        options.StartInfo.Environment["GIT_DIR"] = Path.Combine(other.FullName, ".git");
+        options.StartInfo.Environment["GIT_WORK_TREE"] = other.FullName;
+        options.StartInfo.Environment["GIT_INDEX_FILE"] = Path.Combine(other.FullName, ".git", "index");
+
+        using var remote = RemoteExecutor.Invoke(static async repositoryPath =>
+        {
+            var environment = await AppHostRunMetadata.PrepareAsync(new ConfigurationBuilder().Build(),
+                new FileInfo(Path.Combine(repositoryPath, "AppHost.cs")), null, NullLogger.Instance, CancellationToken.None);
+
+            Assert.Equal("https://example.invalid/Owner/AppHost.git", environment[DashboardConfigNames.DashboardGitRepositoryName.EnvVarName]);
+            Assert.Equal("main", environment[DashboardConfigNames.DashboardGitBranchName.EnvVarName]);
+        }, repository.FullName, options);
     }
 
     private static IConfiguration CreateConfiguration(params (string Key, string? Value)[] values) =>
