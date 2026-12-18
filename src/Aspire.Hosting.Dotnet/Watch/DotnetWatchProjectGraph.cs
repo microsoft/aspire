@@ -227,9 +227,9 @@ internal static class DotnetWatchProjectGraph
     /// therefore end with the Debug configuration, in that casing, and, when the watcher builds several projects through
     /// a temporary solution (which passes <c>Platform=AnyCPU</c> to each), with that platform. A file-based root must keep
     /// its hot reload prerequisites on, and no project may give a reference other global properties, because the build
-    /// context and the outputs of that reference are unknown. Only final values are checked: a project that assigns
-    /// another configuration and later restores Debug passes, although what its files derive in between differs from the
-    /// ordinary build.
+    /// context and the outputs of that reference are unknown, or add references in a target, because the projects that
+    /// the build builds are then unknown. Only final values are checked: a project that assigns another configuration and
+    /// later restores Debug passes, although what its files derive in between differs from the ordinary build.
     /// </remarks>
     /// <param name="graph">A graph evaluated in the <see cref="DotnetWatchEvaluationContext.Watcher"/> context, with the
     /// watcher's environment.</param>
@@ -278,9 +278,19 @@ internal static class DotnetWatchProjectGraph
                 }
             }
 
-            foreach (var issue in node.Issues.Where(static issue => issue.Kind == DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties))
+            foreach (var issue in node.Issues)
             {
-                Add(new(DotnetWatchBuildContextProblemKind.ReferenceChangesGlobalProperties, path, issue.Name ?? string.Empty, issue.File, issue.Line, issue.Column));
+                DotnetWatchBuildContextProblemKind? kind = issue.Kind switch
+                {
+                    DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties => DotnetWatchBuildContextProblemKind.ReferenceChangesGlobalProperties,
+                    DotnetWatchProjectIssueKind.TargetAddsReferences => DotnetWatchBuildContextProblemKind.TargetAddsReferences,
+                    _ => null,
+                };
+
+                if (kind is { } problemKind)
+                {
+                    Add(new(problemKind, path, issue.Name ?? string.Empty, issue.File, issue.Line, issue.Column));
+                }
             }
         }
 
@@ -605,6 +615,12 @@ internal enum DotnetWatchBuildContextProblemKind
     /// unknown.
     /// </summary>
     ReferenceChangesGlobalProperties,
+
+    /// <summary>
+    /// A target of a project adds references that evaluation cannot see, so the projects that the build builds, and
+    /// their outputs, are unknown.
+    /// </summary>
+    TargetAddsReferences,
 }
 
 /// <summary>
@@ -612,8 +628,9 @@ internal enum DotnetWatchBuildContextProblemKind
 /// </summary>
 /// <param name="Kind">The kind of problem.</param>
 /// <param name="Project">The project whose evaluation has the problem.</param>
-/// <param name="Name">The property, or the reference metadata or property that changes global properties.</param>
-/// <param name="File">The file of the reference metadata or property, when known.</param>
+/// <param name="Name">The property, the reference metadata or property that changes global properties, or the target that
+/// adds references.</param>
+/// <param name="File">The file of the reference metadata, property, or target element, when known.</param>
 /// <param name="Line">The line in <paramref name="File"/>, when known.</param>
 /// <param name="Column">The column in <paramref name="File"/>, when known.</param>
 internal sealed record DotnetWatchBuildContextProblem(

@@ -113,7 +113,12 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
                 Evaluation(new() { ["Configuration"] = "Release", ["Platform"] = "x64", ["StartupHookSupport"] = "false" }),
                 Evaluation(new() { ["Configuration"] = "Release", ["Platform"] = "x64" }, selectedTargetFramework: "net8.0"),
             ],
-            Issues = [new(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, "SetConfiguration", "Library.csproj", 6, 5), new(DotnetWatchProjectIssueKind.NoOutputs)],
+            Issues =
+            [
+                new(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, "SetConfiguration", "Library.csproj", 6, 5),
+                new(DotnetWatchProjectIssueKind.TargetAddsReferences, "AddGeneratedReference", "Library.csproj", 9, 7),
+                new(DotnetWatchProjectIssueKind.NoOutputs),
+            ],
         };
 
         // The configuration must be Debug in that casing, because output folders keep it; the platform and the
@@ -130,6 +135,7 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
                 new(DotnetWatchBuildContextProblemKind.HotReloadPrerequisiteOff, app.Path, "MetadataUpdaterSupport"),
                 new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, library.Path, "Configuration"),
                 new(DotnetWatchBuildContextProblemKind.ReferenceChangesGlobalProperties, library.Path, "SetConfiguration", "Library.csproj", 6, 5),
+                new(DotnetWatchBuildContextProblemKind.TargetAddsReferences, library.Path, "AddGeneratedReference", "Library.csproj", 9, 7),
             ],
             DotnetWatchProjectGraph.FindBuildContextProblems(graph, app.Path, requireAnyCpuPlatform: false));
         Assert.Equal(
@@ -139,6 +145,7 @@ public class DotnetWatchProjectGraphModelTests(ITestOutputHelper output)
                 new(DotnetWatchBuildContextProblemKind.ConfigurationNotDebug, library.Path, "Configuration"),
                 new(DotnetWatchBuildContextProblemKind.PlatformNotAnyCpu, library.Path, "Platform"),
                 new(DotnetWatchBuildContextProblemKind.ReferenceChangesGlobalProperties, library.Path, "SetConfiguration", "Library.csproj", 6, 5),
+                new(DotnetWatchBuildContextProblemKind.TargetAddsReferences, library.Path, "AddGeneratedReference", "Library.csproj", 9, 7),
             ],
             DotnetWatchProjectGraph.FindBuildContextProblems(graph, app.Path, requireAnyCpuPlatform: true));
     }

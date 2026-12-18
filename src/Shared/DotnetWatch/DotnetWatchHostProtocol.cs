@@ -217,7 +217,8 @@ internal static class DotnetWatchHostProtocol
     /// </summary>
     /// <remarks>
     /// The server sends the watcher no signal, because a signal would not make it stop its services
-    /// (<see cref="ServerCommand"/>).
+    /// (<see cref="ServerCommand"/>). On Windows, where DCP's stop request is a console control event, the watcher's
+    /// process tree runs on a hidden console of its own, so that the event does not reach it either.
     /// During the grace period the watcher ends the services whose proxies have disconnected
     /// (<see href="https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Dotnet.Watch/Watch.Aspire/Server/ProcessLauncherFactory.cs#L184-L200"/>).
     /// </remarks>

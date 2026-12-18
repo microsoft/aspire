@@ -19,13 +19,15 @@ using System.Text;
 //                                 ignoring case, in ordinal order.
 //   worker <directory>            the child that tree starts: writes its identity and runs until it is ended.
 // An identity is "<pid>:<start time in Unix milliseconds>", written to <directory>/<role>.id through a temporary file
-// that is renamed, so a reader never sees a partial one. Every mode ignores stop signals, as the watcher does for web
-// projects while its standard input is redirected. On Windows that includes CTRL+C, which reaches every process
-// attached to the console.
-var ignoredStopSignals = IgnoreStopSignals();
+// that is renamed, so a reader never sees a partial one. Every mode ignores stop signals (on Windows, the console's
+// control events), as the watcher does for web projects while its standard input is redirected. With
+// --default-stop-signals before the mode, the fake watcher keeps the runtime's default handling instead, as the watcher
+// does without web projects: a stop signal ends it at once.
+var defaultStopSignals = args is ["--default-stop-signals", ..];
+PosixSignalRegistration[] ignoredStopSignals = defaultStopSignals ? [] : IgnoreStopSignals();
 try
 {
-    return await RunAsync(args);
+    return await RunAsync(defaultStopSignals ? args[1..] : args);
 }
 finally
 {

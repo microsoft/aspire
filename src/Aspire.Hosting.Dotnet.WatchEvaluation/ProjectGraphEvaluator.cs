@@ -4,8 +4,10 @@
 using System.Globalization;
 using Aspire.Hosting.Utils;
 using Aspire.Shared.DotnetWatch;
+using Microsoft.Build.Construction;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Exceptions;
+using Microsoft.Build.Execution;
 
 namespace Aspire.Hosting.Dotnet.WatchEvaluation;
 
@@ -410,6 +412,7 @@ internal sealed class ProjectGraphEvaluator
         }
 
         ReadRunTargets(project, node);
+        ReadReferenceTargets(project, node);
         ReadReferences(project, node, hasRuntimeGlobalProperties);
 
         // An outer build: MSBuild builds the project once per framework (each with TargetFramework as a global property),
@@ -472,6 +475,95 @@ internal sealed class ProjectGraphEvaluator
         var sdkDirectory = Path.TrimEndingDirectorySeparator(project.GetPropertyValue("MSBuildToolsPath")) + Path.DirectorySeparatorChar;
         return Path.GetFullPath(file).StartsWith(sdkDirectory, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
     }
+
+    // The common targets build the ProjectReference items that exist when AssignProjectConfiguration runs
+    // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/msbuild/src/Tasks/Microsoft.Common.CurrentVersion.targets#L1612-L1613),
+    // so a target that runs before then can add references, or change the build context of existing ones, without
+    // evaluation seeing it. Running targets would run project code, so the body of every target is read instead:
+    //   <Target Name="AddGenerated" BeforeTargets="PrepareForBuild">
+    //     <ItemGroup><ProjectReference Include="../Generated/Generated.csproj" /></ItemGroup>
+    //   </Target>
+    //   <Target Name="BuildReferencesInRelease" BeforeTargets="AssignProjectConfiguration">
+    //     <ItemGroup><ProjectReference><SetConfiguration>Configuration=Release</SetConfiguration></ProjectReference></ItemGroup>
+    //   </Target>
+    //   <CreateItem Include="../Generated/Generated.csproj"><Output TaskParameter="Include" ItemName="ProjectReference" /></CreateItem>
+    // Whether a target runs, and with which values, is unknown without running it, so each one counts. Removing references
+    // only makes evaluation report references that the build skips, and other metadata leaves the build context alone.
+    // Targets of the .NET installation are trusted: the SDK adds transitive references, which evaluation follows anyway
+    // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/sdk/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.PackageDependencyResolution.targets#L489-L495),
+    // and keeps the output assembly of JavaScript projects out of references
+    // (https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/msbuild/src/Tasks/Microsoft.Common.CurrentVersion.targets#L1568-L1575).
+    // Projects that a target builds without ProjectReference items, through the MSBuild task or Exec, are not detected.
+    private static void ReadReferenceTargets(Project project, ProjectNodeBuilder node)
+    {
+        // MSBuildToolsPath is the SDK folder, <installation>/sdk/<version>/, and workload packs are in <installation>/packs/.
+        var installationDirectory = Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(project.GetPropertyValue("MSBuildToolsPath"))));
+        foreach (var (name, target) in project.Targets)
+        {
+            if (IsInDirectory(target.FullPath, installationDirectory))
+            {
+                continue;
+            }
+
+            foreach (var child in target.Children)
+            {
+                if (child is ProjectTaskInstance task)
+                {
+                    foreach (var output in task.Outputs.OfType<ProjectTaskOutputItemInstance>().Where(static output => IsProjectReference(output.ItemType)))
+                    {
+                        node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.TargetAddsReferences, name, output.Location));
+                    }
+                }
+                else if (child is ProjectItemGroupTaskInstance itemGroup)
+                {
+                    foreach (var item in itemGroup.Items.Where(static item => IsProjectReference(item.ItemType)))
+                    {
+                        if (item.Include.Length > 0)
+                        {
+                            node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.TargetAddsReferences, name, item.Location));
+                        }
+                        else if (item.Remove.Length == 0)
+                        {
+                            // An update of the existing references. Removing metadata counts too, because without
+                            // SetTargetFramework a reference negotiates its framework instead.
+                            foreach (var metadata in item.Metadata.Where(static metadata => IsBuildContextMetadata(metadata.Name)))
+                            {
+                                node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, metadata.Name, metadata.Location));
+                            }
+
+                            if (item.RemoveMetadata.Length > 0)
+                            {
+                                node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, nameof(item.RemoveMetadata), item.Location));
+                            }
+
+                            if (item.KeepMetadata.Length > 0)
+                            {
+                                node.AddIssue(CreateIssue(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, nameof(item.KeepMetadata), item.Location));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        static bool IsProjectReference(string itemType) => itemType.Equals("ProjectReference", StringComparison.OrdinalIgnoreCase);
+
+        static bool IsBuildContextMetadata(string name) =>
+            name.Equals(SetTargetFrameworkMetadataName, StringComparison.OrdinalIgnoreCase) ||
+            DotnetWatchProjectEvaluationProtocol.ReferenceGlobalPropertyMetadataNames.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+        static DotnetWatchProjectIssue CreateIssue(DotnetWatchProjectIssueKind kind, string name, ElementLocation location) =>
+            new(kind, name, location.File, location.Line > 0 ? location.Line : null, location.Column > 0 ? location.Column : null);
+    }
+
+    // Whether a file is inside a directory, compared as the file system compares paths (case-insensitively, except on
+    // Linux). An unknown directory contains nothing.
+    private static bool IsInDirectory(string file, string? directory) =>
+        !string.IsNullOrEmpty(file) &&
+        !string.IsNullOrEmpty(directory) &&
+        Path.GetFullPath(file).StartsWith(
+            Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar,
+            OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     private void ReadReferences(Project project, ProjectNodeBuilder node, bool hasRuntimeGlobalProperties)
     {

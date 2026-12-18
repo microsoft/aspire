@@ -331,6 +331,83 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
     [Theory]
     [InlineData(10)]
     [InlineData(11)]
+    public async Task TargetsThatChangeReferencesAreReportedWithoutRunningThem(int sdkMajor)
+    {
+        using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);
+        var marker = Path.Combine(fixture.Path, "target-ran");
+        fixture.Project("Library");
+        var adds = fixture.Project("Adds", $$"""
+            <Target Name="AddGeneratedReference" BeforeTargets="PrepareForBuild">
+              <WriteLinesToFile File="{{marker}}" Lines="executed" />
+              <ItemGroup>
+                <ProjectReference Include="../Library/Library.csproj" />
+              </ItemGroup>
+            </Target>
+            """);
+
+        // A task output counts as well, also in a file that the project imports.
+        var referenceTargets = fixture.Write(Path.Combine("Shared", "References.targets"), """
+            <Project>
+              <Target Name="CreateGeneratedReference" BeforeTargets="AssignProjectConfiguration">
+                <CreateItem Include="$(MSBuildThisFileDirectory)../Library/Library.csproj">
+                  <Output TaskParameter="Include" ItemName="ProjectReference" />
+                </CreateItem>
+              </Target>
+            </Project>
+            """);
+        var outputs = fixture.Project("Outputs", """<Import Project="../Shared/References.targets" />""");
+
+        // Updates that change the build context of existing references: their configuration, and, by removing
+        // SetTargetFramework, their framework.
+        var changes = fixture.Project("Changes", """
+            <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+            <Target Name="BuildReferencesInRelease" BeforeTargets="AssignProjectConfiguration">
+              <ItemGroup>
+                <ProjectReference>
+                  <SetConfiguration>Configuration=Release</SetConfiguration>
+                  <Private>false</Private>
+                </ProjectReference>
+                <ProjectReference RemoveMetadata="SetTargetFramework" />
+              </ItemGroup>
+            </Target>
+            """);
+
+        // Other metadata leaves the build context alone, and a removal only makes evaluation report more references.
+        var harmless = fixture.Project("Harmless", """
+            <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+            <Target Name="KeepReferencesPrivate" BeforeTargets="AssignProjectConfiguration">
+              <ItemGroup>
+                <ProjectReference><Private>false</Private></ProjectReference>
+                <ProjectReference Remove="@(ProjectReference)" Condition="'$(SkipReferences)' == 'true'" />
+              </ItemGroup>
+            </Target>
+            """);
+
+        // The SDK's own targets add and update references too (IncludeTransitiveProjectReferences,
+        // IgnoreJavaScriptOutputAssembly), and the .NET installation is trusted.
+        var ordinary = fixture.Project("Ordinary");
+
+        var graph = await fixture.EvaluateAsync(fixture.CreateRequest(Ordinary, [adds, outputs, changes, harmless, ordinary], workingDirectory: fixture.Path, sdkSelectionDirectory: fixture.Path));
+
+        Assert.Equal([new(DotnetWatchProjectIssueKind.TargetAddsReferences, "AddGeneratedReference", adds, 9, 5)], graph.Projects[adds].Issues);
+
+        // The reference that the target adds is not in the graph, which is why the issue is reported.
+        Assert.Empty(graph.Projects[adds].References);
+        Assert.Equal([new(DotnetWatchProjectIssueKind.TargetAddsReferences, "CreateGeneratedReference", referenceTargets, 4, 7)], graph.Projects[outputs].Issues);
+        Assert.Equal(
+            [
+                new(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, "SetConfiguration", changes, 10, 7),
+                new(DotnetWatchProjectIssueKind.ReferenceChangesGlobalProperties, "RemoveMetadata", changes, 13, 5),
+            ],
+            graph.Projects[changes].Issues);
+        Assert.Empty(graph.Projects[harmless].Issues);
+        Assert.Empty(graph.Projects[ordinary].Issues);
+        Assert.False(File.Exists(marker));
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
     public async Task TheProjectScopeSelectsTheSdkWhereverTheBuildStarts(int sdkMajor)
     {
         using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);

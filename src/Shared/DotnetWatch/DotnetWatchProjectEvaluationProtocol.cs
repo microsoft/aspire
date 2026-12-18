@@ -526,8 +526,10 @@ internal enum DotnetWatchProjectIssueKind
 
     /// <summary>
     /// The project gives a reference other global properties or targets than its own (<see cref="DotnetWatchProjectIssue.Name"/>
-    /// names the metadata or property), so the build context and the outputs of the reference are unknown. The reference
-    /// is evaluated with the inherited global properties anyway.
+    /// names the metadata or property, or the <c>RemoveMetadata</c> or <c>KeepMetadata</c> attribute of a target that
+    /// updates references), so the build context and the outputs of the reference are unknown. The reference is evaluated
+    /// with the inherited global properties anyway. A target that the .NET installation does not define reports it with
+    /// the location of the element that changes the references.
     /// </summary>
     ReferenceChangesGlobalProperties,
 
@@ -565,6 +567,13 @@ internal enum DotnetWatchProjectIssueKind
     /// was evaluated first.
     /// </summary>
     AliasedProject,
+
+    /// <summary>
+    /// A target that the .NET installation does not define adds <c>ProjectReference</c> items, which the build follows
+    /// but evaluation cannot see, so the projects that the build builds are unknown (<see cref="DotnetWatchProjectIssue.Name"/>
+    /// is the target, and the location is the item or task output that adds them). The target is not run.
+    /// </summary>
+    TargetAddsReferences,
 }
 
 /// <summary>

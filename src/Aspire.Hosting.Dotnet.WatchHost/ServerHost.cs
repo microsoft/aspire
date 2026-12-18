@@ -29,9 +29,10 @@ namespace Aspire.Hosting.Dotnet.WatchHost;
 /// The watcher runs under the shared process supervisor (<see cref="ProcessSupervisor"/>): this assembly re-executed as
 /// a guardian that holds the watcher and every process it starts in a new Unix process group or a kill-on-close Windows
 /// job object, and ends them when this host exits, even when the host is killed. This host itself stays outside the
-/// group or job, so ending the tree cannot end the host before it reports the outcome. On Windows the host also joins a
-/// job object of its own that only keeps track of the tree's processes (<see cref="ProcessTreeJob"/>), so it can tell
-/// when all of them have exited.
+/// group or job, so ending the tree cannot end the host before it reports the outcome. On Windows the guardian also
+/// runs on a hidden console of its own, so that DCP's stop request, a console control event, reaches only this host,
+/// and this host joins a job object of its own that only keeps track of the tree's processes
+/// (<see cref="ProcessTreeJob"/>), so it can tell when all of them have exited.
 /// </para>
 /// </remarks>
 internal static class ServerHost
@@ -91,7 +92,13 @@ internal static class ServerHost
             return AcknowledgeCleanup(cleanupMarker, UsageExitCode, diagnostics);
         }
 
-        var watcher = new ProcessStartInfo(fileName) { UseShellExecute = false };
+        // On Windows, DCP stops the watch host with a console control event: CTRL+BREAK to the host's process group, or
+        // CTRL+C to every process attached to the host's console. A watcher without web projects exits on either (see
+        // DotnetWatchHostProtocol.ServerCommand), and the supervisor's kill-on-close job then ends its services at once,
+        // before the grace period. CreateNoWindow carries over to the supervisor, so the supervisor, the watcher, and the
+        // services get a hidden console of their own that neither event reaches; the watcher still stops each service
+        // with a CTRL+C to that service's process group.
+        var watcher = new ProcessStartInfo(fileName) { UseShellExecute = false, CreateNoWindow = OperatingSystem.IsWindows() };
         foreach (var argument in arguments)
         {
             watcher.ArgumentList.Add(argument);

@@ -22,8 +22,9 @@ namespace Aspire.Hosting.Dotnet.WatchEvaluation;
 /// </para>
 /// <para>
 /// The CLI reports final values only, without the files and lines that assign them, so issues point at the app, and
-/// customized run targets cannot be detected. It reports no import list either, so a node lists the app's <c>.cs</c> file
-/// and the <c>Directory.*</c> files that apply to it, but not the files that those import.
+/// targets cannot be read: neither customized run targets nor targets that add references or change their build context
+/// can be detected. It reports no import list either, so a node lists the app's <c>.cs</c> file and the
+/// <c>Directory.*</c> files that apply to it, but not the files that those import.
 /// </para>
 /// </remarks>
 internal sealed partial class FileBasedAppEvaluator(DotnetWatchEvaluationInput input)

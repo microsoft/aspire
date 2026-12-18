@@ -205,6 +205,41 @@ public class ServerHostTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task StopRequestDoesNotReachTheWatcher()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var marker = Path.Combine(workspace.Path, "cleanup");
+        var identities = workspace.CreateDirectory("identities").FullName;
+
+        // The fake watcher keeps the default handling of stop signals, as the watcher does without web projects. A stop
+        // request that reached it would end it at once, and its tree with it, before the grace period. On Windows the
+        // request is a console control event, which reaches every process attached to the host's console.
+        using var host = WatchHostProcess.Start(
+            ["server", "--", .. WatchHostProcess.FakeWatcher("--default-stop-signals", "cooperative-exit", identities)],
+            new() { [CleanupMarkerVariable] = marker, [ShutdownGraceVariable] = "600000" });
+        var watcher = await ProcessIdentity.ReadAsync(Path.Combine(identities, "target.id"));
+        try
+        {
+            await host.StopAsync();
+            await host.WaitForErrorLineAsync("dotnet-watch server: stopping the watcher; its process tree ends unless it exits within 600000 ms.");
+
+            // Only a watcher that the stop request left running can still exit cleanly.
+            await File.WriteAllTextAsync(Path.Combine(identities, "exit-request"), "");
+
+            await host.WaitForFileAsync(marker);
+            AssertNotRunning(watcher);
+
+            Assert.Equal(0, await host.WaitForExitAsync());
+            Assert.Equal("clean", await File.ReadAllTextAsync(Path.Combine(identities, "clean-exit")));
+            Assert.Equal(CleanupMarkerContent, await File.ReadAllTextAsync(marker));
+        }
+        finally
+        {
+            watcher.KillIfRunning();
+        }
+    }
+
+    [Fact]
     public async Task KilledHostTakesTheWatcherTreeWithIt()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
