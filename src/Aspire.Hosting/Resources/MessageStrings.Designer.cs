@@ -356,5 +356,122 @@ namespace Aspire.Hosting.Resources {
                 return ResourceManager.GetString("ResourcePropertyToolVersionDisplayName", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A slice named '{0}' has already been declared.
+        /// </summary>
+        internal static string SliceAlreadyDeclared {
+            get {
+                return ResourceManager.GetString("SliceAlreadyDeclared", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slice '{0}' is not declared in this application.
+        /// </summary>
+        internal static string SliceHandleUndeclared {
+            get {
+                return ResourceManager.GetString("SliceHandleUndeclared", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A circular structural parent chain prevents determining the lifetime owner of resource '{0}'.
+        /// </summary>
+        internal static string SliceLifetimeOwnerCircularParent {
+            get {
+                return ResourceManager.GetString("SliceLifetimeOwnerCircularParent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource '{0}' belongs to another application.
+        /// </summary>
+        internal static string SliceMemberBelongsToAnotherApplication {
+            get {
+                return ResourceManager.GetString("SliceMemberBelongsToAnotherApplication", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A circular structural parent chain prevents determining slice membership for resource '{0}'.
+        /// </summary>
+        internal static string SliceMembershipCircularParent {
+            get {
+                return ResourceManager.GetString("SliceMembershipCircularParent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource '{0}' belongs to slice '{1}', which is not declared in this application.
+        /// </summary>
+        internal static string SliceMembershipUndeclared {
+            get {
+                return ResourceManager.GetString("SliceMembershipUndeclared", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A slice name cannot contain whitespace, ',' or ';'.
+        /// </summary>
+        internal static string SliceNameInvalidCharacters {
+            get {
+                return ResourceManager.GetString("SliceNameInvalidCharacters", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Select one of: {0}.
+        /// </summary>
+        internal static string SliceSelectionAvailableNames {
+            get {
+                return ResourceManager.GetString("SliceSelectionAvailableNames", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Environment variable '{0}' must contain at least one slice name, for example "{1}".
+        /// </summary>
+        internal static string SliceSelectionEmptyEnvironmentVariable {
+            get {
+                return ResourceManager.GetString("SliceSelectionEmptyEnvironmentVariable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string for an invalid slice selection configuration value.
+        /// </summary>
+        internal static string SliceSelectionInvalidConfiguration {
+            get {
+                return ResourceManager.GetString("SliceSelectionInvalidConfiguration", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slice '{0}' is invalid.
+        /// </summary>
+        internal static string SliceSelectionInvalidName {
+            get {
+                return ResourceManager.GetString("SliceSelectionInvalidName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slices {0} are invalid.
+        /// </summary>
+        internal static string SliceSelectionInvalidNames {
+            get {
+                return ResourceManager.GetString("SliceSelectionInvalidNames", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No slices have been defined.
+        /// </summary>
+        internal static string SliceSelectionNoDefinitions {
+            get {
+                return ResourceManager.GetString("SliceSelectionNoDefinitions", resourceCulture);
+            }
+        }
     }
 }

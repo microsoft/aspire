@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Aspire.Hosting.Resources;
 
 #pragma warning disable ASPIRESLICES001 // Handles are the experimental slice API.
 
@@ -19,7 +20,7 @@ public sealed class SliceHandle
         // Selections are lists separated by whitespace or commas, for example `--slice "catalog basket"`.
         if (name.Any(char.IsWhiteSpace) || name.Contains(',') || name.Contains(';'))
         {
-            throw new ArgumentException("A slice name cannot contain whitespace, ',' or ';'.", nameof(name));
+            throw new ArgumentException(MessageStrings.SliceNameInvalidCharacters, nameof(name));
         }
 
         Name = name;

@@ -4,9 +4,11 @@
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 #pragma warning disable ASPIRERESOURCETRAITS001 // Slice membership is exposed as a built-in trait.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Resources;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -241,8 +243,8 @@ internal sealed class SliceService(
             resource = child.Parent;
             if (!visited.Add(resource))
             {
-                throw new DistributedApplicationException(
-                    $"A circular structural parent chain prevents determining the lifetime owner of resource '{chain[0].Name}'.");
+                throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceLifetimeOwnerCircularParent, chain[0].Name));
             }
 
             chain.Add(resource);
