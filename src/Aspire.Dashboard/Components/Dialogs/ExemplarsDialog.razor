@@ -24,13 +24,13 @@
                 @FormatMetricValue(context.Value)
             </AspireTemplateColumn>
             <AspireTemplateColumn Title="@Loc[nameof(Dialogs.ExemplarsDialogDetailsColumnHeader)]">
-                <FluentButton Appearance="ButtonAppearance.Transparent" OnClick="@(() => OnViewDetailsAsync(context))">View</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Transparent" OnClick="@(() => OnViewDetailsAsync(context))">@ControlsStringsLoc[nameof(ControlsStrings.ViewAction)]</FluentButton>
             </AspireTemplateColumn>
         </ChildContent>
         <EmptyContent>
             <div class="aspire-empty-message">
                 <FluentIcon Icon="Icons.Regular.Size24.ChartMultiple" Color="Color.Primary" />
-                @Loc[nameof(ControlsStrings.MetricTableNoMetricsFound)]
+                @ControlsStringsLoc[nameof(ControlsStrings.MetricTableNoMetricsFound)]
             </div>
         </EmptyContent>
     </FluentDataGrid>

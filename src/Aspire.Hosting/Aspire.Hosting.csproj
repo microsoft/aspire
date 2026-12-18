@@ -28,6 +28,7 @@
     <Compile Include="$(SharedDir)DirectoryHelper.cs" Link="Utils\DirectoryHelper.cs" />
     <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
     <Compile Include="$(SharedDir)DcpEnvironmentVariables.cs" Link="Dcp\DcpEnvironmentVariables.cs" />
+    <Compile Include="$(SharedDir)MsBuildPathEnvironmentVariables.cs" Link="Utils\MsBuildPathEnvironmentVariables.cs" />
     <Compile Include="$(SharedDir)SocketPermissionHelper.cs" Link="Utils\SocketPermissionHelper.cs" />
     <Compile Include="$(SharedDir)SocketExceptionHelpers.cs" Link="Utils\SocketExceptionHelpers.cs" />
     <Compile Include="$(SharedDir)SocketDirectoryNames.cs" Link="Utils\SocketDirectoryNames.cs" />
@@ -130,6 +131,7 @@
     <InternalsVisibleTo Include="Aspire.Hosting.Java.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.JavaScript" />
     <InternalsVisibleTo Include="Aspire.Hosting.JavaScript.Tests" />
+    <InternalsVisibleTo Include="Aspire.Hosting.OpenAI" />
     <InternalsVisibleTo Include="Aspire.Hosting.Python.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Rust.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Testing.Tests" />

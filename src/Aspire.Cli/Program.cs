@@ -702,8 +702,8 @@ public class Program
             sp.GetRequiredService<ILogger<ConfigurationService>>()));
         builder.Services.AddSingleton<IFeatures, Features>();
         builder.Services.AddTelemetryServices();
-        builder.Services.AddTransient<IProcessExecutionFactory, ProcessExecutionFactory>();
-        // Windows-only crash-time safety net for interactive children spawned by ProcessExecution
+        builder.Services.AddTransient<IChildProcessFactory, CliChildProcessFactory>();
+        // Windows-only crash-time safety net for interactive children spawned by CliChildProcessFactory
         // is ProcessStartInfo.KillOnParentExit: the runtime assigns them to a kill-on-close job that
         // the OS closes on process exit, terminating children that haven't already exited (e.g.
         // orphaned tsx after the CLI crashes). On non-Windows, process-group reparenting + ordinary

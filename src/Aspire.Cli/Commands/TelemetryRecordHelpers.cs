@@ -34,17 +34,6 @@ internal static class TelemetryRecordHelpers
     internal static string GetRecordingsDirectory(string aspireHomeDirectory) => Path.Combine(aspireHomeDirectory, "recordings");
 
     /// <summary>
-    /// Gets the recorder environment variables whose values are secrets and must not be written to the CLI log.
-    /// </summary>
-    /// <remarks>
-    /// Anyone holding the control key can stop a running recording, so it stays out of logs that may be shared.
-    /// </remarks>
-    internal static IReadOnlySet<string> SensitiveRecorderEnvironmentVariables { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        DashboardConfigNames.RecordingControlApiKeyName.EnvVarName
-    };
-
-    /// <summary>
     /// Resolves a recording's output directory to the form stored in its state file.
     /// </summary>
     /// <remarks>

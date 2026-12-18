@@ -104,6 +104,42 @@ public class ParameterOverviewTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData("configuration-file", "appsettings.json", "/app/config/appsettings.json", "Custom:Setting")]
+    [InlineData("configuration-file", "appsettings.Development.json", @"C:\app\config\appsettings.Development.json", "Custom:Setting")]
+    [InlineData("configuration-file", "Configuration file", null, "Custom:Setting")]
+    [InlineData("code", "Code", null, null)]
+    public async Task StatusCard_ShowsSourceDetailsInTooltipAndVisualizer(string valueSource, string expectedLabel, string? valueSourcePath, string? configurationKey)
+    {
+        var dialogService = new TestDialogService();
+        var cut = RenderOverview(CreateParameter("original", valueSource: valueSource,
+            startTimeStamp: new DateTime(2026, 5, 10, 18, 34, 22, DateTimeKind.Utc), configurationKey: configurationKey,
+            valueSourcePath: valueSourcePath), dialogService: dialogService);
+
+        var rows = cut.FindAll(".overview-status-grid tr");
+        Assert.Equal(["Display name", "State", "Type", "Start time", "Source"],
+            rows.Select(row => row.QuerySelector("td")!.TextContent.Trim()));
+        var sourceCell = rows[^1].QuerySelector(".valueColumn")!;
+        Assert.Equal(expectedLabel, sourceCell.QuerySelector(".overview-status-source")!.TextContent.Trim());
+        Assert.Equal(valueSourcePath ?? expectedLabel, sourceCell.QuerySelector(".grid-value")!.GetAttribute("data-tooltip"));
+
+        await sourceCell.QuerySelector("fluent-button[aria-label='Open in text visualizer']")!.ClickAsync(new());
+        var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
+        var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
+        Assert.Equal(valueSourcePath ?? expectedLabel, content.Text);
+        Assert.False(content.ContainsSecret);
+        await dialog.CloseAsync();
+    }
+
+    [Fact]
+    public async Task FileValue_ShowsFileNames()
+    {
+        var cut = RenderOverview(CreateParameter("""[{"Id":"0c7a2f1e","Name":"cert.pfx"},{"Id":"91be44d0","Name":"key.pem"}]""", inputType: InputType.File));
+
+        await cut.Find(".parameter-value-display .grid-value-mask-button").ClickAsync(new());
+        Assert.Equal("cert.pfx, key.pem", cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task OpenTextVisualizer_ContainsSecretOnlyWhenSensitive(bool isSensitive)
@@ -140,7 +176,9 @@ public class ParameterOverviewTests : DashboardTestContext
     private static AngleSharp.Dom.IElement FindButton(IRenderedComponent<ParameterOverview> cut, string text) =>
         Assert.Single(cut.FindAll(".parameter-value-actions fluent-button"), button => button.TextContent.Trim() == text);
 
-    private static ResourceViewModel CreateParameter(string value, bool? savedToUserSecrets = null, bool isSensitive = true, InputType inputType = InputType.Text)
+    private static ResourceViewModel CreateParameter(string value, bool? savedToUserSecrets = null, bool isSensitive = true,
+        InputType inputType = InputType.Text, string? valueSource = null, DateTime? startTimeStamp = null,
+        string? configurationKey = null, string? valueSourcePath = null)
     {
         List<InteractionInput> setInputs = [new InteractionInput { Name = "Value", Label = "Value", InputType = inputType }];
         if (savedToUserSecrets is not null)
@@ -161,9 +199,21 @@ public class ParameterOverviewTests : DashboardTestContext
             // Hosts send boolean properties as strings.
             properties[KnownProperties.Parameter.SavedToUserSecrets] = new(KnownProperties.Parameter.SavedToUserSecrets, Value.ForString(isSaved.ToString()), isValueSensitive: false, null, 1, null, false);
         }
+        if (valueSource is not null)
+        {
+            properties[KnownProperties.Parameter.ValueSource] = new(KnownProperties.Parameter.ValueSource, Value.ForString(valueSource), isValueSensitive: false, null, 2, null, false);
+        }
+        if (configurationKey is not null)
+        {
+            properties[KnownProperties.Resource.Source] = new(KnownProperties.Resource.Source, Value.ForString(configurationKey), isValueSensitive: false, null, 0, "Configuration key", false);
+        }
+        if (valueSourcePath is not null)
+        {
+            properties[KnownProperties.Parameter.ValueSourcePath] = new(KnownProperties.Parameter.ValueSourcePath, Value.ForString(valueSourcePath), isValueSensitive: false, null, 0, null, false);
+        }
 
         return ModelTestHelpers.CreateResource("param", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.Running,
-            properties: properties, commands: [setCommand, deleteCommand]);
+            properties: properties, commands: [setCommand, deleteCommand], startTimeStamp: startTimeStamp);
     }
 
     private IRenderedComponent<ParameterOverview> RenderOverview(

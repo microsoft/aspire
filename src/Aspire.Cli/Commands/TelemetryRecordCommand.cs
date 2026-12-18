@@ -8,7 +8,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Resources;
@@ -233,18 +232,17 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         environmentVariables[DashboardConfigNames.RecordingLauncherProcessIdName.EnvVarName] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
 
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Dashboard);
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
             StandardOutputCallback = outputCollector.AppendOutput,
             StandardErrorCallback = outputCollector.AppendError,
             // On Windows, keep the recorder out of this console so Ctrl+C reaches only the CLI. The CLI then stops the
             // recorder through its control endpoint and waits for it to write the output.
             IsolateConsole = true,
-            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment,
-            SensitiveEnvironmentVariables = TelemetryRecordHelpers.SensitiveRecorderEnvironmentVariables
+            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment
         };
 
-        IProcessExecution process;
+        IChildProcess process;
         try
         {
             // The recorder is bound to this CLI: if the CLI is killed, the recorder is killed too rather than left
@@ -335,17 +333,16 @@ internal sealed class TelemetryRecordCommand : BaseCommand
 
     private async Task<CommandResult> ExecuteDetachedAsync(string dashboardPath, Dictionary<string, string> environmentVariables, string stateFilePath, OutputFormat format, CancellationToken cancellationToken)
     {
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
             Detached = true,
             IsolateConsole = true,
             // A detached recorder must outlive this CLI, so this also drops any inherited parent identity that would make
             // the dashboard's parent-liveness watchdog stop it when that process exits.
-            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment,
-            SensitiveEnvironmentVariables = TelemetryRecordHelpers.SensitiveRecorderEnvironmentVariables
+            EnvironmentVariableFilter = TelemetryRecordHelpers.IsRemovedFromRecorderEnvironment
         };
 
-        IProcessExecution process;
+        IChildProcess process;
         try
         {
             process = await _layoutProcessRunner.StartAsync(dashboardPath, [], environmentVariables: environmentVariables, options: options).ConfigureAwait(false);
@@ -446,7 +443,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
     /// Waits for the recorder to publish its state file, which it does once its endpoints are listening.
     /// </summary>
     /// <returns>The state, or <see langword="null"/> when the recorder exited or didn't start in time.</returns>
-    private async Task<RecordingState?> WaitForStartAsync(IProcessExecution process, string stateFilePath, CancellationToken cancellationToken)
+    private async Task<RecordingState?> WaitForStartAsync(IChildProcess process, string stateFilePath, CancellationToken cancellationToken)
     {
         return await InteractionService.ShowStatusAsync(TelemetryCommandStrings.RecordingStarting, async () =>
         {
@@ -465,7 +462,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         }).ConfigureAwait(false);
     }
 
-    private static CommandResult StartupFailed(IProcessExecution process)
+    private static CommandResult StartupFailed(IChildProcess process)
     {
         var message = process.HasExited
             ? TelemetryRecordHelpers.GetRecorderExitCodeMessage(process.ExitCode)

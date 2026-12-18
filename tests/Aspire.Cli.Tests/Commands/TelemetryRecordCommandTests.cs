@@ -359,14 +359,6 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void SensitiveRecorderEnvironmentVariables_ContainsTheControlKey()
-    {
-        Assert.Equal(
-            [DashboardConfigNames.RecordingControlApiKeyName.EnvVarName],
-            TelemetryRecordHelpers.SensitiveRecorderEnvironmentVariables);
-    }
-
-    [Fact]
     public void ListRecordings_ReadsStateFilesAndSkipsInvalidOnes()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

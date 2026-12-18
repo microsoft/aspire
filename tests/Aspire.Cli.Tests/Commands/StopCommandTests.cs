@@ -76,7 +76,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         sibling.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 2);
         monitor.AddConnection(selected.SocketPath, selected);
         monitor.AddConnection(sibling.SocketPath, sibling);
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, processFactory, interactive);
         using var provider = services.BuildServiceProvider();
@@ -147,7 +147,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             "directory" => Path.GetDirectoryName(appHostPath)!,
             _ => appHostPath
         };
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, processFactory, interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -191,7 +191,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var monitor = new TestAuxiliaryBackchannelMonitor();
         var connection = CreateConnection(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.cs"), 1);
         monitor.AddConnection(connection.SocketPath, connection);
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, processFactory, interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -239,7 +239,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             : Task.FromResult(false);
         monitor.AddConnection(selected.SocketPath, selected);
         monitor.AddConnection(sibling.SocketPath, sibling);
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, processFactory, interactive: false);
         using var provider = services.BuildServiceProvider();
 
@@ -278,7 +278,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
                 monitor.AddConnection(replacement.SocketPath, replacement);
             }
         };
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, processFactory, interactive: false);
         using var provider = services.BuildServiceProvider();
 
@@ -309,7 +309,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         second.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 2);
         monitor.AddConnection(first.SocketPath, first);
         monitor.AddConnection(second.SocketPath, second);
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var services = CreateInstanceStopServices(workspace, monitor, interactionService, processFactory, interactive: true);
         using var provider = services.BuildServiceProvider();
 
@@ -743,7 +743,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -778,7 +778,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -813,7 +813,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var discoveredAppHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("DiscoveredAppHost");
         var discoveredAppHostFile = new FileInfo(Path.Combine(discoveredAppHostDirectory.FullName, "Discovered.AppHost.csproj"));
         await File.WriteAllTextAsync(discoveredAppHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(runningAppHostFile);
         var projectLocatorInvoked = false;
 
@@ -863,7 +863,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var projectLocator = new TestProjectLocator
         {
@@ -894,7 +894,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -929,7 +929,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -969,7 +969,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = 42,
             AttemptCallback = (_, _) => (42, "cleanup failed")
@@ -1009,7 +1009,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -1050,7 +1050,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -1090,7 +1090,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -1129,7 +1129,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "apphost.ts"));
         await File.WriteAllTextAsync(appHostFile.FullName, "");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
         var appHostInfoInspected = false;
 
@@ -1175,7 +1175,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var projectLocator = new TestProjectLocator
@@ -1212,9 +1212,9 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         processFactory.CreateExecutionCallback = (args, env, _, options) =>
-            new TestProcessExecution(
+            new TestChildProcess(
                 "dcp",
                 args,
                 env,
@@ -1257,7 +1257,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var projectLocator = new TestProjectLocator
         {
@@ -1295,7 +1295,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var projectLocator = new TestProjectLocator
         {
@@ -1333,7 +1333,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var projectLocator = new TestProjectLocator
         {
@@ -1401,7 +1401,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -1564,7 +1564,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             return Task.CompletedTask;
         };
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
@@ -1605,7 +1605,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         };
         Assert.True(OrphanedAppHostCollector.IsOrphaned(connection));
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
@@ -1637,7 +1637,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
         monitor.AddConnection(connection.SocketPath, connection);
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
         var commandLine = selectByPid
@@ -1704,7 +1704,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
                 return Task.CompletedTask;
             };
 
-            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false, options =>
             {
                 options.TimeProvider = timeProvider;
             });
@@ -1763,7 +1763,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         };
         monitor.AddConnection(connection.SocketPath, connection);
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false, options =>
         {
             options.TimeProvider = timeProvider;
         });
@@ -1801,7 +1801,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         };
         monitor.AddConnection(connection.SocketPath, connection);
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false, options =>
         {
             options.TimeProvider = timeProvider;
         });
@@ -1862,7 +1862,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
                 return Task.CompletedTask;
             };
 
-            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false, options =>
             {
                 options.TimeProvider = timeProvider;
             });
@@ -1933,7 +1933,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
                 return Task.CompletedTask;
             };
 
-            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false, options =>
             {
                 options.TimeProvider = timeProvider;
             });
@@ -1993,7 +1993,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         };
         monitor.AddConnection(connection.SocketPath, connection);
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
@@ -2047,7 +2047,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
                 return Task.CompletedTask;
             };
 
-            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false, options =>
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false, options =>
             {
                 options.TimeProvider = timeProvider;
             });
@@ -2141,7 +2141,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromException<bool>(CreateRemoteMethodNotFoundException());
             monitor.AddConnection(connection.SocketPath, connection);
 
-            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+            var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
             using var provider = services.BuildServiceProvider();
             var command = provider.GetRequiredService<RootCommand>();
 
@@ -2184,7 +2184,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         connection.SocketPath = CreateMatchingSocketFile(appHostPath, workspace, 1);
         monitor.AddConnection(connection.SocketPath, connection);
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
@@ -2268,7 +2268,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         connection.StopAppHostAndWaitForResourceCleanupHandler = _ => Task.FromResult(false);
         monitor.AddConnection(connection.SocketPath, connection);
 
-        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestProcessExecutionFactory(), interactive: false);
+        var services = CreateInstanceStopServices(workspace, monitor, interactionService, new TestChildProcessFactory(), interactive: false);
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
@@ -2291,7 +2291,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
         var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
         await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-        var processFactory = new TestProcessExecutionFactory();
+        var processFactory = new TestChildProcessFactory();
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
         var connection = CreateConnection(appHostFile.FullName, int.MaxValue - 12);
@@ -2339,7 +2339,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
             var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
             var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
             await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
-            var processFactory = new TestProcessExecutionFactory();
+            var processFactory = new TestChildProcessFactory();
             var timeProvider = new FakeTimeProvider();
 
             var monitor = new TestAuxiliaryBackchannelMonitor();
@@ -2401,7 +2401,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
     private IServiceCollection CreateStopForceServices(
         TemporaryWorkspace workspace,
         TestInteractionService interactionService,
-        TestProcessExecutionFactory processFactory,
+        TestChildProcessFactory processFactory,
         Action<CliServiceCollectionTestOptions>? configure = null,
         bool createDcpExecutable = true,
         bool useBundleLayout = true)
@@ -2438,14 +2438,14 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
     }
 
     private static void AssertDcpCleanupInvocation(
-        TestProcessExecutionFactory processFactory,
+        TestChildProcessFactory processFactory,
         string expectedWorkloadId,
         bool deleteVolumes = false)
     {
         string[] expectedArguments = deleteVolumes
             ? ["cleanup", "--volumes", expectedWorkloadId]
             : ["cleanup", expectedWorkloadId];
-        var execution = Assert.Single(processFactory.CreatedExecutions.OfType<TestProcessExecution>(), execution =>
+        var execution = Assert.Single(processFactory.CreatedExecutions.OfType<TestChildProcess>(), execution =>
             execution.Arguments.Count > 0 &&
             execution.Arguments[0] == "cleanup");
 
@@ -2473,7 +2473,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         TemporaryWorkspace workspace,
         TestAuxiliaryBackchannelMonitor monitor,
         TestInteractionService interactionService,
-        TestProcessExecutionFactory processFactory,
+        TestChildProcessFactory processFactory,
         bool interactive,
         Action<CliServiceCollectionTestOptions>? configure = null)
     {

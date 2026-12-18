@@ -263,7 +263,7 @@ suite('Resource debug service', () => {
 
     for (const state of ['Running', 'Exited']) {
         test(`recognizes a ${state} coordinated project from a CLI-started resource snapshot`, async () => {
-            const dotNetService = new DotNetService(undefined);
+            const dotNetService = new DotNetService(undefined, { buildEnvironmentSuppress: [] });
             const getDotNetAttachTargetInfo = sinon.stub(dotNetService, 'getDotNetAttachTargetInfo').resolves({
                 targetPath: '/repo/api/bin/Release/net10.0/Api.dll',
                 useAppHost: true,

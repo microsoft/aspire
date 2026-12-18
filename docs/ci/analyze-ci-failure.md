@@ -860,7 +860,12 @@ dotnet test --project tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj
 ```
 
 Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
-Workflow scenario classes run in parallel. Most call the production command
+Workflow scenario classes run in parallel, and xUnit runs the tests within a class
+serially, so keep Git-heavy scenario classes small enough that no single class
+dominates the run. Process startup makes each Git command noticeably slower on
+Windows than on Linux, so a publication fixture seeds a fresh `remote.git` with
+one `git fast-import` instead of a clone, commit and push. Replays that reuse an
+earlier publication's checkout still commit and push from that checkout. Most tests call the production command
 entry point in-process with isolated output, working-directory, and environment
 overrides and explicit evidence and proposal paths. Validation tests write
 versioned inputs before making assertions about the command's diagnostics.
