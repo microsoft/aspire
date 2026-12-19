@@ -1122,6 +1122,46 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Resources/deployments/storage2", resourceEvent.Snapshot.Properties.Single(p => p.Name == CustomResourceKnownProperties.Source).Value?.ToString());
     }
 
+    [Theory]
+    [InlineData("/subscriptions/12345678-1234-1234-1234-123456789012/resourceGroups/test-rg/providers/Microsoft.Resources/deployments/storage-deployment", "Using cached Azure deployment storage-deployment for storage.")]
+    [InlineData(null, "Using cached Azure deployment state for storage.")]
+    public async Task ConfigureResourceAsync_LogsCachedDeploymentReuse(string? deploymentId, string expectedMessage)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        builder.Services.AddSingleton<IDeploymentStateManager>(ProvisioningTestHelpers.CreateUserSecretsManager());
+        using var services = builder.Services.BuildServiceProvider();
+
+        var resource = new AzureBicepResource("storage", templateString: "output name string = 'storage'");
+        var parameters = new JsonObject();
+        var deploymentStateManager = services.GetRequiredService<IDeploymentStateManager>();
+        var section = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:storage", CancellationToken.None);
+        if (deploymentId is not null)
+        {
+            section.Data[BicepUtilities.DeploymentStateIdKey] = deploymentId;
+        }
+        section.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
+        section.Data[BicepUtilities.DeploymentStateOutputsKey] = """{"name":{"value":"storage"}}""";
+        section.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(resource, parameters, scope: null);
+        await deploymentStateManager.SaveSectionAsync(section, CancellationToken.None);
+
+        var loggerService = services.GetRequiredService<ResourceLoggerService>();
+        var provisioner = new BicepProvisioner(
+            services.GetRequiredService<ResourceNotificationService>(),
+            loggerService,
+            new TestBicepCliExecutor(),
+            new TestSecretClientProvider(),
+            deploymentStateManager,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            services.GetRequiredService<IFileSystemService>(),
+            NullLogger<BicepProvisioner>.Instance);
+
+        Assert.True(await provisioner.ConfigureResourceAsync(resource, CancellationToken.None));
+
+        var log = Assert.Single(await ReadInitialResourceLogsAsync(loggerService, resource));
+        Assert.EndsWith(" " + expectedMessage, log.Content, StringComparison.Ordinal);
+        Assert.False(log.IsErrorMessage);
+    }
+
     [Fact]
     public async Task ConfigureResourceAsync_PublishesResourceGroupFromCachedDeploymentId()
     {
