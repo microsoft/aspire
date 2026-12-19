@@ -1,0 +1,423 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Aspire.TestTools;
+
+namespace CiHealth;
+
+internal static partial class GitHubEvidence
+{
+    private const long MaxCompressedBytes = 250L * 1024 * 1024;
+    private const long MaxUncompressedBytes = 1024L * 1024 * 1024;
+    private const long MaxEntryBytes = 256L * 1024 * 1024;
+    private const int MaxArchiveEntries = 25_000;
+    private static readonly TimeSpan s_inspectionTime = TimeSpan.FromSeconds(180);
+    private static readonly uint[] s_crcTable = CreateCrcTable();
+
+    private static async Task<JsonObject> InspectArtifactsAsync(
+        JsonObject[] artifacts, AttemptWindow? window,
+        Func<long, string, long, CancellationToken, Task<long>> downloadArtifact, TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        if (window is null || artifacts.Length == 0)
+        {
+            var reason = window is null ? "missing_attempt_window" : "missing_artifact";
+            return WithCompleteness(Evidence(reason, 0), [reason]);
+        }
+
+        using var deadline = new CancellationTokenSource(s_inspectionTime, timeProvider);
+        using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        var budget = new ArchiveBudget(timeProvider, deadline.Token);
+        var inLogs = false;
+        var failed = 0;
+        var aggregateFailed = 0;
+        HashSet<CaseDigest>? completeAggregateFailures = null;
+        var findings = new Findings();
+        var seenFailures = new HashSet<CaseDigest>();
+        DirectoryInfo? staging = null;
+        try
+        {
+            foreach (var artifact in artifacts)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (budget.TimedOut)
+                {
+                    findings.Add("collection_time_limit");
+                    break;
+                }
+
+                var isAggregate = Priority(artifact) == 0;
+                if (!isAggregate && !inLogs)
+                {
+                    // Aggregates and logs can overlap, so retain their separate lower
+                    // bounds and take the maximum rather than adding them.
+                    inLogs = true;
+                    seenFailures.Clear();
+                }
+
+                if (artifact["expired"] is JsonValue expiry && expiry.TryGetValue<bool>(out var expired) && expired)
+                {
+                    findings.Add("expired_artifact");
+                    continue;
+                }
+                if (!window.Value.Contains(Text(artifact["created_at"])))
+                {
+                    findings.Add("artifact_outside_attempt");
+                    continue;
+                }
+                if (Integer(artifact["size_in_bytes"]) is not { } size || size < 0 ||
+                    Integer(artifact["id"]) is not { } id || id <= 0)
+                {
+                    throw new InvalidDataException("Invalid GitHub artifact ID or size metadata.");
+                }
+                if (size > budget.CompressedRemaining)
+                {
+                    findings.Add("archive_size_limit");
+                    continue;
+                }
+                if (isAggregate)
+                {
+                    seenFailures.Clear();
+                }
+
+                staging ??= Directory.CreateTempSubdirectory("ci-health-evidence-");
+                var path = Path.Combine(staging.FullName, "archive.zip");
+                ArchiveResult result;
+                try
+                {
+                    var count = await DownloadWithBodyRetryAsync(id, path, budget, downloadArtifact, downloadCancellation.Token).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (budget.TimedOut)
+                    {
+                        findings.Add("collection_time_limit");
+                        break;
+                    }
+                    if (count > budget.CompressedRemaining)
+                    {
+                        findings.Add("archive_size_limit");
+                        break;
+                    }
+
+                    using var file = File.OpenRead(path);
+                    if (file.Length > budget.CompressedRemaining)
+                    {
+                        findings.Add("archive_size_limit");
+                        break;
+                    }
+                    budget.CompressedRemaining -= file.Length;
+                    result = ReadArchive(file, window.Value, budget, seenFailures, cancellationToken);
+                }
+                catch (GitHubApiException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                {
+                    // GitHub can delete or expire the artifact between listing and download.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    findings.Add("expired_artifact");
+                    continue;
+                }
+                catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.ResponseBody)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    // A truncated ZIP cannot be parsed. Use the published reason
+                    // the existing snapshot reader already understands.
+                    findings.Add("malformed_archive");
+                    continue;
+                }
+                catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.SizeLimit)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    findings.Add("archive_size_limit");
+                    break;
+                }
+                catch (OperationCanceledException) when (budget.TimedOut)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    findings.Add("collection_time_limit");
+                    break;
+                }
+                finally
+                {
+                    File.Delete(path);
+                }
+
+                if (isAggregate)
+                {
+                    if (result.ParsedFiles > 0 && result.Incomplete.Count == 0 &&
+                        (completeAggregateFailures is null || seenFailures.Count > completeAggregateFailures.Count))
+                    {
+                        completeAggregateFailures = new HashSet<CaseDigest>(seenFailures);
+                    }
+                    aggregateFailed = Math.Max(aggregateFailed, result.Failed);
+                    seenFailures.Clear();
+                    if (result.Failed == 0 || result.Incomplete.Count != 0)
+                    {
+                        var reason = result.Incomplete.Order(StringComparer.Ordinal).FirstOrDefault() ?? result.Reason;
+                        findings.Add(reason, result.Incomplete);
+                    }
+                    continue;
+                }
+
+                failed += result.Failed;
+                if (result.Failed == 0 || result.Incomplete.Count != 0)
+                {
+                    findings.Add(result.Reason, result.Incomplete);
+                }
+                if (result.Failed == 0 && result.Reason is "archive_uncompressed_size_limit" or "archive_entry_limit" or
+                    "archive_entry_size_limit" or "collection_time_limit")
+                {
+                    break;
+                }
+            }
+
+            // Report identities can differ even for the same test. If a log failure
+            // isn't represented in the aggregate, their overlap is uncertain.
+            if (completeAggregateFailures is not null && !seenFailures.IsSubsetOf(completeAggregateFailures))
+            {
+                findings.Add("missing_artifact");
+            }
+            failed = Math.Max(failed, aggregateFailed);
+            return WithCompleteness(Evidence(failed > 0 ? "structured_failed_test" : findings.Best!, failed), findings.Incomplete);
+        }
+        finally
+        {
+            staging?.Delete();
+        }
+    }
+
+    private static async Task<long> DownloadWithBodyRetryAsync(long id, string path, ArchiveBudget budget,
+        Func<long, string, long, CancellationToken, Task<long>> downloadArtifact, CancellationToken cancellationToken)
+    {
+        for (var retry = 0; ; retry++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await downloadArtifact(id, path, budget.CompressedRemaining, cancellationToken).ConfigureAwait(false);
+            }
+            catch (GitHubApiException ex) when (ex.DownloadFailure == GitHubDownloadFailure.ResponseBody)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Partial bytes still consumed bandwidth, and the client requires a fresh output path.
+                if (File.Exists(path))
+                {
+                    budget.CompressedRemaining = Math.Max(0, budget.CompressedRemaining - new FileInfo(path).Length);
+                    File.Delete(path);
+                }
+                if (retry == 1 || budget.CompressedRemaining == 0)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
+    private static JsonObject WithCompleteness(JsonObject evidence, SortedSet<string> reasons)
+    {
+        evidence["incomplete_reasons"] = new JsonArray(reasons.Select(reason => (JsonNode?)JsonValue.Create(reason)).ToArray());
+        evidence["failed_test_cases_lower_bound"] = reasons.Count != 0;
+        return evidence;
+    }
+
+    private static ArchiveResult ReadArchive(Stream file, AttemptWindow window, ArchiveBudget budget,
+        HashSet<CaseDigest> seenFailures, CancellationToken cancellationToken)
+    {
+        var result = new ArchiveResult();
+        try
+        {
+            var declared = ReadDeclaredEntryCount(file);
+            if (budget.EntriesRemaining < 0 || declared > (ulong)budget.EntriesRemaining)
+            {
+                budget.EntriesRemaining = -1;
+                throw new InspectionLimitException("archive_entry_limit");
+            }
+            using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+            var entries = archive.Entries;
+            budget.EntriesRemaining -= entries.Count;
+            if (budget.EntriesRemaining < 0)
+            {
+                throw new InspectionLimitException("archive_entry_limit");
+            }
+
+            var uncompressed = 0L;
+            foreach (var entry in entries)
+            {
+                CheckDeadline(budget, cancellationToken);
+                if (entry.Length < 0)
+                {
+                    throw new InvalidDataException("Invalid ZIP entry size.");
+                }
+                if (entry.Length > budget.UncompressedRemaining - uncompressed)
+                {
+                    throw new InspectionLimitException("archive_uncompressed_size_limit");
+                }
+                uncompressed += entry.Length;
+            }
+            budget.UncompressedRemaining -= uncompressed;
+
+            foreach (var entry in entries)
+            {
+                CheckDeadline(budget, cancellationToken);
+                var isTrx = entry.FullName.EndsWith(".trx", StringComparison.OrdinalIgnoreCase);
+                if (!isTrx && !entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                // Bundle-level JSON labels (including Mocha) do not prove individual result provenance.
+                try
+                {
+                    ReadReport(entry, isTrx, window, budget, seenFailures, result, cancellationToken);
+                }
+                catch (InspectionLimitException ex) when (ex.Message == "report_complexity_limit")
+                {
+                    // This report could not be parsed safely. Other entries still share
+                    // the attempt's byte, time, and tracked-failure limits.
+                    result.Incomplete.Add("malformed_result");
+                }
+            }
+            CheckDeadline(budget, cancellationToken);
+        }
+        catch (InspectionLimitException ex)
+        {
+            result.Incomplete.Add(ex.Message);
+        }
+        catch (InvalidDataException)
+        {
+            result.Incomplete.Add("malformed_archive");
+        }
+
+        if (result.Unverifiable)
+        {
+            result.Incomplete.Add("unverifiable_provenance");
+        }
+        return result;
+    }
+
+    private static ulong ReadDeclaredEntryCount(Stream file)
+    {
+        // Bound the .NET reader's allocation before it materializes the central directory.
+        // It rejects discrepancies with the declared count as entries are read.
+        // Footer layouts: https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT (4.3.14–4.3.16).
+        const int footerSize = 22;
+        const int locatorSize = 20;
+        var tail = new byte[(int)Math.Min(file.Length, locatorSize + footerSize + ushort.MaxValue)];
+        file.Position = file.Length - tail.Length;
+        file.ReadExactly(tail);
+        if (tail.Length < footerSize)
+        {
+            throw new InvalidDataException("Missing ZIP end of central directory.");
+        }
+
+        var footer = tail.AsSpan(0, tail.Length - footerSize + 4).LastIndexOf("PK\u0005\u0006"u8);
+        if (footer < 0 || footer < tail.Length - footerSize - ushort.MaxValue)
+        {
+            throw new InvalidDataException("Missing ZIP end of central directory.");
+        }
+        ulong entries = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(footer + 10));
+        if (footer >= locatorSize && tail.AsSpan(footer - locatorSize, 4).SequenceEqual("PK\u0006\u0007"u8) &&
+            (entries == ushort.MaxValue || BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(footer + 4)) == ushort.MaxValue ||
+             BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(footer + 16)) == uint.MaxValue))
+        {
+            var offset = BinaryPrimitives.ReadUInt64LittleEndian(tail.AsSpan(footer - locatorSize + 8));
+            Span<byte> zip64 = stackalloc byte[40];
+            if (offset > (ulong)Math.Max(0, file.Length - zip64.Length))
+            {
+                throw new InvalidDataException("Invalid ZIP64 end of central directory.");
+            }
+            file.Position = (long)offset;
+            file.ReadExactly(zip64);
+            if (!zip64[..4].SequenceEqual("PK\u0006\u0006"u8))
+            {
+                throw new InvalidDataException("Invalid ZIP64 end of central directory.");
+            }
+            entries = BinaryPrimitives.ReadUInt64LittleEndian(zip64[32..]);
+        }
+
+        file.Position = 0;
+        return entries;
+    }
+
+    private static void CheckDeadline(ArchiveBudget budget, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (budget.TimedOut)
+        {
+            throw new InspectionLimitException("collection_time_limit");
+        }
+    }
+
+    private static uint[] CreateCrcTable()
+    {
+        // ZIP uses reflected CRC-32 (PKWARE APPNOTE section 4.4.7).
+        var table = new uint[256];
+        for (uint i = 0; i < table.Length; i++)
+        {
+            var value = i;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                value = (value & 1) != 0 ? (value >> 1) ^ 0xEDB88320 : value >> 1;
+            }
+            table[i] = value;
+        }
+        return table;
+    }
+
+    private sealed class InspectionLimitException(string reason) : Exception(reason);
+
+    private sealed class ArchiveBudget(TimeProvider clock, CancellationToken deadline)
+    {
+        private readonly long _started = clock.GetTimestamp();
+        public long CompressedRemaining { get; set; } = MaxCompressedBytes;
+        public long UncompressedRemaining { get; set; } = MaxUncompressedBytes;
+        public int EntriesRemaining { get; set; } = MaxArchiveEntries;
+        public bool TimedOut => deadline.IsCancellationRequested || clock.GetElapsedTime(_started) >= s_inspectionTime;
+    }
+
+    private sealed class ArchiveResult
+    {
+        public int Failed { get; set; }
+        public int ParsedFiles { get; set; }
+        public bool Unverifiable { get; set; }
+        public List<string> Incomplete { get; } = [];
+        public string Reason => Failed > 0 ? "structured_failed_test" : Incomplete.Count > 0 ? Incomplete[0] :
+            ParsedFiles > 0 ? "no_failed_test" : "no_recognized_result_files";
+    }
+
+    private sealed class Findings
+    {
+        public string? Best { get; private set; }
+        public SortedSet<string> Incomplete { get; } = new(StringComparer.Ordinal);
+
+        public void Add(string reason, List<string>? incomplete = null)
+        {
+            if (Best is null || ReasonPriority(reason) < ReasonPriority(Best))
+            {
+                Best = reason;
+            }
+            if (incomplete is { Count: > 0 })
+            {
+                Incomplete.UnionWith(incomplete);
+            }
+            else if (reason != "no_failed_test")
+            {
+                Incomplete.Add(reason);
+            }
+        }
+
+        private static int ReasonPriority(string reason) => reason switch
+        {
+            "collection_time_limit" => 0,
+            "archive_size_limit" or "archive_uncompressed_size_limit" or "archive_entry_limit" or "archive_entry_size_limit" => 1,
+            "unverifiable_provenance" => 3,
+            "malformed_archive" => 4,
+            "no_failed_test" => 6,
+            _ => 5,
+        };
+    }
+
+    private readonly record struct CaseDigest(ulong A, ulong B, ulong C, ulong D);
+}
