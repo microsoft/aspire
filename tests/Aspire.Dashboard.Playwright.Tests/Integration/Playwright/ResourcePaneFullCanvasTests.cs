@@ -156,6 +156,7 @@ public sealed class ResourcePaneFullCanvasTests(ResourceTagPaneTests.TaggedResou
             Assert.NotEmpty(navigationControls);
             var row = pane.Locator("[data-resource-name='tag-b'] .resource-row-link");
             await Assertions.Expect(row).ToBeVisibleAsync();
+            var originalPaneWidth = await pane.EvaluateAsync<double>("pane => pane.getBoundingClientRect().width");
             var originalPane = await pane.ElementHandleAsync();
             Assert.NotNull(originalPane);
             var filter = pane.GetByRole(AriaRole.Searchbox);
@@ -192,12 +193,8 @@ public sealed class ResourcePaneFullCanvasTests(ResourceTagPaneTests.TaggedResou
                 await Assertions.Expect(filter).ToHaveValueAsync("tag-");
                 await Assertions.Expect(page.Locator(".pane-selection-reveal")).ToHaveCountAsync(0);
                 await page.WaitForFunctionAsync("""
-                    () => {
-                        const layout = document.querySelector('.resources-layout');
-                        const width = parseFloat(getComputedStyle(layout).getPropertyValue('--resource-pane-width'));
-                        return Math.abs(layout.querySelector('.resource-pane').getBoundingClientRect().width - width) <= .5;
-                    }
-                    """);
+                    width => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - width) <= .5
+                    """, originalPaneWidth);
                 var compactBox = await pane.BoundingBoxAsync();
                 Assert.NotNull(compactBox);
                 Assert.True(compactBox.Width < layoutBox.Width);

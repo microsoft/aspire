@@ -298,7 +298,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
             await page.GotoAsync("/resources/cache?pane=tags");
             var resizer = page.Locator(".resource-pane-resizer");
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             await fixture.PublishAsync([
                 new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(91)),
                 new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
@@ -306,11 +306,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         isHighlighted: true, iconName: "Search", iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular)]))
             ]);
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name='rebuilder-91']")).ToBeVisibleAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
 
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "Resource type", Exact = true }).ClickAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             await page.Locator("#resourcePaneFilterButton").ClickAsync();
             // Escape closes the open filter popover. Pressed before the popover has rendered, it would instead close the
             // resource content, which the layout does when nothing else uses the key.
@@ -319,40 +319,40 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await Assertions.Expect(page.Locator(".filter-popover-content")).ToHaveCountAsync(0);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             var collapse = page.Locator(".resource-header-row .resource-pane-toggle-button");
             await collapse.ClickAsync();
             await collapse.ClickAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             await page.Locator(".resource-row[data-resource-name='api'] .resource-row-link").ClickAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
 
             var session = await page.Context.NewCDPSessionAsync(page);
             await session.SendAsync("Network.setCacheDisabled", new Dictionary<string, object> { ["cacheDisabled"] = true });
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
             await session.SendAsync("Network.setCacheDisabled", new Dictionary<string, object> { ["cacheDisabled"] = false });
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(507);
+            await AssertSavedWidthAsync(507, 507);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
             await session.DetachAsync();
 
             await resizer.DblClickAsync();
-            await AssertSavedWidthAsync(420);
+            await AssertSavedWidthAsync(315, 0.21875);
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(420);
+            await AssertSavedWidthAsync(315, 0.21875);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
 
-            async Task AssertSavedWidthAsync(int width)
+            async Task AssertSavedWidthAsync(int width, double preference)
             {
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-disabled", "false");
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
                 Assert.Equal(width, await page.Locator(".resource-pane").EvaluateAsync<double>("e=>e.getBoundingClientRect().width"));
                 await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                    async () => await page.EvaluateAsync<string?>(
-                        $"localStorage.getItem({JsonSerializer.Serialize(BrowserStorageKeys.ResourcePaneWidth)})") == width.ToString(CultureInfo.InvariantCulture),
+                    async () => await page.EvaluateAsync<double?>(
+                        "key => JSON.parse(localStorage.getItem(key))", BrowserStorageKeys.ResourcePaneWidth) == preference,
                     "Explicit resource pane width wasn't retained.");
             }
         });
@@ -550,7 +550,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     [InlineData(false)]
     [InlineData(true)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task Resizer_DoubleClickRestoresMinimumAcrossPresentationAndNavigation(bool reducedMotion)
+    public async Task Resizer_DoubleClickRestoresDefaultAcrossPresentationAndNavigation(bool reducedMotion)
     {
         await RunTestAsync(async page =>
         {
@@ -612,20 +612,19 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 var url = page.Url;
                 await separator.FocusAsync();
                 await separator.DblClickAsync(new() { Delay = 80 });
-                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
+                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "315");
                 await Assertions.Expect(separator).ToBeFocusedAsync();
                 await Assertions.Expect(page.Locator(".resource-row[data-resource-name='cache'] .resource-row-link").First)
                     .ToHaveAttributeAsync("aria-current", "page");
                 await page.WaitForFunctionAsync("""
-                    () => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 420) < .5 &&
-                        document.querySelector('.resources-layout').style.getPropertyValue('--resource-pane-expanded-width') === '420px' &&
-                        localStorage.getItem('Aspire_ResourcePane_Width') === '420'
-                    """);
+                    key => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 315) < .5 &&
+                        JSON.parse(localStorage.getItem(key)) === 0.21875
+                    """, BrowserStorageKeys.ResourcePaneWidth);
                 Assert.Equal(url, page.Url);
             }
             await page.ReloadAsync();
-            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
-            await page.WaitForFunctionAsync("() => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 420) < .5");
+            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "315");
+            await page.WaitForFunctionAsync("() => Math.abs(document.querySelector('.resource-pane').getBoundingClientRect().width - 315) < .5");
         });
     }
 
@@ -664,7 +663,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await separator.PressAsync("End");
                 await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "560");
                 await separator.DblClickAsync(new() { Delay = 80 });
-                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "420");
+                await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "315");
                 await Assertions.Expect(separator).ToBeFocusedAsync();
                 Assert.EndsWith($"/traces/resource/{name}", page.Url, StringComparison.Ordinal);
                 await Assertions.Expect(page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new() { Name = "Traces", Exact = true }))

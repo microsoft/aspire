@@ -3,8 +3,8 @@
    resource rows keys to that class. Rules that also style the list's other rows, which both views share (All
    resources, group headers, telemetry sources), keep the layout's .pane-full-canvas state instead. */
 .resources-layout {
-    /* --resource-pane-expanded-width is set inline once the user resizes the pane. */
-    --resource-pane-width: var(--resource-pane-expanded-width, 420px);
+    /* The server calculates and always sets --resource-pane-expanded-width on the layout. */
+    --resource-pane-width: clamp(300px, var(--resource-pane-expanded-width), 560px);
     --resource-row-height: var(--aspire-density-resource-row-height, 52px);
     --resource-row-icon-size: 32px;
     --resource-row-font-size: var(--aspire-font-size-body);
@@ -171,6 +171,8 @@
 .resource-pane.resource-pane-popup {
     flex: 0 1 auto;
     width: 100%;
+    /* Let the list scroll inside the anchored popup instead of clipping the pane. */
+    min-height: 0;
     max-height: min(600px, calc(100dvh - 120px));
     border-right: 0;
 }
@@ -359,6 +361,10 @@
     min-height: 0;
     padding-inline: 6px;
     overflow: auto;
+}
+
+.resource-pane-list:has(> .resource-overview-shortcut:not([hidden])) {
+    scroll-padding-block-start: var(--resource-row-height);
 }
 
 /* Size the shared track for the row with the most insights so the columns stay aligned. */
@@ -810,47 +816,69 @@
     background: transparent;
 }
 
-/* The "All resources" row clears the selection, so it's separated from the resources it stands for. */
 .resource-row-all {
     margin-bottom: 9px;
 }
 
+/* The shortcut overlays the list without changing its scroll height or stealing space from its scrollbar. */
+.resource-overview-shortcut {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    height: 0;
+}
+
+.resource-row-all-copy {
+    background-color: var(--aspire-page-background);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .resource-overview-shortcut:not([hidden]) {
+        animation: resource-overview-shortcut-fade var(--durationFast, 120ms) ease-out;
+    }
+
+    @keyframes resource-overview-shortcut-fade {
+        from {
+            opacity: 0;
+        }
+    }
+}
+
 /* These rows have no actions, so their links span the actions rail other rows reserve, including on hover. */
-.resource-row:is(.resource-row-all, .resource-row-kind-telemetry) > .resource-row-link {
+.resource-row:is(.resource-row-all, .resource-row-all-copy, .resource-row-kind-telemetry) > .resource-row-link {
     grid-column: 1 / -1;
 }
 
-/* The divider spans the row's full width, the same as the row's selected highlight above it. */
+/* Only the original row has a divider. */
 .resource-row-all::after {
     content: "";
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -5px;
+    inset-inline: 0;
+    inset-block-end: -5px;
     height: 1px;
     background: var(--colorNeutralStroke2);
 }
 
 /* Give "All resources" a brand-tinted icon at rest (not just when selected) so it reads as the
    primary entry point in the pane rather than just another resource row. */
-.resource-row-all .resource-row-icon {
+:is(.resource-row-all, .resource-row-all-copy) .resource-row-icon {
     background: var(--resource-brand-soft);
     color: var(--colorBrandForeground1);
 }
 
-.resource-row-all .resource-row-name {
+:is(.resource-row-all, .resource-row-all-copy) .resource-row-name {
     font-weight: var(--aspire-font-weight-semibold);
 }
 
 /* The counts sit at the row's end in every density, as in compact rows, rather than on a second line under the name in
    Comfortable. The row is the same in both, and the counts line up with the types and states of the rows below. */
-.resource-row-all .resource-row-text {
+:is(.resource-row-all, .resource-row-all-copy) .resource-row-text {
     flex-direction: row;
     align-items: center;
     gap: var(--aspire-space-2);
 }
 
-.resource-row-all .resource-row-sub {
+:is(.resource-row-all, .resource-row-all-copy) .resource-row-sub {
     flex: 0 0 auto;
     margin-inline-start: auto;
 }
@@ -2155,7 +2183,7 @@
 
 /* The "All" row keeps its name and counts on one line in every density. This must match the specificity of the
    two-row grid above and come after it. */
-.resources-layout:not(.pane-full-canvas) .resource-row-all .resource-row-text {
+.resources-layout:not(.pane-full-canvas) :is(.resource-row-all, .resource-row-all-copy) .resource-row-text {
     display: flex;
     flex-direction: row;
     align-items: center;

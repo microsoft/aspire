@@ -409,8 +409,10 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
             var parameter = pane.Locator("[data-resource-name='service-key']");
             await Assertions.Expect(parameter).ToBeVisibleAsync();
             var separator = page.GetByRole(AriaRole.Separator, new() { Name = Resources.Layout.ResourcePaneResize });
+            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-disabled", "false");
             await separator.PressAsync("End");
-            var expectedWidth = await separator.EvaluateAsync<double>("e => Number(e.getAttribute('aria-valuenow'))");
+            const int expectedWidth = 560;
+            await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", "560");
             var toggle = ResourcePaneNavigation.TableToggle(page);
             await ToggleAsync();
             await Assertions.Expect(page.Locator(".pane-full-canvas")).ToBeVisibleAsync();
