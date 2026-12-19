@@ -97,6 +97,22 @@ public class RefreshPlanTests
     }
 
     [Fact]
+    public void WeeklyReconciliationWithThirtyFiveDaysKeepsTheOldestDay()
+    {
+        var prior = Load();
+        var cutoff = s_now.AddDays(7);
+        var plan = new RefreshPlan(new SeedConfig(35, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), []),
+            FixtureLanes(prior), prior, cutoff, GitHubSource.ShouldRetryEvidence);
+        var oldest = DateOnly.FromDateTime(cutoff.UtcDateTime).AddDays(-34);
+
+        Assert.All(plan.Lanes.Append(plan.PullRequests), lane =>
+        {
+            Assert.Equal(34, lane.Days.Count);
+            Assert.DoesNotContain(oldest, lane.Days);
+        });
+    }
+
+    [Fact]
     public async Task OneLaneFillsItsCoverageGapWithoutRestampingOtherLanes()
     {
         const string missingDate = "2026-10-01";

@@ -124,7 +124,8 @@ internal sealed record SeedConfig(int HistoryRetentionDays, Population PullReque
         ["source"] = SourceIdentity(),
     };
 
-    public static bool IsRelease(string branch) => Matches(branch, @"release/[0-9]+\.[0-9]+");
+    public static bool IsRelease(string branch) => branch.StartsWith("release/", StringComparison.Ordinal) &&
+        !branch.AsSpan("release/".Length).Contains('/') && SeedValidation.ValidBranch(branch);
     private static bool IsWorkflow(string workflow) => Matches(workflow, @"[\w.-]+\.ya?ml");
     private static bool Matches(string text, string pattern) =>
         Regex.IsMatch(text, $@"\A(?:{pattern})\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

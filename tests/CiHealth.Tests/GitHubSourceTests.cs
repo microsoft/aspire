@@ -75,6 +75,25 @@ public class GitHubSourceTests
         Assert.Equal("2026-12-14", coverage["through"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("release/13.2.1", true)]
+    [InlineData("release/preview", true)]
+    [InlineData("release/nested/branch", false)]
+    public async Task ReleaseSelectorDiscoversMatchingBranches(string branch, bool expected)
+    {
+        var workflow = new WorkflowSource("ci", "ci.yml", "push", [SeedConfig.ReleaseSelector], []);
+        var config = new SeedConfig(90, new Population("github-pr-ci", "ci.yml", "pull_request", null, false), [workflow]);
+        using var quota = new GitHubQuotaHandler(new QuietReleaseResponses(branch), TimeProvider.System, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        using var http = new HttpClient(quota, disposeHandler: false);
+        using var client = new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/"));
+        var source = new GitHubSource(client, quota);
+
+        var result = await source.DiscoverLanesAsync(config, DateTimeOffset.Parse("2026-12-14T17:00:00Z"),
+            null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected ? [branch] : Array.Empty<string>(), result.Lanes.Select(lane => lane.Branch));
+    }
+
     [Fact]
     public async Task DeliveryCanCountSecondAttemptButPrDoesNot()
     {
@@ -149,7 +168,7 @@ public class GitHubSourceTests
 
     }
 
-    private sealed class QuietReleaseResponses : HttpMessageHandler
+    private sealed class QuietReleaseResponses(string branch = "release/17.0") : HttpMessageHandler
     {
         public List<string> QueryStarts { get; } = [];
 
@@ -160,7 +179,7 @@ public class GitHubSourceTests
             QueryStarts.Add(query.Substring(start, 10));
             var includesQuietRun = QueryStarts[^1] == "2026-09-16";
             var payload = includesQuietRun
-                ? """{"total_count":1,"workflow_runs":[{"id":1,"event":"push","head_branch":"release/17.0","created_at":"2026-10-01T00:00:00Z"}]}"""
+                ? $$"""{"total_count":1,"workflow_runs":[{"id":1,"event":"push","head_branch":"{{branch}}","created_at":"2026-10-01T00:00:00Z"}]}"""
                 : """{"total_count":0,"workflow_runs":[]}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload) });
         }
