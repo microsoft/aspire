@@ -521,29 +521,22 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
 
     #region Invoke-AspireCliBundleSetup
 
-    [Fact]
-    public async Task InvokeAspireCliBundleSetup_InvokesSetupAndPropagatesFailure()
+    [Theory]
+    [InlineData("")]                 // quality-based install
+    [InlineData("13.2.0")]           // first release with `aspire setup`
+    [InlineData("13.2.0-preview.1")]
+    [InlineData("v13.5.0")]
+    [InlineData("14.0.0")]
+    [InlineData("not-a-version")]    // unparseable versions must not silently skip setup
+    public async Task InvokeAspireCliBundleSetup_InvokesSetupAndPropagatesFailure(string version)
     {
         using var env = new TestEnvironment();
-        var cliPath = Path.Combine(env.TempDirectory, OperatingSystem.IsWindows() ? "aspire.cmd" : "aspire");
-        var capturePath = Path.Combine(env.TempDirectory, "setup-args.txt");
-        var contents = OperatingSystem.IsWindows()
-            ? $"""
-                @echo off
-                > "{capturePath}" echo %~1
-                exit /b 23
-                """
-            : $$"""
-                #!/bin/sh
-                printf '%s\n' "$@" > "{{capturePath}}"
-                exit 23
-                """;
-        await FileHelper.WriteExecutableFileAsync(cliPath, contents.ReplaceLineEndings(OperatingSystem.IsWindows() ? "\r\n" : "\n"));
+        var (cliPath, capturePath) = await CreateFailingSetupCliAsync(env);
 
         var escapedCliPath = cliPath.Replace("'", "''");
         using var cmd = new ScriptFunctionCommand(
             s_releaseScript,
-            $"Invoke-AspireCliBundleSetup -CliPath '{escapedCliPath}' -TargetOS (Get-OperatingSystem) -TargetArchitecture (Get-CLIArchitectureFromArchitecture '<auto>')",
+            $"Invoke-AspireCliBundleSetup -CliPath '{escapedCliPath}' -TargetOS (Get-OperatingSystem) -TargetArchitecture (Get-CLIArchitectureFromArchitecture '<auto>') -Version '{version}'",
             env,
             _testOutput);
 
@@ -555,6 +548,31 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
         Assert.Contains("23", result.Output);
     }
 
+    [Theory]
+    [InlineData("13.1.0")]
+    [InlineData("v13.1.3")]
+    [InlineData("13.0.2")]
+    [InlineData("13.1.0-preview.1")]
+    [InlineData("9.5.2")]
+    public async Task InvokeAspireCliBundleSetup_VersionWithoutSetupCommand_SkipsSetup(string version)
+    {
+        using var env = new TestEnvironment();
+        var (cliPath, capturePath) = await CreateFailingSetupCliAsync(env);
+
+        var escapedCliPath = cliPath.Replace("'", "''");
+        using var cmd = new ScriptFunctionCommand(
+            s_releaseScript,
+            $"Invoke-AspireCliBundleSetup -CliPath '{escapedCliPath}' -TargetOS (Get-OperatingSystem) -TargetArchitecture (Get-CLIArchitectureFromArchitecture '<auto>') -Version '{version}'",
+            env,
+            _testOutput);
+
+        var result = await cmd.ExecuteAsync();
+
+        result.EnsureSuccessful();
+        Assert.False(File.Exists(capturePath));
+        Assert.Contains($"Aspire CLI {version} predates the 'aspire setup' command", result.Output);
+    }
+
     [Fact]
     public async Task InvokeAspireCliBundleSetup_UnsupportedHostArchitecture_SkipsSetup()
     {
@@ -563,7 +581,7 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
         var escapedCliPath = cliPath.Replace("'", "''");
         var expression = $$"""
             function Get-MachineArchitecture { 'mips' }
-            Invoke-AspireCliBundleSetup -CliPath '{{escapedCliPath}}' -TargetOS (Get-OperatingSystem) -TargetArchitecture 'x64'
+            Invoke-AspireCliBundleSetup -CliPath '{{escapedCliPath}}' -TargetOS (Get-OperatingSystem) -TargetArchitecture 'x64' -Version ''
             """;
         using var cmd = new ScriptFunctionCommand(
             s_releaseScript,
@@ -623,4 +641,28 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
     }
 
     #endregion
+
+    /// <summary>
+    /// Creates a fake CLI that records its arguments and exits with 23, so a test can tell
+    /// whether `aspire setup` ran and whether its failure was propagated.
+    /// </summary>
+    private static async Task<(string CliPath, string CapturePath)> CreateFailingSetupCliAsync(TestEnvironment env)
+    {
+        var cliPath = Path.Combine(env.TempDirectory, OperatingSystem.IsWindows() ? "aspire.cmd" : "aspire");
+        var capturePath = Path.Combine(env.TempDirectory, "setup-args.txt");
+        var contents = OperatingSystem.IsWindows()
+            ? $"""
+                @echo off
+                > "{capturePath}" echo %~1
+                exit /b 23
+                """
+            : $$"""
+                #!/bin/sh
+                printf '%s\n' "$@" > "{{capturePath}}"
+                exit 23
+                """;
+        await FileHelper.WriteExecutableFileAsync(cliPath, contents.ReplaceLineEndings(OperatingSystem.IsWindows() ? "\r\n" : "\n"));
+
+        return (cliPath, capturePath);
+    }
 }
