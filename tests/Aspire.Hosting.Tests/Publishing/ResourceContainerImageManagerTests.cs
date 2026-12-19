@@ -177,7 +177,9 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 #pragma warning disable CS0618 // Retain legacy ProjectResource SDK image and container publishing behavior.
         var servicea = builder.AddProject<Projects.ServiceA>("servicea")
 #pragma warning restore CS0618
-            .WithDockerfileBaseImage(runtimeImage: "mcr.microsoft.com/dotnet/sdk:10.0-alpine");
+            // Use a small image that differs from the default: the build pulls it from MCR within the test timeout,
+            // and the ~316 MB sdk:10.0-alpine image once exceeded the 3 minute limit on a CI runner.
+            .WithDockerfileBaseImage(runtimeImage: "mcr.microsoft.com/dotnet/aspnet:10.0-alpine");
 
         using var app = builder.Build();
 
@@ -191,7 +193,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         // Check for success logs
         Assert.Contains(logs, log => log.Message.Contains("Building container image for resource servicea"));
-        Assert.Contains(logs, log => log.Message.Contains("--property:ContainerBaseImage=mcr.microsoft.com/dotnet/sdk:10.0-alpine"));
+        Assert.Contains(logs, log => log.Message.Contains("--property:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-alpine"));
         Assert.Contains(logs, log => log.Message.Contains(".NET CLI completed with exit code: 0"));
     }
 
