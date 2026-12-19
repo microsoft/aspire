@@ -3,7 +3,6 @@
 
 using Hex1b;
 using Hex1b.Automation;
-using Hex1b.Input;
 
 #pragma warning disable ASPIRETERMINAL001 // Internal consumer of the experimental AppHost terminal API.
 
@@ -25,42 +24,26 @@ internal static class TerminalAutomation
     /// </summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
-    public static Task SendTextAsync(Hex1bTerminalAutomator automator, string text, CancellationToken cancellationToken)
-        => ObserveInputAsync(automator.TypeAsync(text, cancellationToken), cancellationToken);
+    public static Task SendTextAsync(Hex1bTerminal terminal, string text, CancellationToken cancellationToken)
+        => SendInputAsync(terminal, new Hex1bTerminalInputSequenceBuilder().Type(text), cancellationToken);
 
-    public static Task SendKeyAsync(
+    public static Task SendKeyAsync(Hex1bTerminal terminal, AspireTerminalKey key, CancellationToken cancellationToken)
+        => SendInputAsync(terminal, new Hex1bTerminalInputSequenceBuilder().Key(key.Key, key.Modifiers), cancellationToken);
+
+    private static async Task SendInputAsync(
         Hex1bTerminal terminal,
-        Hex1bTerminalAutomator automator,
-        AspireTerminalKey key,
+        Hex1bTerminalInputSequenceBuilder input,
         CancellationToken cancellationToken)
     {
-        if (key.Key is >= Hex1bKey.A and <= Hex1bKey.Z &&
-            (key.Modifiers & (Hex1bModifiers.Alt | Hex1bModifiers.Control)) == Hex1bModifiers.Alt)
-        {
-            // Hex1b's automator drops the printable text for Alt+letter, so its encoder sends nothing.
-            // Send the legacy ESC+letter sequence (for example, ESC e for Alt+E) as one input write.
-            // Remove this workaround when https://github.com/mitchdenny/hex1b/issues/550 is fixed.
-            var firstLetter = (key.Modifiers & Hex1bModifiers.Shift) != 0 ? 'A' : 'a';
-            var letter = (byte)(firstLetter + (key.Key - Hex1bKey.A));
-            return terminal.SendInputAsync([0x1b, letter], cancellationToken);
-        }
-
-        return ObserveInputAsync(automator.KeyAsync(key.Key, key.Modifiers, cancellationToken), cancellationToken);
-    }
-
-    private static async Task ObserveInputAsync(Task operation, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await operation.ConfigureAwait(false);
-        }
-        catch (Hex1bAutomationException ex) when (cancellationToken.IsCancellationRequested &&
-            ex.InnerException is OperationCanceledException canceled && canceled.CancellationToken == cancellationToken)
-        {
-            // Hex1b wraps canceled input steps as automation failures. Preserve normal cancellation semantics,
-            // but do not hide unrelated failures just because the caller canceled at the same time.
-            throw new OperationCanceledException("Terminal input was canceled.", ex, cancellationToken);
-        }
+        // Input is applied as a standalone sequence instead of through the terminal's shared
+        // Hex1bTerminalAutomator. The automator records every step in an unsynchronized history list, which
+        // concurrent sends from different callers would race on, and it discards the snapshot each applied
+        // sequence returns. A sequence reuses the same key encoding as the automator; its failures, including
+        // cancellation with the caller's token, surface unwrapped rather than as Hex1bAutomationException.
+        //
+        // ApplyAsync always captures a snapshot after sending. The snapshot holds a reference to every tracked
+        // OSC 8 hyperlink it captured until it is disposed, so release it as soon as the input has been sent.
+        using var snapshot = await input.Build().ApplyAsync(terminal, cancellationToken).ConfigureAwait(false);
     }
 
     public static async Task WaitForTextAsync(
