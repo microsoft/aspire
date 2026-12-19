@@ -82,6 +82,11 @@
         <target state="translated">Updates werden gesucht...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
+      </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
         <target state="translated">Der Download der Aspire CLI-Datei '{0}' aus dem {1} Kanal wurde vor Abschluss unterbrochen. Die installierte CLI wurde nicht geändert. Überprüfen Sie Ihre Netzwerkverbindung, und wiederholen Sie '{2}'.</target>
@@ -141,6 +146,21 @@
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
         <target state="translated">Um die Aspire-CLI bei der Installation als .NET-Tool zu aktualisieren, führen Sie folgende Schritte aus:</target>
         <note />
+      </trans-unit>
+      <trans-unit id="DownloadRateFormat">
+        <source>{0} ({1}/s)</source>
+        <target state="new">{0} ({1}/s)</target>
+        <note>CLI download speed. {0} is the progress text (for example, Downloading aspire-cli-win-x64.zip  5 MB). {1} is the data transferred per second (for example, 2 MB). The suffix /s means per second.</note>
+      </trans-unit>
+      <trans-unit id="DownloadSizeAndPercentageFormat">
+        <source>{0} / {1} ({2}%)</source>
+        <target state="new">{0} / {1} ({2}%)</target>
+        <note>CLI download progress. {0} is the amount downloaded (for example, 5 MB), {1} is the total file size (for example, 10 MB), and {2} is the percentage without the percent sign (for example, 50).</note>
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
+        <note>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
         <source>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</source>
@@ -424,6 +444,11 @@
         <target state="translated">Die Aspire-CLI-Verweise im Repository wurden aktualisiert. Die aktuell ausgeführte CLI wurde nicht ersetzt.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
+      </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
         <target state="translated">Führen Sie '{0}' im Repository aus, um das aktualisierte .NET-Tool zu verwenden. Stellen Sie sicher, dass die NuGet-Konfiguration den Feed des ausgewählten Kanals enthält.</target>
@@ -528,6 +553,11 @@
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
         <target state="translated">Der Kanal „{0}“ aus der Aspire-Konfiguration wird verwendet. Geben Sie zum Überschreiben --channel weiter.</target>
         <note>{0} = configured channel name.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

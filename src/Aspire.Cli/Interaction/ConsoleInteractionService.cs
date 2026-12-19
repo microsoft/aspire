@@ -151,7 +151,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            return await RunInteractiveStatusAsync(statusText, async update =>
+            return await RunInteractiveStatusAsync(MessageConsole, statusText, async update =>
             {
                 using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, statusText, _timeProvider) : null;
                 return await action();
@@ -163,22 +163,23 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
     {
-        var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, MessageConsole) : string.Empty;
+        var console = GetConsoleOutput(consoleOverride);
+        var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, console) : string.Empty;
         var initialDisplayText = emojiPrefix + initialStatusText.EscapeMarkup();
 
         NotifyStatusTextChanged(initialStatusText, allowMarkup: false);
 
-        if (!ShouldShowInteractiveStatus(initialStatusText))
+        if (((consoleOverride ?? Console) == ConsoleOutput.Error && System.Console.IsErrorRedirected) || !ShouldShowInteractiveStatus(initialStatusText))
         {
             if (!string.IsNullOrEmpty(initialStatusText))
             {
-                DisplaySubtleMessage(initialDisplayText, allowMarkup: true);
+                WriteStatusLine(initialStatusText);
             }
             else
             {
-                MessageLogger.LogInformation("Status: {StatusText}", initialStatusText);
+                GetLogger(consoleOverride).LogInformation("Status: {StatusText}", initialStatusText);
             }
 
             return await action(text =>
@@ -187,14 +188,28 @@ internal class ConsoleInteractionService : IInteractionService
 
                 if (!string.IsNullOrEmpty(text))
                 {
-                    DisplaySubtleMessage(emojiPrefix + text.EscapeMarkup(), allowMarkup: true);
+                    WriteStatusLine(text);
                 }
             });
+
+            void WriteStatusLine(string text)
+            {
+                if (consoleOverride is not null)
+                {
+                    // Spectre markup can wrap a single progress record or add ANSI escapes to a CI log.
+                    var prefix = emoji is { } statusEmoji ? ConsoleHelpers.FormatEmojiPrefix(statusEmoji, console, replaceEmoji: true) : string.Empty;
+                    GetLogger(consoleOverride).LogInformation("{Message}", text);
+                    DisplayRawText(prefix + text, consoleOverride);
+                    return;
+                }
+
+                DisplaySubtleMessage(emojiPrefix + text.EscapeMarkup(), allowMarkup: true);
+            }
         }
 
         try
         {
-            return await RunInteractiveStatusAsync(initialDisplayText, async update =>
+            return await RunInteractiveStatusAsync(console, initialDisplayText, async update =>
             {
                 using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, initialDisplayText, _timeProvider) : null;
                 return await action(text =>
@@ -247,7 +262,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            RunInteractiveStatusAsync(statusText, _ =>
+            RunInteractiveStatusAsync(MessageConsole, statusText, _ =>
             {
                 action();
                 return Task.FromResult(true);
@@ -259,9 +274,8 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    private Task<T> RunInteractiveStatusAsync<T>(string statusText, Func<Action<string>, Task<T>> action)
+    private static Task<T> RunInteractiveStatusAsync<T>(IAnsiConsole console, string statusText, Func<Action<string>, Task<T>> action)
     {
-        var console = MessageConsole;
         if (!console.Profile.Capabilities.Interactive || !console.Profile.Capabilities.Ansi)
         {
             return console.Status()
