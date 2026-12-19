@@ -195,4 +195,16 @@
   <data name="StoppingDashboard" xml:space="preserve">
     <value>Stopping dashboard.</value>
   </data>
+  <data name="FileOptionDescription" xml:space="preserve">
+    <value>Telemetry to open: a recording directory from 'aspire otel record', an OTLP JSON Lines file (.jsonl), or an export from the dashboard (.zip or .json).</value>
+    <comment>Help text for the --file option of 'aspire dashboard run'. Keep 'aspire otel record', .jsonl, .zip and .json unchanged; they are a literal command and file extensions. OTLP and JSON Lines are format names.</comment>
+  </data>
+  <data name="ImportFileNotFound" xml:space="preserve">
+    <value>The telemetry file '{0}' wasn't found.</value>
+    <comment>Error shown by 'aspire dashboard run --file'. {0} is the full path the user gave, for example '/home/user/recording.zip'.</comment>
+  </data>
+  <data name="ImportFileRequiresNoPersistence" xml:space="preserve">
+    <value>{0} can't be combined with {1}. Opened files are always loaded into a temporary dashboard session.</value>
+    <comment>Error shown by 'aspire dashboard run'. {0} is the option name '--file'; {1} is the option name '--persistence'.</comment>
+  </data>
 </root>

@@ -35,6 +35,27 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
             errorMessages.Add($"Unexpected dashboard persistence mode: {options.Data.PersistenceMode}");
         }
 
+        if (options.Recording.Enabled)
+        {
+            ValidateRecordingOptions(options, errorMessages);
+        }
+
+        if (!string.IsNullOrEmpty(options.Import.FilePath))
+        {
+            if (!File.Exists(options.Import.FilePath) && !Directory.Exists(options.Import.FilePath))
+            {
+                errorMessages.Add($"The telemetry file to import was not found: '{options.Import.FilePath}'. Check the {DashboardConfigNames.ImportFilePathName.ConfigKey} value.");
+            }
+
+            // Imported telemetry is copied into the current run. A persisted run would keep that copy in the run history,
+            // which is surprising for a file that is only being viewed. Checked here, on the bound options, so every way of
+            // setting the persistence mode (environment variable, config key, config file) is covered.
+            if (options.Data.PersistenceMode != DashboardPersistenceMode.None)
+            {
+                errorMessages.Add($"Importing a telemetry file requires the dashboard persistence mode '{nameof(DashboardPersistenceMode.None)}'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.");
+            }
+        }
+
         if (!options.Frontend.TryParseOptions(out var frontendParseErrorMessage))
         {
             errorMessages.Add(frontendParseErrorMessage);
@@ -183,5 +204,41 @@ public sealed class ValidateDashboardOptions : IValidateOptions<DashboardOptions
         return errorMessages.Count > 0
             ? ValidateOptionsResult.Fail(errorMessages)
             : ValidateOptionsResult.Success;
+    }
+
+    private static void ValidateRecordingOptions(DashboardOptions options, List<string> errorMessages)
+    {
+        var recording = options.Recording;
+        if (string.IsNullOrWhiteSpace(recording.OutputPath))
+        {
+            errorMessages.Add($"Recording is enabled but no output path is configured. Specify a {DashboardConfigNames.RecordingOutputPathName.ConfigKey} value.");
+        }
+
+        if (recording.MaxSizeBytes < RecordingOptions.MinimumMaxSizeBytes)
+        {
+            errorMessages.Add($"{DashboardConfigNames.RecordingMaxSizeBytesName.ConfigKey} must be at least {RecordingOptions.MinimumMaxSizeBytes} bytes.");
+        }
+
+        if (!Enum.IsDefined(recording.WhenFull))
+        {
+            errorMessages.Add($"Unexpected recording when-full policy: {recording.WhenFull}. Possible values: {string.Join(", ", typeof(RecordingWhenFull).GetEnumNames())}");
+        }
+
+        if (string.IsNullOrEmpty(recording.ControlApiKey))
+        {
+            errorMessages.Add($"Recording is enabled but no control API key is configured. Specify a {DashboardConfigNames.RecordingControlApiKeyName.ConfigKey} value.");
+        }
+
+        // The recording is a temporary store that is copied to the output file when the recorder stops. Persisted
+        // run modes would keep a second copy in the dashboard data directory and apply their own retention to it.
+        if (options.Data.PersistenceMode != DashboardPersistenceMode.None)
+        {
+            errorMessages.Add($"Recording requires the dashboard persistence mode '{nameof(DashboardPersistenceMode.None)}'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.");
+        }
+
+        if (!string.IsNullOrEmpty(options.Import.FilePath))
+        {
+            errorMessages.Add($"Recording can't be combined with a startup import. Remove the {DashboardConfigNames.ImportFilePathName.ConfigKey} value.");
+        }
     }
 }

@@ -322,7 +322,7 @@ public sealed class TelemetryImportServiceTests
         var logs = await sourceRepository.GetLogsAsync(GetLogsContext.ForResourceKey(resources[0].ResourceKey), cancellationToken: CancellationToken.None);
 
         // Export
-        var exportedJson = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items);
+        var exportedJson = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
         var jsonString = JsonSerializer.Serialize(exportedJson, OtlpJsonSerializerContext.DefaultOptions);
 
         // Import
@@ -376,7 +376,7 @@ public sealed class TelemetryImportServiceTests
         var originalInternalId = logs.Items[0].InternalId;
 
         // Export adds aspire.log_id attribute
-        var exportedJson = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items);
+        var exportedJson = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
 
         // Verify aspire.log_id was added during export
         var exportedLogRecord = exportedJson.ResourceLogs![0].ScopeLogs![0].LogRecords![0];

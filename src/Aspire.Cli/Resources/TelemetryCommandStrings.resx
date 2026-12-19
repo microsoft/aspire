@@ -291,4 +291,201 @@
     <value>{0} span</value>
     <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</comment>
   </data>
+  <data name="RecordDescription" xml:space="preserve">
+    <value>Record OpenTelemetry data to a file with a headless OTLP collector, without the dashboard UI. Record until Ctrl+C, or pass a command after '--' to record it until it exits. Open the recording with 'aspire dashboard run --file'.</value>
+    <comment>Help text for the 'aspire otel record' command. Keep 'aspire dashboard run --file' and '--' unchanged; they are a literal command and separator. Keep Ctrl+C unchanged; it is a key combination. OTLP and OpenTelemetry are product names.</comment>
+  </data>
+  <data name="RecordOutputOptionDescription" xml:space="preserve">
+    <value>The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</value>
+    <comment>Help text for the --output option of 'aspire otel record'. Keep traces.jsonl, logs.jsonl, metrics.jsonl and aspire-recording-&lt;date&gt;-&lt;time&gt; unchanged; they are literal file and directory names. OTLP and JSON Lines are format names.</comment>
+  </data>
+  <data name="RecordMaxSizeOptionDescription" xml:space="preserve">
+    <value>The maximum size of the recorded data, for example 50MB or 1GB. The size must be at least 1MB. Defaults to 200MB.</value>
+    <comment>Help text for the --max-size option of 'aspire otel record'. Keep 50MB, 1GB, 1MB and 200MB unchanged; they are literal example values the user types.</comment>
+  </data>
+  <data name="RecordWhenFullOptionDescription" xml:space="preserve">
+    <value>What to do when the recording reaches its maximum size: rolling removes the oldest data to keep the most recent, stop keeps the beginning and drops new data. Defaults to rolling.</value>
+    <comment>Help text for the --when-full option of 'aspire otel record'. Keep 'rolling' and 'stop' unchanged; they are literal option values.</comment>
+  </data>
+  <data name="RecordOtlpGrpcUrlOptionDescription" xml:space="preserve">
+    <value>The URL of the OTLP/gRPC endpoint that apps send telemetry to. Defaults to http://localhost:4317.</value>
+    <comment>Help text for the --otlp-grpc-url option of 'aspire otel record'. Keep OTLP/gRPC and the URL unchanged.</comment>
+  </data>
+  <data name="RecordOtlpHttpUrlOptionDescription" xml:space="preserve">
+    <value>The URL of the OTLP/HTTP endpoint that apps send telemetry to. Defaults to http://localhost:4318.</value>
+    <comment>Help text for the --otlp-http-url option of 'aspire otel record'. Keep OTLP/HTTP and the URL unchanged.</comment>
+  </data>
+  <data name="RecordDetachOptionDescription" xml:space="preserve">
+    <value>Start the recording in the background and return. Stop it with 'aspire otel record stop'.</value>
+    <comment>Help text for the --detach option of 'aspire otel record'. Keep 'aspire otel record stop' unchanged; it is a literal command.</comment>
+  </data>
+  <data name="RecordFormatOptionDescription" xml:space="preserve">
+    <value>Output format for the command's own output (Table or Json). Json is only supported with --detach.</value>
+    <comment>Help text for the --format option of 'aspire otel record'. Keep Table, Json and --detach unchanged; they are literal option values and an option name. This is not the format of the recording file.</comment>
+  </data>
+  <data name="RecordFormatRequiresDetach" xml:space="preserve">
+    <value>{0} Json can only be used with {1}.</value>
+    <comment>Error shown by 'aspire otel record'. {0} is the option name '--format'; {1} is the option name '--detach'. Keep Json unchanged; it is a literal option value.</comment>
+  </data>
+  <data name="RecordOutputExists" xml:space="preserve">
+    <value>'{0}' already exists. Choose a new or empty directory for the recording.</value>
+    <comment>Error shown by 'aspire otel record' when the output path is a file or a directory that isn't empty. {0} is the full path, for example '/home/user/recording'.</comment>
+  </data>
+  <data name="RecordInvalidMaxSize" xml:space="preserve">
+    <value>'{0}' isn't a valid maximum size. Use a size of at least 1MB, such as 50MB or 1GB.</value>
+    <comment>Error shown by 'aspire otel record' for an invalid --max-size value. {0} is the value the user gave, for example '10XB'. Keep 1MB, 50MB and 1GB unchanged; they are literal example values.</comment>
+  </data>
+  <data name="RecordingStopping" xml:space="preserve">
+    <value>Stopping the recording...</value>
+    <comment>Shown when the user presses Ctrl+C to stop 'aspire otel record'.</comment>
+  </data>
+  <data name="RecordingStarting" xml:space="preserve">
+    <value>Starting the recorder...</value>
+    <comment>Status shown while 'aspire otel record' starts its OTLP collector. Recorder means the background process that records telemetry.</comment>
+  </data>
+  <data name="RecordingStartTimedOut" xml:space="preserve">
+    <value>The recorder didn't start in time.</value>
+    <comment>Error shown by 'aspire otel record' when its OTLP collector doesn't start. Recorder means the background process that records telemetry.</comment>
+  </data>
+  <data name="RecordingInProgress" xml:space="preserve">
+    <value>Recording telemetry. Press Ctrl+C to stop and save the recording.</value>
+    <comment>Shown by 'aspire otel record' while it records. Keep Ctrl+C unchanged; it is a key combination.</comment>
+  </data>
+  <data name="RecordingWritingOutput" xml:space="preserve">
+    <value>Saving the recording...</value>
+    <comment>Status shown while 'aspire otel record' writes the recording file after the user stopped it.</comment>
+  </data>
+  <data name="RecordingDetached" xml:space="preserve">
+    <value>Recording in the background. Run '{0}' to stop it and save the recording.</value>
+    <comment>Shown by 'aspire otel record --detach' after the recording starts. {0} is the command 'aspire otel record stop'.</comment>
+  </data>
+  <data name="RecordingOutputLabel" xml:space="preserve">
+    <value>Recording</value>
+    <comment>Label in the 'aspire otel record' summary, followed by a colon and the path of the recording file. Noun.</comment>
+  </data>
+  <data name="RecordingLimitLabel" xml:space="preserve">
+    <value>Size limit</value>
+    <comment>Label in the 'aspire otel record' summary, followed by a colon and the maximum size of the recording, for example '200 MB, oldest data removed when full'.</comment>
+  </data>
+  <data name="RecordingLimitRolling" xml:space="preserve">
+    <value>{0}, oldest data removed when full</value>
+    <comment>Value in the 'aspire otel record' summary. {0} is the maximum size, for example '200 MB'.</comment>
+  </data>
+  <data name="RecordingLimitStop" xml:space="preserve">
+    <value>{0}, new data dropped when full</value>
+    <comment>Value in the 'aspire otel record' summary. {0} is the maximum size, for example '200 MB'.</comment>
+  </data>
+  <data name="RecordingSaved" xml:space="preserve">
+    <value>Recording saved to {0} ({1}).</value>
+    <comment>Shown when 'aspire otel record' has written the recording file. {0} is the full path of the file, for example '/home/user/recording.zip'; {1} is its size, for example '12.5 MB'.</comment>
+  </data>
+  <data name="RecordingExitedWithoutOutput" xml:space="preserve">
+    <value>The recorder stopped without saving the recording to {0}. See the log for details.</value>
+    <comment>Error shown by 'aspire otel record' when its background process exits before writing the file. {0} is the full path of the file that wasn't written, for example '/home/user/recording.zip'.</comment>
+  </data>
+  <data name="RecordingFailed" xml:space="preserve">
+    <value>The recording couldn't be saved to {0}: {1}</value>
+    <comment>Error shown by 'aspire otel record' when writing the recording file fails. {0} is the full path of the file, for example '/home/user/recording.zip'; {1} is the error message, for example 'Disk full.'.</comment>
+  </data>
+  <data name="RecordingTruncatedRolling" xml:space="preserve">
+    <value>The recording reached its {0} limit. The oldest {1} traces, {2} log entries and {3} metric points were removed to make room for newer data.</value>
+    <comment>Warning shown after 'aspire otel record' saved a recording that reached its size limit in rolling mode. {0} is the size limit, for example '200 MB'; {1}, {2} and {3} are counts, for example 120.</comment>
+  </data>
+  <data name="RecordingTruncatedStop" xml:space="preserve">
+    <value>The recording reached its {0} limit. {1} spans, {2} log entries and {3} metric points received after that weren't recorded.</value>
+    <comment>Warning shown after 'aspire otel record' saved a recording that reached its size limit in stop mode. {0} is the size limit, for example '200 MB'; {1}, {2} and {3} are counts, for example 120. A span is one operation within a trace.</comment>
+  </data>
+  <data name="RecordStopDescription" xml:space="preserve">
+    <value>Stop recordings started with 'aspire otel record --detach' and save them.</value>
+    <comment>Help text for the 'aspire otel record stop' command. Keep 'aspire otel record --detach' unchanged; it is a literal command.</comment>
+  </data>
+  <data name="RecordStopOutputOptionDescription" xml:space="preserve">
+    <value>The recording file of the recording to stop, when several are running.</value>
+    <comment>Help text for the --output option of 'aspire otel record stop'.</comment>
+  </data>
+  <data name="RecordStopAllOptionDescription" xml:space="preserve">
+    <value>Stop all running recordings.</value>
+    <comment>Help text for the --all option of 'aspire otel record stop'.</comment>
+  </data>
+  <data name="RecordStopNoneRunning" xml:space="preserve">
+    <value>No recordings are running.</value>
+    <comment>Shown by 'aspire otel record stop' when there is nothing to stop.</comment>
+  </data>
+  <data name="RecordStopNoneForOutput" xml:space="preserve">
+    <value>No running recording is saving to {0}.</value>
+    <comment>Shown by 'aspire otel record stop --output' when no recording writes to that file. {0} is the full path of the file, for example '/home/user/recording.zip'.</comment>
+  </data>
+  <data name="RecordStopMultipleRunning" xml:space="preserve">
+    <value>Several recordings are running. Use {0} to choose one, or {1} to stop them all:
+{2}</value>
+    <comment>Error shown by 'aspire otel record stop'. {0} is the option name '--output'; {1} is the option name '--all'; {2} is a list of recording file paths, one per line.</comment>
+  </data>
+  <data name="RecordStopStopping" xml:space="preserve">
+    <value>Stopping the recording to {0}...</value>
+    <comment>Status shown by 'aspire otel record stop' while a recording is saved. {0} is the full path of the recording file, for example '/home/user/recording.zip'.</comment>
+  </data>
+  <data name="RecordStopTimedOut" xml:space="preserve">
+    <value>The recording to {0} (process {1}) didn't stop in time.</value>
+    <comment>Error shown by 'aspire otel record stop'. {0} is the full path of the recording file, for example '/home/user/recording.zip'; {1} is a process ID, for example 12345.</comment>
+  </data>
+  <data name="RecordCommandArgumentDescription" xml:space="preserve">
+    <value>A command to run while recording, after '--'. Its OpenTelemetry exporters are pointed at the recorder, and the recording stops and is saved when the command exits.</value>
+    <comment>Help text for the command argument of 'aspire otel record'. Keep '--' unchanged; it is a literal separator. OpenTelemetry is a product name.</comment>
+  </data>
+  <data name="RecordCommandWithDetach" xml:space="preserve">
+    <value>A command can't be recorded with {0}.</value>
+    <comment>Error shown by 'aspire otel record' when a command is given together with the detach option. {0} is the option name '--detach'.</comment>
+  </data>
+  <data name="RecordCommandNotFound" xml:space="preserve">
+    <value>The command '{0}' wasn't found. Check that it's installed and on your PATH.</value>
+    <comment>Error shown by 'aspire otel record -- &lt;command&gt;' when the command can't be found. {0} is the command name the user gave, for example 'dotnet'. Keep PATH unchanged; it is an environment variable name.</comment>
+  </data>
+  <data name="RecordCommandFailedToStart" xml:space="preserve">
+    <value>The command '{0}' couldn't be started: {1}</value>
+    <comment>Error shown by 'aspire otel record -- &lt;command&gt;'. {0} is the name of the command's program, for example 'dotnet' (never its arguments); {1} is the error message, for example 'Permission denied'.</comment>
+  </data>
+  <data name="RecordingCommand" xml:space="preserve">
+    <value>Recording telemetry from '{0}'. The recording is saved when it exits.</value>
+    <comment>Shown by 'aspire otel record -- &lt;command&gt;' before the command runs. {0} is the name of the command's program, for example 'dotnet' (never its arguments).</comment>
+  </data>
+  <data name="RecordingSavedHint" xml:space="preserve">
+    <value>Open it in the dashboard with {0}, or query its .jsonl files with OTLP tools such as the DuckDB otlp extension: {1}</value>
+    <comment>Shown after 'aspire otel record' saved a recording. {0} is a command that opens it, for example 'aspire dashboard run --file "/home/user/recording"'; {1} is a DuckDB SQL function call, for example "read_otlp_traces('/home/user/recording/traces.jsonl')". Keep .jsonl and DuckDB unchanged; they are a file extension and a product name.</comment>
+  </data>
+  <data name="RecordingNoTelemetryFromCommand" xml:space="preserve">
+    <value>No telemetry was received from '{0}'. Commands are recorded only when they use an OpenTelemetry SDK that reads the standard {1} environment variables, with telemetry export turned on.</value>
+    <comment>Warning shown after 'aspire otel record -- &lt;command&gt;' saved a recording that is empty. {0} is the name of the command's program, for example 'npm' (never its arguments); {1} is the environment variable name pattern 'OTEL_EXPORTER_OTLP_*'. OpenTelemetry is a product name.</comment>
+  </data>
+  <data name="RecordingNoTelemetry" xml:space="preserve">
+    <value>No telemetry was received. Send OTLP to the endpoints shown when the recording started.</value>
+    <comment>Warning shown after 'aspire otel record' saved a recording that is empty. OTLP is a protocol name; the endpoints are URLs the command printed earlier.</comment>
+  </data>
+  <data name="RecorderExitedUnexpectedError" xml:space="preserve">
+    <value>The recorder exited unexpectedly due to an error. See logs for details.</value>
+    <comment>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) crashes while starting.</comment>
+  </data>
+  <data name="RecorderExitedValidationFailure" xml:space="preserve">
+    <value>The recorder configuration is invalid. Check the provided options and try again.</value>
+    <comment>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) rejects its configuration.</comment>
+  </data>
+  <data name="RecorderExitedAddressInUse" xml:space="preserve">
+    <value>The recorder could not start because a configured port is already in use. Use different OTLP ports or stop the conflicting process.</value>
+    <comment>Error shown by 'aspire otel record' when the recorder's OTLP port is taken by another process. OTLP is a protocol name.</comment>
+  </data>
+  <data name="RecorderExitedWithError" xml:space="preserve">
+    <value>The recorder exited with exit code {0}.</value>
+    <comment>Error shown by 'aspire otel record' when the recorder process exits early. {0} is the process exit code, for example 3.</comment>
+  </data>
+  <data name="RecorderFailedToStart" xml:space="preserve">
+    <value>Failed to start the recorder: {0}</value>
+    <comment>Error shown by 'aspire otel record' when the recorder process can't be launched. {0} is the error message, for example 'Permission denied'.</comment>
+  </data>
+  <data name="RecordBundleLayoutNotFound" xml:space="preserve">
+    <value>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the recorder and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</value>
+    <comment>Error shown by 'aspire otel record' when the CLI bundle is missing. {0} is the command 'aspire otel record'; {1} is the command 'aspire setup --force'.</comment>
+  </data>
+  <data name="RecordStopRejected" xml:space="preserve">
+    <value>The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</value>
+    <comment>Error shown by 'aspire otel record stop' when a recorder refuses to stop. {0} is the full path of the recording directory, for example '/home/user/recording'; {1} is an HTTP status code, for example 401, or '-' when there is none.</comment>
+  </data>
 </root>

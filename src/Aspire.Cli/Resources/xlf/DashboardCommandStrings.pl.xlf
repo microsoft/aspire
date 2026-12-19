@@ -77,10 +77,25 @@
         <target state="translated">Przygotowywanie elementów pulpitu nawigacyjnego...</target>
         <note />
       </trans-unit>
+      <trans-unit id="FileOptionDescription">
+        <source>Telemetry to open: a recording directory from 'aspire otel record', an OTLP JSON Lines file (.jsonl), or an export from the dashboard (.zip or .json).</source>
+        <target state="new">Telemetry to open: a recording directory from 'aspire otel record', an OTLP JSON Lines file (.jsonl), or an export from the dashboard (.zip or .json).</target>
+        <note>Help text for the --file option of 'aspire dashboard run'. Keep 'aspire otel record', .jsonl, .zip and .json unchanged; they are a literal command and file extensions. OTLP and JSON Lines are format names.</note>
+      </trans-unit>
       <trans-unit id="FrontendUrlOptionDescription">
         <source>One or more HTTP endpoints through which the dashboard frontend is served</source>
         <target state="translated">Co najmniej jeden punkt końcowy HTTP, za pośrednictwem którego jest udostępniany interfejs pulpitu nawigacyjnego</target>
         <note />
+      </trans-unit>
+      <trans-unit id="ImportFileNotFound">
+        <source>The telemetry file '{0}' wasn't found.</source>
+        <target state="new">The telemetry file '{0}' wasn't found.</target>
+        <note>Error shown by 'aspire dashboard run --file'. {0} is the full path the user gave, for example '/home/user/recording.zip'.</note>
+      </trans-unit>
+      <trans-unit id="ImportFileRequiresNoPersistence">
+        <source>{0} can't be combined with {1}. Opened files are always loaded into a temporary dashboard session.</source>
+        <target state="new">{0} can't be combined with {1}. Opened files are always loaded into a temporary dashboard session.</target>
+        <note>Error shown by 'aspire dashboard run'. {0} is the option name '--file'; {1} is the option name '--persistence'.</note>
       </trans-unit>
       <trans-unit id="LogsLabel">
         <source>Logs</source>

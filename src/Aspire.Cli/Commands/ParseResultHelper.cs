@@ -268,7 +268,9 @@ internal static class ParseResultHelper
                             currentOwners.TryAdd(token, optionResult);
                         }
                         break;
-                    case ArgumentResult argumentResult when includeArguments:
+                    // A forwarded command line belongs to another program, so its values are never treated as
+                    // CLI-owned (and therefore readable in logs), with or without a `--` separator.
+                    case ArgumentResult argumentResult when includeArguments && argumentResult.Argument is not ForwardedCommandArgument:
                         foreach (var token in argumentResult.Tokens)
                         {
                             currentOwners.TryAdd(token, argumentResult);

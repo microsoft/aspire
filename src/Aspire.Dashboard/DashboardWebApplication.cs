@@ -21,6 +21,7 @@ using Aspire.Dashboard.Otlp;
 using Aspire.Dashboard.Otlp.Grpc;
 using Aspire.Dashboard.Otlp.Http;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Recording;
 using Aspire.Dashboard.Serialization;
 using Aspire.Dashboard.Telemetry;
 using Aspire.Dashboard.Terminal;
@@ -302,6 +303,10 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             _validationFailures = Array.Empty<string>();
         }
 
+        // Recording mode (`aspire otel record`) runs the OTLP collector and storage without the UI. The frontend
+        // endpoint still exists, but it only serves the recording control endpoint, health checks and telemetry API.
+        var isRecording = dashboardOptions.Recording.Enabled;
+
         ConfigureKestrelEndpoints(builder, dashboardOptions);
 
         var browserHttpsPort = dashboardOptions.Frontend.GetEndpointAddresses().FirstOrDefault(IsHttpsOrNull)?.Port;
@@ -479,6 +484,20 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             () => _otlpServiceGrpcEndPointAccessor?.Invoke(),
             () => _otlpServiceHttpEndPointAccessor?.Invoke()));
         builder.Services.AddScoped<DashboardMessageBarService>();
+        if (isRecording)
+        {
+            builder.Services.AddSingleton<RecordingSession>();
+            builder.Services.AddHostedService<RecordingHostedService>();
+
+            // The recording is written to its output while the host stops. The default 30 second shutdown timeout is
+            // too short for a large recording, and the work can't be resumed if it's abandoned.
+            builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMinutes(10));
+        }
+        else if (!string.IsNullOrEmpty(dashboardOptions.Import.FilePath))
+        {
+            // Registered after DashboardDataSourceInitializer so the current run's schema exists before importing.
+            builder.Services.AddHostedService<StartupImportHostedService>();
+        }
         builder.Services.AddScoped<ParameterInteractionState>();
         builder.Services.AddScoped<ResourceMenuBuilder>();
         builder.Services.AddScoped<ResourcePaneState>();
@@ -567,29 +586,24 @@ public sealed class DashboardWebApplication : IAsyncDisposable
                 _logger.LogWarning("Dashboard API is unsecured. Untrusted apps can access sensitive telemetry data.");
             }
 
-            PrintSummary(frontendEndpointInfo);
+            if (isRecording)
+            {
+                PrintRecordingSummary();
+            }
+            else
+            {
+                PrintSummary(frontendEndpointInfo);
+            }
 
         });
 
         // Redirect standalone app-model requests to the overview, or to structured logs for the legacy UI.
         // This is done to avoid immediately navigating in the Blazor app.
         // Only redirect frontend requests. OTLP-only endpoints don't serve the UI, so a redirect there points to a 404.
-        _app.Use(async (context, next) =>
+        if (!isRecording)
         {
-            if (context.IsFrontendConnection() &&
-                context.Request.Path.Value is { } requestPath &&
-                TargetLocationInterceptor.GetStandaloneLocation(requestPath) is { } standaloneLocation)
-            {
-                var client = context.RequestServices.GetRequiredService<IDashboardClient>();
-                if (!client.IsEnabled)
-                {
-                    context.Response.Redirect(standaloneLocation);
-                    return;
-                }
-            }
-
-            await next(context).ConfigureAwait(false);
-        });
+            UseFrontendRedirects(_app);
+        }
 
         if (!string.IsNullOrEmpty(dashboardOptions.Otlp.Cors.AllowedOrigins))
         {
@@ -605,6 +619,65 @@ public sealed class DashboardWebApplication : IAsyncDisposable
             _app.UseForwardedHeaders();
         }
 
+        if (isRecording)
+        {
+            ConfigureRecordingPipeline(_app, dashboardOptions, isAllHttps);
+        }
+        else
+        {
+            ConfigureFrontendPipeline(dashboardOptions, isAllHttps);
+        }
+    }
+
+    private static void UseFrontendRedirects(WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (context.IsFrontendConnection() &&
+                context.Request.Path.Value is { } requestPath &&
+                TargetLocationInterceptor.GetStandaloneLocation(requestPath) is { } standaloneLocation)
+            {
+                var client = context.RequestServices.GetRequiredService<IDashboardClient>();
+                if (!client.IsEnabled)
+                {
+                    context.Response.Redirect(standaloneLocation);
+                    return;
+                }
+            }
+
+            await next(context).ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>
+    /// Configures the request pipeline for recording mode: OTLP ingestion, the telemetry API, health checks and the
+    /// recording control endpoint. Nothing that serves or protects the browser UI is mapped.
+    /// </summary>
+    private static void ConfigureRecordingPipeline(WebApplication app, DashboardOptions dashboardOptions, bool isAllHttps)
+    {
+        if (isAllHttps)
+        {
+            app.UseHttpsRedirection();
+        }
+
+        app.UseAuthorization();
+
+        // Malformed compressed bodies can return 500 instead of 400 on endpoints that don't handle decoder exceptions.
+        // OTLP/HTTP handles these exceptions in its request reader.
+        app.UseRequestDecompression();
+
+        app.MapHttpOtlpApi(dashboardOptions.Otlp);
+        app.MapGrpcService<OtlpGrpcMetricsService>();
+        app.MapGrpcService<OtlpGrpcTraceService>();
+        app.MapGrpcService<OtlpGrpcLogsService>();
+
+        app.MapTelemetryApi(dashboardOptions);
+        app.MapRecordingApi();
+        app.MapDashboardHealthChecks();
+    }
+
+    private void ConfigureFrontendPipeline(DashboardOptions dashboardOptions, bool isAllHttps)
+    {
         _app.UseMiddleware<ValidateTokenMiddleware>();
         _app.UseMiddleware<DashboardExperienceRedirectMiddleware>();
 
@@ -697,6 +770,18 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         }
 
         return null;
+    }
+
+    private void PrintRecordingSummary()
+    {
+        // In recording mode the frontend endpoint is the control endpoint: it serves the stop endpoint, not a UI.
+        var controlAddress = _frontendEndPointAccessor.Count > 0
+            ? _frontendEndPointAccessor[0]().GetResolvedAddress(replaceIPAnyWithLocalhost: true)
+            : null;
+        var otlpGrpcAddress = _otlpServiceGrpcEndPointAccessor?.Invoke().GetResolvedAddress(replaceIPAnyWithLocalhost: true);
+        var otlpHttpAddress = _otlpServiceHttpEndPointAccessor?.Invoke().GetResolvedAddress(replaceIPAnyWithLocalhost: true);
+
+        Services.GetRequiredService<RecordingSession>().OnStarted(controlAddress, otlpGrpcAddress, otlpHttpAddress);
     }
 
     private void PrintSummary(ResolvedEndpointInfo? frontendEndpointInfo)

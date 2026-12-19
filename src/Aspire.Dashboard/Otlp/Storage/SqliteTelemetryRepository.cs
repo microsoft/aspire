@@ -96,6 +96,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
             Logger = loggerFactory.CreateLogger<SqliteTelemetryRepository>(),
             Options = dashboardOptions.Value.TelemetryLimits
         };
+        StorageBudget = CreateStorageBudget(database, dashboardOptions.Value);
 
         if (!database.IsReadOnly)
         {
@@ -117,6 +118,18 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         {
             _otlpContext.Logger.LogTrace("{Count} incoming structured log resource(s) ignored because of an active pause.", resourceLogs.Count);
             return;
+        }
+
+        if (StorageBudget is { } budget)
+        {
+            var count = CountLogRecords(resourceLogs);
+            budget.RecordReceivedLogs(count);
+            if (budget.RejectsNewTelemetry)
+            {
+                context.FailureCount += count;
+                budget.RecordDroppedLogs(count);
+                return;
+            }
         }
 
         EnsureWritable();
@@ -147,6 +160,18 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
             return;
         }
 
+        if (StorageBudget is { } budget)
+        {
+            var count = CountMetricDataPoints(resourceMetrics);
+            budget.RecordReceivedMetricPoints(count);
+            if (budget.RejectsNewTelemetry)
+            {
+                context.FailureCount += count;
+                budget.RecordDroppedMetricPoints(count);
+                return;
+            }
+        }
+
         EnsureWritable();
         var successCount = context.SuccessCount;
         await AddMetricsToDatabaseAsync(context, resourceMetrics).ConfigureAwait(false);
@@ -163,6 +188,20 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         {
             _otlpContext.Logger.LogTrace("{Count} incoming trace resource(s) ignored because of an active pause.", resourceSpans.Count);
             return;
+        }
+
+        // Spans for traces that are already recorded are filtered per span during the write. Only a store at its hard
+        // limit, or one that is closed for finalization, rejects every span up front.
+        if (StorageBudget is { } budget)
+        {
+            var count = resourceSpans.Sum(resource => resource.ScopeSpans.Sum(scope => scope.Spans.Count));
+            budget.RecordReceivedSpans(count);
+            if (budget.RejectsAllTelemetry)
+            {
+                context.FailureCount += count;
+                budget.RecordDroppedSpans(count);
+                return;
+            }
         }
 
         EnsureWritable();

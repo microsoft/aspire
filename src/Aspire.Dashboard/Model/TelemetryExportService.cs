@@ -163,7 +163,7 @@ public sealed class TelemetryExportService
             }
 
             var resourceName = OtlpHelpers.GetResourceName(resource, resources);
-            exportArchive.StructuredLogs[resourceName] = ConvertLogsToOtlpJson(logs.Items);
+            exportArchive.StructuredLogs[resourceName] = ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
         }
     }
 
@@ -223,7 +223,15 @@ public sealed class TelemetryExportService
         }
     }
 
-    internal static OtlpTelemetryDataJson ConvertLogsToOtlpJson(List<OtlpLogEntry> logs)
+    /// <summary>
+    /// Converts logs to OTLP JSON, grouped by resource and scope.
+    /// </summary>
+    /// <param name="logs">The logs to convert.</param>
+    /// <param name="includeLogIds">
+    /// <see langword="true"/> to add each log's dashboard ID as an <c>aspire.log_id</c> attribute, which dashboard
+    /// views and AI tools use to refer back to a log. Recordings meant for other tools leave it out.
+    /// </param>
+    internal static OtlpTelemetryDataJson ConvertLogsToOtlpJson(List<OtlpLogEntry> logs, bool includeLogIds)
     {
         // Group logs by resource and scope
         var resourceLogs = logs
@@ -239,7 +247,7 @@ public sealed class TelemetryExportService
                         .Select(scopeGroup => new OtlpScopeLogsJson
                         {
                             Scope = ConvertScope(scopeGroup.Key),
-                            LogRecords = scopeGroup.Select(ConvertLogEntry).ToArray()
+                            LogRecords = scopeGroup.Select(log => ConvertLogEntry(log, includeLogIds)).ToArray()
                         }).ToArray()
                 };
             }).ToArray();
@@ -250,7 +258,7 @@ public sealed class TelemetryExportService
         };
     }
 
-    private static OtlpLogRecordJson ConvertLogEntry(OtlpLogEntry log)
+    private static OtlpLogRecordJson ConvertLogEntry(OtlpLogEntry log, bool includeLogId)
     {
         return new OtlpLogRecordJson
         {
@@ -258,10 +266,12 @@ public sealed class TelemetryExportService
             SeverityNumber = log.SeverityNumber,
             SeverityText = log.Severity.ToString(),
             Body = new OtlpAnyValueJson { StringValue = log.Message },
-            Attributes = ConvertAttributes(log.Attributes, () =>
-            [
-                new KeyValuePair<string, string>(OtlpHelpers.AspireLogIdAttribute, log.InternalId.ToString(CultureInfo.InvariantCulture))
-            ]),
+            Attributes = ConvertAttributes(log.Attributes, includeLogId
+                ? () =>
+                [
+                    new KeyValuePair<string, string>(OtlpHelpers.AspireLogIdAttribute, log.InternalId.ToString(CultureInfo.InvariantCulture))
+                ]
+                : null),
             TraceId = string.IsNullOrEmpty(log.TraceId) ? null : log.TraceId,
             SpanId = string.IsNullOrEmpty(log.SpanId) ? null : log.SpanId,
             Flags = log.Flags,
@@ -373,7 +383,7 @@ public sealed class TelemetryExportService
                         new OtlpScopeLogsJson
                         {
                             Scope = ConvertScope(logEntry.Scope),
-                            LogRecords = [ConvertLogEntry(logEntry)]
+                            LogRecords = [ConvertLogEntry(logEntry, includeLogId: true)]
                         }
                     ]
                 }
@@ -461,7 +471,7 @@ public sealed class TelemetryExportService
                         .Select(scopeGroup => new OtlpScopeLogsJson
                         {
                             Scope = ConvertScope(scopeGroup.Key),
-                            LogRecords = scopeGroup.Select(ConvertLogEntry).ToArray()
+                            LogRecords = scopeGroup.Select(log => ConvertLogEntry(log, includeLogId: true)).ToArray()
                         }).ToArray()
                 };
             }).ToArray();
@@ -510,7 +520,10 @@ public sealed class TelemetryExportService
                 metric.Sum = new OtlpSumJson
                 {
                     DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions),
-                    AggregationTemporality = (int)summary.AggregationTemporality
+                    AggregationTemporality = (int)summary.AggregationTemporality,
+                    // Distinguishes counters from up-down counters, which tools reading exports need to aggregate
+                    // the values correctly (for example, rates are only meaningful for monotonic sums).
+                    IsMonotonic = summary.IsMonotonic
                 };
                 break;
             case OtlpInstrumentType.Histogram:
@@ -623,21 +636,28 @@ public sealed class TelemetryExportService
 
     private static OtlpResourceJson ConvertResource(OtlpResource resource)
     {
+        var serviceName = new OtlpKeyValueJson
+        {
+            Key = OtlpResource.SERVICE_NAME,
+            Value = new OtlpAnyValueJson { StringValue = resource.ResourceName }
+        };
+
+        // Only write service.instance.id when the resource has one, matching OtlpResource's own attributes. An
+        // attribute with no value would read back as an empty instance ID, a different resource identity, and tools
+        // that query exported files would see an empty attribute the app never sent.
         return new OtlpResourceJson
         {
-            Attributes =
-            [
-                new OtlpKeyValueJson
-                {
-                    Key = OtlpResource.SERVICE_NAME,
-                    Value = new OtlpAnyValueJson { StringValue = resource.ResourceName }
-                },
-                new OtlpKeyValueJson
-                {
-                    Key = OtlpResource.SERVICE_INSTANCE_ID,
-                    Value = new OtlpAnyValueJson { StringValue = resource.InstanceId }
-                }
-            ]
+            Attributes = resource.InstanceId is { Length: > 0 } instanceId
+                ?
+                [
+                    serviceName,
+                    new OtlpKeyValueJson
+                    {
+                        Key = OtlpResource.SERVICE_INSTANCE_ID,
+                        Value = new OtlpAnyValueJson { StringValue = instanceId }
+                    }
+                ]
+                : [serviceName]
         };
     }
 

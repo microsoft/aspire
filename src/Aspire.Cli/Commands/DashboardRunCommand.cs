@@ -74,6 +74,11 @@ internal sealed class DashboardRunCommand : BaseCommand
         Description = DashboardCommandStrings.ConfigFilePathOptionDescription
     };
 
+    private static readonly Option<string?> s_fileOption = new("--file")
+    {
+        Description = DashboardCommandStrings.FileOptionDescription
+    };
+
     public DashboardRunCommand(
         IBundleService bundleService,
         LayoutProcessRunner layoutProcessRunner,
@@ -96,12 +101,38 @@ internal sealed class DashboardRunCommand : BaseCommand
         Options.Add(s_applicationNameOption);
         Options.Add(s_persistenceModeOption);
         Options.Add(s_configFilePathOption);
+        Options.Add(s_fileOption);
         TreatUnmatchedTokensAsErrors = false;
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
-        using var layoutLease = await EnsureDashboardBundleAsync(cancellationToken).ConfigureAwait(false);
+        // A recording directory from `aspire otel record`, or a telemetry file.
+        var importPath = parseResult.GetValue(s_fileOption) is { } file
+            ? Path.GetFullPath(file, ExecutionContext.WorkingDirectory.FullName)
+            : null;
+        if (importPath is not null)
+        {
+            if (!File.Exists(importPath) && !Directory.Exists(importPath))
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.ImportFileNotFound, importPath));
+            }
+
+            // The file is copied into the dashboard's current run at startup. A persisted run would keep that copy in
+            // the dashboard's run history, which is surprising for a file that is only being viewed. Raw config tokens
+            // and the environment variable take precedence over --persistence (see AddStringOptionArg), so check the
+            // effective value.
+            var persistenceModeName = DashboardConfigNames.DashboardPersistenceModeName.EnvVarName;
+            var persistenceMode = ResolveSettingValue([.. parseResult.UnmatchedTokens], parseResult.UnmatchedTokens, _environment, persistenceModeName)
+                ?? parseResult.GetValue(s_persistenceModeOption);
+            if (persistenceMode is not null &&
+                !string.Equals(persistenceMode, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.ImportFileRequiresNoPersistence, "--file", "--persistence"));
+            }
+        }
+
+        using var layoutLease = await EnsureDashboardBundleAsync(_bundleService, InteractionService, cancellationToken).ConfigureAwait(false);
         var layout = layoutLease?.Layout;
         if (layout is null)
         {
@@ -134,6 +165,10 @@ internal sealed class DashboardRunCommand : BaseCommand
             [DashboardConfigNames.DashboardLaunchContextName.EnvVarName] = KnownDashboardLaunchContexts.Cli
         };
         layoutLease?.AddEnvironment(environmentVariables);
+        if (importPath is not null)
+        {
+            environmentVariables[DashboardConfigNames.ImportFilePathName.EnvVarName] = importPath;
+        }
         if (!allowAnonymous && !ConfigSettingHasValue(unmatchedTokens, _environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous))
         {
             if (!ConfigSettingHasValue(unmatchedTokens, _environment, DashboardConfigNames.DashboardFrontendBrowserTokenName.EnvVarName))
@@ -164,9 +199,9 @@ internal sealed class DashboardRunCommand : BaseCommand
         return await ExecuteForegroundAsync(dashboardPath, dashboardArgs, dashboardInfo, environmentVariables, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<BundleLayoutLease?> EnsureDashboardBundleAsync(CancellationToken cancellationToken)
+    internal static async Task<BundleLayoutLease?> EnsureDashboardBundleAsync(IBundleService bundleService, IInteractionService interactionService, CancellationToken cancellationToken)
     {
-        var layoutTask = _bundleService.EnsureExtractedAndAcquireLayoutAsync("cli", "dashboard", cancellationToken);
+        var layoutTask = bundleService.EnsureExtractedAndAcquireLayoutAsync("cli", "dashboard", cancellationToken);
 
         // Cached bundle acquisition normally completes quickly, so wait briefly before showing a status to avoid flicker during typical usage.
         if (await Task.WhenAny(layoutTask, Task.Delay(s_bundleStatusDelay, CancellationToken.None)).ConfigureAwait(false) == layoutTask)
@@ -174,7 +209,7 @@ internal sealed class DashboardRunCommand : BaseCommand
             return await layoutTask.ConfigureAwait(false);
         }
 
-        return await InteractionService.ShowStatusAsync(
+        return await interactionService.ShowStatusAsync(
             DashboardCommandStrings.EnsuringDashboardBundle,
             () => layoutTask).ConfigureAwait(false);
     }

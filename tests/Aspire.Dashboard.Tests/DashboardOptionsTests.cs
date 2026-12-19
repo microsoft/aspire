@@ -50,6 +50,79 @@ public sealed class DashboardOptionsTests
     }
 
     [Fact]
+    public void Recording_ValidOptions_AreValid()
+    {
+        var options = GetValidOptions();
+        options.Recording.Enabled = true;
+        options.Recording.OutputPath = "recording.zip";
+        options.Recording.ControlApiKey = "key";
+
+        var result = new ValidateDashboardOptions().Validate(null, options);
+
+        Assert.True(result.Succeeded, result.FailureMessage);
+    }
+
+    [Fact]
+    public void Recording_InvalidOptions_ReportsEachProblem()
+    {
+        var options = GetValidOptions();
+        options.Recording.Enabled = true;
+        options.Recording.MaxSizeBytes = 1024;
+        options.Data.PersistenceMode = DashboardPersistenceMode.Run;
+
+        var result = new ValidateDashboardOptions().Validate(null, options);
+
+        Assert.Collection(result.Failures!,
+            failure => Assert.Equal($"Recording is enabled but no output path is configured. Specify a {DashboardConfigNames.RecordingOutputPathName.ConfigKey} value.", failure),
+            failure => Assert.Equal($"{DashboardConfigNames.RecordingMaxSizeBytesName.ConfigKey} must be at least {RecordingOptions.MinimumMaxSizeBytes} bytes.", failure),
+            failure => Assert.Equal($"Recording is enabled but no control API key is configured. Specify a {DashboardConfigNames.RecordingControlApiKeyName.ConfigKey} value.", failure),
+            failure => Assert.Equal($"Recording requires the dashboard persistence mode 'None'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.", failure));
+    }
+
+    [Fact]
+    public void PostConfigure_Recording_LiftsDefaultCountLimitsButKeepsConfiguredOnes()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Dashboard:TelemetryLimits:MaxLogCount"] = "500"
+            })
+            .Build();
+        var options = new DashboardOptions { Recording = { Enabled = true }, TelemetryLimits = { MaxLogCount = 500 } };
+
+        new PostConfigureDashboardOptions(configuration).PostConfigure(null, options);
+
+        Assert.Equal(500, options.TelemetryLimits.MaxLogCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxTraceCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxMetricsCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxAttributeCount);
+    }
+
+    [Fact]
+    public void Import_WithPersistedRun_IsInvalid()
+    {
+        var directory = Directory.CreateTempSubdirectory("aspire-tests-import-");
+        try
+        {
+            var importFile = Path.Combine(directory.FullName, "telemetry.jsonl");
+            File.WriteAllText(importFile, string.Empty);
+            var options = GetValidOptions();
+            options.Import.FilePath = importFile;
+            options.Data.PersistenceMode = DashboardPersistenceMode.Run;
+
+            var result = new ValidateDashboardOptions().Validate(null, options);
+
+            Assert.Equal(
+                $"Importing a telemetry file requires the dashboard persistence mode 'None'. Remove the {DashboardConfigNames.DashboardPersistenceModeName.ConfigKey} value.",
+                Assert.Single(result.Failures!));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void PostConfigure_MapsDashboardRunStorageEnvironmentAliases()
     {
         var configuration = new ConfigurationBuilder()

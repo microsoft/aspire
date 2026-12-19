@@ -66,7 +66,7 @@ public sealed class TelemetryExportServiceTests(ITestOutputHelper testOutputHelp
         }, cancellationToken: CancellationToken.None);
 
         // Act
-        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items);
+        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
 
         // Assert
         Assert.NotNull(result.ResourceLogs);
@@ -128,7 +128,7 @@ public sealed class TelemetryExportServiceTests(ITestOutputHelper testOutputHelp
         var logs = await repositoryContext.Repository.GetLogsAsync(GetLogsContext.ForResourceKey(resource.ResourceKey), cancellationToken: CancellationToken.None);
 
         // Act
-        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items);
+        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
 
         // Assert
         var logRecord = result.ResourceLogs![0].ScopeLogs![0].LogRecords![0];
@@ -176,7 +176,7 @@ public sealed class TelemetryExportServiceTests(ITestOutputHelper testOutputHelp
         var logs = await repositoryContext.Repository.GetLogsAsync(GetLogsContext.ForResourceKey(resource.ResourceKey), cancellationToken: CancellationToken.None);
 
         // Act
-        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items);
+        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
 
         // Assert
         Assert.NotNull(result.ResourceLogs);
@@ -249,7 +249,7 @@ public sealed class TelemetryExportServiceTests(ITestOutputHelper testOutputHelp
         var logs = await repositoryContext.Repository.GetLogsAsync(GetLogsContext.ForResourceKey(resource.ResourceKey), cancellationToken: CancellationToken.None);
 
         // Act
-        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items);
+        var result = TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
 
         // Assert
         var logRecord = result.ResourceLogs![0].ScopeLogs![0].LogRecords![0];
