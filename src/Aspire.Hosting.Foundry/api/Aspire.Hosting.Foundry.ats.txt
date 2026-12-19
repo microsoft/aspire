@@ -67,6 +67,7 @@ FoundryModels.Anthropic.ClaudeFable51: Aspire.Hosting.Foundry/Aspire.Hosting.Fou
 FoundryModels.Anthropic.ClaudeFable52: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-fable-5-2","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeFable52Fast: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-fable-5-2-fast","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeHaiku45: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-haiku-4-5","Version":"2","Format":"Anthropic"}
+FoundryModels.Anthropic.ClaudeHaiku55: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-haiku-5-5","Version":"2","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeMythos5: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-mythos-5","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeMythos51: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-mythos-5-1","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeMythos52: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-mythos-5-2","Version":"1","Format":"Anthropic"}
@@ -186,6 +187,7 @@ FoundryModels.Microsoft.AzureTranslatorTextTranslation: Aspire.Hosting.Foundry/A
 FoundryModels.Microsoft.MaiTranscribe1: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-1","Version":"2026-01-23","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiTranscribe15: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-1.5","Version":"2026-06-02","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiTranscribe2: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-2","Version":"2026-09-03","Format":"Microsoft"}
+FoundryModels.Microsoft.MaiTranscribe25: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-2.5","Version":"2026-12-03","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiVoice1: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Voice-1","Version":"2025-12-18","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiVoice2: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Voice-2","Version":"2026-06-02","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiVoice21: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Voice-2.1","Version":"2026-09-19","Format":"Microsoft"}
@@ -248,6 +250,7 @@ FoundryModels.OpenAI.Gpt61Sol: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.Fou
 FoundryModels.OpenAI.Gpt61Terra: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6.1-terra","Version":"2026-10-26","Format":"OpenAI"}
 FoundryModels.OpenAI.Gpt62Astra: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6.2-astra","Version":"2026-11-17","Format":"OpenAI"}
 FoundryModels.OpenAI.Gpt62Sol: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6.2-sol","Version":"2026-11-17","Format":"OpenAI"}
+FoundryModels.OpenAI.Gpt63Astra: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6.3-astra","Version":"2026-12-11","Format":"OpenAI"}
 FoundryModels.OpenAI.Gpt6Astra: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6-astra","Version":"2026-09-03","Format":"OpenAI"}
 FoundryModels.OpenAI.Gpt6Luna: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6-luna","Version":"2026-09-22","Format":"OpenAI"}
 FoundryModels.OpenAI.Gpt6Sol: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-6-sol","Version":"2026-09-22","Format":"OpenAI"}
@@ -261,6 +264,7 @@ FoundryModels.OpenAI.GptImage2: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.Fo
 FoundryModels.OpenAI.GptImage25Flare: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-image-2.5-flare","Version":"2026-09-08","Format":"OpenAI"}
 FoundryModels.OpenAI.GptImage25Sunburst: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-image-2.5-sunburst","Version":"2026-09-08","Format":"OpenAI"}
 FoundryModels.OpenAI.GptLive1: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-live-1","Version":"2026-09-10","Format":"OpenAI"}
+FoundryModels.OpenAI.GptLive11: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-live-1.1","Version":"2026-09-10","Format":"OpenAI"}
 FoundryModels.OpenAI.GptLiveTranscribe: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-live-transcribe","Version":"2026-07-28","Format":"OpenAI"}
 FoundryModels.OpenAI.GptOss20b: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-oss-20b","Version":"11","Format":"OpenAI"}
 FoundryModels.OpenAI.GptRealtime: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"gpt-realtime","Version":"2025-08-28","Format":"OpenAI"}
