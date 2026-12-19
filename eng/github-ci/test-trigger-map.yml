@@ -251,11 +251,6 @@ path_rules:
     reason: matrix, enumeration, and runner infrastructure can affect any regular PR test lane
 
   - paths:
-      - .github/workflows/normalize-mtp-exit-code.*
-    targets: [ALL, job:deployment-e2e]
-    reason: shared MTP exit normalization is consumed by regular test lanes and Deployment E2E
-
-  - paths:
       - .github/workflows/build-packages.yml
     targets: [BUILD_PACKAGE_CONSUMERS]
     reason: this reusable workflow only produces NuGet artifacts, so only jobs/tests that list build_packages or require NuGets are affected
