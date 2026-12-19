@@ -98,24 +98,40 @@
     height: 100%;
 }
 
+/* The graph's controls line up with the controls of the header above it: the button that collapses the resource list on
+   the left and the layout toggle on the right. */
 .resource-graph-controls {
-    --resource-graph-control-inset-override: var(--aspire-space-6);
+    --resource-graph-control-inset-override: var(--layout-left-padding);
 }
 
-.resource-graph-controls fluent-button {
-    --aspire-button-background: var(--aspire-page-background);
-    --aspire-button-border-color: transparent;
-    border: var(--strokeWidthThin) solid var(--aspire-button-border-color);
-    background-color: var(--aspire-button-background);
+/* Each group of the graph's controls is framed like the layout toggle in the header. */
+.resource-graph-container .graph-control-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground2);
 }
 
-.resource-graph-controls fluent-button:hover {
-    background-color: var(--colorNeutralBackground3);
+.graph-control-button,
+.graph-flow-window {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--aspire-radius-small);
+    background: transparent;
+    color: var(--colorNeutralForeground2);
+    cursor: pointer;
 }
 
-.resource-graph-controls fluent-button:active,
-.resource-graph-controls fluent-button:hover:active {
-    background-color: var(--resource-graph-secondary-hover-background);
+.graph-control-button {
+    width: 32px;
 }
 
 ::deep .resource-graph .texts,
@@ -236,7 +252,100 @@
     pointer-events: none;
 }
 
+.graph-flow-window {
+    min-width: 30px;
+    padding-inline: 6px;
+    font-family: inherit;
+    font-size: var(--aspire-font-size-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.graph-control-button:hover,
+.graph-flow-window:hover {
+    background: var(--colorNeutralBackground1Hover);
+    color: var(--colorNeutralForeground1);
+}
+
+.graph-control-button.selected,
+.graph-flow-window.selected {
+    background: var(--colorNeutralBackground1);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .15);
+    color: var(--colorBrandForeground1);
+}
+
+.graph-flow-window.selected {
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.graph-control-button:focus-visible,
+.graph-flow-window:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 1px;
+}
+
+.graph-flow-windows {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline: 4px;
+    padding-inline: 6px;
+    border-inline: 1px solid var(--colorNeutralStroke2);
+}
+
+/* The calls don't move when the system asks for reduced motion, so there is nothing to pause. */
+@media (prefers-reduced-motion: reduce) {
+    .graph-flow-animation {
+        display: none;
+    }
+
+    .graph-flow-windows {
+        margin-inline-end: 0;
+        padding-inline-end: 0;
+        border-inline-end: 0;
+    }
+}
+
+/* What the colors of the calls mean. It follows the graph controls, which are on the page background. */
+.graph-flow-status {
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    row-gap: var(--aspire-space-1);
+    padding: 6px 12px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground2);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+    min-height: 34px;
+}
+
+.graph-flow-status:not(:has(*)) {
+    display: none;
+}
+
+.graph-flow-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-1) var(--aspire-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.graph-flow-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+}
+
+.graph-flow-truncated {
+    margin-inline-start: var(--aspire-space-3);
+    color: var(--colorNeutralForeground3);
+}
+
 ::deep .resource-link {
+    fill: none;
     stroke: var(--colorNeutralStroke1);
     stroke-width: 1;
     marker-end: url(#arrow-normal);
@@ -253,6 +362,8 @@
 
 ::deep .resource-link-highlight,
 ::deep .resource-link-highlight-expand {
+    /* The layered layout draws links as paths, which are filled unless told not to. */
+    fill: none;
     stroke: var(--aspire-button-hover-border);
     stroke-dasharray: 5,5;
     stroke-width: 2;

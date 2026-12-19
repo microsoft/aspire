@@ -1,0 +1,177 @@
+/* The details of the calls from one resource to another. The graph places them next to the label of the calls and keeps
+   them there as the graph moves; they stay hidden until then, so they don't flash in a corner first. */
+.graph-flow-details {
+    box-sizing: border-box;
+    width: 340px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 24px);
+    overflow: auto;
+    padding: 12px 14px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-radius-large);
+    background: var(--aspire-control-background);
+    box-shadow: var(--shadow16);
+    color: var(--colorNeutralForeground1);
+    font-size: var(--aspire-font-size-body);
+    container-type: inline-size;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+}
+
+.graph-flow-details[data-placed] {
+    visibility: visible;
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .graph-flow-details {
+        transition: none;
+    }
+}
+
+.graph-flow-details-header {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--aspire-space-2);
+}
+
+/* The resources the calls go between, like they are named elsewhere in the dashboard: their icon in their color, then
+   their name. Two long names wrap instead of both being cut short. */
+.graph-flow-details-route {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    min-width: 0;
+    margin: 0;
+    padding-top: 6px;
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 20px;
+}
+
+.graph-flow-details-resource {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.graph-flow-details-resource ::deep svg,
+.graph-flow-details-route ::deep .graph-flow-details-direction {
+    flex: none;
+}
+
+.graph-flow-details-route ::deep .graph-flow-details-direction {
+    color: var(--colorNeutralForeground3);
+}
+
+.graph-flow-details-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+::deep .graph-flow-details-close {
+    flex: none;
+}
+
+.graph-flow-details-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    margin-top: var(--aspire-space-1);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+}
+
+/* Healthy calls blend from one resource's color into the other's, like their line on the graph. */
+.graph-flow-details-summary .graph-flow-swatch.ok:not(.async) {
+    background: linear-gradient(90deg, var(--flow-source-color), var(--flow-target-color));
+}
+
+/* The numbers read like the dashboard's property values: a regular secondary label over a semibold value. */
+.graph-flow-details-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--aspire-space-3) var(--aspire-space-4);
+    margin: var(--aspire-space-3) 0 0;
+    padding: var(--aspire-space-3) 0;
+    border-block: 1px solid var(--colorNeutralStroke3);
+}
+
+@container (max-width: 280px) {
+    .graph-flow-details-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.graph-flow-details-stats div {
+    min-width: 0;
+}
+
+.graph-flow-details-stats dt {
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+    font-weight: normal;
+}
+
+.graph-flow-details-stats dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--aspire-space-1);
+    margin: 2px 0 0;
+    min-width: 0;
+}
+
+.graph-flow-details-value {
+    font-weight: var(--aspire-font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.graph-flow-details-hint {
+    color: var(--colorNeutralForeground3);
+    font-size: var(--aspire-font-size-caption);
+    white-space: nowrap;
+}
+
+.graph-flow-details-failed {
+    color: var(--error);
+}
+
+.graph-flow-details-links {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: var(--aspire-space-2);
+}
+
+.graph-flow-details-links a {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    padding: 4px 6px;
+    margin-inline: -6px;
+    border-radius: var(--aspire-radius-small);
+    color: var(--colorBrandForegroundLink);
+    font-size: var(--aspire-font-size-body);
+    text-decoration: none;
+}
+
+/* Hovered and focused rows look like the rows of the overview's link lists, such as its recent errors. */
+.graph-flow-details-links a:hover,
+.graph-flow-details-links a:focus-visible {
+    background-color: var(--property-grid-row-hover-color);
+}
+
+.graph-flow-details-links a:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 1px;
+}

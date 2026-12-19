@@ -1,0 +1,72 @@
+@using Aspire.Dashboard.Model.ResourceGraph
+@using Aspire.Dashboard.Otlp.Model
+@using Dialogs = Aspire.Dashboard.Resources.Dialogs
+@using ResourceStrings = Aspire.Dashboard.Resources.Resources
+
+<FluentDialogBody Class="trace-graph-dialog-body">
+    <TitleTemplate>
+        <div class="dialog-title-grid">
+            <FluentIcon Value="@(new Icons.Regular.Size24.Flow())" Color="Color.Primary" Style="grid-area: dialog-icon; align-self: center;" />
+            <FluentLabel Typo="Typography.PaneHeader" Class="trace-graph-dialog-title" Style="grid-area: dialog-title;">
+                @Loc[nameof(Dialogs.TraceGraphDialogTitle)]
+                <span class="trace-id">@OtlpHelpers.ToShortenedId(Content.TraceId)</span>
+            </FluentLabel>
+        </div>
+    </TitleTemplate>
+
+    <ChildContent>
+        <div class="resource-graph-container trace-graph-container"
+             tabindex="0"
+             role="region"
+             aria-label="@Loc[nameof(Dialogs.TraceGraphDialogGraphLabel)]">
+            <svg class="resource-graph"></svg>
+            <div class="resource-graph-controls graph-flow-status">
+                @if (_flow.Edges.Count > 0)
+                {
+                    <ul class="graph-flow-legend" aria-label="@ResourcesLoc[nameof(ResourceStrings.GraphFlowLegendLabel)]">
+                        @if (HasSeverity(FlowSeverity.Ok))
+                        {
+                            <li><span class="graph-flow-swatch ok" aria-hidden="true"></span>@ResourcesLoc[nameof(ResourceStrings.GraphFlowLegendHealthy)]</li>
+                        }
+                        @if (HasSeverity(FlowSeverity.Warning))
+                        {
+                            <li><span class="graph-flow-swatch warning" aria-hidden="true"></span>@ResourcesLoc[nameof(ResourceStrings.GraphFlowLegendDegraded)]</li>
+                        }
+                        @if (HasSeverity(FlowSeverity.Error))
+                        {
+                            <li><span class="graph-flow-swatch error" aria-hidden="true"></span>@ResourcesLoc[nameof(ResourceStrings.GraphFlowLegendFailing)]</li>
+                        }
+                        @if (_flow.Edges.Any(edge => edge.IsAsync))
+                        {
+                            <li><span class="graph-flow-swatch async" aria-hidden="true"></span>@ResourcesLoc[nameof(ResourceStrings.GraphFlowLegendMessages)]</li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <span class="graph-flow-empty">@GetEmptyMessage()</span>
+                }
+            </div>
+            <div class="resource-graph-controls graph-control-group">
+                <button type="button"
+                        class="graph-control-button graph-zoom-in"
+                        data-tooltip="@ResourcesLoc[nameof(ResourceStrings.ResourcesGraphZoomInButton)]"
+                        aria-label="@ResourcesLoc[nameof(ResourceStrings.ResourcesGraphZoomInButton)]">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.ZoomIn())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                </button>
+                <button type="button"
+                        class="graph-control-button graph-zoom-out"
+                        data-tooltip="@ResourcesLoc[nameof(ResourceStrings.ResourcesGraphZoomOutButton)]"
+                        aria-label="@ResourcesLoc[nameof(ResourceStrings.ResourcesGraphZoomOutButton)]">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.ZoomOut())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                </button>
+                <button type="button"
+                        class="graph-control-button graph-reset"
+                        data-tooltip="@ResourcesLoc[nameof(ResourceStrings.ResourcesGraphResetButton)]"
+                        aria-label="@ResourcesLoc[nameof(ResourceStrings.ResourcesGraphResetButton)]">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.ArrowReset())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                </button>
+            </div>
+        </div>
+    </ChildContent>
+</FluentDialogBody>

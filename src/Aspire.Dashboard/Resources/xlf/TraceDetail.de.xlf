@@ -72,6 +72,11 @@
         <target state="translated">Ablaufverfolgungsdetails</target>
         <note />
       </trans-unit>
+      <trans-unit id="TraceDetailViewGraphButtonText">
+        <source>View trace graph</source>
+        <target state="new">View trace graph</target>
+        <note>Text, tooltip and accessible name of the button that opens a graph of the resources that the trace involved and the calls between them.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>
