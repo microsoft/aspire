@@ -61,6 +61,18 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         Assert.True(backchannel.SupportsResourceSnapshotVersionsV1);
     }
 
+    [Fact]
+    public async Task ConnectAsync_ReceivesResourceCommandFileUploadLimit()
+    {
+        using var server = TestAppHostBackchannelServer.Start();
+        server.Target.Capabilities = [AuxiliaryBackchannelCapabilities.V1, AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1];
+        server.Target.MaxResourceCommandFileUploadSize = 1234;
+        using var backchannel = await server.ConnectAsync().DefaultTimeout();
+
+        Assert.True(backchannel.SupportsResourceCommandFilesV1);
+        Assert.Equal(1234, backchannel.MaxResourceCommandFileUploadSize);
+    }
+
     [Theory]
     // The released lists. They are literals because they must not change with the constants.
     [InlineData("aux.v1 aux.v2 aux.v3 resource-snapshot-versions.v1", true)] // Native server in 17.0.
@@ -251,6 +263,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
             AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
             AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
         ];
+        public long? MaxResourceCommandFileUploadSize { get; set; }
 
         public TestAppHostRpcTarget(string? stalledMethod)
         {
@@ -281,7 +294,8 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
             return new GetCapabilitiesResponse
             {
-                Capabilities = Capabilities
+                Capabilities = Capabilities,
+                MaxResourceCommandFileUploadSize = MaxResourceCommandFileUploadSize
             };
         }
 

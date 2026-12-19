@@ -25,7 +25,8 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         AuxiliaryBackchannelCapabilities.V1,
         AuxiliaryBackchannelCapabilities.V2,
         AuxiliaryBackchannelCapabilities.V3,
-        AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1
+        AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+        AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1
     ];
     private static readonly TimeSpan s_handshakeTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_defaultGracefulCloseTimeout = TimeSpan.FromSeconds(2);
@@ -46,6 +47,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         AppHostInformation? appHostInfo,
         bool isInScope,
         ImmutableHashSet<string> capabilities,
+        long? maxResourceCommandFileUploadSize,
         ILogger logger,
         ProfilingTelemetry? profilingTelemetry,
         Socket? transportSocket = null)
@@ -56,6 +58,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         AppHostInfo = appHostInfo;
         IsInScope = isInScope;
         _capabilities = capabilities;
+        MaxResourceCommandFileUploadSize = maxResourceCommandFileUploadSize;
         ConnectedAt = DateTimeOffset.UtcNow;
         _logger = logger;
         _profilingTelemetry = profilingTelemetry;
@@ -69,7 +72,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
         JsonRpc rpc,
         AppHostInformation? appHostInfo,
         bool isInScope)
-        : this(appHostSocket, rpc, appHostInfo, isInScope, ImmutableHashSet<string>.Empty, NullLogger.Instance, null)
+        : this(appHostSocket, rpc, appHostInfo, isInScope, ImmutableHashSet<string>.Empty, null, NullLogger.Instance, null)
     {
     }
 
@@ -104,6 +107,12 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 
     /// <inheritdoc />
     public bool SupportsResourceSnapshotVersionsV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1);
+
+    /// <inheritdoc />
+    public bool SupportsResourceCommandFilesV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceCommandFiles_V1);
+
+    /// <inheritdoc />
+    public long? MaxResourceCommandFileUploadSize { get; }
 
     /// <inheritdoc />
     public bool SupportsStopResourceCleanupV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1);
@@ -238,9 +247,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             pendingHandshakeRpcTask = capabilitiesTask;
             var capabilities = await capabilitiesTask.WaitAsync(handshakeCancellation.Token).ConfigureAwait(false);
 
-            var capabilitiesSet = capabilities?.ToImmutableHashSet() ?? ImmutableHashSet.Create(AuxiliaryBackchannelCapabilities.V1);
+            var capabilitiesSet = capabilities?.Capabilities.ToImmutableHashSet() ?? ImmutableHashSet.Create(AuxiliaryBackchannelCapabilities.V1);
 
-            return new AppHostAuxiliaryBackchannel(appHostSocket, rpc, appHostInfo, isInScope, capabilitiesSet, logger, profilingTelemetry, socket);
+            return new AppHostAuxiliaryBackchannel(appHostSocket, rpc, appHostInfo, isInScope, capabilitiesSet, capabilities?.MaxResourceCommandFileUploadSize, logger, profilingTelemetry, socket);
         }
         catch
         {
@@ -275,7 +284,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
     /// <param name="profilingTelemetry">Optional profiling service.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The capabilities array, or null if not supported.</returns>
-    private static async Task<string[]?> FetchCapabilitiesAsync(JsonRpc rpc, ILogger logger, ProfilingTelemetry? profilingTelemetry, CancellationToken cancellationToken)
+    private static async Task<GetCapabilitiesResponse?> FetchCapabilitiesAsync(JsonRpc rpc, ILogger logger, ProfilingTelemetry? profilingTelemetry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -289,7 +298,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
                 cancellationToken).ConfigureAwait(false);
             var capabilities = response?.Capabilities;
             logger.LogDebug("AppHost capabilities: {Capabilities}", capabilities is not null ? string.Join(", ", capabilities) : "null");
-            return capabilities;
+            return response;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1101,6 +1110,7 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             ResourceName = resourceName,
             CommandName = commandName,
             Arguments = options.Arguments,
+            Files = options.Files,
             ValidateOnly = options.ValidateOnly,
             NonInteractive = options.NonInteractive,
             ReturnArgumentInputs = options.ReturnArgumentInputs
