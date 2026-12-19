@@ -68,11 +68,16 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
     public bool SupportsAnsi { get; }
 
     public CliHostEnvironment(IConfiguration configuration, bool nonInteractive)
-        : this(configuration, nonInteractive, Console.IsOutputRedirected)
+        : this(configuration, nonInteractive, isInputRedirected: Console.IsInputRedirected, isOutputRedirected: Console.IsOutputRedirected)
     {
     }
 
     internal CliHostEnvironment(IConfiguration configuration, bool nonInteractive, bool isOutputRedirected)
+        : this(configuration, nonInteractive, isInputRedirected: Console.IsInputRedirected, isOutputRedirected: isOutputRedirected)
+    {
+    }
+
+    internal CliHostEnvironment(IConfiguration configuration, bool nonInteractive, bool isInputRedirected, bool isOutputRedirected)
     {
         // If --non-interactive is explicitly set, disable interactive input and output.
         // ANSI support is still determined from the host configuration so explicit
@@ -93,7 +98,7 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         }
         else
         {
-            SupportsInteractiveInput = DetectInteractiveInput(configuration);
+            SupportsInteractiveInput = DetectInteractiveInput(configuration, isInputRedirected);
             SupportsInteractiveOutput = DetectInteractiveOutput(configuration, isOutputRedirected);
             SupportsAnsi = DetectAnsiSupport(configuration);
         }
@@ -112,7 +117,7 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         return supportsAnsi;
     }
 
-    private static bool DetectInteractiveInput(IConfiguration configuration)
+    private static bool DetectInteractiveInput(IConfiguration configuration, bool isInputRedirected)
     {
         // Check if explicitly disabled via configuration
         var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
@@ -124,7 +129,7 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         }
 
         // The extension backchannel provides input independently of the terminal, so ambient CI
-        // markers must not suppress prompts when the extension explicitly enables them.
+        // markers and redirected stdin must not suppress prompts when the extension explicitly enables them.
         if (configuration[KnownConfigNames.ExtensionEndpoint] is not null &&
             configuration[KnownConfigNames.ExtensionPromptEnabled] is "true")
         {
@@ -133,6 +138,13 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
 
         // Check if running in CI environment (no interactive input possible)
         if (IsCI(configuration))
+        {
+            return false;
+        }
+
+        // Redirected stdin (e.g., piped input, /dev/null, or headless containers without a TTY)
+        // cannot answer interactive console prompts.
+        if (isInputRedirected)
         {
             return false;
         }
