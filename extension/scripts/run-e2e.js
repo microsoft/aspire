@@ -264,6 +264,11 @@ function getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory) {
   return {
     attempts: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS', 5),
     retryDelayMs: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS', 15000),
+    // Doubling turns the 15s base into 15s, 30s, 60s and 120s waits. The ChromeDriver manifest fetch
+    // can answer HTTP 429 for longer than five attempts at a flat 15s cover (#23202).
+    backoffFactor: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_BACKOFF_FACTOR', 2),
+    // Without a cap, a raised attempt count would sleep for hours and outlast the CI job timeout.
+    maxRetryDelayMs: 120000,
     beforeRetry: () => cleanPartialExtesterDownloads(stagingDirectory),
     timeout: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS', 240000),
     // Orphans are matched by the path ExTester was actually given, which is the projection rather
@@ -2755,6 +2760,8 @@ function runWithRetry(command, args, extraEnv = {}, options) {
   runWithRetries(() => run(command, args, extraEnv, options), {
     attempts: options.attempts,
     retryDelayMs: options.retryDelayMs,
+    backoffFactor: options.backoffFactor,
+    maxRetryDelayMs: options.maxRetryDelayMs,
     beforeRetry: options.beforeRetry,
     description: `${command} ${args.join(' ')}`,
   });
