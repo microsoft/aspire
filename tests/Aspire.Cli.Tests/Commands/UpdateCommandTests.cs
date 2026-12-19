@@ -1002,6 +1002,46 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task UpdateCommand_WhenConsoleCannotPromptWithoutYes_RequiresYesInsteadOfApplyingUpdates()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var updatesApplied = false;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator()
+            {
+                UseOrFindAppHostProjectFileAsyncCallback = (projectFile, _, _) =>
+                {
+                    return Task.FromResult<FileInfo?>(new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj")));
+                }
+            };
+
+            options.ProjectUpdaterFactory = sp => new TestProjectUpdater()
+            {
+                UpdateProjectAsyncCallback = async (context, cancellationToken) =>
+                {
+                    // Mirrors ProjectUpdater, which confirms with the command's binding before applying updates.
+                    var interactionService = sp.GetRequiredService<IInteractionService>();
+                    updatesApplied = await interactionService.PromptConfirmAsync(UpdateCommandStrings.PerformUpdatesPrompt, context.ConfirmBinding, cancellationToken);
+                    return new ProjectUpdateResult { UpdatedApplied = updatesApplied };
+                }
+            };
+
+            options.PackagingServiceFactory = _ => new TestPackagingService();
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("update --apphost AppHost.csproj");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.False(updatesApplied);
+    }
+
+    [Fact]
     public async Task UpdateCommand_WhenChannelHasNoCliDownloadUrl_DoesNotPromptForCliUpdate()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

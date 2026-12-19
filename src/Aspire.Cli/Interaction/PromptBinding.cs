@@ -109,6 +109,14 @@ internal static class PromptBinding
         new(parseResult, FormatOptionName(option), BuildOptionResolver(option), defaultValue, hasExplicitDefault: true);
 
     /// <summary>
+    /// Creates a <see cref="PromptBinding{T}"/> whose <paramref name="interactiveDefaultValue"/> is only used as the
+    /// interactive prompt default. When the prompt can't be shown and the option wasn't provided, prompt methods
+    /// report that the option is required instead of silently using a default.
+    /// </summary>
+    public static PromptBinding<T> CreateWithInteractiveDefault<T>(ParseResult parseResult, Option<T> option, T interactiveDefaultValue) =>
+        new(parseResult, FormatOptionName(option), BuildOptionResolver(option), interactiveDefaultValue, hasExplicitDefault: false);
+
+    /// <summary>
     /// Creates a <see cref="PromptBinding{T}"/> with only a default value and no CLI symbol binding.
     /// Use when there is no corresponding CLI option or argument for the prompt.
     /// </summary>
