@@ -11,9 +11,6 @@
     -->
     <FileExtensionSignInfo Update=".vsix" CertificateName="None" />
 
-    <!-- add missing entry for .msi, this can be removed once aspire uses arcade 10.0 -->
-    <FileExtensionSignInfo Include=".msi" CertificateName="Microsoft400" Condition="!@(FileExtensionSignInfo->AnyHaveMetadataValue('Identity', '.msi'))" />
-
     <!--
       JS files in project templates are customer-modifiable: users edit them after project
       creation. Authenticode signing would append a // SIG // block that is visible to users
