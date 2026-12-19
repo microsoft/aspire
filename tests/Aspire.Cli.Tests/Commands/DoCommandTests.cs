@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Commands;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Tests.TestServices;
@@ -426,6 +427,82 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(["publish"], step.GetProperty("dependsOn").EnumerateArray().Select(value => value.GetString()));
         Assert.Equal(["deployment"], step.GetProperty("tags").EnumerateArray().Select(value => value.GetString()));
         Assert.Equal("api", step.GetProperty("resourceName").GetString());
+    }
+
+    [Theory]
+    [InlineData("do deploy", null, false)]
+    [InlineData("do deploy --debug", null, false)]
+    [InlineData("do --list-steps --format json", null, false)]
+    [InlineData("do --list-steps --format json --debug", null, false)]
+    [InlineData("do deploy", 42, false)]
+    [InlineData("do --list-steps --format json", 0, false)]
+    [InlineData("do deploy --debug", null, true)]
+    [InlineData("do --list-steps --format json", null, true)]
+    public async Task DisconnectedStopRequiresAppHostExit(string arguments, int? processExitCode, bool extensionLaunch)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+        var backchannel = new TestAppHostBackchannel
+        {
+            StopAcknowledged = false,
+            RunCompletesOnDisconnect = extensionLaunch,
+            RequestStopAsyncCallback = () =>
+            {
+                if (extensionLaunch)
+                {
+                    processExit.SetResult(0);
+                }
+                return Task.CompletedTask;
+            },
+            GetPipelineStepsAsyncCallback = (_, _) => Task.FromResult(new GetPipelineStepsResponse { Steps = [] })
+        };
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TimeProvider = clock;
+            options.InteractionServiceFactory = _ => interaction;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (_, _, _, _) => 0,
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = (_, _, _, _, _, _, connected, _, _) =>
+                {
+                    connected!.SetResult(backchannel);
+                    return processExit.Task;
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        try
+        {
+            if (!extensionLaunch)
+            {
+                await clock.TimerCreated.Task.DefaultTimeout();
+            }
+            if (processExitCode is { } code)
+            {
+                processExit.SetResult(code);
+            }
+            else if (!extensionLaunch)
+            {
+                clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+            }
+
+            Assert.Equal(processExitCode ?? CliExitCodes.FailedToBuildArtifacts, await invocation.DefaultTimeout());
+            if (processExitCode is null)
+            {
+                Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, interaction.DisplayedErrors);
+            }
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
     }
 
     [Fact]

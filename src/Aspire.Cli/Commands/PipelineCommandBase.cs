@@ -358,14 +358,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
                 finally
                 {
-                    try
-                    {
-                        await backchannel.RequestStopAsync(CancellationToken.None).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        inspectionExitCode = await pendingRun;
-                    }
+                    inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
                 }
 
                 return CommandResult.FromExitCode(inspectionExitCode);
@@ -387,8 +380,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence
             StopTerminalProgressBar();
 
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            var exitCode = await pendingRun;
+            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
 
             // If the apphost returned a non-zero exit code, use it directly.
             // This ensures we properly propagate apphost failures (e.g., exceptions, crashes).
@@ -475,6 +467,18 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, GetAppHostStartupErrorMessage(ex));
+        }
+        catch (AppHostStopUnconfirmedException ex)
+        {
+            // The debugger may still own a live AppHost. Waiting for the run task again
+            // could either hang or report a successful disconnect as a process exit.
+            StopTerminalProgressBar();
+            Telemetry.RecordError(ex.Message, ex);
+            if (publishContext?.OutputCollector is { } outputCollector)
+            {
+                InteractionService.DisplayLines(outputCollector.GetLines());
+            }
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
         }
         catch (Exception ex) when (ex is ConnectionLostException ||
             (cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex)))

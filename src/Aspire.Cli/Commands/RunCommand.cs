@@ -527,10 +527,10 @@ internal sealed class RunCommand : BaseCommand
                                   && _configuration["SSH_CONNECTION"] is not null;
                 var isRemoteEnvironment = isCodespaces || isRemoteContainers || isSshRemote;
 
-                var profileStopRequested = false;
+                int? profileStopExitCode = null;
                 if (captureProfile)
                 {
-                    profileStopRequested = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
+                    profileStopExitCode = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!isRemoteEnvironment)
                 {
@@ -668,7 +668,7 @@ internal sealed class RunCommand : BaseCommand
                         pendingLogCapture = Task.CompletedTask;
                     }
 
-                    var exitCode = await runTask;
+                    var exitCode = profileStopExitCode ?? await runTask;
                     lifetimeActivity.SetProcessExitCode(exitCode);
 
                     // Capture mode intentionally turns a long-running AppHost startup into a finite command.
@@ -679,7 +679,7 @@ internal sealed class RunCommand : BaseCommand
                     // signal-based literals here instead of CLI exit-code constants. Treat the known teardown
                     // codes as a successful capture, but propagate any other non-zero exit code so a
                     // genuine AppHost crash during shutdown is not masked.
-                    if (profileStopRequested)
+                    if (profileStopExitCode.HasValue)
                     {
                         return exitCode is 0 or 130 or 137 or 143
                             ? CommandResult.Success()
@@ -750,6 +750,11 @@ internal sealed class RunCommand : BaseCommand
             _logger.LogDebug(ex, "AppHost exited before backchannel connected.");
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ErrorConnectingToAppHost, ex.Message);
             return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, errorMessage);
+        }
+        catch (AppHostStopUnconfirmedException ex)
+        {
+            Telemetry.RecordError(ex.Message, ex);
+            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
         }
         catch (ConnectionLostException) when (isExtensionHost)
         {
@@ -1128,7 +1133,7 @@ internal sealed class RunCommand : BaseCommand
         InteractionService.DisplayRenderable(BuildCtrlCRenderable(longestLocalizedLengthWithColon));
     }
 
-    private static async Task<bool> RequestAppHostStopForProfileAsync(
+    private async Task<int?> RequestAppHostStopForProfileAsync(
         IAppHostCliBackchannel backchannel,
         Task<int> pendingRun,
         TimeSpan delay,
@@ -1146,7 +1151,7 @@ internal sealed class RunCommand : BaseCommand
                 var completedTask = await Task.WhenAny(delayTask, pendingRun).ConfigureAwait(false);
                 if (completedTask == pendingRun)
                 {
-                    return false;
+                    return null;
                 }
 
                 await delayTask.ConfigureAwait(false);
@@ -1155,11 +1160,10 @@ internal sealed class RunCommand : BaseCommand
 
         if (!pendingRun.IsCompleted)
         {
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            return await backchannel.StopAndWaitForExitAsync(pendingRun, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>

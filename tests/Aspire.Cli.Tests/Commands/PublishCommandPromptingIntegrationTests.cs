@@ -1067,6 +1067,8 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
 // Test implementation of IAppHostCliBackchannel that simulates prompt interactions
 internal sealed class TestPromptBackchannel : IAppHostCliBackchannel
 {
+    public bool RunCompletesOnDisconnect { get; set; }
+
     private readonly List<PromptData> _promptsToSend = [];
     private readonly TaskCompletionSource _completionSource = new();
     private readonly Dictionary<string, TaskCompletionSource> _promptCompletionSources = new();
@@ -1153,7 +1155,7 @@ internal sealed class TestPromptBackchannel : IAppHostCliBackchannel
     }
 
     // Default implementations for other interface methods
-    public Task RequestStopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<bool> RequestStopAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     public Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task NotifyAppHostReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
