@@ -1417,7 +1417,9 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
         Assert.Equal("westus3", deployment["locationOverride"]?.GetValue<string>());
         Assert.Equal("checksum", deployment["checksum"]?.GetValue<string>());
         Assert.Equal(BicepProvisioner.DeploymentStateProvisioningStateRunning, deployment["provisioningState"]?.GetValue<string>());
-        Assert.Contains("/DeploymentDetailsBlade/", deployment["deploymentPortalUrl"]?.GetValue<string>());
+        Assert.Equal(
+            $"https://portal.azure.com/#@{tenantId}/view/HubsExtension/DeploymentDetailsBlade/~/overview/id/{Uri.EscapeDataString(deploymentId)}",
+            deployment["deploymentPortalUrl"]?.GetValue<string>());
         Assert.Contains("/resource/subscriptions/", deployment["resourcePortalUrl"]?.GetValue<string>());
 
         var outputs = Assert.IsType<JsonObject>(deployment["outputs"]);
