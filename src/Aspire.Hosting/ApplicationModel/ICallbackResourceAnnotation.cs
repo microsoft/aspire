@@ -12,6 +12,8 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <remarks>
 /// The same annotation instance can be attached to several resources. A result holds what the earlier callbacks of the
 /// resource it was evaluated for produced, and can depend on that resource, so it's never reused for another resource.
+/// A cached result doesn't keep its resource alive, so an annotation instance that outlives the resources it was
+/// evaluated for doesn't keep them, or their results, in memory.
 /// </remarks>
 internal interface ICallbackResourceAnnotation<TContext, TResult>
 {
