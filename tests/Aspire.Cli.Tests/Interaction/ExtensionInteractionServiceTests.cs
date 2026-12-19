@@ -34,7 +34,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
                 Ansi = AnsiSupport.No,
                 ColorSystem = ColorSystemSupport.NoColors,
                 Interactive = InteractionSupport.Yes,
-                Out = new AnsiConsoleOutput(new StringWriter(output))
+                Out = new AnsiConsoleOutput(new StringWriter(output)),
+                Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
             }),
             new StringReader("y\n"));
         var consoleInteractionService = new ConsoleInteractionService(

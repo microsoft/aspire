@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Aspire.Cli.Resources;
 using Hex1b.Automation;
@@ -74,7 +75,13 @@ public sealed class SecretDotNetAppHostTests(ITestOutputHelper output)
 
         var stderr = File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "RedirectedStarter", "secret.stderr"));
         var expectedError = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.TextPromptUnavailable, "Enter the secret value:");
-        Assert.Contains(NormalizeWhitespace(expectedError), NormalizeWhitespace(stderr));
+        Assert.Contains(NormalizeWhitespace(expectedError), NormalizeWhitespace(StripAnsi(stderr)));
+
+        // Error output is styled per line, e.g.
+        //   "\e[38;5;9m❌\e[0m \e[1;38;5;9mCannot show the text prompt: ...\e[0m\r\n   \e[1;38;5;9mRerun ...\e[0m"
+        // so remove CSI escape sequences before comparing text.
+        static string StripAnsi(string value) =>
+            Regex.Replace(value, @"\x1B\[[0-9;?]*[A-Za-z]", string.Empty);
 
         static string NormalizeWhitespace(string value) =>
             string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
