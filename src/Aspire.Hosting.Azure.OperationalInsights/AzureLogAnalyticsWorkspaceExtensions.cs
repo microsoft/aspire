@@ -46,7 +46,7 @@ public static class AzureLogAnalyticsWorkspaceExtensions
                     Tags = { { "aspire-resource-name", name } }
                 });
 
-            infrastructure.Add(new ProvisioningOutput("logAnalyticsWorkspaceId", typeof(string))
+            infrastructure.Add(new ProvisioningOutput(AzureLogAnalyticsWorkspaceResource.WorkspaceIdOutputName, typeof(string))
             {
                 Value = workspace.Id.ToBicepExpression()
             });

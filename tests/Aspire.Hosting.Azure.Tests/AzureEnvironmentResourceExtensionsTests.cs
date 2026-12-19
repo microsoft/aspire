@@ -1432,6 +1432,66 @@ public class AzureEnvironmentResourceExtensionsTests(ITestOutputHelper testOutpu
     }
 
     [Fact]
+    public async Task LogAnalyticsWorkspaceCommands_UseCachedWorkspaceId()
+    {
+        var builder = CreateBuilder(isRunMode: true);
+        var deploymentStateManager = new TestDeploymentStateManager();
+        var deletedResourceIds = new List<string>();
+        const string subscriptionId = "12345678-1234-1234-1234-123456789012";
+        const string resourceGroup = "test-rg";
+        const string resourceId = $"/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.OperationalInsights/workspaces/law";
+
+        builder.Configuration["Azure:SubscriptionId"] = subscriptionId;
+        builder.Configuration["Azure:Location"] = "westus2";
+        builder.Configuration["Azure:ResourceGroup"] = resourceGroup;
+        AddTestAzureProvisioning(builder, armClientProvider: ProvisioningTestHelpers.CreateArmClientProvider(
+            existingResourceIds: [resourceId], deletedResourceIds: deletedResourceIds),
+            deploymentStateManager: deploymentStateManager);
+
+        var workspace = builder.AddAzureLogAnalyticsWorkspace("law");
+        using var app = builder.Build();
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var preparer = new AzureResourcePreparer(
+            app.Services.GetRequiredService<IOptions<AzureProvisioningOptions>>(),
+            app.Services.GetRequiredService<DistributedApplicationExecutionContext>());
+        await preparer.OnBeforeStartAsync(new BeforeStartEvent(app.Services, model), CancellationToken.None);
+
+        var section = await deploymentStateManager.AcquireSectionAsync("Azure:Deployments:law");
+        section.Data["Outputs"] = $$"""
+            {
+              "logAnalyticsWorkspaceId": { "type": "String", "value": "{{resourceId}}" },
+              "name": { "type": "String", "value": "law" }
+            }
+            """;
+        await deploymentStateManager.SaveSectionAsync(section);
+
+        var command = Assert.Single(workspace.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == AzureProvisioningController.GetAzureResourceCommandName);
+        var result = await command.ExecuteCommand(new ExecuteCommandContext
+        {
+            Services = app.Services,
+            ResourceName = workspace.Resource.Name,
+            CancellationToken = CancellationToken.None,
+            Logger = NullLogger.Instance,
+            Arguments = new InteractionInputCollection([])
+        });
+
+        Assert.True(result.Success);
+        var data = AssertCommandJsonData(result);
+        var deployment = Assert.IsType<JsonObject>(data["deployment"]);
+        Assert.Equal(resourceId, deployment["resourceId"]?.GetValue<string>());
+        Assert.EndsWith($"/resource{resourceId}/overview", deployment["resourcePortalUrl"]?.GetValue<string>());
+        var live = Assert.IsType<JsonObject>(data["live"]);
+        Assert.True(live["checked"]?.GetValue<bool>());
+        Assert.True(live["exists"]?.GetValue<bool>());
+
+        var controller = app.Services.GetRequiredService<AzureProvisioningController>();
+        await controller.DeleteAzureResourceAsync(model, workspace.Resource.Name);
+
+        Assert.Equal([resourceId], deletedResourceIds);
+    }
+
+    [Fact]
     public async Task GetAzureResourceCommand_ReturnsMissingLiveResourceReasonWhenCachedResourceDoesNotExist()
     {
         var builder = CreateBuilder(isRunMode: true);
