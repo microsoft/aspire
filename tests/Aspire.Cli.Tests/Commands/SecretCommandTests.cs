@@ -981,6 +981,66 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         return services.BuildServiceProvider();
     }
 
+    [Theory]
+    [InlineData("get X", nameof(ProjectLocatorFailureReason.NoProjectFileFound), "No project file found.")]
+    [InlineData("delete X", nameof(ProjectLocatorFailureReason.NoProjectFileFound), "No project file found.")]
+    [InlineData("set X y", nameof(ProjectLocatorFailureReason.NoProjectFileFound), "No project file found.")]
+    [InlineData("list", nameof(ProjectLocatorFailureReason.NoProjectFileFound), "No project file found.")]
+    [InlineData("list --all", nameof(ProjectLocatorFailureReason.NoProjectFileFound), "No project file found.")]
+    [InlineData("path", nameof(ProjectLocatorFailureReason.NoProjectFileFound), "No project file found.")]
+    [InlineData("get X --apphost ./nope.csproj", nameof(ProjectLocatorFailureReason.ProjectFileDoesntExist), "Project file does not exist.")]
+    [InlineData("delete X --apphost ./nope.csproj", nameof(ProjectLocatorFailureReason.ProjectFileDoesntExist), "Project file does not exist.")]
+    [InlineData("set X y --apphost ./nope.csproj", nameof(ProjectLocatorFailureReason.ProjectFileDoesntExist), "Project file does not exist.")]
+    [InlineData("list --apphost ./nope.csproj", nameof(ProjectLocatorFailureReason.ProjectFileDoesntExist), "Project file does not exist.")]
+    [InlineData("path --apphost ./nope.csproj", nameof(ProjectLocatorFailureReason.ProjectFileDoesntExist), "Project file does not exist.")]
+    public async Task SecretCommands_ProjectLocatorException_ReturnsFailedToFindProjectWithoutUnexpectedError(
+        string arguments,
+        string failureReasonName,
+        string exceptionMessage)
+    {
+        var failureReason = Enum.Parse<ProjectLocatorFailureReason>(failureReasonName);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        var dummyAppHost = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+
+        using var provider = CreateSecretTestServices(
+            workspace,
+            outputWriter,
+            dummyAppHost,
+            new TestAppHostProject(Guid.NewGuid().ToString("N")),
+            configure: options =>
+            {
+                options.ErrorTextWriter = errorWriter;
+                options.ProjectLocatorFactory = _ => new ThrowingProjectLocator(new ProjectLocatorException(exceptionMessage, failureReason));
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        var error = errorWriter.ToString();
+        Assert.DoesNotContain("An unexpected error occurred", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class ThrowingProjectLocator(ProjectLocatorException exception) : IProjectLocator
+    {
+        public Task<List<AppHostProjectCandidate>> FindAppHostProjectsAsync(DirectoryInfo searchDirectory, AppHostDiscoveryScope scope, CancellationToken cancellationToken)
+            => throw exception;
+
+        public Task<List<FileInfo>> FindAppHostProjectFilesAsync(DirectoryInfo searchDirectory, AppHostDiscoveryScope scope, CancellationToken cancellationToken, bool skipValidation = false)
+            => throw exception;
+
+        public Task<FileInfo?> GetAppHostFromSettingsAsync(CancellationToken cancellationToken = default)
+            => throw exception;
+
+        public Task<FileInfo?> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, bool createSettingsFile, CancellationToken cancellationToken)
+            => throw exception;
+
+        public Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, CancellationToken cancellationToken = default)
+            => throw exception;
+    }
+
     private sealed class TestProjectLocator(FileInfo appHostFile) : IProjectLocator
     {
         public int ResolveCallCount { get; private set; }
