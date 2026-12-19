@@ -12,6 +12,7 @@ using Aspire.Cli.Templating;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
@@ -1105,6 +1106,45 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             interactionService.PromptConfirmAsync("Confirm?", cancellationToken: CancellationToken.None));
         Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+    }
+
+    [Fact]
+    public async Task Prompts_WhenStdinIsRedirected_UseNonInteractiveBehavior()
+    {
+        using var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = InteractionSupport.No,
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        var hostEnvironment = new CliHostEnvironment(
+            new ConfigurationBuilder().Build(),
+            nonInteractive: false,
+            isInputRedirected: true,
+            isOutputRedirected: false);
+        var interactionService = CreateInteractionService(console, hostEnvironment: hostEnvironment);
+
+        // Yes/no prompt with explicit default returns default instead of failing to read redirected stdin.
+        var confirmResult = await interactionService.PromptConfirmAsync(
+            "Use *.dev.localhost URLs?",
+            PromptBinding.CreateDefault(true),
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(confirmResult);
+
+        // Yes/no prompt bound to an option without an explicit default throws NonInteractiveException.
+        var yesOption = new Option<bool>("--yes");
+        var confirmBinding = PromptBinding.Create(new RootCommand { yesOption }.Parse(""), yesOption);
+        await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interactionService.PromptConfirmAsync("Shut down environment?", confirmBinding, cancellationToken: TestContext.Current.CancellationToken));
+
+        // Text prompt bound to a required option without a default throws NonInteractiveException.
+        var nameOption = new Option<string?>("--name");
+        var nameBinding = PromptBinding.Create(new RootCommand { nameOption }.Parse(""), nameOption);
+        await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interactionService.PromptForStringAsync("Enter the project name:", binding: nameBinding, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

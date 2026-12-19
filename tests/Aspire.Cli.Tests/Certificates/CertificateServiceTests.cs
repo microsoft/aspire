@@ -629,7 +629,7 @@ public class CertificateServiceTests(ITestOutputHelper outputHelper)
             options.CliHostEnvironmentFactory = sp =>
             {
                 var configuration = sp.GetRequiredService<IConfiguration>();
-                return new CliHostEnvironment(configuration, nonInteractive);
+                return new CliHostEnvironment(configuration, nonInteractive, isInputRedirected: false, isOutputRedirected: Console.IsOutputRedirected);
             };
             options.CertificateServiceFactory = sp =>
             {

@@ -15,9 +15,50 @@ public class CliHostEnvironmentTests
         var configuration = new ConfigurationBuilder().Build();
 
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false);
 
         // Assert
+        Assert.True(env.SupportsInteractiveInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ReturnsFalse_WhenInputIsRedirected()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: true, isOutputRedirected: false);
+
+        Assert.False(env.SupportsInteractiveInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ReturnsTrue_WhenExtensionPromptsEnabledAndInputIsRedirected()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: true, isOutputRedirected: false);
+
+        Assert.True(env.SupportsInteractiveInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ReturnsTrue_WhenPlaygroundModeSetAndInputIsRedirected()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_PLAYGROUND"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: true, isOutputRedirected: false);
+
         Assert.True(env.SupportsInteractiveInput);
     }
 
@@ -86,7 +127,7 @@ public class CliHostEnvironmentTests
             .Build();
 
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false);
 
         // Assert
         Assert.False(env.SupportsInteractiveInput);
@@ -129,7 +170,7 @@ public class CliHostEnvironmentTests
             .Build();
 
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false);
 
         // Assert
         Assert.False(env.SupportsInteractiveInput);

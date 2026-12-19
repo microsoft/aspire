@@ -340,7 +340,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             options.CliHostEnvironmentFactory = sp =>
             {
                 var configuration = sp.GetRequiredService<IConfiguration>();
-                return new CliHostEnvironment(configuration, nonInteractive: false);
+                return new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: Console.IsOutputRedirected);
             };
         });
         using var provider = services.BuildServiceProvider();
