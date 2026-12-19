@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Secrets;
 
@@ -31,7 +32,16 @@ internal sealed class SecretPathCommand : BaseCommand
         var projectFile = parseResult.GetValue(SecretCommand.s_appHostOption);
         var environment = parseResult.GetValue(SecretCommand.s_environmentOption);
 
-        var path = await _secretsStoreResolver.ResolvePathAsync(projectFile, environment, cancellationToken);
+        string? path;
+        try
+        {
+            path = await _secretsStoreResolver.ResolvePathAsync(projectFile, environment, cancellationToken);
+        }
+        catch (ProjectLocatorException ex)
+        {
+            return HandleProjectLocatorException(ex);
+        }
+
         if (path is null)
         {
             return CommandResult.Failure(CliExitCodes.FailedToFindProject, SecretCommandStrings.CouldNotFindAppHost);
