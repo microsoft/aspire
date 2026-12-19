@@ -26,4 +26,10 @@ internal sealed class NonInteractiveException : Exception
 
     public static NonInteractiveException ForUnavailableSelectionPrompt(string promptText, string commandLineExample) =>
         new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.SelectionPromptUnavailableWithAlternative, StringUtils.RemoveMarkup(promptText).Trim(), commandLineExample));
+
+    public static NonInteractiveException ForUnavailableConfirmationPrompt(string promptText) =>
+        new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ConfirmationPromptUnavailable, StringUtils.RemoveMarkup(promptText).Trim()));
+
+    public static NonInteractiveException ForUnavailableTextPrompt(string promptText) =>
+        new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.TextPromptUnavailable, StringUtils.RemoveMarkup(promptText).Trim()));
 }

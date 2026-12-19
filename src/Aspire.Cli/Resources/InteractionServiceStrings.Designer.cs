@@ -313,15 +313,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution..
-        /// </summary>
-        internal static string InteractiveInputNotSupported {
-            get {
-                return ResourceManager.GetString("InteractiveInputNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Invalid selection..
         /// </summary>
         internal static string InvalidSelection {
@@ -633,6 +624,24 @@ namespace Aspire.Cli.Resources {
         internal static string SelectionPromptUnavailableForChoice {
             get {
                 return ResourceManager.GetString("SelectionPromptUnavailableForChoice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the confirmation prompt: {0} Rerun in an interactive terminal..
+        /// </summary>
+        internal static string ConfirmationPromptUnavailable {
+            get {
+                return ResourceManager.GetString("ConfirmationPromptUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the text prompt: {0} Rerun in an interactive terminal..
+        /// </summary>
+        internal static string TextPromptUnavailable {
+            get {
+                return ResourceManager.GetString("TextPromptUnavailable", resourceCulture);
             }
         }
 

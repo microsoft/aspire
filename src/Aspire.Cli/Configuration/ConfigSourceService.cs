@@ -723,7 +723,7 @@ internal sealed class ConfigSourceService(
         interaction.DisplaySourceTrustWarning(executionContext);
         var cacheDirectory = GetCacheDirectory(source);
         logger.LogDebug("Acquiring configuration source into {CacheDirectory}; forced refresh: {Force}, interactive input allowed: {Interactive}.",
-            cacheDirectory, force, allowInteractiveInput && hostEnvironment.SupportsInteractiveInput);
+            cacheDirectory, force, allowInteractiveInput && hostEnvironment.SupportsInteractiveTerminalInput);
         DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.GetDirectoryName(cacheDirectory)!);
         DirectoryHelper.CreateWithOwnerOnlyPermissions(cacheDirectory);
         using var cacheLock = await FileLock.AcquireAsync(Path.Combine(cacheDirectory, "cache.lock"), cancellationToken);
@@ -743,7 +743,7 @@ internal sealed class ConfigSourceService(
             };
             interaction.DisplayGitFetchNotice(SharedCommandStrings.GitFetchConfigurationSource,
                 PackageSourceRedactor.RedactForDisplay(identity.Repository),
-                allowInteractiveInput && hostEnvironment.SupportsInteractiveInput);
+                allowInteractiveInput && hostEnvironment.SupportsInteractiveTerminalInput);
             // Keep Git outside animated status so authentication prompts remain visible.
             var (commit, version, configuration) = await AcquireRepositoryAsync(identity, snapshotDirectory, allowInteractiveInput, cancellationToken);
             ConfigurationHelper.NormalizeSettings(configuration);

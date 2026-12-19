@@ -1101,16 +1101,38 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(statusText, outputString);
     }
 
-    [Fact]
-    public async Task PromptForStringAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
+    [Theory]
+    [InlineData(false, InteractionSupport.Yes)]
+    [InlineData(true, InteractionSupport.No)]
+    public async Task ConfirmAndTextPrompts_WhenUnavailable_NoBinding_ThrowActionableError(bool allowInput, InteractionSupport interactive)
     {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
+        using var output = new StringWriter();
+        var interactionService = CreateInteractionService(CreateConsole(output, interactive), hostEnvironment: allowInput
+            ? TestHelpers.CreateInteractiveHostEnvironment()
+            : TestHelpers.CreateNonInteractiveHostEnvironment());
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForStringAsync("Enter value:", null, false, false, binding: null, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+        var confirmError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interactionService.PromptConfirmAsync("Do you want to [bold]continue[/]?", cancellationToken: CancellationToken.None));
+        var textError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interactionService.PromptForStringAsync("Enter [bold]value[/]:", null, false, false, binding: null, cancellationToken: CancellationToken.None));
+        Assert.Equal("Cannot show the confirmation prompt: Do you want to continue?\nRerun in an interactive terminal.", confirmError.Message.ReplaceLineEndings("\n"));
+        Assert.Equal("Cannot show the text prompt: Enter value:\nRerun in an interactive terminal.", textError.Message.ReplaceLineEndings("\n"));
+        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Contains("Cannot show the confirmation prompt: Do you want to continue?", line),
+            line => Assert.Contains("Rerun in an interactive terminal.", line),
+            line => Assert.Contains("Cannot show the text prompt: Enter value:", line),
+            line => Assert.Contains("Rerun in an interactive terminal.", line));
+    }
+
+    [Fact]
+    public async Task PromptForStringAsync_WhenConsoleIsNotInteractive_ReturnsNonInteractiveDefault()
+    {
+        var interactionService = CreateInteractionService(CreateConsole(new StringWriter(), InteractionSupport.No), hostEnvironment: TestHelpers.CreateInteractiveHostEnvironment());
+        var binding = PromptBinding.CreateDefault<string?>("fallback");
+
+        var result = await interactionService.PromptForStringAsync("Enter value:", binding: binding, cancellationToken: CancellationToken.None);
+
+        Assert.Equal("fallback", result);
     }
 
     [Theory]
@@ -1149,15 +1171,14 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ConfirmAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
+    public async Task ConfirmAsync_WhenConsoleIsNotInteractive_ReturnsExplicitDefault()
     {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
+        var interactionService = CreateInteractionService(CreateConsole(new StringWriter(), InteractionSupport.No), hostEnvironment: TestHelpers.CreateInteractiveHostEnvironment());
+        var binding = PromptBinding.CreateDefault(true);
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptConfirmAsync("Confirm?", cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+        var result = await interactionService.PromptConfirmAsync("Confirm?", binding, cancellationToken: CancellationToken.None);
+
+        Assert.True(result);
     }
 
     [Fact]
@@ -3122,6 +3143,20 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         };
         var console = AnsiConsole.Create(settings);
+        console.Profile.Width = int.MaxValue;
+        return console;
+    }
+
+    private static IAnsiConsole CreateConsole(TextWriter output, InteractionSupport interactive)
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = interactive,
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
         console.Profile.Width = int.MaxValue;
         return console;
     }

@@ -82,6 +82,13 @@
         <target state="new">n</target>
         <note>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</note>
       </trans-unit>
+      <trans-unit id="ConfirmationPromptUnavailable">
+        <source>Cannot show the confirmation prompt: {0}
+Rerun in an interactive terminal.</source>
+        <target state="new">Cannot show the confirmation prompt: {0}
+Rerun in an interactive terminal.</target>
+        <note>Error shown when a yes/no prompt can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</note>
+      </trans-unit>
       <trans-unit id="ConfirmationYesKey">
         <source>y</source>
         <target state="new">y</target>
@@ -141,11 +148,6 @@
         <source>Installing {0} packages</source>
         <target state="translated">Installazione tramite {0} dei pacchetti</target>
         <note>{0} is the package manager name, such as npm, pnpm, yarn or bun.</note>
-      </trans-unit>
-      <trans-unit id="InteractiveInputNotSupported">
-        <source>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</source>
-        <target state="translated">Questo prompt richiede un input interattivo, ma l'interfaccia della riga di comando è in esecuzione in modalità non interattiva. Questa operazione non supporta ancora l'esecuzione non interattiva.</target>
-        <note />
       </trans-unit>
       <trans-unit id="InvalidSelection">
         <source>Invalid selection.</source>
@@ -345,6 +347,13 @@ Usare {1} o eseguire di nuovo in un terminale interattivo con supporto ANSI.</ta
         <source>Stopping Aspire.</source>
         <target state="translated">Arresto di Aspire.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="TextPromptUnavailable">
+        <source>Cannot show the text prompt: {0}
+Rerun in an interactive terminal.</source>
+        <target state="new">Cannot show the text prompt: {0}
+Rerun in an interactive terminal.</target>
+        <note>Error shown when a prompt for typed text can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the prompt, for example 'Enter the project name:'.</note>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
         <source>To update, run: {0}</source>

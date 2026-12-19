@@ -287,9 +287,6 @@
     <value>n</value>
     <comment>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</comment>
   </data>
-  <data name="InteractiveInputNotSupported" xml:space="preserve">
-    <value>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</value>
-  </data>
   <data name="SelectAppHostLanguage" xml:space="preserve">
     <value>Which language would you like to use?</value>
   </data>
@@ -302,6 +299,16 @@ Rerun in an interactive terminal with ANSI support.</value>
     <value>Cannot show the selection prompt: {0}
 Use {1} or rerun in an interactive terminal with ANSI support.</value>
     <comment>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</comment>
+  </data>
+  <data name="ConfirmationPromptUnavailable" xml:space="preserve">
+    <value>Cannot show the confirmation prompt: {0}
+Rerun in an interactive terminal.</value>
+    <comment>Error shown when a yes/no prompt can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</comment>
+  </data>
+  <data name="TextPromptUnavailable" xml:space="preserve">
+    <value>Cannot show the text prompt: {0}
+Rerun in an interactive terminal.</value>
+    <comment>Error shown when a prompt for typed text can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the prompt, for example 'Enter the project name:'.</comment>
   </data>
   <data name="InvalidSelection" xml:space="preserve">
     <value>Invalid selection.</value>
