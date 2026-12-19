@@ -267,6 +267,47 @@ public partial class MainLayoutTests : DashboardTestContext
         dismissButton.Click();
 
         Assert.True(await dismissedSettingSetTcs.Task.DefaultTimeout());
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations["window.setMessageDismissedCookie"]);
+            Assert.Equal(BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie, Assert.Single(invocation.Arguments));
+        });
+    }
+
+    [Fact]
+    public void OnInitialize_UnsecuredOtlp_DismissedInCookie_NoMessageBar()
+    {
+        // Arrange
+        var testLocalStorage = new TestLocalStorage();
+        SetupMainLayoutServices(localStorage: testLocalStorage);
+        JSInterop.Setup<bool>("window.isMessageDismissedCookieSet", i => Equals(i.Arguments.Single(), BrowserStorageKeys.UnsecuredEndpointMessageDismissedCookie)).SetResult(true);
+
+        testLocalStorage.OnGetUnprotectedAsync = key =>
+        {
+            switch (key)
+            {
+                case BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey:
+                case BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey:
+                    return (false, false);
+                // The view preferences are read with the layout. None are stored here.
+                case BrowserStorageKeys.ResourceListDensity:
+                case BrowserStorageKeys.GroupOverview:
+                case BrowserStorageKeys.HideEmptyPanels:
+                    return (false, null);
+                default:
+                    throw new InvalidOperationException("Unexpected key.");
+            }
+        };
+
+        // Act
+        var cut = Render<MainLayout>(builder =>
+        {
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        // Assert
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["window.isMessageDismissedCookieSet"]));
+        Assert.Empty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
     }
 
     [Theory]
@@ -303,6 +344,8 @@ public partial class MainLayoutTests : DashboardTestContext
         });
 
         // Assert
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["window.setMessageDismissedCookie"]));
+        Assert.Empty(JSInterop.Invocations["window.isMessageDismissedCookieSet"]);
         Assert.Empty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
     }
 
@@ -1383,6 +1426,8 @@ public partial class MainLayoutTests : DashboardTestContext
         LayoutSetupHelpers.SetupMobileNavMenuKeyboardNavigation(this);
 
         JSInterop.Setup<BrowserInfo>("window.getBrowserInfo").SetResult(new BrowserInfo { TimeZone = "abc", UserAgent = "mozilla" });
+        JSInterop.Setup<bool>("window.isMessageDismissedCookieSet", _ => true).SetResult(false);
+        JSInterop.SetupVoid("window.setMessageDismissedCookie", _ => true).SetVoidResult();
     }
 
     private sealed class RecordingJSRuntime : IJSRuntime
