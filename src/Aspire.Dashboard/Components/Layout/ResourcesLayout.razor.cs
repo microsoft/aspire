@@ -383,9 +383,16 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var paneWidthResult = panePreferences.GetUnprotected<double>(BrowserStorageKeys.ResourcePaneWidth);
-        if (paneWidthResult.Success && double.IsFinite(paneWidthResult.Value) && paneWidthResult.Value > 0)
+        if (paneWidthResult.Success)
         {
-            _paneWidthPreference = paneWidthResult.Value;
+            if (IsPaneWidthFraction(paneWidthResult.Value))
+            {
+                _paneWidthPreference = paneWidthResult.Value;
+            }
+            else
+            {
+                Logger.LogDebug("Ignoring invalid saved resource pane width fraction {Fraction}.", paneWidthResult.Value);
+            }
         }
         // The URL selects the mode when navigating from the main navigation. Other resource URLs, such as a row's
         // link, don't include it, so the last mode is remembered.
@@ -817,7 +824,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     [JSInvokable]
     public async Task SetPaneWidthFractionAsync(double fraction)
     {
-        if (!double.IsFinite(fraction) || fraction is <= 0 or > 1)
+        if (!IsPaneWidthFraction(fraction))
         {
             Logger.LogWarning("Cannot save invalid resource pane width fraction {Fraction}.", fraction);
             return;
@@ -830,13 +837,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         StateHasChanged();
     }
 
+    private static bool IsPaneWidthFraction(double value) => value is > 0 and <= 1;
+
     private string GetLayoutStyle()
     {
-        var width = _paneWidthPreference ?? DefaultPaneWidthFraction;
-        // Older versions saved pixels. Keep that width until the user next resizes the pane.
-        return width > 1
-            ? string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {width:R}px")
-            : string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {width * 100:R}vw");
+        var fraction = _paneWidthPreference ?? DefaultPaneWidthFraction;
+        return string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {fraction * 100:R}vw");
     }
 
     /// <summary>

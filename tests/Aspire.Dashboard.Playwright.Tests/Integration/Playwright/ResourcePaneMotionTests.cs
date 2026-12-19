@@ -26,7 +26,7 @@ public sealed class ResourcePaneMotionTests(ResourcePaneResponsiveTests.Metadata
         {
             await page.SetViewportSizeAsync(1440, 900);
             await page.EmulateMediaAsync(new() { ReducedMotion = reducedMotion ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '{width}')");
+            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', JSON.stringify({width} / innerWidth))");
             await page.GotoAsync("/resources/cache?pane=tags");
             var separator = page.GetByRole(AriaRole.Separator, new() { Name = Resources.Layout.ResourcePaneResize });
             await Assertions.Expect(separator).ToHaveAttributeAsync("aria-disabled", "false");

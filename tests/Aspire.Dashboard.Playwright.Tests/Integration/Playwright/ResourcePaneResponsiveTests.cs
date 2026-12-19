@@ -99,7 +99,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'true')");
             if (savedWidth)
             {
-                await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '560')");
+                await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '0.4')");
             }
             await page.GotoAsync("/resources/cache?pane=tags");
             var picker = page.Locator("#resourcePanePickerButton");
@@ -279,13 +279,14 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     [OuterloopTest("Resource-intensive Playwright browser test")]
     public async Task PaneWidth_ChangesOnlyAfterExplicitResizeAndSurvivesCacheBypassReload()
     {
+        const double savedFraction = 507d / 1440;
         await RunTestAsync(async page =>
         {
             fixture.StartDynamicSession();
             await page.AddInitScriptAsync($$$"""
                 (() => {
                     const widthKey={{{JsonSerializer.Serialize(BrowserStorageKeys.ResourcePaneWidth)}}};
-                    if(localStorage.getItem(widthKey)===null)localStorage.setItem(widthKey,'507');
+                    if(localStorage.getItem(widthKey)===null)localStorage.setItem(widthKey,JSON.stringify({{{JsonSerializer.Serialize(savedFraction)}}}));
                     window.paneWidthWrites=[];
                     const setItem=Storage.prototype.setItem;
                     Storage.prototype.setItem=function(key,value) {
@@ -298,7 +299,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
             await page.GotoAsync("/resources/cache?pane=tags");
             var resizer = page.Locator(".resource-pane-resizer");
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             await fixture.PublishAsync([
                 new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(91)),
                 new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("api",
@@ -306,11 +307,11 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         isHighlighted: true, iconName: "Search", iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular)]))
             ]);
             await Assertions.Expect(page.Locator(".resource-row[data-resource-name='rebuilder-91']")).ToBeVisibleAsync();
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
 
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = "Resource type", Exact = true }).ClickAsync();
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             await page.Locator("#resourcePaneFilterButton").ClickAsync();
             // Escape closes the open filter popover. Pressed before the popover has rendered, it would instead close the
             // resource content, which the layout does when nothing else uses the key.
@@ -319,23 +320,23 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await Assertions.Expect(page.Locator(".filter-popover-content")).ToHaveCountAsync(0);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
             await ResourcePaneNavigation.ToggleResourceListAsync(page);
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             var collapse = page.Locator(".resource-header-row .resource-pane-toggle-button");
             await collapse.ClickAsync();
             await collapse.ClickAsync();
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             await page.Locator(".resource-row[data-resource-name='api'] .resource-row-link").ClickAsync();
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
 
             var session = await page.Context.NewCDPSessionAsync(page);
             await session.SendAsync("Network.setCacheDisabled", new Dictionary<string, object> { ["cacheDisabled"] = true });
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
             await session.SendAsync("Network.setCacheDisabled", new Dictionary<string, object> { ["cacheDisabled"] = false });
             await page.ReloadAsync();
-            await AssertSavedWidthAsync(507, 507);
+            await AssertSavedWidthAsync(507, savedFraction);
             Assert.Empty(await page.EvaluateAsync<string[]>("window.paneWidthWrites"));
             await session.DetachAsync();
 
@@ -2384,7 +2385,8 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     {
         await RunTestAsync(async page =>
         {
-            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '560')");
+            // This fraction reaches the 560px clamp at every viewport width in this test.
+            await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '0.75')");
             await page.SetViewportSizeAsync(width, 900);
             await page.GotoAsync("/resources/cache");
             var resizer = page.Locator(".resource-pane-resizer");

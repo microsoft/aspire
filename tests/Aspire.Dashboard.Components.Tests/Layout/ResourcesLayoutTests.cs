@@ -1040,6 +1040,31 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(420d, "21.875vw")]
+    [InlineData(1.01d, "21.875vw")]
+    [InlineData(0d, "21.875vw")]
+    [InlineData(-0.25d, "21.875vw")]
+    [InlineData(0.25d, "25vw")]
+    [InlineData(1d, "100vw")]
+    public void PaneWidth_UsesOnlyValidSavedFractions(double savedWidth, string expectedWidth)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneWidth ? (true, savedWidth) : (false, null);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.True(cut.Instance.IsLoaded);
+            Assert.Equal($"--resource-pane-expanded-width: {expectedWidth}", cut.Find(".resources-layout").GetAttribute("style"));
+        });
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task FullCanvas_TabNavigationOpensContentBeforeDestinationRenders(bool initiallyCollapsed)
@@ -4225,7 +4250,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         localStorage.OnGetUnprotectedAsync = key => key switch
         {
             BrowserStorageKeys.ResourcePaneCollapsed => (true, true),
-            BrowserStorageKeys.ResourcePaneWidth => (true, 320d),
+            BrowserStorageKeys.ResourcePaneWidth => (true, 0.25d),
             BrowserStorageKeys.ResourcePaneGrouping => (true, nameof(ResourcePaneGrouping.State)),
             _ => (false, null)
         };
