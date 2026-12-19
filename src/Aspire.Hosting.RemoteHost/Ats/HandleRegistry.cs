@@ -2,8 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Aspire.TypeSystem;
+using Microsoft.Extensions.Hosting;
 
 namespace Aspire.Hosting.RemoteHost.Ats;
 
@@ -14,6 +17,14 @@ namespace Aspire.Hosting.RemoteHost.Ats;
 internal sealed class HandleRegistry : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, HandleEntry> _handles = new();
+    private readonly object _hostShutdownGate = new();
+    private Task? _hostShutdown;
+    private List<Exception>? _hostShutdownFailures;
+    // The hosts that the registry shut down, and the ones among them that their shutdown disposed: a DistributedApplication
+    // shuts down when it's disposed. Only one shutdown writes them at a time: the one that ShutDownHostsAsync runs, then
+    // DisposeAsync's, once that one completed.
+    private readonly HashSet<object> _shutDownHosts = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<object> _hostsDisposedByShutdown = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Registers an object as a handle with the specified ATS type ID.
@@ -151,24 +162,177 @@ internal sealed class HandleRegistry : IAsyncDisposable
     public int Count => _handles.Count;
 
     /// <summary>
-    /// Disposes all disposable objects in the registry and clears it.
+    /// Shuts down the hosts that the registry holds, without disposing its other objects.
+    /// </summary>
+    /// <remarks>
+    /// The shutdown runs once, and later calls return its task. A <c>DistributedApplication</c> is shut down by disposing
+    /// it, and other hosts are stopped. The hosts shut down concurrently, so one that's slow to stop doesn't delay the
+    /// others. <see cref="DisposeAsync"/> waits for this shutdown, and starts it if no one did, then shuts down the hosts
+    /// that were registered after it started, and disposes the registry's other objects.
+    /// </remarks>
+    /// <returns>A task that completes when the hosts are shut down, and that faults with the failures of their shutdown.</returns>
+    public Task ShutDownHostsAsync()
+    {
+        lock (_hostShutdownGate)
+        {
+            // Run the hosts' shutdown code on the thread pool, rather than under the lock.
+            return _hostShutdown ??= Task.Run(async () =>
+            {
+                _hostShutdownFailures = await ShutDownHostsCoreAsync(GetObjects()).ConfigureAwait(false);
+                ThrowIfFailed(_hostShutdownFailures);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Shuts down owned hosts, disposes registered objects, and clears the registry.
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        var entries = _handles.Values.ToList();
-        _handles.Clear();
+        // Shut down owned hosts before disposing any other handle, so that their shutdown work runs while the services
+        // and DCP that it uses are still alive. A DistributedApplication shuts down when it's disposed: if the guest runs
+        // it, its DisposeAsync asks the run to stop the application, which stops the host, and disposes the host after the
+        // run returns. If the application doesn't stop within the host's shutdown timeout, for example because its
+        // startup ignores the shutdown, DisposeAsync returns, and the host is disposed once the application has stopped.
+        // Stopping it here as well would run its hosted services' shutdown twice, and concurrently. One that
+        // was started without being run isn't stopped by its disposal, but guests can only run an application. Disposal
+        // alone doesn't run the hosted services' shutdown of other hosts, so they're stopped here and disposed below. The
+        // host's HostOptions shutdown timeout bounds its stop.
+        var hostShutdown = ShutDownHostsAsync();
+        await hostShutdown.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        // The disposal reports the shutdown's failures with its own, below, and only once.
+        _ = hostShutdown.Exception;
+        var exceptions = Interlocked.Exchange(ref _hostShutdownFailures, null);
 
-        foreach (var entry in entries)
+        var objects = GetObjects();
+        _handles.Clear();
+        // A host can be registered after the shutdown above took its snapshot of the registry.
+        if (await ShutDownHostsCoreAsync(objects).ConfigureAwait(false) is { } lateFailures)
         {
-            if (entry.Object is IAsyncDisposable asyncDisposable)
+            (exceptions ??= []).AddRange(lateFailures);
+        }
+
+        // An application whose shutdown outlasted its host's shutdown timeout still stops while these objects are
+        // disposed, and they can include objects that it owns and that a guest holds handles to, such as its service
+        // provider.
+        foreach (var obj in objects)
+        {
+            if (_hostsDisposedByShutdown.Contains(obj))
             {
-                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                continue;
             }
-            else if (entry.Object is IDisposable disposable)
+
+            try
             {
-                disposable.Dispose();
+                if (obj is IAsyncDisposable asyncDisposable)
+                {
+                    await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                }
+                else if (obj is IDisposable disposable)
+                {
+                    disposable.Dispose();
+                }
+            }
+            catch (Exception ex)
+            {
+                (exceptions ??= []).Add(ex);
             }
         }
+
+        // Still release the other owned objects after a stop/dispose failure, without
+        // losing either failure or changing the exception for a single failing object.
+        ThrowIfFailed(exceptions);
+    }
+
+    // An object can be registered under several handles; it's shut down and disposed once.
+    private List<object> GetObjects()
+        => _handles.Values.Select(entry => entry.Object).Distinct<object>(ReferenceEqualityComparer.Instance).ToList();
+
+    // Shuts down the hosts among the objects that the registry hasn't shut down yet, and returns their failures.
+    private async Task<List<Exception>?> ShutDownHostsCoreAsync(List<object> objects)
+    {
+        // Ask every host to shut down before waiting for any of them. The server bounds the shutdown by its own shutdown
+        // timeout, and then stops the integration hosts: if one slow host held the others back, they'd only start to shut
+        // down after the integration hosts that own their callbacks were gone. Each shutdown starts on the thread pool, so
+        // a host whose stop blocks before it first yields doesn't hold back the others either. The bookkeeping sets are
+        // only written here, before the shutdowns start.
+        var shutdowns = new List<Task<Exception?>>();
+        foreach (var host in objects.OfType<IHost>())
+        {
+            if (!_shutDownHosts.Add(host))
+            {
+                continue;
+            }
+
+            var disposes = IsDistributedApplication(host) && host is IAsyncDisposable;
+            if (disposes)
+            {
+                _hostsDisposedByShutdown.Add(host);
+            }
+
+            shutdowns.Add(Task.Run(() => ShutDownHostAsync(host, disposes)));
+        }
+
+        List<Exception>? exceptions = null;
+        foreach (var failure in await Task.WhenAll(shutdowns).ConfigureAwait(false))
+        {
+            if (failure is not null)
+            {
+                (exceptions ??= []).Add(failure);
+            }
+        }
+
+        return exceptions;
+    }
+
+    // Returns the host's shutdown failure, rather than throwing it, so that a canceled shutdown counts as a failure too,
+    // and the failures keep the registry's order.
+    private static async Task<Exception?> ShutDownHostAsync(IHost host, bool disposes)
+    {
+        try
+        {
+            if (disposes)
+            {
+                await ((IAsyncDisposable)host).DisposeAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await host.StopAsync().ConfigureAwait(false);
+            }
+
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    private static void ThrowIfFailed(List<Exception>? exceptions)
+    {
+        if (exceptions is { Count: 1 })
+        {
+            ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+        }
+        else if (exceptions is { Count: > 1 })
+        {
+            throw new AggregateException(exceptions);
+        }
+    }
+
+    // Aspire.Hosting is loaded at run time from the app's packages, and isn't referenced here, so the application is
+    // recognized by its type's name. That includes a subclass, such as the testing builder's application.
+    private static bool IsDistributedApplication(object obj)
+    {
+        for (var type = obj.GetType(); type is not null; type = type.BaseType)
+        {
+            if (HostingTypeHelpers.IsDistributedApplicationType(type))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private sealed class HandleEntry

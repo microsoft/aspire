@@ -17,6 +17,7 @@ using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Orchestrator;
+using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Redis;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.Testing.Tests;
@@ -27,6 +28,7 @@ using k8s.Models;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -52,6 +54,593 @@ public class DistributedApplicationTests
     public DistributedApplicationTests(ITestOutputHelper testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationThatRunsShutsItDownThroughTheRunOnce()
+    {
+        // The owner of a running application, such as the remote AppHost host, disposes it while RunAsync waits for
+        // shutdown. Stopping the host as well as RunAsync would run the hosted services' shutdown twice, and disposing it
+        // before RunAsync returns would dispose services that the shutdown still uses.
+        var service = new RecordingHostedService { BlockStopping = true };
+        var app = CreateApplicationWithHostedServices(service);
+
+        var run = app.RunAsync(TestContext.Current.CancellationToken);
+        await service.Started.Task.DefaultTimeout();
+        var disposal = app.DisposeAsync().AsTask();
+        await service.Stopping.Task.DefaultTimeout();
+        Assert.False(disposal.IsCompleted);
+        Assert.False(run.IsCompleted);
+
+        service.ReleaseStopping.SetResult();
+        await run.DefaultTimeout();
+        await disposal.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], service.Events);
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationWhileItsRunStartsTheHostStopsTheStartedServicesOnce()
+    {
+        // A shutdown that's requested while RunAsync starts the host aborts the start, and RunAsync returns without
+        // stopping the host. The services that started are stopped before the host is disposed.
+        var started = new RecordingHostedService();
+        var blocked = new RecordingHostedService { BlockStart = true };
+        var app = CreateApplicationWithHostedServices(started, blocked);
+
+        var run = app.RunAsync(TestContext.Current.CancellationToken);
+        await blocked.Starting.Task.DefaultTimeout();
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        await run.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], started.Events);
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationTwiceWhileItsRunStartsTheHostStopsTheStartedServicesOnce()
+    {
+        // Two owners can dispose the application at once. When the shutdown aborts the run's start, the disposal stops
+        // the services that started. The host's StopAsync runs their shutdown on every call, so the second disposal
+        // mustn't stop them again.
+        var started = new RecordingHostedService();
+        var releaseCanceledStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new RecordingHostedService { BlockStart = true, ReleaseCanceledStart = releaseCanceledStart };
+        var app = CreateApplicationWithHostedServices(started, blocked);
+
+        var run = app.RunAsync(TestContext.Current.CancellationToken);
+        await blocked.Starting.Task.DefaultTimeout();
+        var firstDisposal = app.DisposeAsync().AsTask();
+        // The run still starts the host when the second disposal comes.
+        await blocked.StartCanceled.Task.DefaultTimeout();
+        var secondDisposal = app.DisposeAsync().AsTask();
+        releaseCanceledStart.SetResult();
+        await firstDisposal.DefaultTimeout();
+        await secondDisposal.DefaultTimeout();
+        await run.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], started.Events);
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationWhileAnotherDisposalStopsTheHostWaitsForThatDisposal()
+    {
+        // When the shutdown aborts the run's start, the run returns, and the disposal then stops the services that
+        // started. A disposal that comes during that stop mustn't dispose the host's services under it: it waits for the
+        // first disposal, and reports its failure. A disposal that comes after the first one completed does nothing.
+        var stopException = new InvalidOperationException("The service's stop failed.");
+        var started = new RecordingHostedService { BlockStopping = true, StopException = stopException };
+        var blocked = new RecordingHostedService { BlockStart = true };
+        var app = CreateApplicationWithHostedServices(started, blocked);
+
+        var run = app.RunAsync(TestContext.Current.CancellationToken);
+        await blocked.Starting.Task.DefaultTimeout();
+        var firstDisposal = app.DisposeAsync().AsTask();
+        await started.Stopping.Task.DefaultTimeout();
+        await run.DefaultTimeout();
+        var secondDisposal = app.DisposeAsync().AsTask();
+        Assert.False(secondDisposal.IsCompleted);
+        Assert.Equal(["start", "stop"], started.Events);
+
+        started.ReleaseStopping.SetResult();
+
+        Assert.Same(stopException, await Assert.ThrowsAsync<InvalidOperationException>(() => firstDisposal).DefaultTimeout());
+        Assert.Same(stopException, await Assert.ThrowsAsync<InvalidOperationException>(() => secondDisposal).DefaultTimeout());
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        Assert.Equal(["start", "stop", "dispose"], started.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposingAnApplicationWhileItsStartupHooksRunCancelsThem(bool inPipelineStep)
+    {
+        // The owner of an application, such as the remote AppHost host, can dispose it while startup hooks run, and a
+        // guest's run passes no token of its own. The disposal waits for the run, which cancels the hooks rather than
+        // wait for them to finish on their own, and ends as a stop. A canceled pipeline step fails with an exception
+        // that wraps the cancellation, which doesn't fail the run either.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        var hookStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task WaitForCancellationAsync(CancellationToken cancellationToken)
+        {
+            hookStarted.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+        if (inPipelineStep)
+        {
+            builder.Pipeline.AddStep("wait-for-cancellation", context => WaitForCancellationAsync(context.CancellationToken), requiredBy: WellKnownPipelineSteps.BeforeStart);
+        }
+        else
+        {
+            builder.Eventing.Subscribe<BeforeStartEvent>((_, cancellationToken) => WaitForCancellationAsync(cancellationToken));
+        }
+        var app = builder.Build();
+
+        var run = app.RunAsync(CancellationToken.None);
+        await hookStarted.Task.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        await run.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task StoppingAnApplicationCancelsTheTokenThatItsStartupHooksKeep()
+    {
+        // Startup code can keep the token that it gets, for example to cancel work that it starts in the background when
+        // the application stops, as database migrations on startup do.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        var blocked = new RecordingHostedService { BlockStart = true };
+        builder.Services.RemoveAll<IHostedService>();
+        builder.Services.AddSingleton<IHostedService>(_ => blocked);
+        var hookToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, cancellationToken) =>
+        {
+            hookToken.TrySetResult(cancellationToken);
+            return Task.CompletedTask;
+        });
+        var app = builder.Build();
+
+        var run = app.RunAsync(CancellationToken.None);
+        await blocked.Starting.Task.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+        var token = await hookToken.Task.DefaultTimeout();
+        Assert.False(token.IsCancellationRequested);
+
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        await run.DefaultTimeout();
+
+        Assert.True(token.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task AFailedRunCancelsTheTokenThatItsStartupHooksKeep()
+    {
+        // Work that a startup hook starts in the background with its token, as database migrations on startup do, must be
+        // canceled when the run ends because a later hook fails, not only when the application stops.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        var hookToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, cancellationToken) =>
+        {
+            hookToken.TrySetResult(cancellationToken);
+            return Task.CompletedTask;
+        });
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) => throw new InvalidOperationException("A later startup hook failed."));
+        using var app = builder.Build();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.RunAsync(CancellationToken.None)).DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+
+        var token = await hookToken.Task.DefaultTimeout();
+        Assert.True(token.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task AFailedRunWhoseStartupHookBlocksInATokenCallbackReportsTheFailureAfterTheShutdownTimeout()
+    {
+        // When a later startup hook fails, the run cancels the token that the earlier hooks keep, which runs the callbacks
+        // registered on it. A callback that blocks mustn't keep the run from reporting the failure, and the application's
+        // owner from disposing the application.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        builder.Services.AddLogging(b => b.AddFakeLogging());
+        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100));
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, cancellationToken) =>
+        {
+            cancellationToken.Register(() =>
+            {
+                callbackStarted.TrySetResult();
+                releaseCallback.Task.Wait(TestConstants.LongTimeoutTimeSpan);
+            });
+            return Task.CompletedTask;
+        });
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) => throw new InvalidOperationException("A later startup hook failed."));
+        using var app = builder.Build();
+        var logs = app.Services.GetFakeLogCollector();
+
+        try
+        {
+            // Run on the thread pool, so that a run that the callback blocks times out here rather than blocking the test.
+            var run = Task.Run(() => app.RunAsync(CancellationToken.None));
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => run.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout));
+            Assert.Equal("A later startup hook failed.", exception.Message);
+            await callbackStarted.Task.DefaultTimeout();
+            Assert.Single(logs.GetSnapshot(), record =>
+                record.Level == LogLevel.Warning &&
+                record.Category == typeof(DistributedApplication).FullName &&
+                record.Message.StartsWith("A callback registered on the startup hooks' cancellation token didn't return within", StringComparison.Ordinal));
+        }
+        finally
+        {
+            releaseCallback.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task ARunWhoseCallerCancelsWhileAStartupHookCallbackBlocksReportsALaterHookFailureAfterTheShutdownTimeout()
+    {
+        // When the caller cancels its token, the canceling thread runs the callbacks registered on the startup hooks'
+        // token. If one of them blocks while a later hook fails, disposing the hooks' token, which is linked to the
+        // caller's token, waits for that callback. That mustn't keep the run from reporting the failure.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        builder.Services.AddLogging(b => b.AddFakeLogging());
+        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100));
+        var laterHookStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, cancellationToken) =>
+        {
+            cancellationToken.Register(() =>
+            {
+                callbackStarted.TrySetResult();
+                releaseCallback.Task.Wait(TestConstants.LongTimeoutTimeSpan);
+            });
+            return Task.CompletedTask;
+        });
+        builder.Eventing.Subscribe<BeforeStartEvent>(async (_, _) =>
+        {
+            laterHookStarted.TrySetResult();
+            await callbackStarted.Task;
+            throw new InvalidOperationException("A later startup hook failed.");
+        });
+        using var app = builder.Build();
+        var logs = app.Services.GetFakeLogCollector();
+        using var runCancellation = new CancellationTokenSource();
+
+        Task? cancellation = null;
+        try
+        {
+            // Run on the thread pool, so that a run that the callback blocks times out here rather than blocking the test.
+            var run = Task.Run(() => app.RunAsync(runCancellation.Token));
+            await laterHookStarted.Task.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+            // The callback blocks the thread that cancels the token.
+            cancellation = Task.Run(runCancellation.Cancel);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => run.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout));
+            Assert.Equal("A later startup hook failed.", exception.Message);
+            Assert.Single(logs.GetSnapshot(), record =>
+                record.Level == LogLevel.Warning &&
+                record.Category == typeof(DistributedApplication).FullName &&
+                record.Message.StartsWith("A callback registered on the startup hooks' cancellation token didn't return within", StringComparison.Ordinal));
+        }
+        finally
+        {
+            releaseCallback.TrySetResult();
+            if (cancellation is not null)
+            {
+                await cancellation.DefaultTimeout();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposingAnApplicationWhoseFailedRunLeftAStartupHookCallbackBlockedDisposesItOnceTheCallbackReturns(bool callerCancels)
+    {
+        // A failed run reports its failure after the shutdown timeout even while a callback registered on the startup
+        // hooks' token still blocks, whether the run's own cancellation of the token runs the callback or the caller's
+        // cancellation does. The callback can use the host's services, so the application's owner, such as the remote
+        // AppHost host, mustn't dispose the host while it runs.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        builder.Services.AddLogging(b => b.AddFakeLogging());
+        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100));
+        // A service that the container owns, to observe the host's disposal.
+        var service = new RecordingHostedService();
+        builder.Services.AddSingleton(_ => service);
+        var laterHookStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposedBeforeCallbackReturned = false;
+        builder.Eventing.Subscribe<BeforeStartEvent>((e, cancellationToken) =>
+        {
+            e.Services.GetRequiredService<RecordingHostedService>();
+            cancellationToken.Register(() =>
+            {
+                callbackStarted.TrySetResult();
+                releaseCallback.Task.Wait(TestConstants.LongTimeoutTimeSpan);
+                disposedBeforeCallbackReturned = service.Disposed.Task.IsCompleted;
+            });
+            return Task.CompletedTask;
+        });
+        builder.Eventing.Subscribe<BeforeStartEvent>(async (_, _) =>
+        {
+            laterHookStarted.TrySetResult();
+            if (callerCancels)
+            {
+                await callbackStarted.Task;
+            }
+            throw new InvalidOperationException("A later startup hook failed.");
+        });
+        var app = builder.Build();
+        var logs = app.Services.GetFakeLogCollector();
+        using var runCancellation = new CancellationTokenSource();
+
+        Task? cancellation = null;
+        try
+        {
+            // Run on the thread pool, so that a run that the callback blocks times out here rather than blocking the test.
+            var run = Task.Run(() => app.RunAsync(runCancellation.Token));
+            if (callerCancels)
+            {
+                await laterHookStarted.Task.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+                // The callback blocks the thread that cancels the token.
+                cancellation = Task.Run(runCancellation.Cancel);
+            }
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => run.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout));
+            Assert.Equal("A later startup hook failed.", exception.Message);
+            await callbackStarted.Task.DefaultTimeout();
+
+            await app.DisposeAsync().AsTask().DefaultTimeout();
+
+            Assert.Empty(service.Events);
+            Assert.Single(logs.GetSnapshot(), record =>
+                record.Level == LogLevel.Warning &&
+                record.Category == typeof(DistributedApplication).FullName &&
+                record.Message.StartsWith("The application didn't stop within", StringComparison.Ordinal));
+        }
+        finally
+        {
+            releaseCallback.TrySetResult();
+            if (cancellation is not null)
+            {
+                await cancellation.DefaultTimeout();
+            }
+        }
+
+        await service.Disposed.Task.DefaultTimeout();
+        Assert.False(disposedBeforeCallbackReturned);
+        Assert.Equal(["dispose"], service.Events);
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationWhoseStartupHookIgnoresTheShutdownDisposesItOnceTheRunReturns()
+    {
+        // Startup code that ignores the cancellation mustn't keep the application's owner, such as the remote AppHost
+        // host, waiting for the disposal, and the host mustn't be disposed while that code still runs.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        builder.Services.AddLogging(b => b.AddFakeLogging());
+        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100));
+        // A service that the container owns, to observe the host's disposal.
+        var service = new RecordingHostedService();
+        builder.Services.AddSingleton(_ => service);
+        var hookStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseHook = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.Eventing.Subscribe<BeforeStartEvent>(async (e, _) =>
+        {
+            e.Services.GetRequiredService<RecordingHostedService>();
+            hookStarted.TrySetResult();
+            await releaseHook.Task;
+        });
+        var app = builder.Build();
+        var logs = app.Services.GetFakeLogCollector();
+
+        var run = app.RunAsync(CancellationToken.None);
+        try
+        {
+            await hookStarted.Task.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+            await app.DisposeAsync().AsTask().DefaultTimeout();
+            // Disposing it again does nothing, so it doesn't wait for the run either.
+            await app.DisposeAsync().AsTask().DefaultTimeout();
+
+            Assert.Empty(service.Events);
+            Assert.Single(logs.GetSnapshot(), record =>
+                record.Level == LogLevel.Warning &&
+                record.Category == typeof(DistributedApplication).FullName &&
+                record.Message.StartsWith("The application didn't stop within", StringComparison.Ordinal));
+        }
+        finally
+        {
+            releaseHook.TrySetResult();
+        }
+
+        await run.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+        await service.Disposed.Task.DefaultTimeout();
+        Assert.Equal(["dispose"], service.Events);
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationWhoseStartupHookBlocksInATokenCallbackDisposesItOnceTheCallbackReturns()
+    {
+        // Asking the application to stop runs the callbacks registered on its startup hooks' token synchronously. A
+        // callback that blocks mustn't keep the application's owner, such as the remote AppHost host, waiting for the
+        // disposal, and the host mustn't be disposed while the callback still runs, even once the run has returned.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        builder.Services.AddLogging(b => b.AddFakeLogging());
+        builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100));
+        // A service that the container owns, to observe the host's disposal.
+        var service = new RecordingHostedService();
+        builder.Services.AddSingleton(_ => service);
+        var hookStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposedBeforeCallbackReturned = false;
+        builder.Eventing.Subscribe<BeforeStartEvent>(async (e, cancellationToken) =>
+        {
+            e.Services.GetRequiredService<RecordingHostedService>();
+            cancellationToken.Register(() =>
+            {
+                releaseCallback.Task.DefaultTimeout().GetAwaiter().GetResult();
+                disposedBeforeCallbackReturned = service.Disposed.Task.IsCompleted;
+            });
+            hookStarted.TrySetResult();
+            // The token's wait handle is signaled before its callbacks run, so the hook observes the cancellation, and
+            // the run ends, whatever order the callbacks run in.
+            await Task.Run(() => cancellationToken.WaitHandle.WaitOne());
+            cancellationToken.ThrowIfCancellationRequested();
+        });
+        var app = builder.Build();
+        var logs = app.Services.GetFakeLogCollector();
+
+        var run = app.RunAsync(CancellationToken.None);
+        try
+        {
+            await hookStarted.Task.DefaultTimeout(TestConstants.DefaultOrchestratorTestTimeout);
+            // A request to stop that blocks would block the caller of DisposeAsync, so it's called on the thread pool.
+            await Task.Run(() => app.DisposeAsync().AsTask()).DefaultTimeout();
+            // The run's cleanup of the hooks' token stops waiting for the callback once the shutdown timeout has passed.
+            await run.DefaultTimeout();
+
+            Assert.Empty(service.Events);
+            Assert.Single(logs.GetSnapshot(), record =>
+                record.Level == LogLevel.Warning &&
+                record.Category == typeof(DistributedApplication).FullName &&
+                record.Message.StartsWith("The application didn't stop within", StringComparison.Ordinal));
+        }
+        finally
+        {
+            releaseCallback.TrySetResult();
+        }
+
+        await service.Disposed.Task.DefaultTimeout();
+        Assert.False(disposedBeforeCallbackReturned);
+        Assert.Equal(["dispose"], service.Events);
+    }
+
+    [Fact]
+    public async Task ARunThatTheDisposalStoppedWaitingForStopsTheHostBeforeItIsDisposed()
+    {
+        // DisposeAsync stops waiting for a startup that ignores the shutdown once the host's shutdown timeout has passed,
+        // and leaves the host to the run. A hosted service's start that ends after that is followed by the run's stop of
+        // the host, as for any shutdown, and the host is disposed once the run returns.
+        var releaseStart = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new RecordingHostedService { ReleaseStart = releaseStart };
+        var app = CreateApplicationWithHostedServices(
+            builder => builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100)),
+            service);
+
+        var run = app.RunAsync(CancellationToken.None);
+        await service.Starting.Task.DefaultTimeout();
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        Assert.Empty(service.Events);
+
+        releaseStart.SetResult();
+        await run.DefaultTimeout();
+        await service.Disposed.Task.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], service.Events);
+    }
+
+    [Fact]
+    public async Task DisposingAnApplicationWhoseHostedServiceStopIgnoresItsTokenDisposesItOnceTheRunReturns()
+    {
+        // The disposal's wait for the run is bounded while the run stops the host too: a hosted service whose stop ignores
+        // the host's shutdown timeout mustn't keep the application's owner waiting for the disposal, and the host mustn't
+        // be disposed while that stop still runs.
+        var service = new RecordingHostedService { BlockStopping = true, StopIgnoresToken = true };
+        var app = CreateApplicationWithHostedServices(
+            builder => builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100)),
+            service);
+
+        var run = app.RunAsync(CancellationToken.None);
+        await service.Started.Task.DefaultTimeout();
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        await service.Stopping.Task.DefaultTimeout();
+        Assert.Equal(["start", "stop"], service.Events);
+
+        service.ReleaseStopping.SetResult();
+        await run.DefaultTimeout();
+        await service.Disposed.Task.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], service.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposingAnApplicationWhoseStartWasAbortedBoundsTheStopOfTheServicesThatStarted(bool stopBlocksThread)
+    {
+        // A shutdown that's requested while the run starts the host aborts the start, and the disposal then stops the
+        // hosted services that started. That stop is bounded by the host's shutdown timeout as well: a service whose stop
+        // ignores its token, or blocks its thread, mustn't keep the application's owner waiting for the disposal, and the
+        // host mustn't be disposed while that stop still runs.
+        var started = new RecordingHostedService { BlockStopping = true, StopIgnoresToken = true, StopBlocksThread = stopBlocksThread };
+        var blocked = new RecordingHostedService { BlockStart = true };
+        var app = CreateApplicationWithHostedServices(
+            builder => builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromMilliseconds(100)),
+            started, blocked);
+
+        var run = app.RunAsync(CancellationToken.None);
+        await blocked.Starting.Task.DefaultTimeout();
+        // A stop that blocks the thread that calls it would block the caller of DisposeAsync, so it's called on the
+        // thread pool, where such a regression times out rather than blocking the test.
+        await Task.Run(() => app.DisposeAsync().AsTask()).DefaultTimeout();
+        await run.DefaultTimeout();
+        await started.Stopping.Task.DefaultTimeout();
+        Assert.Equal(["start", "stop"], started.Events);
+
+        started.ReleaseStopping.SetResult();
+        await started.Disposed.Task.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], started.Events);
+    }
+
+    [Fact]
+    public async Task RunningAnApplicationWhoseDisposalStartedThrowsWithoutStartingIt()
+    {
+        // A disposal that starts before the run disposes the host without waiting for a run, so a run that comes after
+        // it, such as a guest's run that races the remote AppHost host's shutdown, mustn't start the application while
+        // the host is being disposed.
+        using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
+        var hookRan = false;
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            hookRan = true;
+            throw new InvalidOperationException("The run started the application.");
+        });
+        using var builtApplication = builder.Build();
+        var host = new GatedDisposalHost(builtApplication.Services.GetRequiredService<IHost>());
+        var app = new DistributedApplication(host);
+
+        var disposal = app.DisposeAsync().AsTask();
+        await host.Disposing.Task.DefaultTimeout();
+        try
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => app.RunAsync(CancellationToken.None)).DefaultTimeout();
+            Assert.False(hookRan);
+        }
+        finally
+        {
+            host.ReleaseDisposal.SetResult();
+        }
+
+        await disposal.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task RunningAnApplicationThatIsRunningThrowsWithoutAffectingTheRun()
+    {
+        // A second run of an application that runs, such as a guest that calls run() twice, would start the hosted
+        // services again, and when it ended, for example because its token was canceled, a disposal would no longer know
+        // about the first run, and would dispose the host under it instead of shutting it down.
+        var service = new RecordingHostedService();
+        var app = CreateApplicationWithHostedServices(service);
+
+        var run = app.RunAsync(TestContext.Current.CancellationToken);
+        await service.Started.Task.DefaultTimeout();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.RunAsync(new CancellationToken(canceled: true))).DefaultTimeout();
+
+        await app.DisposeAsync().AsTask().DefaultTimeout();
+        await run.DefaultTimeout();
+
+        Assert.Equal(["start", "stop", "dispose"], service.Events);
     }
 
     [Fact]
@@ -2545,5 +3134,131 @@ public class DistributedApplicationTests
         return new ConfigurationBuilder()
             .AddInMemoryCollection(values.Select(value => new KeyValuePair<string, string?>(value.Key, value.Value)))
             .Build();
+    }
+
+    private static DistributedApplication CreateApplicationWithHostedServices(params RecordingHostedService[] services)
+        => CreateApplicationWithHostedServices(static _ => { }, services);
+
+    private static DistributedApplication CreateApplicationWithHostedServices(Action<IDistributedApplicationBuilder> configure, params RecordingHostedService[] services)
+    {
+        // Inspect mode runs the host without the startup hooks that would start DCP and the dashboard.
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            Args = ["AppHost:Operation=inspect"],
+            DisableDashboard = true
+        });
+        builder.Services.RemoveAll<IHostedService>();
+        foreach (var service in services)
+        {
+            // A factory registration, so that the container owns and disposes the service.
+            builder.Services.AddSingleton<IHostedService>(_ => service);
+        }
+        configure(builder);
+
+        return builder.Build();
+    }
+
+    private sealed class RecordingHostedService : IHostedService, IAsyncDisposable
+    {
+        private readonly ConcurrentQueue<string> _events = new();
+
+        public bool BlockStart { get; init; }
+        // When set, StartAsync waits for it without observing its token, as startup code that ignores the shutdown does.
+        public TaskCompletionSource? ReleaseStart { get; init; }
+        // When set, a start that BlockStart holds until its token is canceled waits for it before it ends, as startup code
+        // that takes time to unwind does.
+        public TaskCompletionSource? ReleaseCanceledStart { get; init; }
+        public bool BlockStopping { get; init; }
+        // When set, a stop that BlockStopping holds ignores its token, as a hosted service whose shutdown ignores the
+        // host's shutdown timeout does.
+        public bool StopIgnoresToken { get; init; }
+        // When set, a stop that BlockStopping holds blocks its thread rather than awaiting, and ignores its token, as a
+        // hosted service whose StopAsync waits synchronously does.
+        public bool StopBlocksThread { get; init; }
+        // When set, StopAsync throws it, after BlockStopping released it.
+        public Exception? StopException { get; init; }
+        public string[] Events => [.. _events];
+        public TaskCompletionSource Starting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource StartCanceled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Stopping { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseStopping { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task StartAsync(CancellationToken cancellationToken)
+        {
+            Starting.TrySetResult();
+            if (BlockStart)
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException) when (ReleaseCanceledStart is { } releaseCanceledStart)
+                {
+                    StartCanceled.TrySetResult();
+                    await releaseCanceledStart.Task;
+                    throw;
+                }
+            }
+            if (ReleaseStart is { } releaseStart)
+            {
+                await releaseStart.Task;
+            }
+
+            _events.Enqueue("start");
+            Started.TrySetResult();
+        }
+
+        public async Task StopAsync(CancellationToken cancellationToken)
+        {
+            _events.Enqueue("stop");
+            Stopping.TrySetResult();
+            if (BlockStopping)
+            {
+                if (StopBlocksThread)
+                {
+                    ReleaseStopping.Task.Wait(TestConstants.LongTimeoutTimeSpan, CancellationToken.None);
+                }
+                else
+                {
+                    await (StopIgnoresToken ? ReleaseStopping.Task : ReleaseStopping.Task.WaitAsync(cancellationToken));
+                }
+            }
+            if (StopException is { } stopException)
+            {
+                throw stopException;
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _events.Enqueue("dispose");
+            Disposed.TrySetResult();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    // Holds the disposal of the host that it wraps until the test releases it, so that a test can act while
+    // DistributedApplication.DisposeAsync disposes the host.
+    private sealed class GatedDisposalHost(IHost host) : IHost, IAsyncDisposable
+    {
+        public TaskCompletionSource Disposing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseDisposal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IServiceProvider Services => host.Services;
+
+        public Task StartAsync(CancellationToken cancellationToken = default) => host.StartAsync(cancellationToken);
+
+        public Task StopAsync(CancellationToken cancellationToken = default) => host.StopAsync(cancellationToken);
+
+        public void Dispose() => host.Dispose();
+
+        public async ValueTask DisposeAsync()
+        {
+            Disposing.TrySetResult();
+            await ReleaseDisposal.Task;
+            await ((IAsyncDisposable)host).DisposeAsync();
+        }
     }
 }
