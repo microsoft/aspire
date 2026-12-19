@@ -152,6 +152,11 @@
         <target state="translated">ターミナル コントロールにフォーカスします</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalGraphicsUnavailable">
+        <source>This browser cannot use WebGPU or WebGL2 to display the terminal. Enable graphics acceleration in your browser settings and restart the browser, or use another supported browser.</source>
+        <target state="new">This browser cannot use WebGPU or WebGL2 to display the terminal. Enable graphics acceleration in your browser settings and restart the browser, or use another supported browser.</target>
+        <note>Shown when the browser cannot render an interactive terminal. Keep the graphics API names WebGPU and WebGL2 unchanged. Restart refers to the browser, not the application.</note>
+      </trans-unit>
       <trans-unit id="TerminalInputFailed">
         <source>The terminal could not complete the input or clipboard action. Check browser clipboard permissions and try again.</source>
         <target state="translated">ターミナルは入力またはクリップボードのアクションを完了できませんでした。ブラウザーのクリップボードのアクセス許可を確認して、もう一度お試しください。</target>

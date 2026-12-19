@@ -652,6 +652,47 @@ public class TerminalViewTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GraphicsUnavailable_ShowsBrowserGuidanceWithoutRetryOrResourceRestart(bool disconnected)
+    {
+        TerminalSetupHelpers.SetupTerminalView(this);
+        var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell"));
+        var state = new TerminalToolbarState
+        {
+            TerminalId = 1, Generation = 1, Disconnected = disconnected,
+            ConnectionError = "graphics-unavailable", Error = "graphics-unavailable"
+        };
+        await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
+
+        Assert.Equal(Resources.TerminalStrings.TerminalGraphicsUnavailable, Assert.Single(cut.FindAll("[role=alert]")).TextContent);
+        Assert.Empty(cut.FindAll(".terminal-error fluent-button, .terminal-disconnected-banner"));
+        var link = cut.Find(".terminal-error a");
+        Assert.Equal("consolelogs/resource/shell", link.GetAttribute("href"));
+        Assert.Equal(Resources.Resources.ResourceDetailsViewConsoleLogs, link.TextContent);
+
+        await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
+        Assert.Equal(
+            new[] { Resources.TerminalStrings.TerminalGraphicsUnavailable, Resources.TerminalStrings.TerminalPaletteSaveFailed },
+            cut.FindAll("[role=alert]").Select(e => e.TextContent));
+        Assert.Equal(Resources.TerminalStrings.TerminalDismissError, Assert.Single(cut.FindAll(".terminal-error fluent-button")).TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task GraphicsUnavailable_EndpointWithoutResourceOmitsConsoleLogsLink()
+    {
+        TerminalSetupHelpers.SetupTerminalView(this);
+        var cut = Render<TerminalView>(builder => builder.Add(p => p.EndpointPathAndQuery, "api/terminal?terminalId=1"));
+        await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
+        {
+            TerminalId = 1, Generation = 1, Error = "graphics-unavailable"
+        }));
+
+        Assert.Equal(Resources.TerminalStrings.TerminalGraphicsUnavailable, cut.Find("[role=alert]").TextContent);
+        Assert.Empty(cut.FindAll(".terminal-error a"));
+    }
+
+    [Theory]
     [InlineData("mount-failed")]
     [InlineData("renderer-failed")]
     public async Task Disconnect_PaletteFailureAndDismissalDoNotChangeProjectionFailure(string connectionError)

@@ -361,6 +361,15 @@ function scheduleReconnect(state, generation) {
     }, delay);
 }
 
+function isGraphicsUnavailable(error) {
+    // Hex1b reports a worker status string or rejects mount with an Error. WebGL2-only
+    // mounts omit the prefix in "WebGPU unavailable (No WebGPU adapter is available);
+    // WebGL2 initialization failed: Could not create an OffscreenCanvas WebGL2 context".
+    // Match only context creation failures so device loss and other renderer errors can retry.
+    // https://github.com/mitchdenny/hex1b/blob/v0.176.0/src/web-terminal/src/backend-selection.ts
+    return /^(?:WebGPU unavailable \(.+\); WebGL2 initialization failed: )?Could not create an OffscreenCanvas WebGL2 context$/.test(error?.message ?? error);
+}
+
 function connectionFailed(state, generation, error, preserve) {
     if (!isCurrent(state, generation) || state.ended || state.failurePending) {
         return;
@@ -371,10 +380,14 @@ function connectionFailed(state, generation, error, preserve) {
     state.pendingSizing = null;
     console.warn("Dashboard terminal connection failed.", error);
     releaseClient(state, preserve);
-    if (!state.retainedClient) {
-        state.connectionError = "mount-failed";
+    if (isGraphicsUnavailable(error)) {
+        state.connectionError = "graphics-unavailable";
+    } else {
+        if (!state.retainedClient) {
+            state.connectionError = "mount-failed";
+        }
+        scheduleReconnect(state, generation);
     }
-    scheduleReconnect(state, generation);
     notifyToolbar(state);
 }
 
@@ -740,7 +753,10 @@ async function mountClient(state, generation, controller) {
                     // error must release that renderer, not cancel its pending replacement.
                     console.warn("Dashboard retained terminal renderer failed.", message);
                     releaseRetainedClient(state);
-                    state.connectionError = state.ended ? "renderer-failed" : "mount-failed";
+                    // A late error from the old view must not hide why its replacement stopped retrying.
+                    if (state.connectionError !== "graphics-unavailable") {
+                        state.connectionError = state.ended ? "renderer-failed" : "mount-failed";
+                    }
                     notifyToolbar(state);
                     return;
                 }
@@ -1020,7 +1036,9 @@ export function reconnectTerminal(id, wsUrl, autoFit) {
     state.ended = false;
     state.attempts = 0;
     state.error = null;
-    if (state.connectionError === "renderer-failed") {
+    if (state.connectionError === "graphics-unavailable") {
+        state.connectionError = null;
+    } else if (state.connectionError === "renderer-failed") {
         state.connectionError = "mount-failed";
     }
     requestFocus(state);

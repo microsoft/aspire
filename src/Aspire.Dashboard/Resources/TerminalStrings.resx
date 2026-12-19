@@ -184,6 +184,10 @@
   <data name="TerminalInputLabel" xml:space="preserve">
     <value>Interactive terminal input</value>
   </data>
+  <data name="TerminalGraphicsUnavailable" xml:space="preserve">
+    <value>This browser cannot use WebGPU or WebGL2 to display the terminal. Enable graphics acceleration in your browser settings and restart the browser, or use another supported browser.</value>
+    <comment>Shown when the browser cannot render an interactive terminal. Keep the graphics API names WebGPU and WebGL2 unchanged. Restart refers to the browser, not the application.</comment>
+  </data>
   <data name="TerminalMountFailed" xml:space="preserve">
     <value>The terminal could not connect or initialize its renderer. Check that the resource is running and your browser supports WebGPU or WebGL2, then reconnect to try again. You can still view this resource's console logs.</value>
   </data>
