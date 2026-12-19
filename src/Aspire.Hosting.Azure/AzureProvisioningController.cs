@@ -2718,7 +2718,7 @@ internal sealed class AzureProvisioningController(
         {
             // The deployment ID is itself an ARM resource ID. If it parses, provide a portal link to
             // the deployment operation in addition to the provisioned resource link.
-            json["deploymentPortalUrl"] = AzurePortalUrls.GetDeploymentUrl(deploymentResourceId);
+            json["deploymentPortalUrl"] = AzurePortalUrls.GetDeploymentUrl(deploymentResourceId, tenantId);
         }
 
         return json;
