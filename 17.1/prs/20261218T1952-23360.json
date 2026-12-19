@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Dashboard crash fix for delta metric exemplars",
+  "mergedAt": "2026-12-18T19:52:43Z",
+  "number": 23360,
+  "runDate": "2026-12-19T00:06:00Z",
+  "status": "included",
+  "title": "Fix duplicate-key crash reading delta metric exemplars after a resent interval"
+}
