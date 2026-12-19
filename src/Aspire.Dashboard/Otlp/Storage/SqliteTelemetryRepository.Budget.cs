@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Data;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Otlp.Model;
 using Dapper;
@@ -70,6 +71,42 @@ public sealed partial class SqliteTelemetryRepository
     }
 
     /// <summary>
+    /// Determines, before a write commits, whether it would take a stop-mode store past its size limit. Must be called
+    /// in the write's transaction, while holding the write lock.
+    /// </summary>
+    /// <remarks>
+    /// The budget's limits are otherwise updated after each write commits. One large export arriving just under the
+    /// limit would then be stored whole, taking the store past <c>--max-size</c>. Measuring inside the transaction
+    /// includes the write's own pages, so it can be rejected before it's committed.
+    /// </remarks>
+    private bool ExceedsStopModeLimit(SqliteConnection connection, IDbTransaction transaction) =>
+        StorageBudget is { Policy: RecordingWhenFull.Stop } budget &&
+        TelemetryStorageBudget.MeasureUsedBytes(connection, transaction) > budget.MaxBytes;
+
+    /// <summary>
+    /// Rolls back a write that <see cref="ExceedsStopModeLimit"/> rejected. Everything the write counted as stored is
+    /// counted as failed, which OTLP reports to the exporter as a partial success, and as dropped.
+    /// </summary>
+    private void RejectWriteOverLimit(
+        IDbTransaction transaction,
+        AddContext context,
+        int successCountBefore,
+        Action<TelemetryStorageBudget, int> recordDropped)
+    {
+        transaction.Rollback();
+        // Cache entries can refer to rows the rollback removed, such as a resource this write added.
+        ClearIngestionCaches();
+
+        var rejected = context.SuccessCount - successCountBefore;
+        context.SuccessCount = successCountBefore;
+        context.FailureCount += rejected;
+
+        var budget = StorageBudget!;
+        recordDropped(budget, rejected);
+        budget.MarkNearlyFull();
+    }
+
+    /// <summary>
     /// Drops a write that was admitted before it waited for the database write lock, when the budget now rejects it.
     /// Must be called while holding the write lock.
     /// </summary>
@@ -108,7 +145,7 @@ public sealed partial class SqliteTelemetryRepository
             return;
         }
 
-        var usedBytes = TelemetryStorageBudget.MeasureUsedBytes(connection);
+        var usedBytes = TelemetryStorageBudget.MeasureUsedBytes(connection, transaction: null);
         if (budget.Policy == RecordingWhenFull.Rolling && usedBytes > budget.MaxBytes)
         {
             usedBytes = EvictToBudget(connection, budget, usedBytes);
@@ -184,7 +221,7 @@ public sealed partial class SqliteTelemetryRepository
             }
 
             budget.RecordEvicted(traces, logs, metricPoints);
-            usedBytes = TelemetryStorageBudget.MeasureUsedBytes(connection);
+            usedBytes = TelemetryStorageBudget.MeasureUsedBytes(connection, transaction: null);
         }
 
         if (metadataDeleted)

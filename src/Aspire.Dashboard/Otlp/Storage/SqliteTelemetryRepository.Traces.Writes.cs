@@ -29,6 +29,7 @@ public sealed partial class SqliteTelemetryRepository
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
+            var successCountBefore = context.SuccessCount;
             var incomingSpans = resourceSpans
                 .SelectMany(resource => resource.ScopeSpans)
                 .SelectMany(scope => scope.Spans)
@@ -135,6 +136,12 @@ public sealed partial class SqliteTelemetryRepository
             UpdateTraceResourceSummaries(connection, transaction, pendingSpans, traceResourceDeltas);
             MarkResourcesHaveTraces(connection, transaction, resourcesWithTraces);
             TrimTracesToCapacity(connection, transaction);
+            if (ExceedsStopModeLimit(connection, transaction))
+            {
+                RejectWriteOverLimit(transaction, context, successCountBefore, (budget, count) => budget.RecordDroppedSpans(count));
+                return [];
+            }
+
             transaction.Commit();
             EnforceStorageBudget(connection);
         }

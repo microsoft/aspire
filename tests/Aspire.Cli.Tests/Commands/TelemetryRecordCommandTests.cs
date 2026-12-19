@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
@@ -360,6 +363,33 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
             TelemetryRecordHelpers.NormalizeOutputPath(path, workspace.WorkspaceRoot.FullName));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnerOnlyDirectory_OnlyTheCurrentUserHasAccess(bool exists)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        // The state directory is under ASPIRE_HOME, which can be in a folder other users can read.
+        var path = Path.Combine(workspace.WorkspaceRoot.FullName, "recordings");
+        if (exists)
+        {
+            Directory.CreateDirectory(path);
+        }
+
+        OwnerOnlyDirectory.Create(path);
+        File.WriteAllText(Path.Combine(path, "state.json"), "{}");
+
+        if (OperatingSystem.IsWindows())
+        {
+            AssertOnlyCurrentUserHasAccess(path);
+            AssertOnlyCurrentUserHasAccess(Path.Combine(path, "state.json"));
+        }
+        else
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(path));
+        }
+    }
+
     [Fact]
     public void ListRecordings_ReadsStateFilesAndSkipsInvalidOnes()
     {
@@ -392,6 +422,22 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse(commandLine).InvokeAsync().DefaultTimeout();
         return (exitCode, interactionService);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AssertOnlyCurrentUserHasAccess(string path)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        FileSystemSecurity security = Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
+        Assert.Equal(
+            [identity.User],
+            security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Select(rule => rule.IdentityReference));
+        if (Directory.Exists(path))
+        {
+            Assert.True(security.AreAccessRulesProtected);
+        }
     }
 
     private static RecordingState CreateState(string status, int processId) => new()

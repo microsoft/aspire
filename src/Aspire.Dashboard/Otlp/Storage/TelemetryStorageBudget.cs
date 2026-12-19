@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Data;
 using Aspire.Dashboard.Configuration;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -131,6 +132,12 @@ internal sealed class TelemetryStorageBudget
     }
 
     /// <summary>
+    /// Stops accepting new telemetry in stop mode after a write was rejected because it didn't fit. Late spans of
+    /// recorded traces are still accepted while they fit.
+    /// </summary>
+    public void MarkNearlyFull() => _isSoftFull = true;
+
+    /// <summary>
     /// Records the store's current size and, in stop mode, whether it has reached its limits.
     /// </summary>
     public void UpdateUsage(long usedBytes)
@@ -163,11 +170,16 @@ internal sealed class TelemetryStorageBudget
     /// The page count includes pages that are only in the write-ahead log, as seen by this connection.
     /// See https://sqlite.org/pragma.html#pragma_page_count and https://sqlite.org/pragma.html#pragma_freelist_count.
     /// </remarks>
-    public static long MeasureUsedBytes(SqliteConnection connection)
+    /// <param name="connection">The connection to measure through.</param>
+    /// <param name="transaction">
+    /// The connection's open transaction, if any. Measured inside a write's transaction, the size includes the write's
+    /// uncommitted changes, which is how stop mode checks whether a write fits before committing it.
+    /// </param>
+    public static long MeasureUsedBytes(SqliteConnection connection, IDbTransaction? transaction)
     {
-        var pageCount = connection.QuerySingle<long>("PRAGMA page_count;");
-        var freePageCount = connection.QuerySingle<long>("PRAGMA freelist_count;");
-        var pageSize = connection.QuerySingle<long>("PRAGMA page_size;");
+        var pageCount = connection.QuerySingle<long>("PRAGMA page_count;", transaction: transaction);
+        var freePageCount = connection.QuerySingle<long>("PRAGMA freelist_count;", transaction: transaction);
+        var pageSize = connection.QuerySingle<long>("PRAGMA page_size;", transaction: transaction);
 
         return (pageCount - freePageCount) * pageSize;
     }

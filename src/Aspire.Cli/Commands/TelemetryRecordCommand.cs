@@ -191,7 +191,8 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         }
 
         var recordingsDirectory = TelemetryRecordHelpers.GetRecordingsDirectory(ExecutionContext.AspireHomeDirectory.FullName);
-        DirectoryHelper.CreateWithOwnerOnlyPermissions(recordingsDirectory);
+        // The state files hold each recorder's control key.
+        OwnerOnlyDirectory.Create(recordingsDirectory);
         var stateFilePath = Path.Combine(recordingsDirectory, TelemetryRecordHelpers.CreateStateFileName(_timeProvider));
 
         var environmentVariables = new Dictionary<string, string>

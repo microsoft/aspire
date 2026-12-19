@@ -37,6 +37,8 @@ public sealed partial class SqliteTelemetryRepository
                 return;
             }
 
+            var successCountBefore = context.SuccessCount;
+
             _metricIngestionState.DimensionsToTrim.Clear();
             _metricIngestionState.PendingDimensions.Clear();
             _metricIngestionState.PendingDimensionAttributes.Clear();
@@ -114,6 +116,13 @@ public sealed partial class SqliteTelemetryRepository
                 ExecuteMetricPointBatch(connection, transaction, pointBatch);
 
                 TrimMetricDimensions(connection, transaction, _metricIngestionState.DimensionsToTrim);
+
+                if (ExceedsStopModeLimit(connection, transaction))
+                {
+                    // Clears the metric ingestion state too, which describes the rolled-back points.
+                    RejectWriteOverLimit(transaction, context, successCountBefore, (budget, count) => budget.RecordDroppedMetricPoints(count));
+                    return;
+                }
 
                 transaction.Commit();
                 _metricIngestionState.DimensionsToTrim.Clear();

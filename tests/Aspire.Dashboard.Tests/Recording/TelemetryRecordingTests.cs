@@ -311,6 +311,45 @@ public sealed class TelemetryRecordingTests
     }
 
     [Fact]
+    public async Task Stop_ExportLargerThanTheRemainingSpace_IsRejectedWhole()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Stop);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+        await writer.AddTracesAsync(new AddContext(), CreateSpans("trace", ("root", null)));
+
+        // About 2.4 MB of logs in one export, more than the whole 1 MiB budget. The store is far from full when the
+        // export arrives, so only measuring before the commit can keep it within the limit.
+        const int logCount = 600;
+        var logsContext = new AddContext();
+        await writer.AddLogsAsync(logsContext,
+        [
+            new ResourceLogs
+            {
+                Resource = CreateResource(name: "app"),
+                ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { Enumerable.Range(0, logCount).Select(i => CreateLogRecord(time: s_testTime.AddSeconds(i), message: s_payload)) } } }
+            }
+        ]);
+
+        Assert.Equal((0, logCount), (logsContext.SuccessCount, logsContext.FailureCount));
+        Assert.Equal(logCount, budget.DroppedLogs);
+        Assert.Empty((await context.Repository.GetLogsAsync(CreateLogsContext(), CancellationToken.None)).Items);
+        using (var connection = context.Database.OpenConnection())
+        {
+            Assert.InRange(TelemetryStorageBudget.MeasureUsedBytes(connection, transaction: null), 1, budget.MaxBytes);
+        }
+
+        // The store stops accepting new telemetry, but a late span of a recorded trace still fits.
+        Assert.True(budget.RejectsNewTelemetry);
+        var newTrace = new AddContext();
+        await writer.AddTracesAsync(newTrace, CreateSpans("other", ("root", null)));
+        var lateSpan = new AddContext();
+        await writer.AddTracesAsync(lateSpan, CreateSpans("trace", ("child", "root")));
+        Assert.Equal((0, 1), (newTrace.SuccessCount, newTrace.FailureCount));
+        Assert.Equal((1, 0), (lateSpan.SuccessCount, lateSpan.FailureCount));
+    }
+
+    [Fact]
     public async Task Close_RejectsAllTelemetry()
     {
         using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
@@ -470,7 +509,8 @@ public sealed class TelemetryRecordingTests
             var pages = context.Repository.ReadInstrumentPages(resource.ResourceKey, "meter", instrumentName, maxPointsPerPage, CancellationToken.None).ToList();
 
             Assert.All(pages, page => Assert.InRange(page.Dimensions.Sum(dimension => dimension.Values.Count), 1, maxPointsPerPage));
-            Assert.Equal(DescribePoints([whole!]), DescribePoints(pages));
+            // The paged read gives every point of a cumulative number series the series' start, as OTLP expects.
+            Assert.Equal(DescribePoints([whole!], useCumulativeSeriesStarts: true), DescribePoints(pages, useCumulativeSeriesStarts: false));
         }
     }
 
@@ -503,7 +543,19 @@ public sealed class TelemetryRecordingTests
                 Statistics = new RecordingStatistics()
             }, CancellationToken.None);
 
-            Assert.Equal(2, ReadJsonLines(directory, RecordingConstants.MetricsFileName).Count);
+            var metricLines = ReadJsonLines(directory, RecordingConstants.MetricsFileName);
+            Assert.Equal(2, metricLines.Count);
+            // Every point of the cumulative series carries its start, across pages too. Tools would read a new start as
+            // a counter reset.
+            var starts = metricLines
+                .SelectMany(line => line.GetProperty("resourceMetrics").EnumerateArray())
+                .SelectMany(resourceMetrics => resourceMetrics.GetProperty("scopeMetrics").EnumerateArray())
+                .SelectMany(scopeMetrics => scopeMetrics.GetProperty("metrics").EnumerateArray())
+                .SelectMany(metric => metric.GetProperty("sum").GetProperty("dataPoints").EnumerateArray())
+                .Select(point => point.GetProperty("startTimeUnixNano").ToString())
+                .Distinct()
+                .ToList();
+            Assert.Equal([DateTimeToUnixNanoseconds(s_testTime).ToString(CultureInfo.InvariantCulture)], starts);
 
             using var target = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
             var importService = new TelemetryImportService(
@@ -816,12 +868,17 @@ public sealed class TelemetryRecordingTests
     ];
 
     // Describes every point of the instruments in a comparable, order-independent form: the dimension, interval, value,
-    // repeat count and exemplars.
-    private static List<string> DescribePoints(IEnumerable<OtlpInstrumentData> instruments) =>
+    // repeat count and exemplars. With useCumulativeSeriesStarts, a cumulative number point is described with the
+    // earliest start of its dimension, which is the series' start.
+    private static List<string> DescribePoints(IEnumerable<OtlpInstrumentData> instruments, bool useCumulativeSeriesStarts) =>
         instruments
-            .SelectMany(instrument => instrument.Dimensions)
-            .SelectMany(dimension => dimension.Values.Select(value =>
+            .SelectMany(instrument => instrument.Dimensions.Select(dimension => (instrument.Summary.AggregationTemporality, Dimension: dimension)))
+            .SelectMany(item => item.Dimension.Values.Select(value =>
             {
+                var dimension = item.Dimension;
+                var start = useCumulativeSeriesStarts && item.AggregationTemporality == OtlpAggregationTemporality.Cumulative && value is not HistogramValue
+                    ? dimension.Values.Min(other => other.StartTimeUnixNano)
+                    : value.StartTimeUnixNano;
                 var description = value switch
                 {
                     MetricValue<long> number => number.Value.ToString(CultureInfo.InvariantCulture),
@@ -830,7 +887,7 @@ public sealed class TelemetryRecordingTests
                     _ => throw new InvalidOperationException($"Unexpected value {value.GetType()}.")
                 };
                 var exemplars = string.Join(",", value.Exemplars.Select(exemplar => $"{exemplar.TimeUnixNano}={exemplar.Value}"));
-                return $"{string.Join(",", dimension.Attributes)} {value.StartTimeUnixNano}-{value.EndTimeUnixNano} {description} x{value.Count} [{exemplars}]";
+                return $"{string.Join(",", dimension.Attributes)} {start}-{value.EndTimeUnixNano} {description} x{value.Count} [{exemplars}]";
             }))
             .Order(StringComparer.Ordinal)
             .ToList();

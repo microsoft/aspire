@@ -66,6 +66,8 @@ public sealed partial class SqliteTelemetryRepository
     /// <para>
     /// The points are the ones <see cref="GetInstrumentAsync"/> returns for the whole time range: when an observation was
     /// stored more than once (an exporter sent it again), only the newest copy is returned, with the same exemplars.
+    /// One difference: points of a cumulative number series all carry the series' start, as OTLP expects, rather than
+    /// the start of the interval since the previous point.
     /// Paging by time window can't do that, because a level or histogram interval that overlaps two windows
     /// would be returned by both. Instead, one query streams the points ordered by the deduplication key, so copies of an
     /// observation are adjacent and never split across pages.
@@ -116,6 +118,10 @@ public sealed partial class SqliteTelemetryRepository
             transaction,
             buffered: false);
 
+        // The start of each dimension's cumulative number series: its first stored point's start, which is the start
+        // its first export reported. See CreateInstrumentPage.
+        var seriesStarts = new Dictionary<long, long>();
+
         // The kept points of the current page, and the copies dropped in favor of one of them (copy ID, kept ID).
         var page = new List<MetricPointDataRecord>(Math.Min(maxPointsPerPage, 1_024));
         var droppedCopies = new List<(long CopyPointId, long KeptPointId)>();
@@ -138,10 +144,16 @@ public sealed partial class SqliteTelemetryRepository
             // by then every copy of its last point has been seen.
             if (page.Count == maxPointsPerPage)
             {
-                yield return CreateInstrumentPage(connection, transaction, instruments[0].Summary, dimensions, hasOverflow, page, droppedCopies);
+                yield return CreateInstrumentPage(connection, transaction, instruments[0].Summary, dimensions, hasOverflow, seriesStarts, page, droppedCopies);
                 cancellationToken.ThrowIfCancellationRequested();
                 page.Clear();
                 droppedCopies.Clear();
+            }
+
+            // Points are ordered by start within a dimension, so the first one seen starts the series.
+            if (IsCumulativeNumber(point))
+            {
+                seriesStarts.TryAdd(point.DimensionId, point.StartTimeUnixNano);
             }
 
             page.Add(point);
@@ -150,7 +162,7 @@ public sealed partial class SqliteTelemetryRepository
 
         if (page.Count > 0)
         {
-            yield return CreateInstrumentPage(connection, transaction, instruments[0].Summary, dimensions, hasOverflow, page, droppedCopies);
+            yield return CreateInstrumentPage(connection, transaction, instruments[0].Summary, dimensions, hasOverflow, seriesStarts, page, droppedCopies);
         }
     }
 
@@ -158,6 +170,9 @@ public sealed partial class SqliteTelemetryRepository
         kept.DimensionId == point.DimensionId &&
         GetObservationTimeUnixNano(kept) == GetObservationTimeUnixNano(point) &&
         kept.HistogramAggregationId == point.HistogramAggregationId;
+
+    private static bool IsCumulativeNumber(MetricPointDataRecord point) =>
+        point.PointType != HistogramPointType && point.AggregationTemporality == (int)OtlpAggregationTemporality.Cumulative;
 
     private static long GetObservationTimeUnixNano(MetricPointDataRecord point) =>
         point.PointType != HistogramPointType && point.AggregationTemporality == (int)OtlpAggregationTemporality.Delta
@@ -170,6 +185,7 @@ public sealed partial class SqliteTelemetryRepository
         OtlpInstrumentSummary summary,
         Dictionary<long, KeyValuePair<string, string>[]> dimensionAttributes,
         bool hasOverflow,
+        Dictionary<long, long> seriesStarts,
         List<MetricPointDataRecord> points,
         List<(long CopyPointId, long KeptPointId)> droppedCopies)
     {
@@ -187,7 +203,14 @@ public sealed partial class SqliteTelemetryRepository
                 dimensions.Add(dimension);
             }
 
-            var value = CreateMetricValue(point);
+            // The store chains number points: each one's start is the previous one's end, so a dashboard chart can tell
+            // the interval each value covers. In OTLP, every point of a cumulative series instead carries the series'
+            // start, and a new start means the counter reset. Exporting the stored starts would make tools read every
+            // point as a reset, so cumulative numbers are given their series' start. A real reset can't be told apart
+            // in the store; it shows as a drop in the value. Histograms store their aggregation start separately.
+            var value = IsCumulativeNumber(point)
+                ? CreateMetricValue(point, seriesStarts[point.DimensionId])
+                : CreateMetricValue(point);
             value.Exemplars.AddRange(exemplars[point.PointId]);
             dimension.Values.Add(value);
         }

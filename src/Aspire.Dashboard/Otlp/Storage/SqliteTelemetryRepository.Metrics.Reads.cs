@@ -367,15 +367,19 @@ public sealed partial class SqliteTelemetryRepository
         return results;
     }
 
-    private static MetricValueBase CreateMetricValue(MetricPointDataRecord point)
+    private static MetricValueBase CreateMetricValue(MetricPointDataRecord point) => CreateMetricValue(point, point.StartTimeUnixNano);
+
+    /// <param name="point">The stored point.</param>
+    /// <param name="numberStartTimeUnixNano">The start to give a number point. Histograms keep their stored start.</param>
+    private static MetricValueBase CreateMetricValue(MetricPointDataRecord point, long numberStartTimeUnixNano)
     {
         MetricValueBase value = point.PointType switch
         {
-            LongPointType => new MetricValue<long>(point.IntegerValue!.Value, checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
+            LongPointType => new MetricValue<long>(point.IntegerValue!.Value, checked((ulong)numberStartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
             // Stored values are finite, but SQLite's SUM of a delta rollup overflows to infinity when the values add
             // up to more than a double can hold, e.g. two exports of 1e308. Infinity isn't a usable metric value:
             // tables would show it and chart serialization can't. The largest finite value still reads as off the scale.
-            DoublePointType => new MetricValue<double>(Math.Clamp(point.DoubleValue!.Value, double.MinValue, double.MaxValue), checked((ulong)point.StartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
+            DoublePointType => new MetricValue<double>(Math.Clamp(point.DoubleValue!.Value, double.MinValue, double.MaxValue), checked((ulong)numberStartTimeUnixNano), checked((ulong)point.EndTimeUnixNano)),
             HistogramPointType => CreateHistogramValue(point),
             _ => throw new InvalidOperationException($"Unknown metric point type '{point.PointType}'.")
         };
