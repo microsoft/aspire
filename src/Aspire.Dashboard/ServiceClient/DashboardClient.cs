@@ -606,10 +606,27 @@ internal sealed class DashboardClient : IDashboardClient
     {
         var call = _client!.WatchResources(new WatchResourcesRequest { IsReconnect = retryContext.ErrorCount != 0 }, headers: _headers, cancellationToken: cancellationToken);
 
+        // Icon keys are scoped to a single stream, so the table starts empty on every (re)connect.
+        var iconsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        var iconKeysByResourceName = new Dictionary<string, string>(StringComparers.ResourceName);
+
         await foreach (var response in call.ResponseStream.ReadAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
         {
             using var activity = _activitySource.StartActivity("Process resource update", ActivityKind.Consumer);
             activity?.SetTag("aspire.dashboard.resource_update.type", response.KindCase.ToString());
+
+            // Do this before anything else reads the resources: view models and the persisted repository
+            // consume Resource.IconData and are unaware of the per-stream icon table.
+            ResolveResourceIcons(response, iconsByKey, iconKeysByResourceName);
+
+            if (response.KindCase == WatchResourcesUpdate.KindOneofCase.Changes && response.Changes.Value.Count == 0)
+            {
+                // The message only carried images for a later message, possibly the initial data. It isn't
+                // evidence that the subscription works yet: treating it as an update would report the dashboard
+                // as connected while it still shows the resources of the previous stream, and would reset the
+                // retry backoff even if the stream keeps failing before its initial data arrives.
+                continue;
+            }
 
             List<ResourceViewModelChange>? changes = null;
             ImmutableHashSet<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannels = [];
@@ -736,6 +753,113 @@ internal sealed class DashboardClient : IDashboardClient
         }
 
         return RetryResult.Retry;
+    }
+
+    /// <summary>
+    /// Replaces each <see cref="Resource.IconKey"/> with the image it refers to in the stream's icon table.
+    /// </summary>
+    /// <remarks>
+    /// The resource service sends each distinct image once per stream, no later than the first message that uses
+    /// it, so the initial snapshot stays under the gRPC message size limit even when many resources share a large
+    /// image. For example, two resources sharing one image arrive as:
+    /// <code>
+    /// initial_data { icons { "0": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "0" } }
+    /// changes { value { upsert { name: "c" icon_key: "0" } } }
+    /// </code>
+    /// To bound message size, images can also arrive ahead of the resources that use them, including before the
+    /// initial data, in a message that carries no changes:
+    /// <code>
+    /// changes { icons { "0": "data:image/png;base64,..." } }
+    /// initial_data { icons { "1": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "1" } }
+    /// </code>
+    /// </remarks>
+    private void ResolveResourceIcons(WatchResourcesUpdate response, Dictionary<string, string> iconsByKey, Dictionary<string, string> iconKeysByResourceName)
+    {
+        if (response.KindCase == WatchResourcesUpdate.KindOneofCase.InitialData)
+        {
+            AddIcons(response.InitialData.Icons);
+            iconKeysByResourceName.Clear();
+
+            foreach (var resource in response.InitialData.Resources)
+            {
+                ResolveIcon(resource);
+            }
+        }
+        else if (response.KindCase == WatchResourcesUpdate.KindOneofCase.Changes)
+        {
+            AddIcons(response.Changes.Icons);
+
+            if (response.Changes.Value.Count == 0)
+            {
+                // The message only carries images for resources in a later message. Nothing references them
+                // yet, so they must survive until that message arrives.
+                return;
+            }
+
+            foreach (var change in response.Changes.Value)
+            {
+                if (change.KindCase == WatchResourcesChange.KindOneofCase.Upsert)
+                {
+                    ResolveIcon(change.Upsert);
+                }
+                else if (change.KindCase == WatchResourcesChange.KindOneofCase.Delete)
+                {
+                    iconKeysByResourceName.Remove(change.Delete.ResourceName);
+                }
+            }
+        }
+        else
+        {
+            return;
+        }
+
+        // Drop the images no resource uses any more. Otherwise a long-lived stream whose resources keep changing
+        // images would retain every image it ever received. The resource service applies the same rule, at the
+        // same point, so it never references a key dropped here: it sends the image again under a new key.
+        if (iconsByKey.Count > 0)
+        {
+            var usedKeys = iconKeysByResourceName.Values.ToHashSet(StringComparer.Ordinal);
+            foreach (var key in iconsByKey.Keys)
+            {
+                if (!usedKeys.Contains(key))
+                {
+                    iconsByKey.Remove(key);
+                }
+            }
+        }
+
+        void ResolveIcon(Resource resource)
+        {
+            if (!resource.HasIconKey)
+            {
+                iconKeysByResourceName.Remove(resource.Name);
+                return;
+            }
+
+            if (iconsByKey.TryGetValue(resource.IconKey, out var data))
+            {
+                iconKeysByResourceName[resource.Name] = resource.IconKey;
+                resource.IconData = data;
+            }
+            else
+            {
+                // A missing entry is a server bug. Fall back to the resource's default icon rather than failing the
+                // stream. The key takes precedence over any inline icon_data, so don't fall back to that either.
+                _logger.LogWarning("Resource {ResourceName} references unknown icon key {IconKey}.", resource.Name, resource.IconKey);
+                iconKeysByResourceName.Remove(resource.Name);
+                resource.ClearIconData();
+            }
+
+            resource.ClearIconKey();
+        }
+
+        void AddIcons(IDictionary<string, string> icons)
+        {
+            foreach (var (key, data) in icons)
+            {
+                iconsByKey[key] = data;
+            }
+        }
     }
 
     private async Task<RetryResult> WatchInteractionsAsync(RetryContext retryContext, CancellationToken cancellationToken)

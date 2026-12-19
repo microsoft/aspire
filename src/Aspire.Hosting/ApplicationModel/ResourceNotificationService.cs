@@ -1462,15 +1462,47 @@ public class ResourceNotificationService : IDisposable
         // Only update icon information if not already set
         var newIconName = string.IsNullOrEmpty(previousState.IconName) ? iconAnnotation.IconName : previousState.IconName;
         var newIconVariant = previousState.IconVariant ?? iconAnnotation.IconVariant;
+        // Snapshot icon values take precedence over the configured annotation, as for named icons.
+        //
+        // The flag says the snapshot's image was copied from the annotation by an earlier update. The reference
+        // check drops that claim once an update assigns the snapshot an image of its own.
+        var hasAnnotationImage = previousState.IconDataFromAnnotation && ReferenceEquals(previousState.IconData, iconAnnotation.IconData);
+        string? newIconData;
+        bool newIconDataFromAnnotation;
+        if (previousState.IconData is not null && !hasAnnotationImage)
+        {
+            // The snapshot supplied the image, so it is kept whatever the icon name is.
+            newIconData = previousState.IconData;
+            newIconDataFromAnnotation = false;
+        }
+        else if (string.IsNullOrEmpty(previousState.IconName)
+            || (hasAnnotationImage && string.Equals(previousState.IconName, iconAnnotation.IconName, StringComparison.Ordinal)))
+        {
+            // The snapshot hasn't chosen an icon of its own, so the annotation's image applies.
+            newIconData = iconAnnotation.IconData;
+            newIconDataFromAnnotation = newIconData is not null;
+        }
+        else
+        {
+            // The snapshot set a named icon. The dashboard prefers an image over a name, so keeping the
+            // annotation's image from an earlier update would hide the icon the snapshot asked for.
+            newIconData = null;
+            newIconDataFromAnnotation = false;
+        }
 
         // Only create new snapshot if there are changes
-        if (previousState.IconName == newIconName && previousState.IconVariant == newIconVariant)
+        if (previousState.IconName == newIconName
+            && previousState.IconVariant == newIconVariant
+            && previousState.IconData == newIconData
+            && previousState.IconDataFromAnnotation == newIconDataFromAnnotation)
         {
             return previousState;
         }
 
         return previousState with
         {
+            IconData = newIconData,
+            IconDataFromAnnotation = newIconDataFromAnnotation,
             IconName = newIconName,
             IconVariant = newIconVariant
         };
