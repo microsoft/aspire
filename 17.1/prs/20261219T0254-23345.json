@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "CI-only caching change for polyglot validation workflow; not user-facing",
+  "mergedAt": "2026-12-19T02:54:26Z",
+  "number": 23345,
+  "runDate": "2026-12-19T06:05:00Z",
+  "status": "excluded",
+  "title": "Cache Go polyglot validation image layers with BuildKit"
+}
