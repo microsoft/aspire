@@ -259,8 +259,7 @@ internal sealed partial class MacTrayApplication
     /// </summary>
     private void SyncPanelTooltips()
     {
-        var tooltips = _panel!.Scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty)
-            .Select(target => (target.HitBounds, target.Tooltip!)).ToList();
+        var tooltips = _panel!.Scene.GetTooltipRegions().ToList();
         if (tooltips.SequenceEqual(_panelTooltips))
         {
             return;
