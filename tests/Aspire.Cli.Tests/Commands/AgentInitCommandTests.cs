@@ -1438,12 +1438,14 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/",
             (string?)Assert.Single(config["skills"]!["urls"]!.AsArray()));
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
-        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+        var keptMessages = interaction.DisplayMessageCalls.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
             message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
         if (expectExplanation)
         {
+            var displayed = Assert.Single(keptMessages);
+            Assert.True(displayed.AllowMarkup);
             Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesManagedPreferences}[/]",
-                Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1]);
+                displayed.Message.Split(Environment.NewLine)[1]);
         }
         else
         {
@@ -1507,10 +1509,11 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
                 string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_KeptSkillCopies, ".agents/skills/aspire"),
                 $"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin}[/]"
             ])];
-        Assert.Equal(kept, interaction.DisplayedMessages
+        var keptMessages = interaction.DisplayMessageCalls
             .Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
-                message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal))
-            .Select(message => message.Message));
+                message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
+        Assert.Equal(kept, keptMessages.Select(message => message.Message));
+        Assert.All(keptMessages, message => Assert.True(message.AllowMarkup));
     }
 
     [Theory]
@@ -1733,7 +1736,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
-        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+        var keptMessages = interaction.DisplayMessageCalls.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
             message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
         if (explanation is null)
         {
@@ -1741,7 +1744,9 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             return;
         }
 
-        var displayed = Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1];
+        var keptMessage = Assert.Single(keptMessages);
+        Assert.True(keptMessage.AllowMarkup);
+        var displayed = keptMessage.Message.Split(Environment.NewLine)[1];
         if (explanation == "plugin")
         {
             Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin}[/]", displayed);
