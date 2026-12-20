@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
+import * as locStrings from '../loc/strings';
 
 const mutableFs = require('fs') as typeof fs;
 
@@ -31,7 +32,7 @@ import { resolveIsolated } from '../utils/gitWorktree';
 import { writeLinkedWorktreeMetadata } from './testGitWorktree';
 import { ScriptedRealpath } from './helpers/scriptedRealpath';
 
-import { removeDirectorySafely } from './testHelpers';
+import { removeDirectorySafely, readPackageNlsMessages } from './testHelpers';
 interface LaunchCall {
     appHostPath: string;
     command: string;
@@ -491,7 +492,7 @@ suite('AppHost lifecycle language model tools', () => {
                 activationEvents?: string[];
                 contributes: { languageModelTools?: Array<Record<string, any>> };
             };
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+            const packageNls = readPackageNlsMessages(extensionRoot);
             const tools = (manifest.contributes.languageModelTools ?? [])
                 .filter(tool =>
                     tool.name === aspireAppHostStartToolName ||
@@ -555,17 +556,14 @@ suite('AppHost lifecycle language model tools', () => {
         });
 
         test('registers runtime tool strings for localization', () => {
-            const extensionRoot = path.resolve(__dirname, '..', '..');
-            const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-
             assert.deepStrictEqual(
                 {
-                    startTitle: packageNls['aspire-vscode.strings.appHostLifecycleStartConfirmationTitle'],
-                    stopTitle: packageNls['aspire-vscode.strings.appHostLifecycleStopConfirmationTitle'],
-                    startMessage: packageNls['aspire-vscode.strings.appHostLifecycleStartConfirmationMessage'],
-                    startMessageIsolated: packageNls['aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolated'],
-                    stopMessage: packageNls['aspire-vscode.strings.appHostLifecycleStopConfirmationMessage'],
-                    busy: packageNls['aspire-vscode.strings.appHostLifecycleBusy'],
+                    startTitle: locStrings.appHostLifecycleStartConfirmationTitle,
+                    stopTitle: locStrings.appHostLifecycleStopConfirmationTitle,
+                    startMessage: locStrings.appHostLifecycleStartConfirmationMessage('{0}', '{1}'),
+                    startMessageIsolated: locStrings.appHostLifecycleStartConfirmationMessageIsolated('{0}', '{1}'),
+                    stopMessage: locStrings.appHostLifecycleStopConfirmationMessage('{0}'),
+                    busy: locStrings.appHostLifecycleBusy,
                 },
                 {
                     startTitle: 'Start Aspire AppHost',

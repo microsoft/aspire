@@ -487,7 +487,7 @@ public class IdentityResolverTests(ITestOutputHelper outputHelper)
     [Fact]
     public void IdentityEnvVarNames_ContainsAllFiveOverrides()
     {
-        // The strip-list used by PeerInstallProbe / ProcessExecutionFactory must
+        // The strip-list used by PeerInstallProbe / CliChildProcessFactory must
         // cover every override the resolver reads — otherwise a leaked env var
         // would still corrupt child processes. Pinning the set guards against
         // an unbalanced add (new constant above, missed below) which would

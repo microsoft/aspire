@@ -8,9 +8,11 @@ namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
 public partial class AIAgentsHelpTests
 {
-    [Fact]
-    public void LegacyStandaloneHelp_ShowsRunnableCommandWithSpanishUICulture()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyHelp_ShowsRunnableCommandWithSpanishUICulture(bool isAppHost)
     {
-        AssertSpanishStandaloneHelp<LegacyAIAgentsDialog>();
+        AssertSpanishHelp<LegacyAIAgentsDialog>(isAppHost);
     }
 }

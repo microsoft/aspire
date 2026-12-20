@@ -61,6 +61,13 @@ void main() throws Exception {
         infrastructure.publishAsExisting(existingName, existingResourceGroup);
         infrastructure.asExisting(existingName, existingResourceGroup);
         var identity = builder.addAzureUserAssignedIdentity("identity");
+        var identityIssuer = builder.addParameter("identity-issuer");
+        var identitySubject = builder.addParameter("identity-subject");
+        identity.withFederatedCredential(
+            "github",
+            identityIssuer,
+            ReferenceExpression.refExpr("repo:%s", identitySubject),
+            "api://AzureADTokenExchange");
         var identityBicepIdentifier = identity.getBicepIdentifier();
         identity.configureInfrastructure((infrastructureContext) -> {
             var provisionedIdentity = infrastructureContext.getSqlUserAssignedIdentityByIdentifier(identityBicepIdentifier);

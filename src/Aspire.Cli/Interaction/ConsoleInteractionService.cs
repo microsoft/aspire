@@ -787,9 +787,23 @@ internal class ConsoleInteractionService : IInteractionService
             : System.Console.IsOutputRedirected;
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
-        MessageConsole.MarkupLine(markup);
+        if (expandEmoji)
+        {
+            MessageConsole.MarkupLine(markup);
+            return;
+        }
+
+        // Spectre's Markup expands emoji after parsing and escaping brackets, so
+        // ":rocket:rocket:" can still throw. Render the parsed segments directly.
+        var line = new Paragraph();
+        foreach (var segment in AnsiMarkup.Parse(markup + Environment.NewLine))
+        {
+            line.Append(segment.Text, segment.Style, segment.Link);
+        }
+
+        MessageConsole.Write(line);
     }
 
     public void WriteConsoleLog(string message, int? lineNumber = null, string? type = null, bool isErrorMessage = false)
@@ -900,12 +914,9 @@ internal class ConsoleInteractionService : IInteractionService
 
         MessageLogger.LogInformation("Confirm: {PromptText} (default: {DefaultValue})", promptText, defaultValue);
 
-        // Use [Y/n] or [y/N] convention where the capitalized letter indicates the default value.
-        var yesChoice = defaultValue ? 'Y' : 'y';
-        var noChoice = defaultValue ? 'n' : 'N';
-
         var result = await ShowInlinePromptAsync(
-            () => PromptConfirmWithSingleKeyAsync(promptText, yesChoice, noChoice, defaultValue, cancellationToken), cancellationToken);
+            () => PromptConfirmWithSingleKeyAsync(promptText, InteractionServiceStrings.ConfirmationYesKey,
+                InteractionServiceStrings.ConfirmationNoKey, CultureInfo.CurrentUICulture, defaultValue, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Confirm result: {Result}", result);
         return result;
     }
@@ -926,8 +937,29 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    private async Task<bool> PromptConfirmWithSingleKeyAsync(string promptText, char yesChoice, char noChoice, bool defaultValue, CancellationToken cancellationToken)
+    internal async Task<bool> PromptConfirmWithSingleKeyAsync(string promptText, string yesKey, string noKey, CultureInfo culture,
+        bool defaultValue, CancellationToken cancellationToken)
     {
+        char Fold(char key) => char.ToUpper(char.ToLower(key, culture), culture);
+
+        var (yes, no) = ('y', 'n');
+        if (yesKey is [var localizedYes] && noKey is [var localizedNo] &&
+            char.IsLetter(localizedYes) && char.IsLetter(localizedNo) &&
+            Fold(localizedYes) != Fold(localizedNo) &&
+            Fold(localizedYes) != 'N' && Fold(localizedNo) != 'Y')
+        {
+            (yes, no) = (localizedYes, localizedNo);
+        }
+        else
+        {
+            MessageLogger.LogWarning("Invalid or conflicting confirmation keys in the {Culture} resources. Using Y/N.", culture.Name);
+        }
+
+        // The displayed default is uppercase, but both cases and the English aliases are accepted.
+        var yesUpper = Fold(yes);
+        var noUpper = Fold(no);
+        var yesChoice = defaultValue ? yesUpper : char.ToLower(yesUpper, culture);
+        var noChoice = defaultValue ? char.ToLower(noUpper, culture) : noUpper;
         MessageConsole.Markup(promptText);
         MessageConsole.Markup($" [blue][[{yesChoice}/{noChoice}]][/]: ");
 
@@ -946,17 +978,19 @@ internal class ConsoleInteractionService : IInteractionService
                 return defaultValue;
             }
 
-            if (char.ToLowerInvariant(key.KeyChar) == char.ToLowerInvariant(yesChoice))
+            var input = Fold(key.KeyChar);
+            if (input == yesUpper || key.KeyChar is 'y' or 'Y')
             {
                 MessageConsole.WriteLine(key.KeyChar.ToString());
                 return true;
             }
 
-            if (char.ToLowerInvariant(key.KeyChar) == char.ToLowerInvariant(noChoice))
+            if (input == noUpper || key.KeyChar is 'n' or 'N')
             {
                 MessageConsole.WriteLine(key.KeyChar.ToString());
                 return false;
             }
+
         }
     }
 
