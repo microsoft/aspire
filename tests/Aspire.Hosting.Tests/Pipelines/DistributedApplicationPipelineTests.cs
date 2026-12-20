@@ -8,6 +8,8 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001 // IContainerRuntimeResolver is experimental
 #pragma warning disable IDE0005
 
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Pipelines.Internal;
@@ -154,6 +156,129 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         await stateManager.ClearAllStateAsync(TestContext.Current.CancellationToken);
 
         await pipeline.ExecuteAsync(context).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationIgnoresEmptyCanonicalAncestors()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        await File.WriteAllTextAsync(statePath, """{"DockerCompose":{"local":{}},"Parameters":{}}""");
+
+        await pipeline.ExecuteAsync(context).DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData("""{"DockerCompose":{}}""", true, false)]
+    [InlineData("""{"DockerCompose":{"local":{}},"Parameters":{}}""", false, false)]
+    [InlineData("""{"DockerCompose":{"local":{}},"Parameters":{}}""", true, false)]
+    [InlineData("""{"DockerCompose":{},"Parameters":{"api-key":"value"}}""", true, true)]
+    [InlineData("""{"DockerCompose":{"local":{},"other":{"Name":"app"}}}""", false, true)]
+    [InlineData("""{"DockerCompose":{},"Value":""}""", true, true)]
+    [InlineData("""{"DockerCompose":{},"Value":false}""", true, true)]
+    [InlineData("""{"DockerCompose":{},"Value":0}""", true, true)]
+    [InlineData("""{"DockerCompose":{},"Value":null}""", true, true)]
+    [InlineData("""{"DockerCompose":{},"Value":[]}""", true, true)]
+    [InlineData("""{"DockerCompose":{},"Value":[{}]}""", true, true)]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationDetectsMigrationStateLeaves(
+        string currentState, bool legacyFallbackDisabled, bool hasPersistedState)
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        var migrationStatePath = FileDeploymentStateManager.GetMigrationStatePath(statePath);
+        var migrationState = JsonSerializer.Serialize(new
+        {
+            CurrentState = currentState,
+            LegacyFallbackDisabled = legacyFallbackDisabled
+        });
+        await File.WriteAllTextAsync(migrationStatePath, migrationState);
+
+        if (hasPersistedState)
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => pipeline.ExecuteAsync(context).DefaultTimeout());
+
+            Assert.Contains("--yes", exception.Message);
+            Assert.Equal(migrationState, await File.ReadAllTextAsync(migrationStatePath));
+        }
+        else
+        {
+            await pipeline.ExecuteAsync(context).DefaultTimeout();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationDetectsLegacyStateAfterRemovingClaimedSections(
+        bool useSnapshot, bool hasPopulatedSibling)
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        var legacyStateIdentity = Guid.NewGuid().ToString("N");
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Configuration["AppHost:LegacyDeploymentStatePathSha256"] = legacyStateIdentity;
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        var legacyState = hasPopulatedSibling
+            ? """{"DockerCompose":{"removed":{"Name":"gone"},"other":{"Name":"app"}}}"""
+            : """{"DockerCompose":{"removed":{"Name":"gone"},"other":{}}}""";
+        var migrationStatePath = FileDeploymentStateManager.GetMigrationStatePath(statePath);
+        var migrationState = JsonSerializer.Serialize(new
+        {
+            CurrentState = """{"DockerCompose":{}}""",
+            LegacyState = useSnapshot ? JsonNode.Parse(legacyState) : null,
+            ClaimedSections = """["DockerCompose:removed"]""",
+            LegacyFallbackDisabled = false
+        });
+        await File.WriteAllTextAsync(migrationStatePath, migrationState);
+
+        if (!useSnapshot)
+        {
+            var legacyStatePath = Path.Combine(
+                _aspireHome.FullName,
+                "deployments",
+                legacyStateIdentity,
+                Path.GetFileName(statePath));
+            Directory.CreateDirectory(Path.GetDirectoryName(legacyStatePath) ?? throw new InvalidOperationException("Legacy state path must have a directory."));
+            await File.WriteAllTextAsync(legacyStatePath, legacyState);
+        }
+
+        if (hasPopulatedSibling)
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => pipeline.ExecuteAsync(context).DefaultTimeout());
+
+            Assert.Contains("--yes", exception.Message);
+            Assert.Equal(migrationState, await File.ReadAllTextAsync(migrationStatePath));
+        }
+        else
+        {
+            await pipeline.ExecuteAsync(context).DefaultTimeout();
+        }
     }
 
     [Fact]

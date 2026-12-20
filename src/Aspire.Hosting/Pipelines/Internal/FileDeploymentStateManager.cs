@@ -111,7 +111,7 @@ internal sealed partial class FileDeploymentStateManager(
                 }
             }
 
-            if (currentState.Count > 0)
+            if (HasStateValues(currentState))
             {
                 return true;
             }
@@ -134,7 +134,7 @@ internal sealed partial class FileDeploymentStateManager(
                 MergeState(migrationState.LegacyStateSnapshot, legacyState),
                 currentState);
             ApplyClaimedSections(effectiveState, currentState, migrationState.ClaimedSectionNames);
-            return effectiveState.Count > 0;
+            return HasStateValues(effectiveState);
         }
         catch (Exception ex) when (IsUnavailableLegacyState(ex))
         {
@@ -142,6 +142,9 @@ internal sealed partial class FileDeploymentStateManager(
             return true;
         }
     }
+
+    private static bool HasStateValues(JsonObject state) =>
+        state.Any(static property => property.Value is not JsonObject nestedState || HasStateValues(nestedState));
 
     internal static async Task<JsonObject> LoadEffectiveStateAsync(
         string canonicalStatePath,
