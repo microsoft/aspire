@@ -6,9 +6,11 @@
 #pragma warning disable ASPIREDOTNETTOOL
 #pragma warning disable CS0618 // EF operations retain their original tool resource.
 
+using System.Diagnostics;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.EntityFrameworkCore.Tests.TestServices;
+using Aspire.Hosting.Internal;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -184,6 +186,58 @@ public class EFCoreOperationExecutorTests
         Assert.Equal(expectedFramework, executor.ResolvedFramework);
     }
 
+    [Fact]
+    public async Task UpdateDatabaseAsync_PropagatesCancellationDuringFrameworkProbe()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.Services.AddSingleton<IChildProcessFactory>(new CancelingFrameworkProbeFactory(cts));
+        using var services = builder.Services.BuildServiceProvider();
+        using var workspace = services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory();
+        var path = await WriteProjectAsync(workspace.Path, "Startup", "net10.0;net11.0");
+        var startup = builder.AddDotnetProject("api", path, options => options.ExcludeLaunchProfile = true);
+        var migrations = startup.AddEFMigrations("migrations");
+
+        using var app = builder.Build();
+        var tool = new TestEfTool();
+        using var executor = new EFCoreOperationExecutor(
+            migrations.Resource, NullLogger.Instance, cts.Token, app.Services, tool.Resource);
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(executor.UpdateDatabaseAsync);
+        Assert.Equal(cts.Token, exception.CancellationToken);
+        Assert.Empty(tool.Invocations);
+    }
+
+    [Fact]
+    public async Task UpdateDatabaseAsync_ReturnsFailureWhenConfiguredArgumentCallbackThrows()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var services = builder.Services.BuildServiceProvider();
+        using var workspace = services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory();
+        var path = await WriteProjectAsync(workspace.Path, "Startup", "net11.0");
+        var startup = builder.AddDotnetProject("api", path, options => options.ExcludeLaunchProfile = true);
+        var migrations = startup.AddEFMigrations("migrations");
+        var tool = new TestEfTool();
+        var callbackInvoked = false;
+        tool.Resource.Annotations.Add(new CommandLineArgsCallbackAnnotation(args => args.Add(GetConfiguredArgument())));
+
+        using var app = builder.Build();
+        using var executor = new EFCoreOperationExecutor(
+            migrations.Resource, NullLogger.Instance, TestContext.Current.CancellationToken, app.Services, tool.Resource);
+
+        var result = await executor.UpdateDatabaseAsync();
+
+        Assert.True(callbackInvoked);
+        Assert.False(result.Success);
+        Assert.Empty(tool.Invocations);
+
+        string GetConfiguredArgument()
+        {
+            callbackInvoked = true;
+            throw new InvalidOperationException("Could not provide a configured tool argument.");
+        }
+    }
+
     [Theory]
     [InlineData("--framework", "net11.0")]
     [InlineData("--framework=net11.0")]
@@ -344,6 +398,15 @@ public class EFCoreOperationExecutorTests
         {
             public static readonly NullScope Instance = new();
             public void Dispose() { }
+        }
+    }
+
+    private sealed class CancelingFrameworkProbeFactory(CancellationTokenSource cancellation) : IChildProcessFactory
+    {
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
         }
     }
 }
