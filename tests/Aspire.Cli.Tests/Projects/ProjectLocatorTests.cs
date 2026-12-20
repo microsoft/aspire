@@ -1535,6 +1535,37 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task UseOrFindAppHostProjectFile_MissingSdkBlocksConfiguredAppHostOutsideDiscoveryWalk()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configuredDirectory = workspace.WorkspaceRoot.CreateSubdirectory("node_modules");
+        await File.WriteAllTextAsync(Path.Combine(configuredDirectory.FullName, "Orchestrator.csproj"), """<Project Sdk="Aspire.AppHost.Sdk" />""");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Library.csproj"), """<Project Sdk="Microsoft.NET.Sdk" />""");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"node_modules/Orchestrator.csproj"}}""");
+
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ => new AppHostValidationResult(IsValid: false)
+        };
+        var sdkInstaller = new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
+        var interactionService = new TestInteractionService();
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot),
+            interactionService: interactionService, projectFactory: projectFactory, sdkInstaller: sdkInstaller);
+
+        var exception = await Assert.ThrowsAsync<ProjectLocatorException>(() =>
+            projectLocator.UseOrFindAppHostProjectFileAsync(
+                projectFile: null,
+                multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
+                createSettingsFile: false,
+                CancellationToken.None)).DefaultTimeout();
+
+        Assert.Equal(ProjectLocatorFailureReason.UnsupportedProjects, exception.FailureReason);
+        var warning = Assert.Single(interactionService.DisplayedMessages, message => message.Emoji.Name == KnownEmojis.PoliceCarLight.Name);
+        Assert.Equal(string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, Path.Combine("node_modules", "Orchestrator.csproj")), warning.Message);
+    }
+
+    [Fact]
     public async Task UseOrFindAppHostProjectFileNormalizesForwardSlashesInSettings()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

@@ -47,11 +47,11 @@ internal sealed class SecretCommand : ParentCommand
         Subcommands.Add(deleteCommand);
     }
 
-    internal static CommandResult? GetExplicitDirectoryFailure(ProjectLocatorException ex, FileInfo? projectFile)
+    internal static CommandResult? GetExplicitDirectoryFailure(ProjectLocatorException ex)
     {
         // An explicitly named apphost.cs can also produce this reason after searching its parent.
         if (ex.FailureReason != ProjectLocatorFailureReason.NoProjectFileFoundInDirectory ||
-            projectFile is null || !Directory.Exists(projectFile.FullName))
+            !ex.WasProjectOptionSpecifiedAsDirectory)
         {
             return null;
         }

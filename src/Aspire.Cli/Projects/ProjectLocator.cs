@@ -317,14 +317,20 @@ internal sealed class ProjectLocator(
     {
         using var activity = telemetry.StartDiagnosticActivity();
 
-        // Use the same static checks for filesystem and settings-derived candidates so
-        // configuration-only discovery never depends on an installed SDK.
+        static bool IsDotNetHandler(IAppHostProject handler)
+            => handler.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase);
+
+        // Use the same SDK-independent checks for filesystem and settings-derived candidates.
         static bool IsLikelyAppHost(FileInfo file, IAppHostProject handler)
             => AppHostCandidateValidation.IsExistingAppHost(file, candidate =>
                 handler.CanHandle(candidate) &&
-                (!handler.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase) ||
+                (!IsDotNetHandler(handler) ||
                  candidate.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
                  DotNetAppHostProject.IsLikelyAppHost(candidate)));
+
+        // The .NET handler reports a missing SDK before it checks whether the file is an AppHost.
+        static bool IsUnsupportedAppHost(FileInfo file, IAppHostProject handler, AppHostValidationResult result)
+            => result.IsUnsupported && (!IsDotNetHandler(handler) || IsLikelyAppHost(file, handler));
 
         async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects, bool HasDisabledConfiguredAppHost)> FindAppHostsAsync()
         {
@@ -332,6 +338,7 @@ internal sealed class ProjectLocator(
             var unbuildableSuspectedAppHostProjects = new List<AppHostProjectCandidate>();
             var unsupportedProjects = new List<FileInfo>();
             var hasDisabledConfiguredAppHost = false;
+            var dotNetSdkChecked = false;
             var lockObject = new object();
             logger.LogDebug("Searching for project files in {SearchDirectory}", searchDirectory.FullName);
 
@@ -397,25 +404,8 @@ internal sealed class ProjectLocator(
                     continue;
                 }
 
+                await CheckDotNetSdkForCandidateAsync(candidateFile, handler).ConfigureAwait(false);
                 candidatesWithHandlers.Add((candidateFile, handler));
-            }
-
-            // If any candidates are .NET projects, ensure the SDK is available
-            var dotNetCandidate = candidatesWithHandlers.FirstOrDefault(c => c.Handler.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase));
-            if (!skipValidation && dotNetCandidate.Handler is { } dotNetHandler)
-            {
-                // TODO: Consider moving this check inside the handler.
-                // Would need to support caching and reusing check across validations.
-                if (!await SdkInstallHelper.EnsureSdkInstalledAsync(sdkInstaller, interactionService, telemetry, displayError: displayProgress, cancellationToken: cancellationToken))
-                {
-                    if (!displayProgress)
-                    {
-                        interactionService.DisplayRawText(ErrorStrings.DotNetSdkUnavailableAppHostDiscoveryWarning, ConsoleOutput.Error);
-                    }
-
-                    logger.LogWarning("The .NET SDK is not available. Marking .NET projects as unsupported.");
-                    dotNetHandler.IsUnsupported = true;
-                }
             }
 
             try
@@ -448,7 +438,7 @@ internal sealed class ProjectLocator(
                         }
                         await ReportCandidateFoundAsync(appHostProject, ct).ConfigureAwait(false);
                     }
-                    else if (validationResult.IsUnsupported)
+                    else if (IsUnsupportedAppHost(candidateFile, handler, validationResult))
                     {
                         logger.LogDebug("Skipping unsupported project {CandidateFile}", candidateFile.FullName);
                         lock (lockObject)
@@ -493,6 +483,26 @@ internal sealed class ProjectLocator(
             appHostProjects.Sort((x, y) => string.Compare(x.AppHostFile.FullName, y.AppHostFile.FullName, StringComparison.Ordinal));
 
             return (appHostProjects, unbuildableSuspectedAppHostProjects, unsupportedProjects, hasDisabledConfiguredAppHost);
+
+            async ValueTask CheckDotNetSdkForCandidateAsync(FileInfo file, IAppHostProject handler)
+            {
+                if (skipValidation || dotNetSdkChecked || !IsDotNetHandler(handler) || !IsLikelyAppHost(file, handler))
+                {
+                    return;
+                }
+
+                dotNetSdkChecked = true;
+                if (!await SdkInstallHelper.EnsureSdkInstalledAsync(sdkInstaller, interactionService, telemetry, displayError: displayProgress, cancellationToken: cancellationToken))
+                {
+                    if (!displayProgress)
+                    {
+                        interactionService.DisplayRawText(ErrorStrings.DotNetSdkUnavailableAppHostDiscoveryWarning, ConsoleOutput.Error);
+                    }
+
+                    logger.LogWarning("The .NET SDK is not available. Marking .NET projects as unsupported.");
+                    handler.IsUnsupported = true;
+                }
+            }
 
             async Task AddSettingsAppHostCandidateAsync()
             {
@@ -546,6 +556,7 @@ internal sealed class ProjectLocator(
                     return;
                 }
 
+                await CheckDotNetSdkForCandidateAsync(settingsAppHost, handler).ConfigureAwait(false);
                 var validationResult = skipValidation
                     ? new AppHostValidationResult(IsValid: IsLikelyAppHost(settingsAppHost, handler))
                     : await handler.ValidateExistingAppHostAsync(settingsAppHost, logger, cancellationToken).ConfigureAwait(false);
@@ -569,7 +580,7 @@ internal sealed class ProjectLocator(
                     unbuildableSuspectedAppHostProjects.Add(appHostProject);
                     await ReportCandidateFoundAsync(appHostProject, cancellationToken).ConfigureAwait(false);
                 }
-                else if (validationResult.IsUnsupported)
+                else if (IsUnsupportedAppHost(settingsAppHost, handler, validationResult))
                 {
                     logger.LogDebug("Skipping unsupported configured AppHost project {SettingsAppHost}", settingsAppHost.FullName);
                     unsupportedProjects.Add(settingsAppHost);
@@ -944,7 +955,7 @@ internal sealed class ProjectLocator(
         AppHostProjectSearchResult result;
         try
         {
-            result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
+            result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, isAppHostFileFallback: false, cancellationToken);
         }
         catch (DirectoryNotFoundException ex) when (projectFile is not null && !Path.Exists(projectFile.FullName))
         {
@@ -976,7 +987,13 @@ internal sealed class ProjectLocator(
         return result;
     }
 
-    private async Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileCoreAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, CancellationToken cancellationToken)
+    private async Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileCoreAsync(
+        FileInfo? projectFile,
+        MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior,
+        bool createSettingsFile,
+        bool displayProgress,
+        bool isAppHostFileFallback,
+        CancellationToken cancellationToken)
     {
         logger.LogDebug("Finding project file in {CurrentDirectory}", executionContext.WorkingDirectory);
         var explicitSelectionWasPrompted = false;
@@ -1046,7 +1063,10 @@ internal sealed class ProjectLocator(
                         throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.UnsupportedProjects);
                     }
 
-                    throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.NoProjectFileFoundInDirectory);
+                    throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.NoProjectFileFoundInDirectory)
+                    {
+                        WasProjectOptionSpecifiedAsDirectory = !isAppHostFileFallback
+                    };
                 }
                 else if (appHostProjects.Count == 1)
                 {
@@ -1157,7 +1177,8 @@ internal sealed class ProjectLocator(
                     // Propagate displayProgress so callers that opted out of progress UI (e.g. the hidden
                     // `extension get-apphosts` flow) do not start emitting progress on this fallback path.
                     // Recurse into the core method so the public wrapper logs a discovery failure once.
-                    return await UseOrFindAppHostProjectFileCoreAsync(new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
+                    return await UseOrFindAppHostProjectFileCoreAsync(
+                        new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, isAppHostFileFallback: true, cancellationToken);
                 }
 
                 throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, isUnsupported
@@ -1520,6 +1541,8 @@ internal sealed class ProjectLocator(
 internal class ProjectLocatorException(string message, ProjectLocatorFailureReason failureReason) : System.Exception(message)
 {
     public ProjectLocatorFailureReason FailureReason { get; } = failureReason;
+
+    internal bool WasProjectOptionSpecifiedAsDirectory { get; init; }
 
     internal bool IsCausedByDisabledConfiguredAppHost { get; init; }
 

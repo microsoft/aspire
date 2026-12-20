@@ -39,7 +39,7 @@ internal sealed class SecretPathCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            return SecretCommand.GetExplicitDirectoryFailure(ex, projectFile) ?? HandleProjectLocatorException(ex);
+            return SecretCommand.GetExplicitDirectoryFailure(ex) ?? HandleProjectLocatorException(ex);
         }
 
         if (path is null)
