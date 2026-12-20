@@ -194,8 +194,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             throw new InvalidOperationException("Unable to display the resources page because the dashboard client is not enabled.");
         }
 
-        ViewPreferences.Changed += OnViewPreferencesChanged;
-        await ViewPreferences.EnsureLoadedAsync();
         TelemetryContextProvider.Initialize(TelemetryContext);
 
         _gridColumns = [
@@ -220,6 +218,10 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         };
 
         _resourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
+
+        // Blazor can render while browser storage is pending, so initialize the render state first.
+        ViewPreferences.Changed += OnViewPreferencesChanged;
+        await ViewPreferences.EnsureLoadedAsync();
 
         var showResourceTypeColumn = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowResourceTypes);
         if (showResourceTypeColumn.Success)
