@@ -1105,9 +1105,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {expectedWidth}px"), cut.Find(".resources-layout").GetAttribute("style"));
 
         // The resizer clamps on the client too, but the server is the last line of defense for what's persisted.
+        // Move away from the restored width first, so the rendered width must change for the assertion to pass.
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(ResourcesLayout.DefaultPaneWidthPx + 10));
+        Assert.Equal((ResourcesLayout.DefaultPaneWidthPx + 10).ToString(CultureInfo.InvariantCulture), cut.Find(".resource-pane-resizer").GetAttribute("aria-valuenow"));
         await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(storedWidth));
 
-        Assert.Equal([expectedWidth], savedWidths);
+        Assert.Equal([ResourcesLayout.DefaultPaneWidthPx + 10, expectedWidth], savedWidths);
         Assert.Equal(expectedWidth.ToString(CultureInfo.InvariantCulture), cut.Find(".resource-pane-resizer").GetAttribute("aria-valuenow"));
     }
 
