@@ -29,7 +29,7 @@ namespace Aspire.Dashboard.Components.Tests.Layout;
 public class ResourcesLayoutHomeTests : DashboardTestContext
 {
     [Fact]
-    public void Overview_StatusCountsFilterThePaneAndToggleOff()
+    public async Task Overview_StatusCountsFilterThePaneAndToggleOff()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -53,28 +53,31 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var allRows = Rows();
         Assert.Equal(8, allRows.Length);
 
-        void Filter(string label, params string[] expected)
+        async Task FilterAsync(string label, params string[] expected)
         {
-            var button = cut.FindAll(".home-legend button").Single(button => button.TextContent.Contains(label, StringComparison.Ordinal));
-            Assert.Equal($"Filter resources by status, {expected.Length} {label}", button.GetAttribute("aria-label"));
-            button.Click();
+            await cut.InvokeAsync(() =>
+            {
+                var button = cut.FindAll(".home-legend button").Single(button => button.TextContent.Contains(label, StringComparison.Ordinal));
+                Assert.Equal($"Filter resources by status, {expected.Length} {label}", button.GetAttribute("aria-label"));
+                button.Click();
+            });
             cut.WaitForAssertion(() => Assert.Equal(expected, Rows()));
             Assert.Contains(label, cut.Find(".home-legend button[aria-pressed=true]").TextContent);
         }
 
-        Filter("Running", "api");
-        Filter("Pending", "cache");
-        Filter("Need attention", "broken");
-        Filter("Finished", "job", "migrator");
-        Filter("Unknown", "mystery");
-        Filter("Not started", "worker");
-        cut.Find(".home-legend button[aria-pressed=true]").Click();
+        await FilterAsync("Running", "api");
+        await FilterAsync("Pending", "cache");
+        await FilterAsync("Need attention", "broken");
+        await FilterAsync("Finished", "job", "migrator");
+        await FilterAsync("Unknown", "mystery");
+        await FilterAsync("Not started", "worker");
+        await cut.InvokeAsync(() => cut.Find(".home-legend button[aria-pressed=true]").Click());
         cut.WaitForAssertion(() => Assert.Equal(allRows, Rows()));
         Assert.Empty(cut.FindAll(".home-legend button[aria-pressed=true]"));
 
-        Filter("Finished", "job", "migrator");
-        cut.Find("#resourcePaneFilterButton").Click();
-        cut.Find(".filter-popover-reset").Click();
+        await FilterAsync("Finished", "job", "migrator");
+        await cut.InvokeAsync(() => cut.Find("#resourcePaneFilterButton").Click());
+        await cut.InvokeAsync(() => cut.Find(".filter-popover-reset").Click());
         cut.WaitForAssertion(() => Assert.Equal(allRows, Rows()));
         Assert.Empty(cut.FindAll(".home-legend button[aria-pressed=true]"));
     }
@@ -97,7 +100,7 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var cut = RenderOverview(viewport);
 
         cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
-        cut.Find("button[aria-label='Filter resources by status, 1 Need attention']").Click();
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Filter resources by status, 1 Need attention']").Click());
         cut.WaitForAssertion(() => Assert.Equal("worker-1", Assert.Single(cut.FindAll(".resource-pane [data-resource-name]")).GetAttribute("data-resource-name")));
 
         // The last matching count disappears when the error is read. The pane must still offer a way out.
@@ -107,7 +110,7 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             Assert.Equal("All 2 resources are running", cut.Find(".home-hero-headline").TextContent);
             Assert.Empty(cut.FindAll(".resource-pane [data-resource-name]"));
         });
-        cut.Find("button[aria-label='Clear status filter, Need attention']").Click();
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Clear status filter, Need attention']").Click());
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".resource-row-kind-resource").Count));
 
         static ResourceLogs ErrorLogs(string name, string instanceId) => new()
@@ -142,14 +145,14 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             Assert.Equal(["api", "browser", "worker"], TelemetryNames());
         });
 
-        await cut.Find("button[aria-label='Filter resources by status, 2 Running']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Filter resources by status, 2 Running']").ClickAsync());
         Assert.Equal(["api-1", "worker-1"], ResourceRows());
         Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
         Assert.Equal(["api", "worker"], TelemetryNames());
         Assert.Equal(["api", "worker"], cut.Instance.GetSelectionPinResourceNames(null).Order());
 
-        await cut.Find(".resource-pane [data-resource-name='api-1'] .resource-row-link")
-            .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand });
+        await cut.InvokeAsync(() => cut.Find(".resource-pane [data-resource-name='api-1'] .resource-row-link")
+            .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand }));
         cut.Render();
 
         Assert.Equal(["worker-1"], cut.Instance.SelectedResourceNames);
@@ -205,7 +208,7 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Finished))]);
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-resource-name]")));
 
-        cut.Find("button[aria-label='Clear status filter, Running']").Click();
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Clear status filter, Running']").Click());
         cut.WaitForAssertion(() => Assert.Equal(["worker", "worker-key"],
             cut.FindAll(".resource-tag-group [data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order()));
     }
