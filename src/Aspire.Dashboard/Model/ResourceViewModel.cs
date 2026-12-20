@@ -50,7 +50,17 @@ public sealed class ResourceViewModel
     public HealthStatus? HealthStatus { get; private set; }
     public bool IsHidden { private get; init; }
     public bool SupportsDetailedTelemetry { get; init; }
-    public string? IconData { get; init; }
+    /// <summary>The custom icon as SVG markup supplied by the AppHost. Untrusted: render it via <see cref="IconSvgDataUri"/>.</summary>
+    public string? IconSvg { get; init; }
+
+    /// <summary>
+    /// The custom icon as a data URI for image elements, or <see langword="null"/> when there's no usable custom icon.
+    /// </summary>
+    /// <remarks>
+    /// Cached because the resource list and graph request it on every render, and encoding can take tens of KB.
+    /// </remarks>
+    internal string? IconSvgDataUri => field ??= ResourceIconHelpers.CreateSvgDataUri(IconSvg);
+
     public string? IconName { get; init; }
     public IconVariant? IconVariant { get; init; }
     internal bool ConsoleLogsLoaded { get; set; }

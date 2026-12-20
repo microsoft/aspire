@@ -970,8 +970,8 @@ test("link masks follow nodes outside the viewport and selected scaling", () => 
 
 test("changing embedded icon data invalidates graph icons", () => {
     const graph = createGraph();
-    const icon = { path: "", color: "red", tooltip: "app", imageData: "data:image/png;base64,AQID" };
+    const icon = { path: "", color: "red", tooltip: "app", svgDataUri: "data:image/svg+xml;base64,PHN2Zy8+" };
     assert.equal(graph.iconEqual(icon, { ...icon }), true);
-    assert.equal(graph.iconEqual(icon, { ...icon, imageData: "data:image/png;base64,BAUG" }), false);
-    assert.equal(graph.iconEqual(icon, { ...icon, imageData: undefined, path: "M0 0" }), false);
+    assert.equal(graph.iconEqual(icon, { ...icon, svgDataUri: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMSIvPg==" }), false);
+    assert.equal(graph.iconEqual(icon, { ...icon, svgDataUri: undefined, path: "M0 0" }), false);
 });

@@ -60,8 +60,8 @@ public static class ResourceGraphMapper
         var resourceName = ResourceViewModel.GetResourceName(r, resourcesByName);
         var color = ColorGenerator.Instance.GetColorVariableByKey(resourceName);
 
-        var imageData = ResourceIconHelpers.GetCustomIconData(r);
-        var icon = imageData is null ? GetIconPathData(ResourceIconHelpers.GetIconForResource(iconResolver, r, IconSize.Size24)) : string.Empty;
+        var svgDataUri = r.IconSvgDataUri;
+        var icon = svgDataUri is null ? GetIconPathData(ResourceIconHelpers.GetIconForResource(iconResolver, r, IconSize.Size24)) : string.Empty;
 
         var stateIcon = ResourceStateViewModel.GetStateViewModel(r, columnsLoc);
 
@@ -74,7 +74,7 @@ public static class ResourceGraphMapper
             ResourceIcon = new IconDto
             {
                 Path = icon,
-                ImageData = imageData,
+                SvgDataUri = svgDataUri,
                 Color = color,
                 Tooltip = r.ResourceTypeDisplayName
             },

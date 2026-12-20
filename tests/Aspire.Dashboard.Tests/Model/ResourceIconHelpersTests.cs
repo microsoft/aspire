@@ -15,27 +15,36 @@ public sealed class ResourceIconHelpersTests
     private readonly IconResolver _iconResolver = new IconResolver(NullLogger<IconResolver>.Instance);
 
     [Theory]
-    [InlineData("data:image/png;base64,AQID")]
-    [InlineData("data:image/svg+xml;base64,PHN2Zy8+")]
-    public void GetIconForResource_EmbeddedImageUsesImageRendering(string data)
+    [InlineData("<svg/>", "data:image/svg+xml;base64,PHN2Zy8+")]
+    // Markup is always base64 encoded, so quotes and script can't break out of the image's src attribute.
+    [InlineData("<svg onload='alert(1)'/>\" onerror=\"alert(2)", "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9J2FsZXJ0KDEpJy8+IiBvbmVycm9yPSJhbGVydCgyKQ==")]
+    [InlineData("<svg><title>Café</title></svg>", "data:image/svg+xml;base64,PHN2Zz48dGl0bGU+Q2Fmw6k8L3RpdGxlPjwvc3ZnPg==")]
+    public void GetIconForResource_CustomSvgRendersAsImage(string svg, string expectedDataUri)
     {
-        var resource = ModelTestHelpers.CreateResource(iconData: data);
+        var resource = ModelTestHelpers.CreateResource(iconSvg: svg);
         var icon = ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16);
         Assert.IsType<IconFromImage>(icon);
-        Assert.Equal(data, ResourceIconHelpers.GetCustomIconData(resource));
+        Assert.Equal(expectedDataUri, resource.IconSvgDataUri);
     }
 
     [Theory]
-    [InlineData("https://example.com/icon.png")]
-    [InlineData("javascript:alert(1)")]
-    [InlineData("data:text/html;base64,PHN2Zy8+")]
-    [InlineData("data:image/svg+xml,<svg onload='alert(1)'/>")]
-    [InlineData("data:image/png;base64,AQID\" onerror=\"alert(1)")]
-    [InlineData("data:image/png;base64,")]
-    public void GetIconForResource_UnsafeImageDataFallsBack(string data)
+    [InlineData("")]
+    [InlineData("   ")]
+    public void GetIconForResource_EmptySvgFallsBack(string svg)
     {
-        var resource = ModelTestHelpers.CreateResource(iconName: "Database", iconData: data);
-        Assert.Null(ResourceIconHelpers.GetCustomIconData(resource));
+        var resource = ModelTestHelpers.CreateResource(iconName: "Database", iconSvg: svg);
+        Assert.Null(resource.IconSvgDataUri);
+        Assert.Equal("Database", ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16).Name);
+    }
+
+    [Fact]
+    public void GetIconForResource_OversizedSvgFallsBack()
+    {
+        var withinLimit = "<svg>" + new string(' ', ResourceIconHelpers.MaxCustomIconSvgLength - 11) + "</svg>";
+        Assert.NotNull(ModelTestHelpers.CreateResource(iconSvg: withinLimit).IconSvgDataUri);
+
+        var resource = ModelTestHelpers.CreateResource(iconName: "Database", iconSvg: withinLimit + " ");
+        Assert.Null(resource.IconSvgDataUri);
         Assert.Equal("Database", ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16).Name);
     }
 

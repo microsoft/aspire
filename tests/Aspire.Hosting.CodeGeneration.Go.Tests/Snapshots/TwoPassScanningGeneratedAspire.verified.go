@@ -3667,17 +3667,19 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
@@ -6481,8 +6483,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithRequiredCo
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithResourceIcon(iconPath string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
@@ -8019,17 +8021,19 @@ type CSharpAppResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) CSharpAppResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) CSharpAppResource
@@ -10447,8 +10451,8 @@ func (s *cSharpAppResource) WithRequiredCommandValidation(command string, valida
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *cSharpAppResource) WithResourceIcon(iconPath string) CSharpAppResource {
 	if s.Err() != nil {
 		return s
@@ -13021,17 +13025,19 @@ type ContainerRegistryResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ContainerRegistryResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) ContainerRegistryResource
@@ -14361,8 +14367,8 @@ func (s *containerRegistryResource) WithRequiredCommandValidation(command string
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *containerRegistryResource) WithResourceIcon(iconPath string) ContainerRegistryResource {
 	if s.Err() != nil {
 		return s
@@ -15843,17 +15849,19 @@ type ContainerResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ContainerResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) ContainerResource
@@ -18654,8 +18662,8 @@ func (s *containerResource) WithRequiredCommandValidation(command string, valida
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *containerResource) WithResourceIcon(iconPath string) ContainerResource {
 	if s.Err() != nil {
 		return s
@@ -22479,17 +22487,19 @@ type DotnetToolResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) DotnetToolResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) DotnetToolResource
@@ -24943,8 +24953,8 @@ func (s *dotnetToolResource) WithRequiredCommandValidation(command string, valid
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *dotnetToolResource) WithResourceIcon(iconPath string) DotnetToolResource {
 	if s.Err() != nil {
 		return s
@@ -27862,17 +27872,19 @@ type ExecutableResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ExecutableResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) ExecutableResource
@@ -30253,8 +30265,8 @@ func (s *executableResource) WithRequiredCommandValidation(command string, valid
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *executableResource) WithResourceIcon(iconPath string) ExecutableResource {
 	if s.Err() != nil {
 		return s
@@ -31528,17 +31540,19 @@ type ExternalServiceResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ExternalServiceResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) ExternalServiceResource
@@ -32895,8 +32909,8 @@ func (s *externalServiceResource) WithRequiredCommandValidation(command string, 
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *externalServiceResource) WithResourceIcon(iconPath string) ExternalServiceResource {
 	if s.Err() != nil {
 		return s
@@ -36389,17 +36403,19 @@ type ParameterResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ParameterResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) ParameterResource
@@ -37854,8 +37870,8 @@ func (s *parameterResource) WithRequiredCommandValidation(command string, valida
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *parameterResource) WithResourceIcon(iconPath string) ParameterResource {
 	if s.Err() != nil {
 		return s
@@ -40083,17 +40099,19 @@ type ProjectResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) ProjectResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) ProjectResource
@@ -42511,8 +42529,8 @@ func (s *projectResource) WithRequiredCommandValidation(command string, validati
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *projectResource) WithResourceIcon(iconPath string) ProjectResource {
 	if s.Err() != nil {
 		return s
@@ -46581,17 +46599,19 @@ type TestDatabaseResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) TestDatabaseResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) TestDatabaseResource
@@ -49392,8 +49412,8 @@ func (s *testDatabaseResource) WithRequiredCommandValidation(command string, val
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *testDatabaseResource) WithResourceIcon(iconPath string) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
@@ -51330,17 +51350,19 @@ type TestRedisResource interface {
 	// Returns: The resource builder.
 	WithRequiredCommandValidation(command string, validationCallback func(arg RequiredCommandValidationContext) RequiredCommandValidationResult, options ...WithRequiredCommandValidationOption) TestRedisResource
 
-	// WithResourceIcon specifies a custom image to display for the resource in the
-	// dashboard.
+	// WithResourceIcon specifies a custom SVG icon to display for the resource in
+	// the dashboard.
 	//
-	// The image is read during AppHost configuration and embedded in resource
-	// updates. Images retain their original colors and are not recolored by the
-	// dashboard. The maximum file size is 256 KiB. Calling this method or
-	// WithIconName replaces the previous icon configuration.
+	// The file is read during AppHost configuration and its markup is included in
+	// resource updates. It must be a well-formed SVG document no larger than 64
+	// KiB, without a document type declaration. The dashboard renders the icon as
+	// an image, so it keeps its original colors and any scripts, animations, or
+	// external references in it are ignored. Calling this method or WithIconName
+	// replaces the previous icon configuration.
 	//
 	// Parameters:
-	//   - iconPath: A path to an SVG, PNG, JPEG, or ICO file, relative to the
-	//     AppHost directory or absolute.
+	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
+	//     absolute.
 	//
 	// Returns: The resource builder.
 	WithResourceIcon(iconPath string) TestRedisResource
@@ -54634,8 +54656,8 @@ func (s *testRedisResource) WithRequiredCommandValidation(command string, valida
 	return s
 }
 
-// WithResourceIcon specifies a custom image to display for the resource in the
-// dashboard.
+// WithResourceIcon specifies a custom SVG icon to display for the resource in
+// the dashboard.
 func (s *testRedisResource) WithResourceIcon(iconPath string) TestRedisResource {
 	if s.Err() != nil {
 		return s

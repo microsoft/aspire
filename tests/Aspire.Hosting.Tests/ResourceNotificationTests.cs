@@ -1372,49 +1372,49 @@ public class ResourceNotificationTests
     [Fact]
     public async Task UpdateIcons_PublishesCustomImageData()
     {
-        const string data = "data:image/png;base64,AQID";
+        const string data = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
         var resource = new CustomResource("app");
-        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconData = data });
+        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconSvg = data });
         var service = ResourceNotificationServiceTestHelpers.Create();
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
         await service.PublishUpdateAsync(resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
         await using var events = service.WatchAsync(cts.Token).GetAsyncEnumerator(cts.Token);
         Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(data, events.Current.Snapshot.IconData);
+        Assert.Equal(data, events.Current.Snapshot.IconSvg);
     }
 
     [Fact]
     public async Task UpdateIcons_SnapshotIconNameReplacesAnnotationImageData()
     {
-        const string data = "data:image/png;base64,AQID";
+        const string data = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
         var resource = new CustomResource("app");
-        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconData = data });
+        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconSvg = data });
         var service = ResourceNotificationServiceTestHelpers.Create();
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
         await using var events = service.WatchAsync(cts.Token).GetAsyncEnumerator(cts.Token);
 
         await service.PublishUpdateAsync(resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
         Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal((data, string.Empty), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+        Assert.Equal((data, string.Empty), (events.Current.Snapshot.IconSvg, events.Current.Snapshot.IconName));
 
         // The dashboard prefers an image over a named icon, so the annotation's image must not outlive it.
         await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconName = "Database" }).DefaultTimeout();
         Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(((string?)null, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+        Assert.Equal(((string?)null, "Database"), (events.Current.Snapshot.IconSvg, events.Current.Snapshot.IconName));
 
         // An image the snapshot sets itself is kept alongside the name.
-        const string snapshotData = "data:image/png;base64,BAUG";
-        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconData = snapshotData }).DefaultTimeout();
+        const string snapshotData = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='1'/></svg>";
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconSvg = snapshotData }).DefaultTimeout();
         Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal((snapshotData, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+        Assert.Equal((snapshotData, "Database"), (events.Current.Snapshot.IconSvg, events.Current.Snapshot.IconName));
     }
 
     [Fact]
     public async Task UpdateIcons_SnapshotImageMatchingAnnotationIsKeptWithIconName()
     {
-        const string data = "data:image/png;base64,AQID";
+        const string data = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
         var resource = new CustomResource("app");
-        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconData = data });
+        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconSvg = data });
         var service = ResourceNotificationServiceTestHelpers.Create();
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
         await using var events = service.WatchAsync(cts.Token).GetAsyncEnumerator(cts.Token);
@@ -1422,13 +1422,13 @@ public class ResourceNotificationTests
         // The snapshot supplies the image itself, on its first publication, along with a named fallback. That it
         // is the same image as the annotation's doesn't make it the annotation's.
         var snapshotData = new string(data.AsSpan());
-        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconName = "Database", IconData = snapshotData }).DefaultTimeout();
+        await service.PublishUpdateAsync(resource, snapshot => snapshot with { IconName = "Database", IconSvg = snapshotData }).DefaultTimeout();
         Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal((data, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+        Assert.Equal((data, "Database"), (events.Current.Snapshot.IconSvg, events.Current.Snapshot.IconName));
 
         await service.PublishUpdateAsync(resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
         Assert.True(await events.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal((data, "Database"), (events.Current.Snapshot.IconData, events.Current.Snapshot.IconName));
+        Assert.Equal((data, "Database"), (events.Current.Snapshot.IconSvg, events.Current.Snapshot.IconName));
     }
 
     [Fact]

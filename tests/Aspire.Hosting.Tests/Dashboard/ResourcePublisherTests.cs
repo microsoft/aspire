@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Dashboard;
 using Google.Protobuf.Collections;
@@ -37,10 +38,10 @@ public class ResourcePublisherTests
     }
 
     [Fact]
-    public void CustomIconDataIsSentOncePerStream()
+    public void CustomIconSvgIsSentOncePerStream()
     {
-        const string sharedData = "data:image/png;base64,AQID";
-        const string otherData = "data:image/png;base64,BAUG";
+        const string sharedData = """<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>""";
+        const string otherData = """<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>""";
         var iconTable = new ResourceIconTable(NullLogger.Instance);
         var initialIcons = new MapField<string, string>();
         var changeIcons = new MapField<string, string>();
@@ -55,18 +56,20 @@ public class ResourcePublisherTests
         Assert.Equal(new Dictionary<string, string> { ["0"] = sharedData }, initialIcons);
         Assert.Equal(new Dictionary<string, string> { ["1"] = otherData }, changeIcons);
         Assert.Equal(["0", "0", "0", "1"], new[] { first, second, third, fourth }.Select(r => r.IconKey));
-        Assert.All(new[] { first, second, third, fourth }, r => Assert.False(r.HasIconData));
+        Assert.All(new[] { first, second, third, fourth }, r => Assert.False(r.HasIconSvg));
 
         static ResourceSnapshot CreateIconSnapshot(string name, string data) =>
-            CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconData = data });
+            CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconSvg = data });
     }
 
     [Fact]
     public void PendingIconsAreSplitIntoBoundedMessages()
     {
-        // Three images fit in one message and the fourth doesn't, so seven images need three messages.
-        var imageLength = ResourceIconTable.MaxIconCharsPerMessage / 3;
-        var images = Enumerable.Range(0, 7).Select(i => new string((char)('a' + i), imageLength)).ToArray();
+        // Maximum-size icons fill a message exactly, so one more than two messages' worth needs three messages.
+        var iconsPerMessage = ResourceIconTable.MaxIconBytesPerMessage / ResourceIconAnnotation.MaxIconSvgBytes;
+        var images = Enumerable.Range(0, (2 * iconsPerMessage) + 1)
+            .Select(i => i.ToString("D4", CultureInfo.InvariantCulture) + new string('a', ResourceIconAnnotation.MaxIconSvgBytes - 4))
+            .ToArray();
         var iconTable = new ResourceIconTable(NullLogger.Instance);
         var messageIcons = new MapField<string, string>();
 
@@ -75,11 +78,11 @@ public class ResourcePublisherTests
 
         // Earlier keys go in earlier messages, and the last batch travels with the resources.
         Assert.Collection(precedingMessages,
-            message => Assert.Equal(keys[..3], message.Icons.Keys),
-            message => Assert.Equal(keys[3..6], message.Icons.Keys));
+            message => Assert.Equal(keys[..iconsPerMessage], message.Icons.Keys),
+            message => Assert.Equal(keys[iconsPerMessage..(2 * iconsPerMessage)], message.Icons.Keys));
         Assert.All(precedingMessages, message => Assert.Empty(message.Value));
-        Assert.Equal(new Dictionary<string, string> { [keys[6]] = images[6] }, messageIcons);
-        Assert.Equal(images[..6], precedingMessages.SelectMany(message => message.Icons.Values));
+        Assert.Equal(new Dictionary<string, string> { [keys[^1]] = images[^1] }, messageIcons);
+        Assert.Equal(images[..^1], precedingMessages.SelectMany(message => message.Icons.Values));
 
         // Nothing is sent twice.
         var laterIcons = new MapField<string, string>();
@@ -91,7 +94,7 @@ public class ResourcePublisherTests
     [Fact]
     public void IconsNoLongerUsedByAnyResourceAreReleased()
     {
-        const string sharedData = "data:image/png;base64,AQID";
+        const string sharedData = """<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>""";
         var iconTable = new ResourceIconTable(NullLogger.Instance);
         var messageIcons = new MapField<string, string>();
         var keys = new List<string>();
@@ -99,7 +102,7 @@ public class ResourcePublisherTests
         // A resource that keeps replacing its image must not make the table grow.
         for (var i = 0; i < 100; i++)
         {
-            keys.Add(GetRequiredKey(iconTable, "changing", $"data:image/png;base64,{i:D4}"));
+            keys.Add(GetRequiredKey(iconTable, "changing", $"""<svg xmlns="http://www.w3.org/2000/svg"><circle r="{i}"/></svg>"""));
             Assert.Equal(1, iconTable.Count);
         }
 
@@ -136,28 +139,32 @@ public class ResourcePublisherTests
     }
 
     [Fact]
-    public void IconLargerThanMessageLimitIsNotSent()
+    public void IconLargerThanSvgLimitIsNotSent()
     {
-        const string smallData = "data:image/png;base64,AQID";
-        var oversized = new string('a', ResourceIconTable.MaxIconCharsPerMessage + 1);
+        const string smallData = """<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>""";
+        var oversized = new string('a', ResourceIconAnnotation.MaxIconSvgBytes + 1);
+        // Within the limit in chars, but not in UTF-8 bytes, which is what the dashboard receives.
+        var oversizedMultibyte = new string('é', (ResourceIconAnnotation.MaxIconSvgBytes / 2) + 1);
         var iconTable = new ResourceIconTable(NullLogger.Instance);
         var messageIcons = new MapField<string, string>();
 
-        // IconData set directly on a snapshot or annotation bypasses the size limit of WithResourceIcon.
+        // IconSvg set directly on a snapshot or annotation bypasses the size limit of WithResourceIcon.
         var small = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("small", smallData), iconTable);
         var large = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("large", oversized), iconTable);
+        var multibyte = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("multibyte", oversizedMultibyte), iconTable);
+        Assert.False(multibyte.HasIconKey);
         // Replacing a sent image with an oversized one releases the image that was sent.
         var replaced = Aspire.DashboardService.Proto.V1.Resource.FromSnapshot(CreateIconSnapshot("small", oversized), iconTable);
 
         Assert.Empty(iconTable.TakePendingIcons(messageIcons));
         Assert.Equal(new Dictionary<string, string> { [small.IconKey] = smallData }, messageIcons);
         // The resources are still sent, without an image.
-        Assert.Equal(("large", false, false), (large.Name, large.HasIconKey, large.HasIconData));
-        Assert.Equal(("small", false, false), (replaced.Name, replaced.HasIconKey, replaced.HasIconData));
+        Assert.Equal(("large", false, false), (large.Name, large.HasIconKey, large.HasIconSvg));
+        Assert.Equal(("small", false, false), (replaced.Name, replaced.HasIconKey, replaced.HasIconSvg));
         Assert.Equal(0, iconTable.Count);
 
         static ResourceSnapshot CreateIconSnapshot(string name, string data) =>
-            CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconData = data });
+            CreateResourceSnapshot(name, new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconSvg = data });
     }
 
     [Fact]
@@ -379,7 +386,7 @@ public class ResourcePublisherTests
             Relationships = [],
             IsHidden = false,
             SupportsDetailedTelemetry = false,
-            IconData = state.IconData,
+            IconSvg = state.IconSvg,
             IconName = null,
             IconVariant = null
         };

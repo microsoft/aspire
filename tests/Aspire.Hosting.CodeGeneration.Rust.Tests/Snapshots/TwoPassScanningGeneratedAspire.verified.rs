@@ -3189,7 +3189,7 @@ impl CSharpAppResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4836,7 +4836,7 @@ impl ContainerRegistryResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6283,7 +6283,7 @@ impl ContainerResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8288,7 +8288,7 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10300,7 +10300,7 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11308,7 +11308,7 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14995,7 +14995,7 @@ impl ParameterResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16755,7 +16755,7 @@ impl ProjectResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19241,7 +19241,7 @@ impl TestDatabaseResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20964,7 +20964,7 @@ impl TestRedisResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22907,7 +22907,7 @@ impl TestVaultResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     pub fn with_resource_icon(&self, icon_path: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());

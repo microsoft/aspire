@@ -291,13 +291,15 @@ message Resource {
     // Consumers fall back to resource_type when absent.
     optional string resource_type_display_name = 25;
 
-    // Embedded base64 image data URI. Render as an image, never inline as SVG markup.
-    // WatchResources servers should send icon_key instead so a shared image isn't repeated in every resource.
-    optional string icon_data = 26;
+    // Custom icon as SVG markup, e.g. `<svg xmlns="http://www.w3.org/2000/svg" ...>...</svg>`.
+    // Untrusted: render it as an image (e.g. an <img> data URI, where SVG scripts and external
+    // references don't run), never by inserting the markup into a document.
+    // WatchResources servers should send icon_key instead so a shared icon isn't repeated in every resource.
+    optional string icon_svg = 26;
 
     // Key into the `icons` table of the WatchResources message that carries this resource, or of an
     // earlier message on the same stream. Keys are only meaningful within one stream. The table value
-    // has the same format as icon_data.
+    // has the same format as icon_svg.
     // A key stays valid while at least one resource on the stream references it. Once a message leaves a key
     // unreferenced, the receiver can discard the image; the server never reuses the key and sends the image
     // again, under a new key, if a resource uses it later.
@@ -310,7 +312,7 @@ message Resource {
 message InitialResourceData {
     repeated Resource resources = 1;
     repeated ResourceType resource_types = 2;
-    // Resource images referenced by Resource.icon_key. Each distinct image is sent once per stream.
+    // Resource icons (SVG markup) referenced by Resource.icon_key. Each distinct icon is sent once per stream.
     // Images that would make this message too large are sent before it, in WatchResourcesChanges messages
     // that have no changes.
     map<string, string> icons = 3;
@@ -332,7 +334,7 @@ message WatchResourcesChange  {
 
 message WatchResourcesChanges {
     repeated WatchResourcesChange value = 1;
-    // Resource images referenced by Resource.icon_key that weren't sent earlier on this stream.
+    // Resource icons (SVG markup) referenced by Resource.icon_key that weren't sent earlier on this stream.
     // To bound message size, a message may carry only images, for resources in a later message on the
     // stream. Such a message has no changes and can arrive before the initial data.
     map<string, string> icons = 2;

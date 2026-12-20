@@ -3,24 +3,28 @@
 
 namespace Aspire.Dashboard.Model;
 
+using System.Text;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 internal static class ResourceIconHelpers
 {
-    private static readonly string[] s_imageDataPrefixes = ["data:image/svg+xml;base64,", "data:image/png;base64,", "data:image/jpeg;base64,", "data:image/x-icon;base64,"];
+    /// <summary>
+    /// The largest custom SVG icon, in characters, that the dashboard renders. The AppHost rejects larger files, so
+    /// this only drops markup set directly on resource snapshots, which would otherwise bloat every render.
+    /// </summary>
+    internal const int MaxCustomIconSvgLength = 64 * 1024;
 
     /// <summary>
     /// Maps a resource to an icon, checking for custom icons first, then falling back to default icons.
     /// </summary>
     public static Icon GetIconForResource(IconResolver iconResolver, ResourceViewModel resource, IconSize desiredSize, IconVariant desiredVariant = IconVariant.Filled)
     {
-        if (GetCustomIconData(resource) is { } data)
+        if (resource.IconSvgDataUri is { } dataUri)
         {
-            // Image mode keeps scripts and external references in SVGs disabled.
-            // https://www.w3.org/TR/SVG2/conform.html#secure-static-mode
-            return Icon.FromImageUrl(data);
+            // Renders as <img>, so the SVG can't run script. See CreateSvgDataUri.
+            return Icon.FromImageUrl(dataUri);
         }
 
         // Check if the resource has a custom icon specified
@@ -71,28 +75,26 @@ internal static class ResourceIconHelpers
         }
     }
 
-    public static string? GetCustomIconData(ResourceViewModel resource)
+    /// <summary>
+    /// Converts custom icon SVG markup into a data URI that is safe to use as an image source, e.g.
+    /// <c>&lt;svg xmlns="http://www.w3.org/2000/svg"/&gt;</c> becomes <c>data:image/svg+xml;base64,PHN2ZyB4bWxucz0i...</c>.
+    /// </summary>
+    /// <returns>The data URI, or <see langword="null"/> when there is no markup or it is too large.</returns>
+    /// <remarks>
+    /// The markup comes from resource metadata and is untrusted, so it is never inserted into the page. It is only
+    /// rendered as an image (<c>&lt;img&gt;</c> or SVG <c>&lt;image&gt;</c>), which browsers process in secure
+    /// static mode: scripts, animations, and external resources such as other images or fonts don't run or load.
+    /// See https://www.w3.org/TR/SVG2/conform.html#secure-static-mode. Base64 encoding means the markup can't
+    /// break out of the attribute that holds the URI, whatever characters it contains.
+    /// </remarks>
+    public static string? CreateSvgDataUri(string? svg)
     {
-        var data = resource.IconData;
-        if (data is null || data.Length > 350_000)
+        if (string.IsNullOrWhiteSpace(svg) || svg.Length > MaxCustomIconSvgLength)
         {
             return null;
         }
 
-        // Resource metadata is untrusted. Accept only embedded image bytes, e.g.
-        // data:image/png;base64,iVBORw0KGgo... . Restrict the payload alphabet so it
-        // cannot escape an image attribute. Never insert SVG markup into the document
-        // or fetch a URL supplied by the AppHost.
-        foreach (var prefix in s_imageDataPrefixes)
-        {
-            if (data.StartsWith(prefix, StringComparison.Ordinal) && data.Length > prefix.Length &&
-                data.AsSpan(prefix.Length).IndexOfAnyExcept("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") < 0)
-            {
-                return data;
-            }
-        }
-
-        return null;
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
     }
 
     public static (Icon? icon, Color color) GetHealthStatusIcon(HealthStatus? healthStatus)

@@ -376,7 +376,7 @@ class ResourceGraph {
     }
 
     iconEqual(i1, i2) {
-        if (i1.path !== i2.path || i1.imageData !== i2.imageData) {
+        if (i1.path !== i2.path || i1.svgDataUri !== i2.svgDataUri) {
             return false;
         }
         if (i1.color !== i2.color) {
@@ -454,7 +454,7 @@ class ResourceGraph {
         function createIcon(resourceIcon) {
             return {
                 path: resourceIcon.path,
-                imageData: resourceIcon.imageData,
+                svgDataUri: resourceIcon.svgDataUri,
                 color: resourceIcon.color,
                 tooltip: resourceIcon.tooltip
             };
@@ -865,17 +865,19 @@ class ResourceGraph {
         var iconTransform = newNodes.merge(this.nodeElements)
             .select("[data-resource-icon]")
             .attr("transform", n => `translate(${-halfIconSize},${-halfIconSize - (n.endpointText ? iconLiftForEndpoint : 0)})`);
-        // Render embedded SVGs in image mode rather than inserting AppHost-provided
-        // SVG into the graph DOM. Image mode disables scripts and external resources.
+        // Custom icons are AppHost-provided SVG markup, which is untrusted. Render it through an
+        // <image> data URI rather than inserting it into the graph DOM: browsers load SVG images in
+        // secure static mode, where scripts, animations and external resources are disabled.
+        // https://www.w3.org/TR/SVG2/conform.html#secure-static-mode
         iconTransform.selectAll("image")
-            .data(n => n.resourceIcon.imageData ? [n] : [])
+            .data(n => n.resourceIcon.svgDataUri ? [n] : [])
             .join("image")
-            .attr("href", n => n.resourceIcon.imageData)
+            .attr("href", n => n.resourceIcon.svgDataUri)
             .attr("width", iconSize)
             .attr("height", iconSize)
             .attr("data-tooltip", n => n.resourceIcon.tooltip);
         var iconPath = iconTransform.selectAll("path")
-            .data(n => n.resourceIcon.imageData ? [] : [n])
+            .data(n => n.resourceIcon.svgDataUri ? [] : [n])
             .join("path");
         iconPath
             .attr("fill", n => n.resourceIcon.color)

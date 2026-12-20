@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Tests.Shared.DashboardModel;
@@ -20,15 +21,19 @@ public class ResourceNameDisplayTests : DashboardTestContext
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         Services.AddSingleton<IconResolver>();
-        const string data = "data:image/svg+xml;base64,PHN2Zy8+";
-        var resource = ModelTestHelpers.CreateResource("app", iconData: data);
+        // Markup that would run script, or break out of an attribute, if it were inserted into the page.
+        const string svg = """<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>" onerror="alert(3)""";
+        var resource = ModelTestHelpers.CreateResource("app", iconSvg: svg);
         var cut = Render<ResourceNameDisplay>(p => p
             .Add(p => p.Resource, resource)
             .Add(p => p.FormatName, r => r.DisplayName)
             .Add(p => p.FilterText, "")
             .Add(p => p.ShowHiddenIndicator, false));
 
-        Assert.Equal(data, cut.Find("img").GetAttribute("src"));
+        var image = Assert.Single(cut.FindAll("img"));
+        Assert.Equal("data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg)), image.GetAttribute("src"));
+        Assert.Null(image.GetAttribute("onerror"));
+        Assert.Empty(cut.FindAll("script"));
         Assert.Equal("app", cut.Find(".resource-name-text").TextContent);
     }
 
