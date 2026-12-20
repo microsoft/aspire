@@ -616,7 +616,7 @@ internal sealed class DashboardClient : IDashboardClient
             activity?.SetTag("aspire.dashboard.resource_update.type", response.KindCase.ToString());
 
             // Do this before anything else reads the resources: view models and the persisted repository
-            // consume Resource.IconData and are unaware of the per-stream icon table.
+            // consume Resource.IconSvg and are unaware of the per-stream icon table.
             ResolveResourceIcons(response, iconsByKey, iconKeysByResourceName);
 
             if (response.KindCase == WatchResourcesUpdate.KindOneofCase.Changes && response.Changes.Value.Count == 0)
@@ -763,14 +763,14 @@ internal sealed class DashboardClient : IDashboardClient
     /// it, so the initial snapshot stays under the gRPC message size limit even when many resources share a large
     /// image. For example, two resources sharing one image arrive as:
     /// <code>
-    /// initial_data { icons { "0": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "0" } }
+    /// initial_data { icons { "0": "&lt;svg xmlns=\"http://www.w3.org/2000/svg\"&gt;...&lt;/svg&gt;" } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "0" } }
     /// changes { value { upsert { name: "c" icon_key: "0" } } }
     /// </code>
     /// To bound message size, images can also arrive ahead of the resources that use them, including before the
     /// initial data, in a message that carries no changes:
     /// <code>
-    /// changes { icons { "0": "data:image/png;base64,..." } }
-    /// initial_data { icons { "1": "data:image/png;base64,..." } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "1" } }
+    /// changes { icons { "0": "&lt;svg xmlns=\"http://www.w3.org/2000/svg\"&gt;...&lt;/svg&gt;" } }
+    /// initial_data { icons { "1": "&lt;svg xmlns=\"http://www.w3.org/2000/svg\"&gt;...&lt;/svg&gt;" } resources { name: "a" icon_key: "0" } resources { name: "b" icon_key: "1" } }
     /// </code>
     /// </remarks>
     private void ResolveResourceIcons(WatchResourcesUpdate response, Dictionary<string, string> iconsByKey, Dictionary<string, string> iconKeysByResourceName)
@@ -839,15 +839,15 @@ internal sealed class DashboardClient : IDashboardClient
             if (iconsByKey.TryGetValue(resource.IconKey, out var data))
             {
                 iconKeysByResourceName[resource.Name] = resource.IconKey;
-                resource.IconData = data;
+                resource.IconSvg = data;
             }
             else
             {
                 // A missing entry is a server bug. Fall back to the resource's default icon rather than failing the
-                // stream. The key takes precedence over any inline icon_data, so don't fall back to that either.
+                // stream. The key takes precedence over any inline icon_svg, so don't fall back to that either.
                 _logger.LogWarning("Resource {ResourceName} references unknown icon key {IconKey}.", resource.Name, resource.IconKey);
                 iconKeysByResourceName.Remove(resource.Name);
-                resource.ClearIconData();
+                resource.ClearIconSvg();
             }
 
             resource.ClearIconKey();

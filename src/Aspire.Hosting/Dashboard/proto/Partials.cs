@@ -28,12 +28,12 @@ partial class Resource
             SupportsDetailedTelemetry = snapshot.SupportsDetailedTelemetry
         };
 
-        if (snapshot.IconData is not null)
+        if (snapshot.IconSvg is not null)
         {
-            // Images can be up to ~350 KB as data URIs and are commonly shared by many resources. Sending them
-            // inline would repeat them in every resource of the initial snapshot, which the dashboard receives as a
-            // single message capped at 16 MiB. Reference a per-stream table entry instead.
-            if (iconTable.GetKey(snapshot.Name, snapshot.IconData) is { } iconKey)
+            // Icons can be up to 64 KiB of markup and are commonly shared by many resources. Sending them inline
+            // would repeat them in every resource of the initial snapshot, which the dashboard receives as a single
+            // message capped at 16 MiB. Reference a per-stream table entry instead.
+            if (iconTable.GetKey(snapshot.Name, snapshot.IconSvg) is { } iconKey)
             {
                 resource.IconKey = iconKey;
             }

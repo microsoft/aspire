@@ -7929,7 +7929,7 @@ class AbstractResource(abc.ABC):
 
     @abc.abstractmethod
     def with_resource_icon(self, icon_path: str) -> typing.Self:
-        """Specifies a custom image to display for the resource in the dashboard."""
+        """Specifies a custom SVG icon to display for the resource in the dashboard."""
 
     @abc.abstractmethod
     def exclude_from_mcp(self) -> typing.Self:
@@ -8724,7 +8724,7 @@ class _BaseResource(AbstractResource):
         return self
 
     def with_resource_icon(self, icon_path: str) -> typing.Self:
-        """Specifies a custom image to display for the resource in the dashboard."""
+        """Specifies a custom SVG icon to display for the resource in the dashboard."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['iconPath'] = icon_path
         result = self._client.invoke_capability(

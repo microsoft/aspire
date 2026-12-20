@@ -2,15 +2,17 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using Aspire.DashboardService.Proto.V1;
+using Aspire.Hosting.ApplicationModel;
 using Google.Protobuf.Collections;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Dashboard;
 
 /// <summary>
-/// Tracks the resource images sent on one WatchResources stream so each distinct image is sent only once,
-/// and splits the images that still have to be sent into messages of bounded size.
+/// Tracks the custom resource icons (SVG markup) sent on one WatchResources stream so each distinct icon is sent
+/// only once, and splits the icons that still have to be sent into messages of bounded size.
 /// </summary>
 /// <remarks>
 /// A new table must be used for every stream: the client discards its table when it reconnects, and keys are
@@ -25,19 +27,19 @@ namespace Aspire.Hosting.Dashboard;
 internal sealed class ResourceIconTable(ILogger logger)
 {
     /// <summary>
-    /// The most image data, in characters, that one message may carry. A single image over this is not sent.
+    /// The most icon markup, in UTF-8 bytes, that one message may carry.
     /// </summary>
     /// <remarks>
-    /// The dashboard rejects messages over 16 MiB, which fails the whole resource subscription. Sending each image
-    /// once isn't enough to stay under that: around 49 resources with distinct maximum-size images (~350 KB each
-    /// as data URIs) exceed it in the initial snapshot. 4 MiB keeps image-only messages far below the limit and
-    /// leaves most of it to the resources themselves. Data URIs are ASCII, so characters equal bytes on the wire.
+    /// The dashboard rejects messages over 16 MiB, which fails the whole resource subscription. Sending each icon
+    /// once isn't enough to stay under that: a few hundred resources with distinct maximum-size icons exceed it in
+    /// the initial snapshot. 4 MiB keeps icon-only messages far below the limit and leaves most of it to the
+    /// resources themselves.
     /// </remarks>
-    internal const int MaxIconCharsPerMessage = 4 * 1024 * 1024;
+    internal const int MaxIconBytesPerMessage = 4 * 1024 * 1024;
 
     private readonly Dictionary<string, IconEntry> _entriesByData = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _dataByResourceName = new(StringComparers.ResourceName);
-    private readonly List<KeyValuePair<string, string>> _pendingIcons = [];
+    private readonly List<(string Key, string Data, int ByteCount)> _pendingIcons = [];
     private readonly HashSet<string> _oversizedResourceNames = new(StringComparers.ResourceName);
     private long _nextKey;
 
@@ -57,10 +59,12 @@ internal sealed class ResourceIconTable(ILogger logger)
     /// </returns>
     public string? GetKey(string resourceName, string data)
     {
-        // WithResourceIcon limits image files to 256 KiB, but IconData can also be set directly on the annotation
-        // or the snapshot. An image over the dashboard's 16 MiB receive limit would fail the whole resource
-        // subscription, on every retry, so only this resource's image is given up.
-        if (data.Length > MaxIconCharsPerMessage)
+        // WithResourceIcon limits SVG files to MaxIconSvgBytes, but IconSvg can also be set directly on the
+        // annotation or the snapshot. Apply the same limit here: the dashboard doesn't render larger icons, and one
+        // large enough would exceed its 16 MiB receive limit and fail the whole resource subscription on every retry.
+        // UTF-8 never has fewer bytes than UTF-16 chars, so a long string is rejected without counting its bytes.
+        var byteCount = data.Length > ResourceIconAnnotation.MaxIconSvgBytes ? data.Length : Encoding.UTF8.GetByteCount(data);
+        if (byteCount > ResourceIconAnnotation.MaxIconSvgBytes)
         {
             ReleaseImage(resourceName);
 
@@ -68,10 +72,9 @@ internal sealed class ResourceIconTable(ILogger logger)
             if (_oversizedResourceNames.Add(resourceName))
             {
                 logger.LogWarning(
-                    "The icon image of resource '{ResourceName}' is {Length} characters as a data URI, which is over the {MaxLength} character limit. The resource is shown with its default icon.",
+                    "The SVG icon of resource '{ResourceName}' is over the {MaxLength} byte limit. The resource is shown with its default icon.",
                     resourceName,
-                    data.Length,
-                    MaxIconCharsPerMessage);
+                    ResourceIconAnnotation.MaxIconSvgBytes);
             }
 
             return null;
@@ -95,7 +98,7 @@ internal sealed class ResourceIconTable(ILogger logger)
             // message that stops using it.
             entry = new IconEntry((_nextKey++).ToString(CultureInfo.InvariantCulture));
             _entriesByData.Add(data, entry);
-            _pendingIcons.Add(new(entry.Key, data));
+            _pendingIcons.Add((entry.Key, data, byteCount));
         }
 
         entry.ResourceCount++;
@@ -142,20 +145,20 @@ internal sealed class ResourceIconTable(ILogger logger)
     {
         List<WatchResourcesChanges>? precedingMessages = null;
         var batch = new WatchResourcesChanges();
-        var batchChars = 0;
+        var batchBytes = 0;
 
-        foreach (var (key, data) in _pendingIcons)
+        foreach (var (key, data, byteCount) in _pendingIcons)
         {
-            // No single image is over the limit, so the count check only stops an empty batch being emitted.
-            if (batch.Icons.Count > 0 && batchChars + data.Length > MaxIconCharsPerMessage)
+            // No single icon is over the limit, so the count check only stops an empty batch being emitted.
+            if (batch.Icons.Count > 0 && batchBytes + byteCount > MaxIconBytesPerMessage)
             {
                 (precedingMessages ??= []).Add(batch);
                 batch = new WatchResourcesChanges();
-                batchChars = 0;
+                batchBytes = 0;
             }
 
             batch.Icons.Add(key, data);
-            batchChars += data.Length;
+            batchBytes += byteCount;
         }
 
         _pendingIcons.Clear();

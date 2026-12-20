@@ -18,13 +18,12 @@ public class ResourceGraphMapperTests
     private readonly IconResolver _iconResolver = new IconResolver(NullLogger<IconResolver>.Instance);
 
     [Fact]
-    public void MapResource_CustomImagePreservesData()
+    public void MapResource_CustomSvgIsEncodedAsDataUri()
     {
-        const string data = "data:image/svg+xml;base64,PHN2Zy8+";
-        var resource = ModelTestHelpers.CreateResource("app", iconData: data);
+        var resource = ModelTestHelpers.CreateResource("app", iconSvg: "<svg/>");
         var resources = new Dictionary<string, ResourceViewModel> { [resource.Name] = resource };
         var dto = ResourceGraphMapper.MapResource(resource, resources.Values, resources, new TestStringLocalizer<Columns>(), false, _iconResolver, []);
-        Assert.Equal(data, dto.ResourceIcon.ImageData);
+        Assert.Equal("data:image/svg+xml;base64,PHN2Zy8+", dto.ResourceIcon.SvgDataUri);
         Assert.Equal(string.Empty, dto.ResourceIcon.Path);
     }
 

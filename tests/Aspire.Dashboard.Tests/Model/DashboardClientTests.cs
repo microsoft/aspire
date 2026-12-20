@@ -797,8 +797,8 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
     [Fact]
     public async Task WatchResources_IconKeysResolvedFromStreamIconTable()
     {
-        const string sharedData = "data:image/png;base64,AQID";
-        const string otherData = "data:image/png;base64,BAUG";
+        const string sharedData = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
+        const string otherData = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='1'/></svg>";
         var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
         var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
@@ -819,14 +819,14 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         };
         await updates.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
         var (snapshot, subscription) = await subscriptionTask.DefaultTimeout();
-        Assert.Equal(sharedData, Assert.Single(snapshot).IconData);
+        Assert.Equal(sharedData, Assert.Single(snapshot).IconSvg);
         // The live dashboard reads resources from the persisted repository, so icons must be resolved before persistence.
         var persistedSnapshot = Assert.Single(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout());
-        Assert.Equal((sharedData, false), (persistedSnapshot.IconData, persistedSnapshot.HasIconKey));
+        Assert.Equal((sharedData, false), (persistedSnapshot.IconSvg, persistedSnapshot.HasIconKey));
 
         // Later messages reference images sent earlier on the stream and only carry images that are new.
         var unknown = CreateResource("unknown", "2");
-        unknown.IconData = otherData;
+        unknown.IconSvg = otherData;
         var changes = new WatchResourcesChanges
         {
             Icons = { ["1"] = otherData },
@@ -842,20 +842,20 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         await using var enumerator = subscription.GetAsyncEnumerator();
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
         Assert.Collection(enumerator.Current,
-            change => Assert.Equal(("second", sharedData), (change.Resource.Name, change.Resource.IconData)),
-            change => Assert.Equal(("third", otherData), (change.Resource.Name, change.Resource.IconData)),
-            change => Assert.Equal(("unknown", null), (change.Resource.Name, change.Resource.IconData)));
+            change => Assert.Equal(("second", sharedData), (change.Resource.Name, change.Resource.IconSvg)),
+            change => Assert.Equal(("third", otherData), (change.Resource.Name, change.Resource.IconSvg)),
+            change => Assert.Equal(("unknown", null), (change.Resource.Name, change.Resource.IconSvg)));
         Assert.Collection(await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout(),
-            change => Assert.Equal((sharedData, false), (change.Upsert.HasIconData ? change.Upsert.IconData : null, change.Upsert.HasIconKey)),
-            change => Assert.Equal((otherData, false), (change.Upsert.HasIconData ? change.Upsert.IconData : null, change.Upsert.HasIconKey)),
-            change => Assert.Equal(((string?)null, false), (change.Upsert.HasIconData ? change.Upsert.IconData : null, change.Upsert.HasIconKey)));
+            change => Assert.Equal((sharedData, false), (change.Upsert.HasIconSvg ? change.Upsert.IconSvg : null, change.Upsert.HasIconKey)),
+            change => Assert.Equal((otherData, false), (change.Upsert.HasIconSvg ? change.Upsert.IconSvg : null, change.Upsert.HasIconKey)),
+            change => Assert.Equal(((string?)null, false), (change.Upsert.HasIconSvg ? change.Upsert.IconSvg : null, change.Upsert.HasIconKey)));
     }
 
     [Fact]
     public async Task WatchResources_IconTableResetOnReconnect()
     {
-        const string firstStreamData = "data:image/png;base64,AQID";
-        const string secondStreamData = "data:image/png;base64,BAUG";
+        const string firstStreamData = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
+        const string secondStreamData = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='1'/></svg>";
         var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
@@ -892,15 +892,15 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             }
         });
         Assert.Collection(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout(),
-            resource => Assert.Equal(("a", secondStreamData), (resource.Name, resource.HasIconData ? resource.IconData : null)),
-            resource => Assert.Equal(("b", (string?)null), (resource.Name, resource.HasIconData ? resource.IconData : null)));
+            resource => Assert.Equal(("a", secondStreamData), (resource.Name, resource.HasIconSvg ? resource.IconSvg : null)),
+            resource => Assert.Equal(("b", (string?)null), (resource.Name, resource.HasIconSvg ? resource.IconSvg : null)));
     }
 
     [Fact]
     public async Task WatchResources_IconsSentAheadOfInitialDataAreResolved()
     {
-        const string firstData = "data:image/png;base64,AQID";
-        const string secondData = "data:image/png;base64,BAUG";
+        const string firstData = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
+        const string secondData = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='1'/></svg>";
         var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
         var writer = new RecordingResourceRepositoryWriter
@@ -924,8 +924,8 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         });
 
         Assert.Collection(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout(),
-            resource => Assert.Equal(("a", firstData), (resource.Name, resource.IconData)),
-            resource => Assert.Equal(("b", secondData), (resource.Name, resource.IconData)));
+            resource => Assert.Equal(("a", firstData), (resource.Name, resource.IconSvg)),
+            resource => Assert.Equal(("b", secondData), (resource.Name, resource.IconSvg)));
     }
 
     [Fact]
@@ -980,7 +980,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
 
         // The new stream fails after sending images but before its initial data. The dashboard still shows the
         // previous stream's resources, so it must not report itself connected.
-        await second.Writer.WriteAsync(new WatchResourcesUpdate { Changes = new WatchResourcesChanges { Icons = { ["0"] = "data:image/png;base64,AQID" } } });
+        await second.Writer.WriteAsync(new WatchResourcesUpdate { Changes = new WatchResourcesChanges { Icons = { ["0"] = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>" } } });
         second.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected again")));
         Assert.Equal(3, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
         lock (states)
@@ -1001,8 +1001,8 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
     [Fact]
     public async Task WatchResources_IconsNoLongerUsedByAnyResourceAreDropped()
     {
-        const string firstData = "data:image/png;base64,AQID";
-        const string secondData = "data:image/png;base64,BAUG";
+        const string firstData = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
+        const string secondData = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='1'/></svg>";
         var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
         var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
         var writer = new RecordingResourceRepositoryWriter
@@ -1049,7 +1049,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         async Task<string?> ReadUpsertedIconAsync()
         {
             var upsert = Assert.Single(await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout()).Upsert;
-            return upsert.HasIconData ? upsert.IconData : null;
+            return upsert.HasIconSvg ? upsert.IconSvg : null;
         }
     }
 

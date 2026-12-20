@@ -277,7 +277,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task WatchResources_SharedIconSentOncePerStream()
     {
-        const string iconData = "data:image/png;base64,AQID";
+        const string iconSvg = """<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>""";
         var resourceLoggerService = new ResourceLoggerService();
         var resourceNotificationService = CreateResourceNotificationService(resourceLoggerService);
         using var dashboardServiceData = CreateDashboardServiceData(resourceLoggerService: resourceLoggerService, resourceNotificationService: resourceNotificationService);
@@ -287,8 +287,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
 
         foreach (var resource in new[] { first, second })
         {
-            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconData = iconData }).DefaultTimeout();
-            await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconData == iconData).DefaultTimeout();
+            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconSvg = iconSvg }).DefaultTimeout();
+            await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg == iconSvg).DefaultTimeout();
         }
 
         var cts1 = new CancellationTokenSource();
@@ -298,8 +298,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
 
         var initial1 = (await writer1.ReadNextAsync().DefaultTimeout()).InitialData;
         var key = Assert.Single(initial1.Icons).Key;
-        Assert.Equal(iconData, initial1.Icons[key]);
-        Assert.All(initial1.Resources, r => Assert.Equal((key, false), (r.IconKey, r.HasIconData)));
+        Assert.Equal(iconSvg, initial1.Icons[key]);
+        Assert.All(initial1.Resources, r => Assert.Equal((key, false), (r.IconKey, r.HasIconSvg)));
 
         // A later update on the same stream references the image without resending it.
         await resourceNotificationService.PublishUpdateAsync(first, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
@@ -315,7 +315,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
 
         var initial2 = (await writer2.ReadNextAsync().DefaultTimeout()).InitialData;
         var key2 = Assert.Single(initial2.Icons).Key;
-        Assert.Equal(iconData, initial2.Icons[key2]);
+        Assert.Equal(iconSvg, initial2.Icons[key2]);
         Assert.All(initial2.Resources, r => Assert.Equal(key2, r.IconKey));
 
         await CancelTokenAndAwaitTask(cts1, task1).DefaultTimeout();
@@ -325,10 +325,10 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task WatchResources_DistinctIconsSplitAcrossBoundedMessages()
     {
-        // 16 MiB is the dashboard client's receive limit. 60 distinct images of the maximum size (~350 KB as
-        // data URIs) are ~21 MB, so they can't all travel in the initial data message.
+        // 16 MiB is the dashboard client's receive limit. 300 distinct icons of the maximum size (64 KiB) are
+        // ~19.7 MB, so they can't all travel in the initial data message.
         const int maxMessageSize = 16 * 1024 * 1024;
-        const int resourceCount = 60;
+        const int resourceCount = 300;
         var resourceLoggerService = new ResourceLoggerService();
         var resourceNotificationService = CreateResourceNotificationService(resourceLoggerService);
         using var dashboardServiceData = CreateDashboardServiceData(resourceLoggerService: resourceLoggerService, resourceNotificationService: resourceNotificationService);
@@ -338,10 +338,10 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         for (var i = 0; i < resourceCount; i++)
         {
             var resource = new TestResource($"resource{i}");
-            var iconData = $"data:image/png;base64,{i:D4}{new string('A', 350_000)}";
-            iconsByResourceName.Add(resource.Name, iconData);
-            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconData = iconData }).DefaultTimeout();
-            await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconData == iconData).DefaultTimeout();
+            var iconSvg = $"{i:D4}{new string('A', ResourceIconAnnotation.MaxIconSvgBytes - 4)}";
+            iconsByResourceName.Add(resource.Name, iconSvg);
+            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconSvg = iconSvg }).DefaultTimeout();
+            await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg == iconSvg).DefaultTimeout();
         }
 
         var cts = new CancellationTokenSource();

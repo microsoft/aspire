@@ -13,6 +13,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Ats;
@@ -5189,15 +5190,17 @@ public static class ResourceBuilderExtensions
     }
 
     /// <summary>
-    /// Specifies a custom image to display for the resource in the dashboard.
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
     /// </summary>
     /// <typeparam name="T">The resource type.</typeparam>
     /// <param name="builder">The resource builder.</param>
-    /// <param name="iconPath">A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.</param>
+    /// <param name="iconPath">A path to an SVG file, relative to the AppHost directory or absolute.</param>
     /// <returns>The resource builder.</returns>
     /// <remarks>
-    /// The image is read during AppHost configuration and embedded in resource updates. Images retain their
-    /// original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+    /// The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+    /// well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+    /// the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+    /// in it are ignored.
     /// Calling this method or <see cref="WithIconName{T}(IResourceBuilder{T}, string, IconVariant)"/> replaces the previous icon configuration.
     /// </remarks>
     /// <example>
@@ -5212,26 +5215,50 @@ public static class ResourceBuilderExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(iconPath);
 
         var path = Path.GetFullPath(iconPath, builder.ApplicationBuilder.AppHostDirectory);
-        var mediaType = Path.GetExtension(path).ToLowerInvariant() switch
+        if (!string.Equals(Path.GetExtension(path), ".svg", StringComparison.OrdinalIgnoreCase))
         {
-            ".svg" => "image/svg+xml",
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".ico" => "image/x-icon",
-            _ => throw new ArgumentException("Resource icons must be SVG, PNG, JPEG, or ICO files.", nameof(iconPath))
-        };
-
-        // Bound the allocation and transport payload: the same image is included in resource updates.
-        using var stream = File.OpenRead(path);
-        if (stream.Length is 0 or > 256 * 1024)
-        {
-            throw new ArgumentException("Resource icons must be non-empty and no larger than 256 KiB.", nameof(iconPath));
+            throw new ArgumentException("Resource icons must be SVG files.", nameof(iconPath));
         }
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        var dataUri = $"data:{mediaType};base64,{Convert.ToBase64String(bytes)}";
 
-        return builder.WithAnnotation(new ResourceIconAnnotation(string.Empty) { IconData = dataUri }, ResourceAnnotationMutationBehavior.Replace);
+        // Bound the allocation and transport payload: the markup is included in resource updates.
+        var length = new FileInfo(path).Length;
+        if (length is 0 or > ResourceIconAnnotation.MaxIconSvgBytes)
+        {
+            throw new ArgumentException($"Resource icons must be non-empty and no larger than {ResourceIconAnnotation.MaxIconSvgBytes / 1024} KiB.", nameof(iconPath));
+        }
+
+        // Detects a byte order mark and otherwise decodes as UTF-8, the XML default encoding.
+        var svg = File.ReadAllText(path);
+        ValidateIconSvg(svg, iconPath);
+
+        return builder.WithAnnotation(new ResourceIconAnnotation(string.Empty) { IconSvg = svg }, ResourceAnnotationMutationBehavior.Replace);
+
+        // The dashboard treats icon markup as untrusted and only renders it as an image, so this isn't a security
+        // boundary. It reports a wrong or broken file while the AppHost starts, rather than as a broken image.
+        static void ValidateIconSvg(string svg, string iconPath)
+        {
+            const string SvgNamespace = "http://www.w3.org/2000/svg";
+
+            // Prohibit DTDs: they aren't needed for icons and allow entity expansion attacks while parsing.
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            try
+            {
+                using var reader = XmlReader.Create(new StringReader(svg), settings);
+                if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != SvgNamespace)
+                {
+                    throw new ArgumentException($"Resource icons must be SVG documents with an <svg xmlns=\"{SvgNamespace}\"> root element.", nameof(iconPath));
+                }
+
+                // Read to the end so that malformed markup after the root start tag is reported too.
+                while (reader.Read())
+                {
+                }
+            }
+            catch (XmlException ex)
+            {
+                throw new ArgumentException($"Resource icon '{iconPath}' is not a well-formed SVG document: {ex.Message}", nameof(iconPath), ex);
+            }
+        }
     }
 
     /// <summary>

@@ -87,7 +87,7 @@ internal sealed class DashboardServiceData : IDisposable
                     Commands = snapshot.Commands,
                     IsHidden = snapshot.IsHidden,
                     SupportsDetailedTelemetry = snapshot.SupportsDetailedTelemetry,
-                    IconData = snapshot.IconData,
+                    IconSvg = snapshot.IconSvg,
                     IconName = snapshot.IconName,
                     IconVariant = snapshot.IconVariant
                 };

@@ -13722,12 +13722,14 @@ export interface ContainerRegistryResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ContainerRegistryResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ContainerRegistryResourcePromise;
@@ -14127,12 +14129,14 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ContainerRegistryResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ContainerRegistryResourcePromise;
@@ -15010,12 +15014,14 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ContainerRegistryResourcePromise {
@@ -16527,12 +16533,14 @@ export interface ContainerResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ContainerResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ContainerResourcePromise;
@@ -17429,12 +17437,14 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ContainerResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ContainerResourcePromise;
@@ -19657,12 +19667,14 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ContainerResourcePromise {
@@ -21291,12 +21303,14 @@ export interface CSharpAppResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): CSharpAppResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): CSharpAppResourcePromise;
@@ -22033,12 +22047,14 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      */
     withIconName(iconName: string, options?: WithIconNameOptions): CSharpAppResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): CSharpAppResourcePromise;
@@ -23849,12 +23865,14 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): CSharpAppResourcePromise {
@@ -25513,12 +25531,14 @@ export interface DotnetToolResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): DotnetToolResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): DotnetToolResourcePromise;
@@ -26291,12 +26311,14 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      */
     withIconName(iconName: string, options?: WithIconNameOptions): DotnetToolResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): DotnetToolResourcePromise;
@@ -28205,12 +28227,14 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): DotnetToolResourcePromise {
@@ -29848,12 +29872,14 @@ export interface ExecutableResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ExecutableResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ExecutableResourcePromise;
@@ -30587,12 +30613,14 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ExecutableResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ExecutableResourcePromise;
@@ -32391,12 +32419,14 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ExecutableResourcePromise {
@@ -33763,12 +33793,14 @@ export interface ExternalServiceResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ExternalServiceResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ExternalServiceResourcePromise;
@@ -34173,12 +34205,14 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ExternalServiceResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ExternalServiceResourcePromise;
@@ -35080,12 +35114,14 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ExternalServiceResourcePromise {
@@ -36198,12 +36234,14 @@ export interface ParameterResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ParameterResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ParameterResourcePromise;
@@ -36651,12 +36689,14 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ParameterResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ParameterResourcePromise;
@@ -37637,12 +37677,14 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ParameterResourcePromise {
@@ -39036,12 +39078,14 @@ export interface ProjectResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ProjectResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ProjectResourcePromise;
@@ -39778,12 +39822,14 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ProjectResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ProjectResourcePromise;
@@ -41595,12 +41641,14 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ProjectResourcePromise {
@@ -43386,12 +43434,14 @@ export interface TestDatabaseResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): TestDatabaseResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestDatabaseResourcePromise;
@@ -44288,12 +44338,14 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      */
     withIconName(iconName: string, options?: WithIconNameOptions): TestDatabaseResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestDatabaseResourcePromise;
@@ -46515,12 +46567,14 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestDatabaseResourcePromise {
@@ -48326,12 +48380,14 @@ export interface TestRedisResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): TestRedisResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestRedisResourcePromise;
@@ -49312,12 +49368,14 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      */
     withIconName(iconName: string, options?: WithIconNameOptions): TestRedisResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestRedisResourcePromise;
@@ -51643,12 +51701,14 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestRedisResourcePromise {
@@ -53731,12 +53791,14 @@ export interface TestVaultResource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): TestVaultResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestVaultResourcePromise;
@@ -54635,12 +54697,14 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      */
     withIconName(iconName: string, options?: WithIconNameOptions): TestVaultResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestVaultResourcePromise;
@@ -56864,12 +56928,14 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): TestVaultResourcePromise {
@@ -58530,12 +58596,14 @@ export interface Resource {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ResourcePromise;
@@ -58935,12 +59003,14 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      */
     withIconName(iconName: string, options?: WithIconNameOptions): ResourcePromise;
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ResourcePromise;
@@ -59819,12 +59889,14 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /**
-     * Specifies a custom image to display for the resource in the dashboard.
+     * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
-     * The image is read during AppHost configuration and embedded in resource updates. Images retain their
-     * original colors and are not recolored by the dashboard. The maximum file size is 256 KiB.
+     * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
+     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
+     * in it are ignored.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
-     * @param iconPath A path to an SVG, PNG, JPEG, or ICO file, relative to the AppHost directory or absolute.
+     * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
      */
     withResourceIcon(iconPath: string): ResourcePromise {

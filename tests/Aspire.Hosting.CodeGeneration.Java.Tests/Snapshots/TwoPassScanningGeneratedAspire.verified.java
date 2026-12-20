@@ -3403,7 +3403,7 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public CSharpAppResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6100,7 +6100,7 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public ContainerRegistryResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8056,7 +8056,7 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public ContainerResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10993,7 +10993,7 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public DotnetToolResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13584,7 +13584,7 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public ExecutableResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14954,7 +14954,7 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public ExternalServiceResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -20379,7 +20379,7 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public ParameterResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22866,7 +22866,7 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public ProjectResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26693,7 +26693,7 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public TestDatabaseResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -29139,7 +29139,7 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public TestRedisResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31776,7 +31776,7 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Specifies a custom image to display for the resource in the dashboard. */
+    /** Specifies a custom SVG icon to display for the resource in the dashboard. */
     public TestVaultResource withResourceIcon(String iconPath) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
