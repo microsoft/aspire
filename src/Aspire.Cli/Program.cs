@@ -106,32 +106,12 @@ public class Program
     /// </summary>
     internal static CliLoggingOptions ParseLoggingOptions(string[]? args, string? processPath = null)
     {
-        LogLevel? logLevel = null;
-        var debugMode = false;
-
-        if (args is not null && args.Length > 0)
+        var debugMode = ContainsRootOption(args, static arg => arg is "--debug" or "-d");
+        var logLevelValue = GetRootOptionValue(args, static arg => arg is "--log-level" or "-l");
+        LogLevel? logLevel = Enum.TryParse<LogLevel>(logLevelValue, ignoreCase: true, out var parsedLevel) ? parsedLevel : null;
+        if (debugMode && logLevel is null)
         {
-            // Check for --debug or -d (backward compatibility)
-            debugMode = args.Any(a => a == "--debug" || a == "-d");
-
-            // Check for --log-level or -l
-            for (var i = 0; i < args.Length; i++)
-            {
-                if ((args[i] == "--log-level" || args[i] == "-l") && i + 1 < args.Length)
-                {
-                    if (Enum.TryParse<LogLevel>(args[i + 1], ignoreCase: true, out var parsedLevel))
-                    {
-                        logLevel = parsedLevel;
-                    }
-                    break;
-                }
-            }
-
-            // --debug implies Debug log level if --log-level not specified
-            if (debugMode && logLevel is null)
-            {
-                logLevel = LogLevel.Debug;
-            }
+            logLevel = LogLevel.Debug;
         }
 
         var logsDirectory = Path.Combine(GetUsersAspirePath(processPath), "logs");
@@ -145,20 +125,18 @@ public class Program
     /// Used by --detach to tell the child CLI where to write its log.
     /// </summary>
     internal static string? ParseLogFileOption(string[]? args)
+        => GetRootOptionValue(args, static arg => arg == "--log-file");
+
+    private static string? GetRootOptionValue(string[]? args, Func<string, bool> predicate)
     {
         if (args is null)
         {
             return null;
         }
 
-        for (var i = 0; i < args.Length; i++)
+        for (var i = 0; i + 1 < args.Length && args[i] != "--" && args[i + 1] != "--"; i++)
         {
-            if (args[i] == "--")
-            {
-                break;
-            }
-
-            if (args[i] == "--log-file" && i + 1 < args.Length)
+            if (predicate(args[i]))
             {
                 return args[i + 1];
             }
@@ -311,7 +289,7 @@ public class Program
         var deferSettingsWrites = isCompletion ||
             Commands.RootCommand.MatchesCommandPath(args, "template", "source");
         // Check for --non-interactive flag early
-        var nonInteractive = args?.Any(a => a == CommonOptionNames.NonInteractive) ?? false;
+        var nonInteractive = HasNonInteractiveOption(args);
 
         // Check if running MCP start command - all logs should go to stderr to keep stdout clean for MCP protocol
         // Support both old 'mcp start' and new 'agent mcp' commands
@@ -991,9 +969,12 @@ public class Program
         }
     }
 
-    private static bool ContainsRootOption(string[] args, Func<string, bool> predicate)
+    internal static bool HasNonInteractiveOption(string[] args)
+        => ContainsRootOption(args, static arg => arg == CommonOptionNames.NonInteractive);
+
+    private static bool ContainsRootOption(string[]? args, Func<string, bool> predicate)
     {
-        foreach (var arg in args)
+        foreach (var arg in args ?? [])
         {
             if (arg == "--")
             {

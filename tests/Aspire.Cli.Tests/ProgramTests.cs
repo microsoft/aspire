@@ -18,6 +18,7 @@ using Aspire.Shared;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -115,6 +116,26 @@ public class ProgramTests(ITestOutputHelper outputHelper)
         Assert.Null(activity);
     }
 
+    [Theory]
+    [InlineData("run -- --debug --log-level Warning", false, null)]
+    [InlineData("run --debug -- -l Trace", true, LogLevel.Debug)]
+    [InlineData("run -l Warning -- -d", false, LogLevel.Warning)]
+    public void ParseLoggingOptions_OnlyInspectsCliArguments(string commandLine, bool expectedDebug, LogLevel? expectedLevel)
+    {
+        var result = Program.ParseLoggingOptions(commandLine.Split(' '));
+
+        Assert.Equal(expectedDebug, result.DebugMode);
+        Assert.Equal(expectedLevel, result.ConsoleLogLevel);
+    }
+
+    [Theory]
+    [InlineData("run --non-interactive -- sample", true)]
+    [InlineData("run -- --non-interactive", false)]
+    public void HasNonInteractiveOption_OnlyInspectsCliArguments(string commandLine, bool expected)
+    {
+        Assert.Equal(expected, Program.HasNonInteractiveOption(commandLine.Split(' ')));
+    }
+
     [Fact]
     public void ParseLogFileOption_ReturnsNull_WhenArgsAreNull()
     {
@@ -135,6 +156,14 @@ public class ProgramTests(ITestOutputHelper outputHelper)
     public void ParseLogFileOption_IgnoresValue_WhenOptionAppearsAfterDelimiter()
     {
         var result = Program.ParseLogFileOption(["run", "--", "--log-file", "app.log"]);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void ParseLogFileOption_DoesNotUseDelimiterAsValue()
+    {
+        var result = Program.ParseLogFileOption(["run", "--log-file", "--", "app-argument"]);
 
         Assert.Null(result);
     }
