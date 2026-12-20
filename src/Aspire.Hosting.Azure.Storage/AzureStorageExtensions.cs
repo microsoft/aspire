@@ -10,7 +10,9 @@ using Azure.Provisioning;
 using Azure.Provisioning.Storage;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
+using HealthChecks.Azure.Storage.Blobs;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting;
 
@@ -214,51 +216,96 @@ public static class AzureStorageExtensions
                    Tag = StorageEmulatorContainerImageTags.Tag
                });
 
+        // The BlobServiceClient and QueueServiceClient are created lazily, the first time the health check or the
+        // ResourceReadyEvent handler needs them, instead of in a BeforeResourceStartedEvent handler. That event is not
+        // published when DCP adopts a persistent emulator container that is already running and that this AppHost did
+        // not start (for example, a persistent container with an explicit start), but the resource still becomes Running
+        // and its health check still runs. See https://github.com/microsoft/aspire/issues/23315.
+        //
+        // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string.
+        // Resolving the connection strings on first use is safe: the health check only runs once the resource is Running,
+        // and ResourceReadyEvent is published after the health check passes, so the endpoints are allocated by then.
         BlobServiceClient? blobServiceClient = null;
         QueueServiceClient? queueServiceClient = null;
 
-        builder
-            .OnBeforeResourceStarted(async (storage, @event, ct) =>
+        // The health check, the ResourceReadyEvent handler and the BeforeResourceStartedEvent handler can run concurrently
+        // (for example, a restart while a health check is in flight), so each getter reads the cached client once into a
+        // local and publishes a new one with Interlocked.CompareExchange. A concurrent reset therefore can't make a getter
+        // return null, and concurrent callers that both create a client agree on the one stored first.
+        async Task<BlobServiceClient> GetBlobServiceClientAsync(CancellationToken ct)
+        {
+            if (Volatile.Read(ref blobServiceClient) is { } client)
             {
-                // The BlobServiceClient and QueueServiceClient are created before the health check is run.
-                // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string, so
-                // we use BeforeResourceStartedEvent
+                return client;
+            }
 
-                var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
-                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
-                blobServiceClient = CreateBlobServiceClient(blobConnectionString);
+            var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, builder.Resource);
+            var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false)
+                ?? throw new DistributedApplicationException($"The blob connection string for the '{builder.Resource.Name}' resource was null.");
 
-                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
-                queueServiceClient = CreateQueueServiceClient(queueConnectionString);
+            var newClient = CreateBlobServiceClient(blobConnectionString);
+            return Interlocked.CompareExchange(ref blobServiceClient, newClient, null) ?? newClient;
+        }
+
+        async Task<QueueServiceClient> GetQueueServiceClientAsync(CancellationToken ct)
+        {
+            if (Volatile.Read(ref queueServiceClient) is { } client)
+            {
+                return client;
+            }
+
+            var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, builder.Resource);
+            var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false)
+                ?? throw new DistributedApplicationException($"The queue connection string for the '{builder.Resource.Name}' resource was null.");
+
+            var newClient = CreateQueueServiceClient(queueConnectionString);
+            return Interlocked.CompareExchange(ref queueServiceClient, newClient, null) ?? newClient;
+        }
+
+        builder
+            .OnBeforeResourceStarted((storage, @event, ct) =>
+            {
+                // When this AppHost (re)starts the emulator, drop any cached clients so they are created again from the
+                // connection strings that apply to this start, as they were before clients were created lazily.
+                Volatile.Write(ref blobServiceClient, null);
+                Volatile.Write(ref queueServiceClient, null);
+                return Task.CompletedTask;
             })
             .OnResourceReady(async (storage, @event, ct) =>
             {
-                // The ResourceReadyEvent of a resource is triggered after its health check (AddAzureBlobStorage) is healthy.
+                // The ResourceReadyEvent of a resource is triggered after its health check (AzureBlobStorageHealthCheck) is healthy.
                 // This means we can safely use this event to create the blob containers.
 
-                _ = blobServiceClient ?? throw new InvalidOperationException($"{nameof(BlobServiceClient)} is not initialized.");
-                _ = queueServiceClient ?? throw new InvalidOperationException($"{nameof(QueueServiceClient)} is not initialized.");
-
-                foreach (var container in builder.Resource.BlobContainers)
+                if (builder.Resource.BlobContainers.Count > 0)
                 {
-                    var blobContainerClient = blobServiceClient.GetBlobContainerClient(container.BlobContainerName);
-                    await blobContainerClient.CreateIfNotExistsAsync(cancellationToken: ct).ConfigureAwait(false);
+                    var blobClient = await GetBlobServiceClientAsync(ct).ConfigureAwait(false);
+                    foreach (var container in builder.Resource.BlobContainers)
+                    {
+                        var blobContainerClient = blobClient.GetBlobContainerClient(container.BlobContainerName);
+                        await blobContainerClient.CreateIfNotExistsAsync(cancellationToken: ct).ConfigureAwait(false);
+                    }
                 }
 
-                foreach (var queue in builder.Resource.Queues)
+                if (builder.Resource.Queues.Count > 0)
                 {
-                    var queueClient = queueServiceClient.GetQueueClient(queue.QueueName);
-                    await queueClient.CreateIfNotExistsAsync(cancellationToken: ct).ConfigureAwait(false);
+                    var queueClient = await GetQueueServiceClientAsync(ct).ConfigureAwait(false);
+                    foreach (var queue in builder.Resource.Queues)
+                    {
+                        await queueClient.GetQueueClient(queue.QueueName).CreateIfNotExistsAsync(cancellationToken: ct).ConfigureAwait(false);
+                    }
                 }
             });
 
         // Add the "Storage" resource health check. There will be separate health checks for the nested child resources.
+        // AddAzureBlobStorage only accepts a synchronous client factory, so register a health check that resolves the
+        // client asynchronously on first use and then delegates to the standard blob storage health check.
         var healthCheckKey = $"{builder.Resource.Name}_check";
 
-        builder.ApplicationBuilder.Services.AddHealthChecks().AddAzureBlobStorage(sp =>
-        {
-            return blobServiceClient ?? throw new InvalidOperationException("BlobServiceClient is not initialized.");
-        }, name: healthCheckKey);
+        builder.ApplicationBuilder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+            healthCheckKey,
+            _ => new DeferredAzureBlobStorageHealthCheck(GetBlobServiceClientAsync),
+            failureStatus: default,
+            tags: default));
 
         builder.WithHealthCheck(healthCheckKey);
 
@@ -887,4 +934,17 @@ public static class AzureStorageExtensions
             });
     }
 
+    /// <summary>
+    /// Runs <see cref="AzureBlobStorageHealthCheck"/> against a <see cref="BlobServiceClient"/> that is resolved
+    /// asynchronously when the check runs, rather than when the health check is registered.
+    /// </summary>
+    private sealed class DeferredAzureBlobStorageHealthCheck(Func<CancellationToken, Task<BlobServiceClient>> clientFactory) : IHealthCheck
+    {
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            var client = await clientFactory(cancellationToken).ConfigureAwait(false);
+
+            return await new AzureBlobStorageHealthCheck(client).CheckHealthAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+    }
 }

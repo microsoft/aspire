@@ -1,13 +1,18 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.Provisioning.Storage;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -189,6 +194,81 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
         var blobs = storage.AddBlobs("blob");
 
         Assert.Equal(expected, await ((IResourceWithConnectionString)blobs.Resource).ConnectionStringExpression.GetValueAsync(default));
+    }
+
+    [Fact]
+    public async Task RunAsEmulator_HealthCheckDoesNotDependOnBeforeResourceStartedEvent()
+    {
+        // A persistent emulator container that is already running can be adopted by DCP without this AppHost
+        // publishing BeforeResourceStartedEvent for it. The storage health check must still be able to create its
+        // client and run in that case. See https://github.com/microsoft/aspire/issues/23315.
+        // A loopback listener stands in for Azurite's blob service so the check runs without a container runtime.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var blobPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var serverTask = RespondToListContainersAsync(listener);
+
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+
+        var storage = builder.AddAzureStorage("storage").RunAsEmulator(e =>
+        {
+            e.WithEndpoint("blob", e => e.AllocatedEndpoint = new(e, "127.0.0.1", blobPort));
+            e.WithEndpoint("queue", e => e.AllocatedEndpoint = new(e, "localhost", 10001));
+            e.WithEndpoint("table", e => e.AllocatedEndpoint = new(e, "localhost", 10002));
+        });
+
+        using var app = builder.Build();
+
+        var healthCheckKey = Assert.Single(storage.Resource.Annotations.OfType<HealthCheckAnnotation>()).Key;
+        var healthCheckOptions = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        var registration = Assert.Single(healthCheckOptions.Registrations, r => r.Name == healthCheckKey);
+        var healthCheck = registration.Factory(app.Services);
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext { Registration = registration }).DefaultTimeout();
+
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+
+        // The request is checked here rather than inside the responder: failing inside it would drop the connection
+        // and leave the SDK retrying against a listener that no longer accepts, which shows up as a timeout instead.
+        var requestLine = await serverTask.DefaultTimeout();
+        Assert.StartsWith("GET /devstoreaccount1", requestLine, StringComparison.Ordinal);
+        Assert.Contains("comp=list", requestLine, StringComparison.Ordinal);
+
+        // The blob health check lists at most one container. Reply to that single request with an empty list:
+        //   GET /devstoreaccount1?comp=list&maxresults=1 HTTP/1.1
+        //   -> 200 OK, <EnumerationResults><Containers /></EnumerationResults>
+        // Returns the request line so the caller can verify it.
+        static async Task<string> RespondToListContainersAsync(TcpListener listener)
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            using var stream = client.GetStream();
+
+            // Read until the end of the request headers. A GET request has no body.
+            var buffer = new byte[8192];
+            var request = new StringBuilder();
+            while (!request.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
+            {
+                var read = await stream.ReadAsync(buffer);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                request.Append(Encoding.ASCII.GetString(buffer, 0, read));
+            }
+
+            var body = """<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="http://127.0.0.1/devstoreaccount1"><Containers /><NextMarker /></EnumerationResults>""";
+            var response =
+                "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/xml\r\n" +
+                $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n" +
+                "Connection: close\r\n" +
+                "\r\n" +
+                body;
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(response));
+
+            return request.ToString().Split("\r\n")[0];
+        }
     }
 
     [Fact]
