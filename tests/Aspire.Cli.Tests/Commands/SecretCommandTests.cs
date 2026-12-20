@@ -990,6 +990,43 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("get key", true)]
+    [InlineData("set key value", true)]
+    [InlineData("delete key", true)]
+    [InlineData("list", true)]
+    [InlineData("list --all", true)]
+    [InlineData("path", true)]
+    [InlineData("path", false)]
+    public async Task SecretCommands_EmptyAppHostDirectoryReportsCorrectDiagnostic(string arguments, bool specifyDirectory)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost directory");
+        var appHostPath = directory.FullName;
+        if (!specifyDirectory)
+        {
+            appHostPath = Path.Combine(directory.FullName, "apphost.cs");
+            await File.WriteAllTextAsync(appHostPath, "");
+        }
+
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => new TestServices.TestAppHostProjectFactory();
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse(["secret", .. arguments.Split(' '), "--apphost", appHostPath]).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        var expectedMessage = specifyDirectory
+            ? InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts
+            : InteractionServiceStrings.ProjectOptionDoesntExist;
+        Assert.Equal([expectedMessage], interaction.DisplayedErrors);
+    }
+
+    [Theory]
     [InlineData("get key")]
     [InlineData("set key value")]
     [InlineData("delete key")]

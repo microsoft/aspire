@@ -105,7 +105,7 @@ internal sealed class SecretSetCommand : BaseCommand
         }
         catch (ProjectLocatorException ex)
         {
-            return HandleProjectLocatorException(ex);
+            return SecretCommand.GetExplicitDirectoryFailure(ex, projectFile) ?? HandleProjectLocatorException(ex);
         }
 
         if (result is null)
