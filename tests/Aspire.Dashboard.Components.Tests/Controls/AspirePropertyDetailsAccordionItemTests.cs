@@ -5,13 +5,13 @@ using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class AspirePropertyDetailsAccordionItemTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Render_AddsHeaderBadgeMarkersAndContent()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -23,27 +23,27 @@ public class AspirePropertyDetailsAccordionItemTests : DashboardTestContext
             .AddChildContent("<span class=\"section-content\">Content</span>"));
 
         var accordionItem = cut.FindComponent<FluentAccordionItem>();
-        Assert.Equal("Properties", accordionItem.Instance.Header);
-        Assert.True(accordionItem.Instance.Expanded);
+        Assert.AreEqual("Properties", accordionItem.Instance.Header);
+        Assert.IsTrue(accordionItem.Instance.Expanded);
         Assert.Contains("property-details-accordion-item", cut.Find("fluent-accordion-item").ClassList);
 
         var badge = cut.FindComponent<FluentBadge>();
-        Assert.Equal(BadgeAppearance.Ghost, badge.Instance.Appearance);
-        Assert.Equal(BadgeColor.Subtle, badge.Instance.Color);
+        Assert.AreEqual(BadgeAppearance.Ghost, badge.Instance.Appearance);
+        Assert.AreEqual(BadgeColor.Subtle, badge.Instance.Color);
         var badgeElement = cut.Find("fluent-badge");
         Assert.Contains("property-details-accordion-badge", badgeElement.ClassList);
-        Assert.True(badgeElement.HasAttribute("circular"));
-        Assert.Equal("3", badgeElement.TextContent.Trim());
+        Assert.IsTrue(badgeElement.HasAttribute("circular"));
+        Assert.AreEqual("3", badgeElement.TextContent.Trim());
 
-        Assert.NotNull(cut.Find("[slot='start']"));
-        Assert.Collection(
+        Assert.IsNotNull(cut.Find("[slot='start']"));
+        AssertEx.Collection(
             cut.FindAll(".accordion-marker"),
-            marker => Assert.Equal("marker-expanded", marker.GetAttribute("slot")),
-            marker => Assert.Equal("marker-collapsed", marker.GetAttribute("slot")));
-        Assert.Equal("Content", cut.Find(".section-content").TextContent);
+            marker => Assert.AreEqual("marker-expanded", marker.GetAttribute("slot")),
+            marker => Assert.AreEqual("marker-collapsed", marker.GetAttribute("slot")));
+        Assert.AreEqual("Content", cut.Find(".section-content").TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Expanded_UserChangeSurvivesParentRerender()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -56,6 +56,6 @@ public class AspirePropertyDetailsAccordionItemTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.FindComponent<FluentAccordionItem>().Instance.ExpandedChanged.InvokeAsync(false));
         cut.Render();
 
-        Assert.False(cut.FindComponent<FluentAccordionItem>().Instance.Expanded);
+        Assert.IsFalse(cut.FindComponent<FluentAccordionItem>().Instance.Expanded);
     }
 }

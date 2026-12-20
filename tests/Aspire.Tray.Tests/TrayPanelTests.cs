@@ -6,6 +6,7 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayPanelTests
 {
     private static readonly string[] s_sampleNames =
@@ -14,7 +15,7 @@ public class TrayPanelTests
         "confirm-clear", "confirm-missing", "settings", "settings-unavailable", "actions", "actions-recent", "actions-open-in"
     ];
 
-    public static TheoryData<string> SampleNames => new(s_sampleNames);
+    public static IEnumerable<string> SampleNames => s_sampleNames;
 
     private static readonly string[] s_applications = ["Visual Studio Code", "Terminal"];
 
@@ -63,30 +64,30 @@ public class TrayPanelTests
         return panel;
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void LayoutKeepsEveryTargetInsideThePanelAndFooterAtTheBottom(string name)
     {
         var panel = CreatePanel(name, TrayPanelPalette.Light, maxHeight: 600);
         var scene = panel.Scene;
         var bounds = new PanelRect(0, 0, scene.Width, scene.Height);
 
-        Assert.Equal(TrayPanelLayout.Width, scene.Width);
-        Assert.InRange(scene.Height, TrayPanelLayout.HeaderHeight + TrayPanelLayout.FooterHeight, 600);
+        Assert.AreEqual(TrayPanelLayout.Width, scene.Width);
+        Assert.IsInRange(TrayPanelLayout.HeaderHeight + TrayPanelLayout.FooterHeight, 600, scene.Height);
         foreach (var target in scene.Targets)
         {
-            Assert.True(bounds.Contains(target.HitBounds) || target.HitBounds.IsEmpty, $"{target.Key} at {target.HitBounds}");
-            Assert.True(target.HitBounds.IsEmpty || target.Bounds.Contains(target.HitBounds));
+            Assert.IsTrue(bounds.Contains(target.HitBounds) || target.HitBounds.IsEmpty, $"{target.Key} at {target.HitBounds}");
+            Assert.IsTrue(target.HitBounds.IsEmpty || target.Bounds.Contains(target.HitBounds));
         }
         var footer = scene.Targets.Where(target => target.Kind is PanelTargetKind.Documentation or PanelTargetKind.Settings or PanelTargetKind.Quit).ToList();
-        Assert.Equal(3, footer.Count);
-        Assert.All(footer, target => Assert.InRange(target.Bounds.Y, scene.Height - TrayPanelLayout.FooterHeight, scene.Height - target.Bounds.Height));
-        Assert.All(scene.Targets.Where(target => target.Kind is not (PanelTargetKind.Documentation or PanelTargetKind.Settings
+        Assert.AreEqual(3, footer.Count);
+        AssertEx.All(footer, target => Assert.IsInRange(scene.Height - TrayPanelLayout.FooterHeight, scene.Height - target.Bounds.Height, target.Bounds.Y));
+        AssertEx.All(scene.Targets.Where(target => target.Kind is not (PanelTargetKind.Documentation or PanelTargetKind.Settings
                 or PanelTargetKind.Quit or PanelTargetKind.Back)),
-            target => Assert.True(target.HitBounds.IsEmpty || panel.Viewport.Contains(target.HitBounds)));
+            target => Assert.IsTrue(target.HitBounds.IsEmpty || panel.Viewport.Contains(target.HitBounds)));
     }
 
-    [Fact]
+    [TestMethod]
     public void MaxHeightBelowMinimumRowHeightKeepsAppHostsAndFooterAccessible()
     {
         var state = TrayPanelSamples.Many();
@@ -95,21 +96,21 @@ public class TrayPanelTests
         var bounds = new PanelRect(0, 0, scene.Width, scene.Height);
         var footer = scene.Targets.Where(target => target.Kind is PanelTargetKind.Documentation or PanelTargetKind.Settings or PanelTargetKind.Quit).ToList();
 
-        Assert.Equal(116, panel.MaxHeight);
-        Assert.Equal(116, scene.Height);
-        Assert.True(panel.Viewport.Height > 0);
-        Assert.Equal(3, footer.Count);
-        Assert.All(footer, target => Assert.True(bounds.Contains(target.HitBounds)));
+        Assert.AreEqual(116, panel.MaxHeight);
+        Assert.AreEqual(116, scene.Height);
+        Assert.IsTrue(panel.Viewport.Height > 0);
+        Assert.AreEqual(3, footer.Count);
+        AssertEx.All(footer, target => Assert.IsTrue(bounds.Contains(target.HitBounds)));
         foreach (var host in state.AppHosts)
         {
             panel.Focus(Target(panel, PanelTargetKind.Row, host).Key);
 
-            Assert.False(Target(panel, PanelTargetKind.Row, host).HitBounds.IsEmpty);
+            Assert.IsFalse(Target(panel, PanelTargetKind.Row, host).HitBounds.IsEmpty);
         }
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void SiblingTargetsDoNotOverlapAndButtonsSitInsideTheirRow(string name)
     {
         var scene = CreatePanel(name, TrayPanelPalette.Dark).Scene;
@@ -121,12 +122,12 @@ public class TrayPanelTests
         AssertNoOverlap(buttons);
         foreach (var button in buttons)
         {
-            var row = Assert.Single(rows, row => row.Key.Host == button.Key.Host && row.Key.Section == button.Key.Section);
-            Assert.True(row.Bounds.Contains(button.Bounds), $"{button.Key} outside its row");
+            var row = Assert.ContainsSingle(row => row.Key.Host == button.Key.Host && row.Key.Section == button.Key.Section, rows);
+            Assert.IsTrue(row.Bounds.Contains(button.Bounds), $"{button.Key} outside its row");
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void RowTextUsesFullWidthUntilActionsAppear()
     {
         var state = TrayPanelSamples.Typical();
@@ -136,72 +137,72 @@ public class TrayPanelTests
             var row = Target(panel, PanelTargetKind.Row, host);
             var (detail, _) = TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false);
 
-            var nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
-            var detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
-            Assert.Equal(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin - TrayPanelLayout.TextLeft, nameText.Bounds.Width);
-            Assert.Equal(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin - TrayPanelLayout.TextLeft, detailText.Bounds.Width);
+            var nameText = Assert.ContainsSingle(text => text.Text == host.DisplayName, panel.Scene.Commands.OfType<TextCommand>());
+            var detailText = Assert.ContainsSingle(text => text.Text == detail, panel.Scene.Commands.OfType<TextCommand>());
+            Assert.AreEqual(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin - TrayPanelLayout.TextLeft, nameText.Bounds.Width);
+            Assert.AreEqual(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin - TrayPanelLayout.TextLeft, detailText.Bounds.Width);
 
-            Assert.True(panel.PointerMoved(row.HitBounds.X + 10, row.HitBounds.CenterY).Redraw);
+            Assert.IsTrue(panel.PointerMoved(row.HitBounds.X + 10, row.HitBounds.CenterY).Redraw);
 
-            nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
-            detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
+            nameText = Assert.ContainsSingle(text => text.Text == host.DisplayName, panel.Scene.Commands.OfType<TextCommand>());
+            detailText = Assert.ContainsSingle(text => text.Text == detail, panel.Scene.Commands.OfType<TextCommand>());
             var buttons = panel.Scene.Targets.Where(target => target.Key.Host == host.Id
                 && target.Kind is PanelTargetKind.Dashboard or PanelTargetKind.Stop or PanelTargetKind.Start or PanelTargetKind.More)
                 .Select(target => target.Bounds).ToList();
-            Assert.All([nameText, detailText], text => Assert.DoesNotContain(buttons, button => button.IntersectsWith(text.Bounds)));
+            AssertEx.All([nameText, detailText], text => Assert.DoesNotContain(button => button.IntersectsWith(text.Bounds), buttons));
 
-            Assert.True(panel.PointerLeft().Redraw);
-            nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
-            Assert.Equal(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin - TrayPanelLayout.TextLeft, nameText.Bounds.Width);
+            Assert.IsTrue(panel.PointerLeft().Redraw);
+            nameText = Assert.ContainsSingle(text => text.Text == host.DisplayName, panel.Scene.Commands.OfType<TextCommand>());
+            Assert.AreEqual(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin - TrayPanelLayout.TextLeft, nameText.Bounds.Width);
         }
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void ClipsAreBalanced(string name)
     {
         var commands = CreatePanel(name, TrayPanelPalette.Light).Scene.Commands;
 
-        Assert.Equal(commands.Count(command => command is PushClipCommand), commands.Count(command => command is PopClipCommand));
+        Assert.AreEqual(commands.Count(command => command is PushClipCommand), commands.Count(command => command is PopClipCommand));
     }
 
-    [Fact]
+    [TestMethod]
     public void SectionsSplitRunningPinnedAndRecentHosts()
     {
         var scene = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Scene;
         var rows = scene.Targets.Where(target => target.Kind == PanelTargetKind.Row).ToList();
 
-        Assert.Equal([PanelSection.Running, PanelSection.Running, PanelSection.Running, PanelSection.Pinned],
+        Assert.AreSequenceEqual([PanelSection.Running, PanelSection.Running, PanelSection.Running, PanelSection.Pinned],
             rows.Select(row => row.Key.Section));
-        Assert.Contains(scene.Commands.OfType<TextCommand>(), text => text.Text == "RECENT · 2");
-        Assert.Contains(scene.Targets, target => target.Kind == PanelTargetKind.ClearRecent);
+        Assert.Contains(text => text.Text == "RECENT · 2", scene.Commands.OfType<TextCommand>());
+        Assert.Contains(target => target.Kind == PanelTargetKind.ClearRecent, scene.Targets);
     }
 
-    [Fact]
+    [TestMethod]
     public void RecentListIsCollapsedWhenAppHostsAreListedAndExpandsOnToggle()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
-        Assert.False(panel.IsRecentExpanded);
-        var toggle = Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleRecent);
+        Assert.IsFalse(panel.IsRecentExpanded);
+        var toggle = Assert.ContainsSingle(target => target.Kind == PanelTargetKind.ToggleRecent, panel.Scene.Targets);
 
         var response = Click(panel, toggle.HitBounds);
 
-        Assert.Equal(PanelActionKind.ToggleRecent, response.Action?.Kind);
-        Assert.True(panel.IsRecentExpanded);
-        Assert.Equal(2, panel.Scene.Targets.Count(target => target.Kind == PanelTargetKind.Row && target.Key.Section == PanelSection.Recent));
+        Assert.AreEqual(PanelActionKind.ToggleRecent, response.Action?.Kind);
+        Assert.IsTrue(panel.IsRecentExpanded);
+        Assert.AreEqual(2, panel.Scene.Targets.Count(target => target.Kind == PanelTargetKind.Row && target.Key.Section == PanelSection.Recent));
     }
 
-    [Fact]
+    [TestMethod]
     public void RecentListIsExpandedWhenNothingElseIsListed()
     {
         var panel = new TrayPanel(TrayPanelSamples.Empty(), TrayPanelPalette.Light);
 
-        Assert.True(panel.IsRecentExpanded);
-        Assert.Contains(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == "No AppHosts running");
-        Assert.Equal(2, panel.Scene.Targets.Count(target => target.Kind == PanelTargetKind.Row));
+        Assert.IsTrue(panel.IsRecentExpanded);
+        Assert.Contains(text => text.Text == "No AppHosts running", panel.Scene.Commands.OfType<TextCommand>());
+        Assert.AreEqual(2, panel.Scene.Targets.Count(target => target.Kind == PanelTargetKind.Row));
     }
 
-    [Fact]
+    [TestMethod]
     public void ClickingARowOpensItsDashboardWhenItHasOne()
     {
         var state = TrayPanelSamples.Typical();
@@ -212,19 +213,19 @@ public class TrayPanelTests
             var row = Target(panel, PanelTargetKind.Row, host);
             var response = Click(panel, row.HitBounds, offsetX: 10);
 
-            Assert.Equal(host.CanOpenDashboard ? new PanelAction(PanelActionKind.OpenDashboard, host, row.Bounds) : null, response.Action);
-            Assert.Null(panel.ActionsRow);
+            Assert.AreEqual(host.CanOpenDashboard ? new PanelAction(PanelActionKind.OpenDashboard, host, row.Bounds) : null, response.Action);
+            Assert.IsNull(panel.ActionsRow);
         }
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             state.AppHosts.Select(host => host.CanOpenDashboard ? "Opens the dashboard" : null),
             state.AppHosts.Select(host => panel.Scene.Accessibility
                 .Single(element => element.Target is { Kind: PanelTargetKind.Row } row && row.Host == host).Description));
         var focused = Target(panel, PanelTargetKind.Row, state.AppHosts[0]);
         panel.Focus(focused.Key);
-        Assert.Equal(new PanelAction(PanelActionKind.OpenDashboard, state.AppHosts[0], focused.Bounds), panel.Key(PanelKey.Enter).Action);
+        Assert.AreEqual(new PanelAction(PanelActionKind.OpenDashboard, state.AppHosts[0], focused.Bounds), panel.Key(PanelKey.Enter).Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void RightClickingARowOrItsButtonsOpensItsActionList()
     {
         var state = TrayPanelSamples.Typical();
@@ -233,47 +234,47 @@ public class TrayPanelTests
         var second = state.AppHosts[1];
 
         var row = Target(panel, PanelTargetKind.Row, first).HitBounds;
-        Assert.Equal(PanelResponse.Changed, panel.SecondaryClick(row.X + 10, row.CenterY));
-        Assert.Equal((PanelSection.Running, first.Id), panel.ActionsRow);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.More, PanelSection.Running, first.Id), panel.FocusedTarget);
+        Assert.AreEqual(PanelResponse.Changed, panel.SecondaryClick(row.X + 10, row.CenterY));
+        Assert.AreEqual((PanelSection.Running, first.Id), panel.ActionsRow);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.More, PanelSection.Running, first.Id), panel.FocusedTarget);
 
         // Again on the same row keeps the list open rather than toggling it closed.
         panel.SecondaryClick(row.X + 10, row.CenterY);
-        Assert.Equal((PanelSection.Running, first.Id), panel.ActionsRow);
+        Assert.AreEqual((PanelSection.Running, first.Id), panel.ActionsRow);
 
         // On a button of another row, it moves the list there without running the button's action.
         var dashboard = Target(panel, PanelTargetKind.Dashboard, second).HitBounds;
-        Assert.Null(panel.SecondaryClick(dashboard.CenterX, dashboard.CenterY).Action);
-        Assert.Equal((PanelSection.Running, second.Id), panel.ActionsRow);
+        Assert.IsNull(panel.SecondaryClick(dashboard.CenterX, dashboard.CenterY).Action);
+        Assert.AreEqual((PanelSection.Running, second.Id), panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void RightClickingOutsideARowDoesNothing()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
         var settings = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Settings).HitBounds;
 
-        Assert.Equal(PanelResponse.None, panel.SecondaryClick(settings.CenterX, settings.CenterY));
-        Assert.Equal(PanelResponse.None, panel.SecondaryClick(TrayPanelLayout.Width / 2, TrayPanelLayout.HeaderHeight / 2));
-        Assert.Null(panel.ActionsRow);
+        Assert.AreEqual(PanelResponse.None, panel.SecondaryClick(settings.CenterX, settings.CenterY));
+        Assert.AreEqual(PanelResponse.None, panel.SecondaryClick(TrayPanelLayout.Width / 2, TrayPanelLayout.HeaderHeight / 2));
+        Assert.IsNull(panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClickingARowClosesAnOpenActionList()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light) { OpenInApplications = s_applications };
         var host = state.AppHosts[0];
         Click(panel, Target(panel, PanelTargetKind.More, host).HitBounds);
-        Assert.NotNull(panel.ActionsRow);
+        Assert.IsNotNull(panel.ActionsRow);
 
         var action = Click(panel, Target(panel, PanelTargetKind.Row, host).HitBounds, offsetX: 10).Action;
 
-        Assert.Equal(PanelActionKind.OpenDashboard, action?.Kind);
-        Assert.Null(panel.ActionsRow);
+        Assert.AreEqual(PanelActionKind.OpenDashboard, action?.Kind);
+        Assert.IsNull(panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void MoreOpensTheRowsActionListUnderIt()
     {
         var state = TrayPanelSamples.Typical();
@@ -283,10 +284,10 @@ public class TrayPanelTests
 
         var response = Click(panel, Target(panel, PanelTargetKind.More, host).HitBounds);
 
-        Assert.Null(response.Action);
-        Assert.Equal((PanelSection.Running, host.Id), panel.ActionsRow);
+        Assert.IsNull(response.Action);
+        Assert.AreEqual((PanelSection.Running, host.Id), panel.ActionsRow);
         var items = panel.Scene.Targets.Where(target => target.Host == host && target.Bounds.Y > row.Bounds.Bottom).ToList();
-        Assert.Equal(
+        Assert.AreSequenceEqual(
         [
             "Open Redis in…",
             "Show Redis in Finder",
@@ -294,14 +295,14 @@ public class TrayPanelTests
             "Pin Redis"
         ], items.Select(target => target.AccessibleName));
         var next = Target(panel, PanelTargetKind.Row, state.AppHosts[3]);
-        Assert.All(items, item => Assert.True(item.Bounds.Bottom <= next.Bounds.Y, $"{item.Key} overlaps the next row"));
-        Assert.Equal(
+        AssertEx.All(items, item => Assert.IsTrue(item.Bounds.Bottom <= next.Bounds.Y, $"{item.Key} overlaps the next row"));
+        Assert.AreSequenceEqual(
             ["Open in", "Show in Finder", "Copy path", "Pin"],
             panel.Scene.Commands.OfType<TextCommand>().Where(text => text.Bounds.Y >= items[0].Bounds.Y && text.Bounds.Bottom <= items[^1].Bounds.Bottom)
                 .Select(text => text.Text));
     }
 
-    [Fact]
+    [TestMethod]
     public void ActionListItemsReturnTheirActionsAndCloseTheList()
     {
         var state = TrayPanelSamples.Typical();
@@ -317,30 +318,30 @@ public class TrayPanelTests
             }
             var target = panel.Scene.Targets.Single(target => target.Key == new PanelTargetKey(kind, PanelSection.Running, host.Id, item));
             var action = Click(panel, target.HitBounds).Action;
-            Assert.Null(panel.ActionsRow);
+            Assert.IsNull(panel.ActionsRow);
             return action;
         }
 
-        Assert.Equal(new PanelAction(PanelActionKind.OpenIn, host, default) { Application = "Terminal" },
+        Assert.AreEqual(new PanelAction(PanelActionKind.OpenIn, host, default) { Application = "Terminal" },
             Pick(PanelTargetKind.OpenIn, 1)! with { Anchor = default });
-        Assert.Equal(PanelActionKind.ShowInFolder, Pick(PanelTargetKind.ShowInFolder)?.Kind);
-        Assert.Equal(PanelActionKind.CopyPath, Pick(PanelTargetKind.CopyPath)?.Kind);
+        Assert.AreEqual(PanelActionKind.ShowInFolder, Pick(PanelTargetKind.ShowInFolder)?.Kind);
+        Assert.AreEqual(PanelActionKind.CopyPath, Pick(PanelTargetKind.CopyPath)?.Kind);
         var pin = Pick(PanelTargetKind.TogglePin);
-        Assert.Equal(PanelActionKind.TogglePin, pin?.Kind);
-        Assert.Equal(host, pin?.Host);
+        Assert.AreEqual(PanelActionKind.TogglePin, pin?.Kind);
+        Assert.AreEqual(host, pin?.Host);
         Click(panel, Target(panel, PanelTargetKind.More, host).HitBounds);
-        Assert.Contains(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == "Show in File Explorer");
+        Assert.Contains(text => text.Text == "Show in File Explorer", panel.Scene.Commands.OfType<TextCommand>());
     }
 
-    [Fact]
+    [TestMethod]
     public void PinnedRowsOfferUnpinAndRecentRowsOfferRemove()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[3]).HitBounds);
 
-        Assert.Equal("Unpin Weather", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.TogglePin).AccessibleName);
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind == PanelTargetKind.RemoveRecent);
+        Assert.AreEqual("Unpin Weather", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.TogglePin).AccessibleName);
+        Assert.DoesNotContain(target => target.Kind == PanelTargetKind.RemoveRecent, panel.Scene.Targets);
 
         Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ToggleRecent).HitBounds);
         var recent = state.RecentAppHosts[0];
@@ -348,31 +349,31 @@ public class TrayPanelTests
         var remove = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.RemoveRecent);
         var action = Click(panel, remove.HitBounds).Action;
 
-        Assert.Equal(new PanelAction(PanelActionKind.RemoveRecent, recent, remove.Bounds) { Recent = true }, action);
-        Assert.Null(panel.ActionsRow);
+        Assert.AreEqual(new PanelAction(PanelActionKind.RemoveRecent, recent, remove.Bounds) { Recent = true }, action);
+        Assert.IsNull(panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClickingMoreAgainOrAnywhereElseClosesTheActionList()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
 
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[0]).HitBounds);
-        Assert.Equal("Hide actions for eShop", Target(panel, PanelTargetKind.More, state.AppHosts[0]).AccessibleName);
+        Assert.AreEqual("Hide actions for eShop", Target(panel, PanelTargetKind.More, state.AppHosts[0]).AccessibleName);
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[0]).HitBounds);
-        Assert.Null(panel.ActionsRow);
+        Assert.IsNull(panel.ActionsRow);
 
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[0]).HitBounds);
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[1]).HitBounds);
-        Assert.Equal((PanelSection.Running, state.AppHosts[1].Id), panel.ActionsRow);
+        Assert.AreEqual((PanelSection.Running, state.AppHosts[1].Id), panel.ActionsRow);
 
         var stop = Click(panel, Target(panel, PanelTargetKind.Stop, state.AppHosts[0]).HitBounds);
-        Assert.Equal(PanelActionKind.Stop, stop.Action?.Kind);
-        Assert.Null(panel.ActionsRow);
+        Assert.AreEqual(PanelActionKind.Stop, stop.Action?.Kind);
+        Assert.IsNull(panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void KeyboardMovesIntoTheActionListAndEscapeReturnsToMore()
     {
         var state = TrayPanelSamples.Typical();
@@ -382,64 +383,64 @@ public class TrayPanelTests
         panel.Focus(more);
 
         panel.Key(PanelKey.Enter);
-        Assert.Equal((PanelSection.Running, host), panel.ActionsRow);
+        Assert.AreEqual((PanelSection.Running, host), panel.ActionsRow);
         panel.Key(PanelKey.Down);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.OpenInMenu, PanelSection.Running, host), panel.FocusedTarget);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.OpenInMenu, PanelSection.Running, host), panel.FocusedTarget);
         panel.Key(PanelKey.Enter);
         panel.Key(PanelKey.Down);
         panel.Key(PanelKey.Down);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.OpenIn, PanelSection.Running, host, 1), panel.FocusedTarget);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.OpenIn, PanelSection.Running, host, 1), panel.FocusedTarget);
 
         // Escape steps out of the applications, then out of the list, then closes the panel.
-        Assert.Null(panel.Key(PanelKey.Escape).Action);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.OpenInMenu, PanelSection.Running, host), panel.FocusedTarget);
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind == PanelTargetKind.OpenIn);
+        Assert.IsNull(panel.Key(PanelKey.Escape).Action);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.OpenInMenu, PanelSection.Running, host), panel.FocusedTarget);
+        Assert.DoesNotContain(target => target.Kind == PanelTargetKind.OpenIn, panel.Scene.Targets);
         panel.Key(PanelKey.Down);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.ShowInFolder, PanelSection.Running, host), panel.FocusedTarget);
-        Assert.Null(panel.Key(PanelKey.Escape).Action);
-        Assert.Null(panel.ActionsRow);
-        Assert.Equal(more, panel.FocusedTarget);
-        Assert.Equal(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action?.Kind);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.ShowInFolder, PanelSection.Running, host), panel.FocusedTarget);
+        Assert.IsNull(panel.Key(PanelKey.Escape).Action);
+        Assert.IsNull(panel.ActionsRow);
+        Assert.AreEqual(more, panel.FocusedTarget);
+        Assert.AreEqual(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action?.Kind);
     }
 
-    [Fact]
+    [TestMethod]
     public void OpenInShowsTheApplicationsWithTheirIconsUnderIt()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light) { OpenInApplications = s_applications };
         var host = state.AppHosts[0];
         Click(panel, Target(panel, PanelTargetKind.More, host).HitBounds);
-        Assert.Empty(panel.Scene.Commands.OfType<AppIconCommand>());
+        Assert.IsEmpty(panel.Scene.Commands.OfType<AppIconCommand>());
 
         var openIn = Target(panel, PanelTargetKind.OpenInMenu, host);
-        Assert.Null(Click(panel, openIn.HitBounds).Action);
+        Assert.IsNull(Click(panel, openIn.HitBounds).Action);
 
-        Assert.Equal((PanelSection.Running, host.Id), panel.ActionsRow);
-        Assert.Equal($"Hide applications to open {host.DisplayName} in", Target(panel, PanelTargetKind.OpenInMenu, host).AccessibleName);
+        Assert.AreEqual((PanelSection.Running, host.Id), panel.ActionsRow);
+        Assert.AreEqual($"Hide applications to open {host.DisplayName} in", Target(panel, PanelTargetKind.OpenInMenu, host).AccessibleName);
         var applications = panel.Scene.Targets.Where(target => target.Kind == PanelTargetKind.OpenIn).ToList();
-        Assert.Equal(["Open eShop in Visual Studio Code", "Open eShop in Terminal"], applications.Select(target => target.AccessibleName));
+        Assert.AreSequenceEqual(["Open eShop in Visual Studio Code", "Open eShop in Terminal"], applications.Select(target => target.AccessibleName));
         var icons = panel.Scene.Commands.OfType<AppIconCommand>().ToList();
-        Assert.Equal(s_applications, icons.Select(icon => icon.Application));
-        Assert.All(icons, icon => Assert.NotEmpty(icon.Fallback));
+        Assert.AreSequenceEqual(s_applications, icons.Select(icon => icon.Application));
+        AssertEx.All(icons, icon => Assert.IsNotEmpty(icon.Fallback));
         // Nested: the icons start where the labels of the other items do, under "Open in".
-        Assert.All(icons, icon => Assert.True(icon.Bounds.X > openIn.Bounds.X + 30));
-        Assert.All(applications, target => Assert.True(target.Bounds.Y >= openIn.Bounds.Bottom));
+        AssertEx.All(icons, icon => Assert.IsTrue(icon.Bounds.X > openIn.Bounds.X + 30));
+        AssertEx.All(applications, target => Assert.IsTrue(target.Bounds.Y >= openIn.Bounds.Bottom));
 
         Click(panel, Target(panel, PanelTargetKind.OpenInMenu, host).HitBounds);
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind == PanelTargetKind.OpenIn);
+        Assert.DoesNotContain(target => target.Kind == PanelTargetKind.OpenIn, panel.Scene.Targets);
     }
 
-    [Fact]
+    [TestMethod]
     public void NoOpenInItemWithoutInstalledApplications()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[0]).HitBounds);
 
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind is PanelTargetKind.OpenInMenu or PanelTargetKind.OpenIn);
+        Assert.DoesNotContain(target => target.Kind is PanelTargetKind.OpenInMenu or PanelTargetKind.OpenIn, panel.Scene.Targets);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActionListClosesWhenItsAppHostGoesAway()
     {
         var state = TrayPanelSamples.Typical();
@@ -448,11 +449,11 @@ public class TrayPanelTests
 
         panel.Update(state with { AppHosts = state.AppHosts.Skip(1).ToArray() });
 
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind == PanelTargetKind.CopyPath);
-        Assert.Null(panel.ActionsRow);
+        Assert.DoesNotContain(target => target.Kind == PanelTargetKind.CopyPath, panel.Scene.Targets);
+        Assert.IsNull(panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActionListBelowTheFoldIsScrolledIntoView()
     {
         var state = TrayPanelSamples.Many();
@@ -462,50 +463,50 @@ public class TrayPanelTests
 
         panel.Invoke(Target(panel, PanelTargetKind.More, last).Key);
 
-        Assert.All(panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.CopyPath or PanelTargetKind.TogglePin),
-            target => Assert.True(panel.Viewport.Contains(target.Bounds), $"{target.Key} at {target.Bounds}"));
+        AssertEx.All(panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.CopyPath or PanelTargetKind.TogglePin),
+            target => Assert.IsTrue(panel.Viewport.Contains(target.Bounds), $"{target.Key} at {target.Bounds}"));
     }
 
-    [Fact]
+    [TestMethod]
     public void FocusFirstShowsKeyboardFocusOnTheFirstControl()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
 
-        Assert.True(panel.FocusFirst().Redraw);
+        Assert.IsTrue(panel.FocusFirst().Redraw);
 
-        Assert.Equal(Target(panel, PanelTargetKind.Row, state.AppHosts[0]).Key, panel.FocusedTarget);
-        Assert.Contains(panel.Scene.Commands.OfType<StrokePathCommand>(), stroke => stroke.Color == TrayPanelPalette.Light.Focus);
+        Assert.AreEqual(Target(panel, PanelTargetKind.Row, state.AppHosts[0]).Key, panel.FocusedTarget);
+        Assert.Contains(stroke => stroke.Color == TrayPanelPalette.Light.Focus, panel.Scene.Commands.OfType<StrokePathCommand>());
     }
 
-    [Fact]
+    [TestMethod]
     public void RowButtonsReturnTheirActions()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
 
-        Assert.Equal(PanelActionKind.Stop, Click(panel, Target(panel, PanelTargetKind.Stop, state.AppHosts[0]).HitBounds).Action?.Kind);
-        Assert.Equal(PanelActionKind.OpenDashboard, Click(panel, Target(panel, PanelTargetKind.Dashboard, state.AppHosts[0]).HitBounds).Action?.Kind);
+        Assert.AreEqual(PanelActionKind.Stop, Click(panel, Target(panel, PanelTargetKind.Stop, state.AppHosts[0]).HitBounds).Action?.Kind);
+        Assert.AreEqual(PanelActionKind.OpenDashboard, Click(panel, Target(panel, PanelTargetKind.Dashboard, state.AppHosts[0]).HitBounds).Action?.Kind);
         var start = Click(panel, Target(panel, PanelTargetKind.Start, state.AppHosts[3]).HitBounds).Action;
-        Assert.Equal(PanelActionKind.Start, start?.Kind);
-        Assert.Equal(state.AppHosts[3].Id.AppHostPath, start?.Host?.Id.AppHostPath);
-        Assert.Equal(PanelActionKind.Settings, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Settings).HitBounds).Action?.Kind);
-        Assert.Equal(PanelActionKind.Quit, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Quit).HitBounds).Action?.Kind);
-        Assert.Equal(PanelActionKind.Documentation, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Documentation).HitBounds).Action?.Kind);
+        Assert.AreEqual(PanelActionKind.Start, start?.Kind);
+        Assert.AreEqual(state.AppHosts[3].Id.AppHostPath, start?.Host?.Id.AppHostPath);
+        Assert.AreEqual(PanelActionKind.Settings, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Settings).HitBounds).Action?.Kind);
+        Assert.AreEqual(PanelActionKind.Quit, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Quit).HitBounds).Action?.Kind);
+        Assert.AreEqual(PanelActionKind.Documentation, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Documentation).HitBounds).Action?.Kind);
     }
 
-    [Fact]
+    [TestMethod]
     public void DisabledButtonsDoNothing()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
         var dashboard = Target(panel, PanelTargetKind.Dashboard, state.AppHosts[2]);
 
-        Assert.False(dashboard.Enabled);
-        Assert.Null(Click(panel, dashboard.HitBounds).Action);
+        Assert.IsFalse(dashboard.Enabled);
+        Assert.IsNull(Click(panel, dashboard.HitBounds).Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReleasingOutsideThePressedTargetCancelsTheClick()
     {
         var state = TrayPanelSamples.Typical();
@@ -516,10 +517,10 @@ public class TrayPanelTests
         panel.PointerDown(stop.HitBounds.CenterX, stop.HitBounds.CenterY);
         var response = panel.PointerUp(more.HitBounds.CenterX, more.HitBounds.CenterY);
 
-        Assert.Null(response.Action);
+        Assert.IsNull(response.Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void StateUpdatesAreDeferredWhileAPressIsInProgress()
     {
         var state = TrayPanelSamples.Typical();
@@ -527,16 +528,16 @@ public class TrayPanelTests
         var stop = Target(panel, PanelTargetKind.Stop, state.AppHosts[0]);
 
         panel.PointerDown(stop.HitBounds.CenterX, stop.HitBounds.CenterY);
-        Assert.False(panel.Update(TrayPanelSamples.Empty()));
-        Assert.Same(state, panel.State);
+        Assert.IsFalse(panel.Update(TrayPanelSamples.Empty()));
+        Assert.AreSame(state, panel.State);
         var response = panel.PointerUp(stop.HitBounds.CenterX, stop.HitBounds.CenterY);
 
-        Assert.Equal(PanelActionKind.Stop, response.Action?.Kind);
-        Assert.Equal(state.AppHosts[0], response.Action?.Host);
-        Assert.Empty(panel.State.AppHosts);
+        Assert.AreEqual(PanelActionKind.Stop, response.Action?.Kind);
+        Assert.AreEqual(state.AppHosts[0], response.Action?.Host);
+        Assert.IsEmpty(panel.State.AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void RowButtonsAreDrawnOnlyWhileTheRowIsHovered()
     {
         var state = TrayPanelSamples.Typical();
@@ -544,39 +545,39 @@ public class TrayPanelTests
         var before = panel.Scene.Commands.Count;
         var row = Target(panel, PanelTargetKind.Row, state.AppHosts[0]);
 
-        Assert.True(panel.PointerMoved(row.HitBounds.X + 10, row.HitBounds.CenterY).Redraw);
+        Assert.IsTrue(panel.PointerMoved(row.HitBounds.X + 10, row.HitBounds.CenterY).Redraw);
         var hovered = panel.Scene.Commands.Count;
-        Assert.False(panel.PointerMoved(row.HitBounds.X + 11, row.HitBounds.CenterY).Redraw);
-        Assert.True(panel.PointerLeft().Redraw);
+        Assert.IsFalse(panel.PointerMoved(row.HitBounds.X + 11, row.HitBounds.CenterY).Redraw);
+        Assert.IsTrue(panel.PointerLeft().Redraw);
 
         // One hover fill plus the dashboard (two strokes), stop (one fill) and more (three fills) icons.
-        Assert.Equal(before + 7, hovered);
-        Assert.Equal(before, panel.Scene.Commands.Count);
+        Assert.AreEqual(before + 7, hovered);
+        Assert.AreEqual(before, panel.Scene.Commands.Count);
     }
 
-    [Fact]
+    [TestMethod]
     public void ManyRowsScrollInsideAFixedHeaderAndFooter()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
         var scene = panel.Scene;
         var footer = scene.Targets.Single(target => target.Kind == PanelTargetKind.Quit).Bounds;
 
-        Assert.Equal(480, scene.Height);
-        Assert.Equal(0, panel.ScrollOffset);
-        Assert.True(panel.Scroll(-100).Redraw);
-        Assert.Equal(100, panel.ScrollOffset);
-        Assert.Equal(footer, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Quit).Bounds);
-        Assert.True(panel.Scroll(-100_000).Redraw);
+        Assert.AreEqual(480, scene.Height);
+        Assert.AreEqual(0, panel.ScrollOffset);
+        Assert.IsTrue(panel.Scroll(-100).Redraw);
+        Assert.AreEqual(100, panel.ScrollOffset);
+        Assert.AreEqual(footer, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Quit).Bounds);
+        Assert.IsTrue(panel.Scroll(-100_000).Redraw);
         var max = panel.ScrollOffset;
-        Assert.False(panel.Scroll(-1).Redraw);
-        Assert.Equal(max, panel.ScrollOffset);
+        Assert.IsFalse(panel.Scroll(-1).Redraw);
+        Assert.AreEqual(max, panel.ScrollOffset);
         var last = panel.Scene.Targets.Last(target => target.Kind == PanelTargetKind.ToggleRecent);
-        Assert.InRange(last.Bounds.Bottom, panel.Viewport.Y, panel.Viewport.Bottom);
-        Assert.True(panel.Scroll(100_000).Redraw);
-        Assert.Equal(0, panel.ScrollOffset);
+        Assert.IsInRange(panel.Viewport.Y, panel.Viewport.Bottom, last.Bounds.Bottom);
+        Assert.IsTrue(panel.Scroll(100_000).Redraw);
+        Assert.AreEqual(0, panel.ScrollOffset);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClickingScrollbarTrackPagesTheList()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
@@ -586,11 +587,11 @@ public class TrayPanelTests
         panel.PointerDown(x, y);
         var response = panel.PointerUp(x, y);
 
-        Assert.True(panel.ScrollOffset > 0);
-        Assert.Null(response.Action);
+        Assert.IsTrue(panel.ScrollOffset > 0);
+        Assert.IsNull(response.Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClickingScrollbarTrackWorksWhenContentJustExceedsViewport()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(count: 8), TrayPanelPalette.Light) { MaxHeight = 568 };
@@ -600,12 +601,12 @@ public class TrayPanelTests
         panel.PointerDown(x, y);
         var response = panel.PointerUp(x, y);
 
-        Assert.Equal(480, panel.Viewport.Height);
-        Assert.Equal(4, panel.ScrollOffset);
-        Assert.Null(response.Action);
+        Assert.AreEqual(480, panel.Viewport.Height);
+        Assert.AreEqual(4, panel.ScrollOffset);
+        Assert.IsNull(response.Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void DraggingScrollbarThumbScrollsTheList()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 480 };
@@ -617,12 +618,12 @@ public class TrayPanelTests
         var moved = panel.PointerMoved(x, trackBottom);
         var response = panel.PointerUp(x, trackBottom);
 
-        Assert.True(moved.Redraw);
-        Assert.True(panel.ScrollOffset > 0);
-        Assert.Null(response.Action);
+        Assert.IsTrue(moved.Redraw);
+        Assert.IsTrue(panel.ScrollOffset > 0);
+        Assert.IsNull(response.Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void RightClickDoesNotApplyDeferredStateWhileDraggingTheScrollbar()
     {
         var state = TrayPanelSamples.Many();
@@ -633,17 +634,17 @@ public class TrayPanelTests
 
         panel.PointerDown(x, thumbY);
         var next = TrayPanelSamples.Empty();
-        Assert.False(panel.Update(next));
-        Assert.Equal(PanelResponse.None, panel.SecondaryClick(row.X + 10, row.CenterY));
-        Assert.Same(state, panel.State);
-        Assert.Null(panel.ActionsRow);
+        Assert.IsFalse(panel.Update(next));
+        Assert.AreEqual(PanelResponse.None, panel.SecondaryClick(row.X + 10, row.CenterY));
+        Assert.AreSame(state, panel.State);
+        Assert.IsNull(panel.ActionsRow);
 
         panel.PointerUp(x, thumbY);
 
-        Assert.Same(next, panel.State);
+        Assert.AreSame(next, panel.State);
     }
 
-    [Fact]
+    [TestMethod]
     public void RowsScrolledOutOfViewCannotBeClicked()
     {
         var state = TrayPanelSamples.Many();
@@ -651,33 +652,33 @@ public class TrayPanelTests
         panel.Scroll(-200);
         var first = panel.Scene.Targets.FirstOrDefault(target => target.Kind == PanelTargetKind.Row && target.Host == state.AppHosts[0]);
 
-        Assert.NotNull(first);
-        Assert.True(first.HitBounds.IsEmpty);
-        Assert.Null(panel.HitTest(100, TrayPanelLayout.HeaderHeight - 1));
+        Assert.IsNotNull(first);
+        Assert.IsTrue(first.HitBounds.IsEmpty);
+        Assert.IsNull(panel.HitTest(100, TrayPanelLayout.HeaderHeight - 1));
     }
 
-    [Fact]
+    [TestMethod]
     public void KeyboardNavigationMovesAcrossRowsAndScrollsTheFocusIntoView()
     {
         var state = TrayPanelSamples.Many();
         var panel = new TrayPanel(state, TrayPanelPalette.Light) { MaxHeight = 400 };
 
         panel.Key(PanelKey.Down);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.Row, PanelSection.Running, state.AppHosts[0].Id), panel.FocusedTarget);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.Row, PanelSection.Running, state.AppHosts[0].Id), panel.FocusedTarget);
         for (var i = 1; i < state.AppHosts.Count; i++)
         {
             panel.Key(PanelKey.Down);
         }
 
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.Row, PanelSection.Running, state.AppHosts[^1].Id), panel.FocusedTarget);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.Row, PanelSection.Running, state.AppHosts[^1].Id), panel.FocusedTarget);
         var focused = panel.Scene.Targets.Single(target => target.Key == panel.FocusedTarget);
-        Assert.True(panel.Viewport.Contains(focused.Bounds));
-        Assert.True(panel.ScrollOffset > 0);
-        Assert.Contains(panel.Scene.Commands.OfType<StrokePathCommand>(), stroke => stroke.Color == TrayPanelPalette.Light.Focus);
+        Assert.IsTrue(panel.Viewport.Contains(focused.Bounds));
+        Assert.IsTrue(panel.ScrollOffset > 0);
+        Assert.Contains(stroke => stroke.Color == TrayPanelPalette.Light.Focus, panel.Scene.Commands.OfType<StrokePathCommand>());
 
     }
 
-    [Fact]
+    [TestMethod]
     public void TabVisitsInlineButtonsAndSkipsDisabledOnes()
     {
         var state = TrayPanelSamples.Typical();
@@ -690,23 +691,23 @@ public class TrayPanelTests
             visited.Add(panel.FocusedTarget!.Value);
         }
 
-        Assert.Equal(panel.Scene.Targets.Where(target => target.Enabled).Select(target => target.Key), visited);
+        Assert.AreSequenceEqual(panel.Scene.Targets.Where(target => target.Enabled).Select(target => target.Key), visited);
         Assert.DoesNotContain(new PanelTargetKey(PanelTargetKind.Dashboard, PanelSection.Running, state.AppHosts[2].Id), visited);
         panel.Key(PanelKey.Tab);
-        Assert.Equal(visited[0], panel.FocusedTarget);
+        Assert.AreEqual(visited[0], panel.FocusedTarget);
         panel.Key(PanelKey.ShiftTab);
-        Assert.Equal(visited[^1], panel.FocusedTarget);
+        Assert.AreEqual(visited[^1], panel.FocusedTarget);
     }
 
-    [Fact]
+    [TestMethod]
     public void EscapeClosesThePanel()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
 
-        Assert.Equal(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action?.Kind);
+        Assert.AreEqual(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action?.Kind);
     }
 
-    [Fact]
+    [TestMethod]
     public void StopIsSentAtOnceWithoutAConfirmation()
     {
         // Like the dashboard, stopping an AppHost doesn't ask first.
@@ -715,12 +716,12 @@ public class TrayPanelTests
 
         var action = Click(panel, Target(panel, PanelTargetKind.Stop, state.AppHosts[1]).HitBounds).Action;
 
-        Assert.Equal(new PanelAction(PanelActionKind.Stop, state.AppHosts[1], Target(panel, PanelTargetKind.Stop, state.AppHosts[1]).Bounds), action);
-        Assert.Null(panel.Confirmation);
-        Assert.Contains(panel.Scene.Targets, target => target.Kind == PanelTargetKind.Row && target.Host == state.AppHosts[1]);
+        Assert.AreEqual(new PanelAction(PanelActionKind.Stop, state.AppHosts[1], Target(panel, PanelTargetKind.Stop, state.AppHosts[1]).Bounds), action);
+        Assert.IsNull(panel.Confirmation);
+        Assert.Contains(target => target.Kind == PanelTargetKind.Row && target.Host == state.AppHosts[1], panel.Scene.Targets);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClickingAStartingOrStoppingRowDoesNothing()
     {
         var state = TrayPanelSamples.Errors();
@@ -728,12 +729,12 @@ public class TrayPanelTests
         var stopping = state.AppHosts.Single(host => host.IsStopping);
         var starting = state.AppHosts.Single(host => host.IsStarting);
 
-        Assert.False(Target(panel, PanelTargetKind.Dashboard, stopping).Enabled);
-        Assert.Null(Click(panel, Target(panel, PanelTargetKind.Row, stopping).HitBounds, offsetX: 10).Action);
-        Assert.Null(Click(panel, Target(panel, PanelTargetKind.Row, starting).HitBounds, offsetX: 10).Action);
+        Assert.IsFalse(Target(panel, PanelTargetKind.Dashboard, stopping).Enabled);
+        Assert.IsNull(Click(panel, Target(panel, PanelTargetKind.Row, stopping).HitBounds, offsetX: 10).Action);
+        Assert.IsNull(Click(panel, Target(panel, PanelTargetKind.Row, starting).HitBounds, offsetX: 10).Action);
     }
 
-    [Fact]
+    [TestMethod]
     public void EscapeCancelsAConfirmationBeforeClosingThePanel()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -741,13 +742,13 @@ public class TrayPanelTests
 
         var first = panel.Key(PanelKey.Escape);
 
-        Assert.True(first.Redraw);
-        Assert.Null(first.Action);
-        Assert.Null(panel.Confirmation);
-        Assert.Equal(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action?.Kind);
+        Assert.IsTrue(first.Redraw);
+        Assert.IsNull(first.Action);
+        Assert.IsNull(panel.Confirmation);
+        Assert.AreEqual(PanelActionKind.Close, panel.Key(PanelKey.Escape).Action?.Kind);
     }
 
-    [Fact]
+    [TestMethod]
     public void CancelButtonDismissesTheConfirmation()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -755,12 +756,12 @@ public class TrayPanelTests
 
         var response = Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ConfirmCancel).HitBounds);
 
-        Assert.Null(response.Action);
-        Assert.Null(panel.Confirmation);
-        Assert.Contains(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleRecent);
+        Assert.IsNull(response.Action);
+        Assert.IsNull(panel.Confirmation);
+        Assert.Contains(target => target.Kind == PanelTargetKind.ToggleRecent, panel.Scene.Targets);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActingOnAnotherTargetAbandonsTheConfirmation()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -768,11 +769,11 @@ public class TrayPanelTests
 
         var action = Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Documentation).HitBounds).Action;
 
-        Assert.Equal(PanelActionKind.Documentation, action?.Kind);
-        Assert.Null(panel.Confirmation);
+        Assert.AreEqual(PanelActionKind.Documentation, action?.Kind);
+        Assert.IsNull(panel.Confirmation);
     }
 
-    [Fact]
+    [TestMethod]
     public void ConfirmationIsDroppedWhenItsAppHostGoesAway()
     {
         var state = TrayPanelSamples.Typical();
@@ -782,29 +783,29 @@ public class TrayPanelTests
         panel.Update(state with { RecentAppHosts = state.RecentAppHosts.Take(1).ToArray() });
         _ = panel.Scene;
 
-        Assert.Null(panel.Confirmation);
+        Assert.IsNull(panel.Confirmation);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClearRecentAsksInlineAndReturnsClearRecentWhenConfirmed()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
 
         var response = Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ClearRecent).HitBounds);
 
-        Assert.Null(response.Action);
-        Assert.Equal(PanelConfirmKind.ClearRecent, panel.Confirmation);
+        Assert.IsNull(response.Action);
+        Assert.AreEqual(PanelConfirmKind.ClearRecent, panel.Confirmation);
         var texts = panel.Scene.Commands.OfType<TextCommand>().Select(text => text.Text).ToList();
         Assert.Contains("Clear recent AppHosts?", texts);
         Assert.Contains("Pinned AppHosts are kept.", texts);
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind is PanelTargetKind.ToggleRecent);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.ConfirmCancel, PanelSection.Recent, null), panel.FocusedTarget);
+        Assert.DoesNotContain(target => target.Kind is PanelTargetKind.ToggleRecent, panel.Scene.Targets);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.ConfirmCancel, PanelSection.Recent, null), panel.FocusedTarget);
         var accept = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ConfirmAccept);
-        Assert.Equal(PanelActionKind.ClearRecent, Click(panel, accept.HitBounds).Action?.Kind);
-        Assert.Null(panel.Confirmation);
+        Assert.AreEqual(PanelActionKind.ClearRecent, Click(panel, accept.HitBounds).Action?.Kind);
+        Assert.IsNull(panel.Confirmation);
     }
 
-    [Fact]
+    [TestMethod]
     public void MissingRecentAppHostIsOfferedForRemovalInline()
     {
         var state = TrayPanelSamples.Typical();
@@ -813,43 +814,43 @@ public class TrayPanelTests
 
         panel.ConfirmRemoveMissing(missing);
 
-        Assert.True(panel.IsRecentExpanded);
-        Assert.Equal(PanelConfirmKind.RemoveMissing, panel.Confirmation);
-        Assert.Contains(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == missing.Id.AppHostPath);
+        Assert.IsTrue(panel.IsRecentExpanded);
+        Assert.AreEqual(PanelConfirmKind.RemoveMissing, panel.Confirmation);
+        Assert.Contains(text => text.Text == missing.Id.AppHostPath, panel.Scene.Commands.OfType<TextCommand>());
         var action = Click(panel, Target(panel, PanelTargetKind.ConfirmAccept, missing).HitBounds).Action;
-        Assert.Equal(PanelActionKind.RemoveRecent, action?.Kind);
-        Assert.Equal(missing, action?.Host);
-        Assert.True(action?.Recent);
+        Assert.AreEqual(PanelActionKind.RemoveRecent, action?.Kind);
+        Assert.AreEqual(missing, action?.Host);
+        Assert.IsTrue(action?.Recent);
     }
 
-    [Fact]
+    [TestMethod]
     public void SettingsViewShowsTogglesAndReturnsTheirNewValues()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
-        Assert.Equal(PanelActionKind.Settings, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Settings).HitBounds).Action?.Kind);
-        Assert.False(panel.IsSettingsOpen);
+        Assert.AreEqual(PanelActionKind.Settings, Click(panel, panel.Scene.Targets.Single(t => t.Kind == PanelTargetKind.Settings).HitBounds).Action?.Kind);
+        Assert.IsFalse(panel.IsSettingsOpen);
 
         panel.ShowSettings(new(new TrayStartupState(false, true, null), null, Preview: false));
 
-        Assert.True(panel.IsSettingsOpen);
-        Assert.DoesNotContain(panel.Scene.Targets, target => target.Kind == PanelTargetKind.Row);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.Back, PanelSection.None, null), panel.FocusedTarget);
+        Assert.IsTrue(panel.IsSettingsOpen);
+        Assert.DoesNotContain(target => target.Kind == PanelTargetKind.Row, panel.Scene.Targets);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.Back, PanelSection.None, null), panel.FocusedTarget);
         var launch = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.LaunchAtSignIn);
-        Assert.Equal(TraySettingsText.PanelStartupOption, launch.AccessibleName);
-        Assert.Equal(PanelAccessibleRole.Switch, launch.Role);
-        Assert.False(launch.Checked);
+        Assert.AreEqual(TraySettingsText.PanelStartupOption, launch.AccessibleName);
+        Assert.AreEqual(PanelAccessibleRole.Switch, launch.Role);
+        Assert.IsFalse(launch.Checked);
         var setLaunch = Click(panel, launch.HitBounds).Action;
-        Assert.Equal(PanelActionKind.SetLaunchAtSignIn, setLaunch?.Kind);
-        Assert.True(setLaunch?.Enabled);
+        Assert.AreEqual(PanelActionKind.SetLaunchAtSignIn, setLaunch?.Kind);
+        Assert.IsTrue(setLaunch?.Enabled);
         var texts = panel.Scene.Commands.OfType<TextCommand>().Select(text => text.Text).ToList();
         Assert.Contains(TraySettingsText.GetAboutDescription(preview: false), texts);
-        Assert.Contains(texts, text => text.StartsWith("Version: ", StringComparison.Ordinal));
+        Assert.Contains(text => text.StartsWith("Version: ", StringComparison.Ordinal), texts);
 
         panel.UpdateSettings(new(new TrayStartupState(true, true, null), null, Preview: false));
-        Assert.True(panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.LaunchAtSignIn).Checked);
+        Assert.IsTrue(panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.LaunchAtSignIn).Checked);
     }
 
-    [Fact]
+    [TestMethod]
     public void LaunchAtSignInCannotBeTurnedOnWithoutAStableInstallation()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -857,12 +858,12 @@ public class TrayPanelTests
 
         var launch = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.LaunchAtSignIn);
 
-        Assert.False(launch.Enabled);
-        Assert.Null(Click(panel, launch.HitBounds).Action);
-        Assert.Contains(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == TraySettingsText.StableNativeInstallationRequired);
+        Assert.IsFalse(launch.Enabled);
+        Assert.IsNull(Click(panel, launch.HitBounds).Action);
+        Assert.Contains(text => text.Text == TraySettingsText.StableNativeInstallationRequired, panel.Scene.Commands.OfType<TextCommand>());
     }
 
-    [Fact]
+    [TestMethod]
     public void SettingsErrorsAreShownUnderTheToggle()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -870,51 +871,51 @@ public class TrayPanelTests
 
         var launch = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.LaunchAtSignIn);
 
-        Assert.False(launch.Enabled);
-        Assert.Contains(panel.Scene.Commands.OfType<TextCommand>(),
-            text => text.Text == "Could not read launch at sign-in: denied" && text.Color == TrayPanelPalette.Light.Danger);
+        Assert.IsFalse(launch.Enabled);
+        Assert.Contains(text => text.Text == "Could not read launch at sign-in: denied" && text.Color == TrayPanelPalette.Light.Danger,
+            panel.Scene.Commands.OfType<TextCommand>());
     }
 
-    [Fact]
+    [TestMethod]
     public void BackAndEscapeLeaveSettingsAndRestoreTheList()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 400 };
         panel.Scroll(-120);
         var scroll = panel.ScrollOffset;
         panel.ShowSettings(new(new TrayStartupState(false, true, null), null, Preview: false));
-        Assert.Equal(0, panel.ScrollOffset);
+        Assert.AreEqual(0, panel.ScrollOffset);
 
         var escape = panel.Key(PanelKey.Escape);
 
-        Assert.Null(escape.Action);
-        Assert.False(panel.IsSettingsOpen);
-        Assert.Equal(scroll, panel.ScrollOffset);
-        Assert.Equal(new PanelTargetKey(PanelTargetKind.Settings, PanelSection.None, null), panel.FocusedTarget);
+        Assert.IsNull(escape.Action);
+        Assert.IsFalse(panel.IsSettingsOpen);
+        Assert.AreEqual(scroll, panel.ScrollOffset);
+        Assert.AreEqual(new PanelTargetKey(PanelTargetKind.Settings, PanelSection.None, null), panel.FocusedTarget);
 
         panel.ShowSettings(new(new TrayStartupState(false, true, null), null, Preview: false));
-        Assert.Null(Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Back).HitBounds).Action);
-        Assert.False(panel.IsSettingsOpen);
+        Assert.IsNull(Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Back).HitBounds).Action);
+        Assert.IsFalse(panel.IsSettingsOpen);
     }
 
-    [Fact]
+    [TestMethod]
     public void ResetLeavesConfirmationsAndSettings()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
         Click(panel, Target(panel, PanelTargetKind.Stop, state.AppHosts[0]).HitBounds);
         panel.Reset();
-        Assert.Null(panel.Confirmation);
+        Assert.IsNull(panel.Confirmation);
 
         panel.ShowSettings(new(null, null, Preview: false));
         panel.Reset();
-        Assert.False(panel.IsSettingsOpen);
+        Assert.IsFalse(panel.IsSettingsOpen);
 
         Click(panel, Target(panel, PanelTargetKind.More, state.AppHosts[0]).HitBounds);
         panel.Reset();
-        Assert.Null(panel.ActionsRow);
+        Assert.IsNull(panel.ActionsRow);
     }
 
-    [Fact]
+    [TestMethod]
     public void ToggleGlyphStaysInsideItsBox()
     {
         foreach (var on in new[] { true, false })
@@ -923,24 +924,24 @@ public class TrayPanelTests
             var box = new PanelRect(10, 20, 32, 18);
             TrayPanelGlyphs.AddToggle(commands, on, enabled: true, box, TrayPanelPalette.Light);
 
-            Assert.All(commands, command => Assert.True(box.Inset(-0.5, -0.5).Contains(GetBounds(command)), $"{command}"));
+            AssertEx.All(commands, command => Assert.IsTrue(box.Inset(-0.5, -0.5).Contains(GetBounds(command)), $"{command}"));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void FocusOnARemovedRowIsForgotten()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
         panel.Key(PanelKey.Down);
-        Assert.NotNull(panel.FocusedTarget);
+        Assert.IsNotNull(panel.FocusedTarget);
 
         panel.Update(TrayPanelSamples.Connecting());
         _ = panel.Scene;
 
-        Assert.Null(panel.FocusedTarget);
+        Assert.IsNull(panel.FocusedTarget);
     }
 
-    [Fact]
+    [TestMethod]
     public void ResetClearsInteractionState()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 400 };
@@ -949,44 +950,44 @@ public class TrayPanelTests
 
         panel.Reset();
 
-        Assert.Null(panel.FocusedTarget);
-        Assert.Equal(0, panel.ScrollOffset);
+        Assert.IsNull(panel.FocusedTarget);
+        Assert.AreEqual(0, panel.ScrollOffset);
     }
 
-    [Theory]
-    [InlineData((int)DiscoveryState.Connecting, "Connecting…")]
-    [InlineData((int)DiscoveryState.Disconnected, "Reconnecting…")]
-    [InlineData((int)DiscoveryState.Incompatible, "Incompatible CLI")]
-    [InlineData((int)DiscoveryState.LimitExceeded, "Discovery limit exceeded")]
+    [TestMethod]
+    [DataRow((int)DiscoveryState.Connecting, "Connecting…")]
+    [DataRow((int)DiscoveryState.Disconnected, "Reconnecting…")]
+    [DataRow((int)DiscoveryState.Incompatible, "Incompatible CLI")]
+    [DataRow((int)DiscoveryState.LimitExceeded, "Discovery limit exceeded")]
     public void HeaderStatusReportsDiscoveryProblems(int discovery, string expected)
     {
         var (text, _) = TrayPanelPresentation.GetHeaderStatus(new((DiscoveryState)discovery, [], ""), TrayPanelPalette.Light);
 
-        Assert.Equal(expected, text);
+        Assert.AreEqual(expected, text);
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderStatusSummarizesRunningAndAttention()
     {
-        Assert.Equal("3 running · 1 needs attention", TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Text);
-        Assert.Equal("No AppHosts running", TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Empty(), TrayPanelPalette.Light).Text);
-        Assert.Equal("3 running · 1 starting · 2 need attention",
+        Assert.AreEqual("3 running · 1 needs attention", TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Text);
+        Assert.AreEqual("No AppHosts running", TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Empty(), TrayPanelPalette.Light).Text);
+        Assert.AreEqual("3 running · 1 starting · 2 need attention",
             TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Errors(), TrayPanelPalette.Light).Text);
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderStatusUsesNeutralDotWhenNoAppHostsAreRunning()
     {
         var healthy = new TrayViewState(DiscoveryState.Live,
             [TrayPanelSamples.Running("/Users/dev/src/eShop/src/eShop.AppHost/eShop.AppHost.csproj", 48213)], "1 AppHost");
 
-        Assert.Equal(TrayPanelPalette.Light.Neutral,
+        Assert.AreEqual(TrayPanelPalette.Light.Neutral,
             TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Empty(), TrayPanelPalette.Light).Dot);
-        Assert.Equal(TrayPanelPalette.Light.Success,
+        Assert.AreEqual(TrayPanelPalette.Light.Success,
             TrayPanelPresentation.GetHeaderStatus(healthy, TrayPanelPalette.Light).Dot);
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderStatusUsesWarningDotWhileAppHostIsStarting()
     {
         var state = new TrayViewState(DiscoveryState.Live,
@@ -998,12 +999,12 @@ public class TrayPanelTests
             StartingAppHostCount = 1
         };
 
-        Assert.Equal(TrayPanelPalette.Light.Warning, TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
-        Assert.Equal(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
+        Assert.AreEqual(TrayPanelPalette.Light.Warning, TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light).Dot);
+        Assert.AreEqual(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
             TrayPanelPresentation.GetHeaderStatus(pendingStart, TrayPanelPalette.Light));
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderStatusShowsHiddenStartsWhenAnErrorTakesPrecedence()
     {
         var state = TrayPanelSamples.Empty() with
@@ -1014,30 +1015,30 @@ public class TrayPanelTests
             StartingAppHostCount = 2
         };
 
-        Assert.Equal(("Starting 2 AppHosts...", TrayPanelPalette.Light.Warning),
+        Assert.AreEqual(("Starting 2 AppHosts...", TrayPanelPalette.Light.Warning),
             TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light));
     }
 
-    [Fact]
+    [TestMethod]
     public void RowDetailShowsStatusLocationAndPidOnlyForDuplicateNames()
     {
         var host = TrayPanelSamples.Running("/Users/dev/src/eShop/src/eShop.AppHost/eShop.AppHost.csproj", 48213, AppHostHealth.Warning);
         // The location uses the platform's separator: "src/eShop.AppHost", or "src\eShop.AppHost" on Windows.
         var location = Path.Combine("src", "eShop.AppHost");
 
-        Assert.Equal($"Needs attention · {location}", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false).Text);
-        Assert.Equal($"Needs attention · {location} · PID 48213", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: true).Text);
-        Assert.Equal($"Status unavailable · {location}", TrayPanelPresentation.GetRowDetail(host, live: false, showPid: false).Text);
-        Assert.Equal<(string, Range?)>(("Boom.", null), TrayPanelPresentation.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false));
-        Assert.Equal($"No resources · {location}",
+        Assert.AreEqual($"Needs attention · {location}", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false).Text);
+        Assert.AreEqual($"Needs attention · {location} · PID 48213", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: true).Text);
+        Assert.AreEqual($"Status unavailable · {location}", TrayPanelPresentation.GetRowDetail(host, live: false, showPid: false).Text);
+        Assert.AreEqual<(string, Range?)>(("Boom.", null), TrayPanelPresentation.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false));
+        Assert.AreEqual($"No resources · {location}",
             TrayPanelPresentation.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false).Text);
 
         var scene = new TrayPanel(TrayPanelSamples.Errors(), TrayPanelPalette.Light).Scene;
-        Assert.Contains(scene.Commands.OfType<TextCommand>(), text => text.Text.StartsWith("Unhealthy · ", StringComparison.Ordinal)
-            && text.Text.EndsWith(" · PID 48213", StringComparison.Ordinal));
+        Assert.Contains(text => text.Text.StartsWith("Unhealthy · ", StringComparison.Ordinal)
+            && text.Text.EndsWith(" · PID 48213", StringComparison.Ordinal), scene.Commands.OfType<TextCommand>());
     }
 
-    [Fact]
+    [TestMethod]
     public void RowDetailShortensWidePathWithoutLosingStatusPidOrSplittingTextElements()
     {
         var parent = new string('\u9577', 18);
@@ -1047,52 +1048,52 @@ public class TrayPanelTests
         var second = TrayPanelSamples.Running(path, 48214, AppHostHealth.Warning);
         var panel = new TrayPanel(new(DiscoveryState.Live, [first, second], "2 AppHosts"), TrayPanelPalette.Light);
         var full = $"Needs attention · {Path.Combine(parent, Folder)} · PID 48213";
-        var detail = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == full);
+        var detail = Assert.ContainsSingle(text => text.Text == full, panel.Scene.Commands.OfType<TextCommand>());
         var expected = "Needs attention · \u9577\u2026\u5C3E\U0001F680e\u0301 · PID 48213";
 
-        Assert.Equal(expected, detail.FitMiddle(Measure(expected), Measure));
-        Assert.Equal(full, detail.FitMiddle(Measure(full), Measure));
-        Assert.Equal($"{first.DisplayName}, {full}", Target(panel, PanelTargetKind.Row, first).AccessibleName);
+        Assert.AreEqual(expected, detail.FitMiddle(Measure(expected), Measure));
+        Assert.AreEqual(full, detail.FitMiddle(Measure(full), Measure));
+        Assert.AreEqual($"{first.DisplayName}, {full}", Target(panel, PanelTargetKind.Row, first).AccessibleName);
 
         static double Measure(string value) => value.Sum(character => character is >= '\u4E00' and <= '\u9FFF' ? 12 : 6);
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderDotShowsTheWorstAppHostState()
     {
         var palette = TrayPanelPalette.Light;
 
-        Assert.Equal(palette.Warning, TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Typical(), palette).Dot);
-        Assert.Equal(palette.Danger, TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Errors(), palette).Dot);
-        Assert.Equal(palette.Neutral, TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Empty(), palette).Dot);
+        Assert.AreEqual(palette.Warning, TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Typical(), palette).Dot);
+        Assert.AreEqual(palette.Danger, TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Errors(), palette).Dot);
+        Assert.AreEqual(palette.Neutral, TrayPanelPresentation.GetHeaderStatus(TrayPanelSamples.Empty(), palette).Dot);
     }
 
-    [Theory]
-    [InlineData(true, false, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Healthy)]
-    [InlineData(true, false, false, (int)AppHostHealth.Warning, (int)PanelStatusGlyph.Warning)]
-    [InlineData(true, false, false, (int)AppHostHealth.Unhealthy, (int)PanelStatusGlyph.Unhealthy)]
-    [InlineData(true, false, false, (int)AppHostHealth.Unknown, (int)PanelStatusGlyph.Unknown)]
-    [InlineData(true, false, false, (int)AppHostHealth.NoResources, (int)PanelStatusGlyph.Unknown)]
-    [InlineData(false, false, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Unknown)]
-    [InlineData(true, true, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Busy)]
-    [InlineData(true, false, true, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Warning)]
+    [TestMethod]
+    [DataRow(true, false, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Healthy)]
+    [DataRow(true, false, false, (int)AppHostHealth.Warning, (int)PanelStatusGlyph.Warning)]
+    [DataRow(true, false, false, (int)AppHostHealth.Unhealthy, (int)PanelStatusGlyph.Unhealthy)]
+    [DataRow(true, false, false, (int)AppHostHealth.Unknown, (int)PanelStatusGlyph.Unknown)]
+    [DataRow(true, false, false, (int)AppHostHealth.NoResources, (int)PanelStatusGlyph.Unknown)]
+    [DataRow(false, false, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Unknown)]
+    [DataRow(true, true, false, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Busy)]
+    [DataRow(true, false, true, (int)AppHostHealth.Healthy, (int)PanelStatusGlyph.Warning)]
     public void StatusGlyphFollowsHealthAndActivity(bool live, bool stopping, bool error, int health, int expected)
     {
         var host = TrayPanelSamples.Running("/src/A/A.AppHost.csproj", 1, (AppHostHealth)health, stopping: stopping, error: error ? "Failed." : null);
 
-        Assert.Equal((PanelStatusGlyph)expected, TrayPanelPresentation.GetStatusGlyph(host, live));
+        Assert.AreEqual((PanelStatusGlyph)expected, TrayPanelPresentation.GetStatusGlyph(host, live));
     }
 
-    [Fact]
+    [TestMethod]
     public void OfflineRowsUseStoppedOrBusyGlyphs()
     {
-        Assert.Equal(PanelStatusGlyph.Stopped, TrayPanelPresentation.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs"), live: true));
-        Assert.Equal(PanelStatusGlyph.Busy, TrayPanelPresentation.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs", starting: true), live: true));
-        Assert.Equal(PanelStatusGlyph.Warning, TrayPanelPresentation.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs", error: "No."), live: true));
+        Assert.AreEqual(PanelStatusGlyph.Stopped, TrayPanelPresentation.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs"), live: true));
+        Assert.AreEqual(PanelStatusGlyph.Busy, TrayPanelPresentation.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs", starting: true), live: true));
+        Assert.AreEqual(PanelStatusGlyph.Warning, TrayPanelPresentation.GetStatusGlyph(TrayPanelSamples.Offline("/src/A/A.cs", error: "No."), live: true));
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void EverySingleLineTextStartsOnAColumnAndSitsOnItsLine(string name)
     {
         var scene = CreatePanel(name, TrayPanelPalette.Light).Scene;
@@ -1103,19 +1104,19 @@ public class TrayPanelTests
             // title on its baseline.
             if (text.Alignment == PanelTextAlignment.Leading && text.ExplicitBaseline is null)
             {
-                Assert.True(columns.Contains(text.Bounds.X), $"{name}: \"{text.Text}\" starts at {text.Bounds.X}, not on a column");
+                Assert.IsTrue(columns.Contains(text.Bounds.X), $"{name}: \"{text.Text}\" starts at {text.Bounds.X}, not on a column");
             }
             // Its capitals are centered on the line it belongs to, or it shares that line's baseline.
             var capMiddle = text.Baseline - PanelFonts.CapHeight(text.Font) / 2;
             var lines = scene.Guides.Where(guide => guide.Bounds.Contains(text.Bounds.CenterX, text.Bounds.CenterY)).ToList();
-            Assert.True(lines.Any(guide => guide.Kind == PanelGuideKind.Center && Math.Abs(guide.Position - capMiddle) < 0.01
+            Assert.IsTrue(lines.Any(guide => guide.Kind == PanelGuideKind.Center && Math.Abs(guide.Position - capMiddle) < 0.01
                     || guide.Kind == PanelGuideKind.Baseline && Math.Abs(guide.Position - text.Baseline) < 0.01),
                 $"{name}: \"{text.Text}\" has its capitals centered at {capMiddle:F2}, on none of the lines {string.Join(", ", lines.Where(l => l.Kind != PanelGuideKind.Column).Select(l => $"{l.Label} {l.Position}"))}");
         }
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void IconButtonsAndGlyphsSitOnTheLeadingAndTrailingColumns(string name)
     {
         var scene = CreatePanel(name, TrayPanelPalette.Dark).Scene;
@@ -1126,16 +1127,16 @@ public class TrayPanelTests
             or PanelTargetKind.Start or PanelTargetKind.More or PanelTargetKind.Settings or PanelTargetKind.Documentation
             or PanelTargetKind.Quit or PanelTargetKind.Back).Where(target => !target.HitBounds.IsEmpty))
         {
-            Assert.Equal(TrayPanelLayout.ButtonSize, button.Bounds.Width);
+            Assert.AreEqual(TrayPanelLayout.ButtonSize, button.Bounds.Width);
             if (button.Kind == PanelTargetKind.Back)
             {
-                Assert.Equal(TrayPanelLayout.LeadingCenter, button.Bounds.CenterX);
+                Assert.AreEqual(TrayPanelLayout.LeadingCenter, button.Bounds.CenterX);
             }
             else
             {
                 Assert.Contains(button.Bounds.CenterX, trailing);
             }
-            Assert.True(centers.Any(guide => guide.Bounds.Contains(button.Bounds.CenterX, button.Bounds.CenterY) && guide.Position == button.Bounds.CenterY),
+            Assert.IsTrue(centers.Any(guide => guide.Bounds.Contains(button.Bounds.CenterX, button.Bounds.CenterY) && guide.Position == button.Bounds.CenterY),
                 $"{name}: {button.Key} is centered at y {button.Bounds.CenterY}, on no line");
         }
         foreach (var box in scene.Guides.Where(guide => guide.Kind == PanelGuideKind.Box))
@@ -1147,32 +1148,32 @@ public class TrayPanelTests
             else if (box.Label == "open-in app icon")
             {
                 // Nested applications draw their own icon on the text column; the guide must be where it is drawn.
-                Assert.Contains(scene.Commands.OfType<AppIconCommand>(), icon => icon.Bounds == box.Bounds);
-                Assert.Equal(TrayPanelLayout.TextLeft, box.Bounds.X);
+                Assert.Contains(icon => icon.Bounds == box.Bounds, scene.Commands.OfType<AppIconCommand>());
+                Assert.AreEqual(TrayPanelLayout.TextLeft, box.Bounds.X);
             }
             else if (box.Label != "empty art")
             {
-                Assert.Equal(TrayPanelLayout.LeadingCenter, box.Bounds.CenterX);
+                Assert.AreEqual(TrayPanelLayout.LeadingCenter, box.Bounds.CenterX);
             }
         }
         // Row highlights and cards share the row inset on both sides.
-        Assert.All(scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.LaunchAtSignIn),
-            row => Assert.True(row.Bounds.X == TrayPanelLayout.RowInset && row.Bounds.Right == TrayPanelLayout.Width - TrayPanelLayout.RowInset, $"{name}: {row.Key} at {row.Bounds}"));
+        AssertEx.All(scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.LaunchAtSignIn),
+            row => Assert.IsTrue(row.Bounds.X == TrayPanelLayout.RowInset && row.Bounds.Right == TrayPanelLayout.Width - TrayPanelLayout.RowInset, $"{name}: {row.Key} at {row.Bounds}"));
     }
 
-    [Fact]
+    [TestMethod]
     public void OpenInApplicationGuidesSitOnTheirDrawnIcons()
     {
         var scene = CreatePanel("actions-open-in", TrayPanelPalette.Light).Scene;
         var icons = scene.Commands.OfType<AppIconCommand>().Select(icon => icon.Bounds).ToList();
         var guides = scene.Guides.Where(guide => guide.Label == "open-in app icon").Select(guide => guide.Bounds).ToList();
 
-        Assert.NotEmpty(icons);
-        Assert.Equal(icons, guides);
-        Assert.All(scene.Guides.Where(guide => guide.Label == "action icon"), guide => Assert.Equal(TrayPanelLayout.LeadingCenter, guide.Bounds.CenterX));
+        Assert.IsNotEmpty(icons);
+        Assert.AreSequenceEqual(icons, guides);
+        AssertEx.All(scene.Guides.Where(guide => guide.Label == "action icon"), guide => Assert.AreEqual(TrayPanelLayout.LeadingCenter, guide.Bounds.CenterX));
     }
 
-    [Fact]
+    [TestMethod]
     public void LogoTitleAndStatusShareTheHeaderLine()
     {
         var scene = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Scene;
@@ -1183,18 +1184,18 @@ public class TrayPanelTests
             && bounds.CenterY < TrayPanelLayout.HeaderHeight);
 
         // The logo and the title's capitals are centered on the bar, like the footer's icons.
-        Assert.Equal(TrayPanelLayout.HeaderHeight / 2, logo.Bounds.CenterY);
-        Assert.Equal(TrayPanelLayout.HeaderHeight / 2, title.Baseline - PanelFonts.CapHeight(PanelFontRole.Title) / 2);
-        Assert.Equal(TrayPanelLayout.LeadingCenter, logo.Bounds.CenterX);
-        Assert.Equal(TrayPanelLayout.TextLeft, title.Bounds.X);
+        Assert.AreEqual(TrayPanelLayout.HeaderHeight / 2, logo.Bounds.CenterY);
+        Assert.AreEqual(TrayPanelLayout.HeaderHeight / 2, title.Baseline - PanelFonts.CapHeight(PanelFontRole.Title) / 2);
+        Assert.AreEqual(TrayPanelLayout.LeadingCenter, logo.Bounds.CenterX);
+        Assert.AreEqual(TrayPanelLayout.TextLeft, title.Bounds.X);
         // The smaller status shares the title's baseline, and the dot is centered on its capitals.
-        Assert.Equal(title.Baseline, status.Baseline);
-        Assert.Equal(status.Baseline - PanelFonts.CapHeight(PanelFontRole.Body) / 2, dot.Path.GetControlBounds().CenterY, 3);
-        Assert.Equal(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin, status.Bounds.Right);
+        Assert.AreEqual(title.Baseline, status.Baseline);
+        Assert.AreEqual(Math.Round(status.Baseline - PanelFonts.CapHeight(PanelFontRole.Body) / 2, 3), Math.Round(dot.Path.GetControlBounds().CenterY, 3));
+        Assert.AreEqual(TrayPanelLayout.Width - TrayPanelLayout.EdgeMargin, status.Bounds.Right);
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void HeaderIsAOneLineBarMatchingTheFooter(string name)
     {
         foreach (var palette in new[] { TrayPanelPalette.Light, TrayPanelPalette.Dark,
@@ -1205,12 +1206,14 @@ public class TrayPanelTests
             var gutters = scene.Commands.OfType<FillPathCommand>().Where(fill => fill.Color == palette.Gutter)
                 .Select(fill => fill.Path.GetControlBounds()).ToList();
 
-            Assert.Equal(TrayPanelLayout.FooterHeight, TrayPanelLayout.HeaderHeight);
+#pragma warning disable MSTEST0032 // Both are constants; this guards the layout invariant against future edits.
+            Assert.AreEqual(TrayPanelLayout.FooterHeight, TrayPanelLayout.HeaderHeight);
+#pragma warning restore MSTEST0032
             // Rounded corners come from arc math, so compare with a tolerance.
             static bool Near(PanelRect a, PanelRect b)
                 => Math.Abs(a.X - b.X) < 1e-9 && Math.Abs(a.Y - b.Y) < 1e-9 && Math.Abs(a.Right - b.Right) < 1e-9 && Math.Abs(a.Bottom - b.Bottom) < 1e-9;
-            Assert.Contains(gutters, bounds => Near(bounds, new(0, 0, TrayPanelLayout.Width, TrayPanelLayout.HeaderHeight)));
-            Assert.Contains(gutters, bounds => Near(bounds, new(0, scene.Height - TrayPanelLayout.FooterHeight, TrayPanelLayout.Width, TrayPanelLayout.FooterHeight)));
+            Assert.Contains(bounds => Near(bounds, new(0, 0, TrayPanelLayout.Width, TrayPanelLayout.HeaderHeight)), gutters);
+            Assert.Contains(bounds => Near(bounds, new(0, scene.Height - TrayPanelLayout.FooterHeight, TrayPanelLayout.Width, TrayPanelLayout.FooterHeight)), gutters);
             var separators = scene.Commands.OfType<FillPathCommand>().Where(fill => fill.Color == palette.Separator)
                 .Select(fill => fill.Path.GetControlBounds()).ToList();
             Assert.Contains(new PanelRect(0, TrayPanelLayout.HeaderHeight - 1, TrayPanelLayout.Width, 1), separators);
@@ -1219,16 +1222,16 @@ public class TrayPanelTests
             // Everything in the header is centered on one line, like the footer's buttons.
             var middle = TrayPanelLayout.HeaderHeight / 2;
             var header = scene.Commands.OfType<TextCommand>().Where(text => text.Bounds.Bottom <= TrayPanelLayout.HeaderHeight).ToList();
-            Assert.NotEmpty(header);
-            Assert.All(header, text => Assert.Equal(middle, text.Bounds.CenterY));
-            Assert.All(scene.Commands.OfType<LogoCommand>(), logo => Assert.Equal(new PanelRect(20, middle - 10, 20, 20), logo.Bounds));
-            Assert.All(scene.Targets.Where(target => target.Kind == PanelTargetKind.Back),
-                back => Assert.Equal(middle, back.Bounds.CenterY));
-            Assert.All(scene.Targets.TakeLast(3), button => Assert.Equal(scene.Height - TrayPanelLayout.FooterHeight / 2, button.Bounds.CenterY));
+            Assert.IsNotEmpty(header);
+            AssertEx.All(header, text => Assert.AreEqual(middle, text.Bounds.CenterY));
+            AssertEx.All(scene.Commands.OfType<LogoCommand>(), logo => Assert.AreEqual(new PanelRect(20, middle - 10, 20, 20), logo.Bounds));
+            AssertEx.All(scene.Targets.Where(target => target.Kind == PanelTargetKind.Back),
+                back => Assert.AreEqual(middle, back.Bounds.CenterY));
+            AssertEx.All(scene.Targets.TakeLast(3), button => Assert.AreEqual(scene.Height - TrayPanelLayout.FooterHeight / 2, button.Bounds.CenterY));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderReadsTitleThenStatusOnOneLine()
     {
         var state = TrayPanelSamples.Typical();
@@ -1236,28 +1239,28 @@ public class TrayPanelTests
         var title = scene.Accessibility.Single(element => element.Key.Label == "header.title");
         var status = scene.Accessibility.Single(element => element.Key.Label == "header.status");
 
-        Assert.Equal("Aspire", title.Name);
-        Assert.Equal(TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light).Text, status.Name);
-        Assert.Equal(title.Bounds.CenterY, status.Bounds.CenterY);
-        Assert.True(title.Bounds.Right < status.Bounds.X);
+        Assert.AreEqual("Aspire", title.Name);
+        Assert.AreEqual(TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light).Text, status.Name);
+        Assert.AreEqual(title.Bounds.CenterY, status.Bounds.CenterY);
+        Assert.IsTrue(title.Bounds.Right < status.Bounds.X);
     }
 
-    [Fact]
+    [TestMethod]
     public void NoticeShowsABannerAndPushesTheListDown()
     {
         var withNotice = new TrayPanel(TrayPanelSamples.Errors(), TrayPanelPalette.Light);
         var without = new TrayPanel(TrayPanelSamples.Errors() with { Notice = null }, TrayPanelPalette.Light);
 
-        Assert.Contains(withNotice.Scene.Commands.OfType<TextCommand>(), text => text.Text.StartsWith("Unable to save", StringComparison.Ordinal));
-        Assert.True(withNotice.Viewport.Y > without.Viewport.Y);
-        Assert.Equal(TrayPanelLayout.HeaderHeight, without.Viewport.Y);
+        Assert.Contains(text => text.Text.StartsWith("Unable to save", StringComparison.Ordinal), withNotice.Scene.Commands.OfType<TextCommand>());
+        Assert.IsTrue(withNotice.Viewport.Y > without.Viewport.Y);
+        Assert.AreEqual(TrayPanelLayout.HeaderHeight, without.Viewport.Y);
     }
 
-    [Theory]
-    [InlineData(160, true)]
-    [InlineData(138, false)]
-    [InlineData(116, false)]
-    [InlineData(100, false)]
+    [TestMethod]
+    [DataRow((double)160, true)]
+    [DataRow((double)138, false)]
+    [DataRow((double)116, false)]
+    [DataRow((double)100, false)]
     public void ConstrainedHeightPrioritizesListOverNotice(double maxHeight, bool noticeVisible)
     {
         var state = TrayPanelSamples.Errors() with
@@ -1269,66 +1272,66 @@ public class TrayPanelTests
         var footerTop = scene.Height - TrayPanelLayout.FooterHeight;
         var notice = scene.Accessibility.SingleOrDefault(element => element.Key.Label == "notice");
 
-        Assert.Equal(maxHeight, scene.Height);
-        Assert.Equal(noticeVisible, notice is not null);
+        Assert.AreEqual(maxHeight, scene.Height);
+        Assert.AreEqual(noticeVisible, notice is not null);
         if (notice is not null)
         {
-            Assert.True(notice.Bounds.Bottom <= footerTop);
+            Assert.IsTrue(notice.Bounds.Bottom <= footerTop);
             var noticeText = scene.Commands.OfType<TextCommand>().Single(text => text.Text == state.Notice);
-            Assert.Equal(1, noticeText.MaxLines);
-            Assert.True(noticeText.Bounds.Bottom <= footerTop);
+            Assert.AreEqual(1, noticeText.MaxLines);
+            Assert.IsTrue(noticeText.Bounds.Bottom <= footerTop);
         }
     }
 
-    [Theory]
-    [InlineData(0, 90)]
-    [InlineData(-60, 300)]
-    [InlineData(45, -200)]
-    [InlineData(0, 360)]
+    [TestMethod]
+    [DataRow((double)0, (double)90)]
+    [DataRow((double)-60, (double)300)]
+    [DataRow((double)45, (double)-200)]
+    [DataRow((double)0, (double)360)]
     public void ArcsUseSegmentsOfAtMostNinetyDegreesThatStayOnTheCircle(double start, double sweep)
     {
         var path = new PanelPath().Arc(10, 20, 5, start, sweep);
         var cubics = path.Segments.Where(segment => segment.Verb == PanelPathVerb.CubicTo).ToList();
 
-        Assert.Equal((int)Math.Ceiling(Math.Abs(sweep) / 90), cubics.Count);
+        Assert.AreEqual((int)Math.Ceiling(Math.Abs(sweep) / 90), cubics.Count);
         foreach (var cubic in cubics)
         {
-            Assert.Equal(5, Math.Sqrt(Math.Pow(cubic.X3 - 10, 2) + Math.Pow(cubic.Y3 - 20, 2)), 6);
+            Assert.AreEqual(5d, Math.Round(Math.Sqrt(Math.Pow(cubic.X3 - 10, 2) + Math.Pow(cubic.Y3 - 20, 2)), 6));
             // The curve midpoint of a 4/3 tan(φ/4) approximation is within 0.03% of the radius.
             var mid = Midpoint(path.Segments[path.Segments.ToList().IndexOf(cubic) - 1], cubic);
-            Assert.Equal(5, Math.Sqrt(Math.Pow(mid.X - 10, 2) + Math.Pow(mid.Y - 20, 2)), 2);
+            Assert.AreEqual(5d, Math.Round(Math.Sqrt(Math.Pow(mid.X - 10, 2) + Math.Pow(mid.Y - 20, 2)), 2));
         }
         var end = (start + sweep) * Math.PI / 180;
-        Assert.Equal(10 + 5 * Math.Cos(end), cubics[^1].X3, 6);
-        Assert.Equal(20 + 5 * Math.Sin(end), cubics[^1].Y3, 6);
+        Assert.AreEqual(Math.Round(10 + 5 * Math.Cos(end), 6), Math.Round(cubics[^1].X3, 6));
+        Assert.AreEqual(Math.Round(20 + 5 * Math.Sin(end), 6), Math.Round(cubics[^1].Y3, 6));
     }
 
-    [Fact]
+    [TestMethod]
     public void QuarterArcControlPointsMatchTheStandardKappa()
     {
         var cubic = new PanelPath().Arc(0, 0, 1, 0, 90).Segments[1];
 
-        Assert.Equal(PanelPath.QuarterArcKappa, cubic.Y1, 6);
-        Assert.Equal(PanelPath.QuarterArcKappa, cubic.X2, 6);
+        Assert.AreEqual(Math.Round(PanelPath.QuarterArcKappa, 6), Math.Round(cubic.Y1, 6));
+        Assert.AreEqual(Math.Round(PanelPath.QuarterArcKappa, 6), Math.Round(cubic.X2, 6));
     }
 
-    [Fact]
+    [TestMethod]
     public void RoundedRectStaysInsideItsBounds()
     {
         var rect = new PanelRect(8, 10, 100, 40);
         var path = PanelPath.RoundedRect(rect, 6);
 
-        Assert.Equal(rect, path.GetControlBounds());
-        Assert.Equal(PanelPathVerb.Close, path.Segments[^1].Verb);
+        Assert.AreEqual(rect, path.GetControlBounds());
+        Assert.AreEqual(PanelPathVerb.Close, path.Segments[^1].Verb);
     }
 
-    [Theory]
-    [InlineData((int)PanelStatusGlyph.Healthy)]
-    [InlineData((int)PanelStatusGlyph.Warning)]
-    [InlineData((int)PanelStatusGlyph.Unhealthy)]
-    [InlineData((int)PanelStatusGlyph.Unknown)]
-    [InlineData((int)PanelStatusGlyph.Stopped)]
-    [InlineData((int)PanelStatusGlyph.Busy)]
+    [TestMethod]
+    [DataRow((int)PanelStatusGlyph.Healthy)]
+    [DataRow((int)PanelStatusGlyph.Warning)]
+    [DataRow((int)PanelStatusGlyph.Unhealthy)]
+    [DataRow((int)PanelStatusGlyph.Unknown)]
+    [DataRow((int)PanelStatusGlyph.Stopped)]
+    [DataRow((int)PanelStatusGlyph.Busy)]
     public void StatusGlyphsStayInsideTheirBox(int value)
     {
         var glyph = (PanelStatusGlyph)value;
@@ -1336,28 +1339,28 @@ public class TrayPanelTests
         var box = new PanelRect(40, 60, 20, 20);
         TrayPanelGlyphs.AddStatus(commands, glyph, box, TrayPanelPalette.Light);
 
-        Assert.NotEmpty(commands);
-        Assert.All(commands, command => Assert.True(box.Contains(GetBounds(command)), $"{glyph}: {GetBounds(command)}"));
+        Assert.IsNotEmpty(commands);
+        AssertEx.All(commands, command => Assert.IsTrue(box.Contains(GetBounds(command)), $"{glyph}: {GetBounds(command)}"));
     }
 
-    [Theory]
-    [InlineData((int)PanelIcon.ExternalLink)]
-    [InlineData((int)PanelIcon.Stop)]
-    [InlineData((int)PanelIcon.Play)]
-    [InlineData((int)PanelIcon.More)]
-    [InlineData((int)PanelIcon.Gear)]
-    [InlineData((int)PanelIcon.Power)]
-    [InlineData((int)PanelIcon.Globe)]
-    [InlineData((int)PanelIcon.ChevronDown)]
-    [InlineData((int)PanelIcon.ChevronRight)]
-    [InlineData((int)PanelIcon.Alert)]
-    [InlineData((int)PanelIcon.Layers)]
-    [InlineData((int)PanelIcon.AppWindow)]
-    [InlineData((int)PanelIcon.Folder)]
-    [InlineData((int)PanelIcon.Copy)]
-    [InlineData((int)PanelIcon.Pin)]
-    [InlineData((int)PanelIcon.Unpin)]
-    [InlineData((int)PanelIcon.Remove)]
+    [TestMethod]
+    [DataRow((int)PanelIcon.ExternalLink)]
+    [DataRow((int)PanelIcon.Stop)]
+    [DataRow((int)PanelIcon.Play)]
+    [DataRow((int)PanelIcon.More)]
+    [DataRow((int)PanelIcon.Gear)]
+    [DataRow((int)PanelIcon.Power)]
+    [DataRow((int)PanelIcon.Globe)]
+    [DataRow((int)PanelIcon.ChevronDown)]
+    [DataRow((int)PanelIcon.ChevronRight)]
+    [DataRow((int)PanelIcon.Alert)]
+    [DataRow((int)PanelIcon.Layers)]
+    [DataRow((int)PanelIcon.AppWindow)]
+    [DataRow((int)PanelIcon.Folder)]
+    [DataRow((int)PanelIcon.Copy)]
+    [DataRow((int)PanelIcon.Pin)]
+    [DataRow((int)PanelIcon.Unpin)]
+    [DataRow((int)PanelIcon.Remove)]
     public void IconsStayInsideTheirBox(int value)
     {
         var icon = (PanelIcon)value;
@@ -1365,25 +1368,25 @@ public class TrayPanelTests
         var box = new PanelRect(4, 8, 16, 16);
         TrayPanelGlyphs.AddIcon(commands, icon, box, TrayPanelPalette.Light.TextPrimary);
 
-        Assert.NotEmpty(commands);
-        Assert.All(commands, command => Assert.True(box.Contains(GetBounds(command)), $"{icon}: {GetBounds(command)}"));
+        Assert.IsNotEmpty(commands);
+        AssertEx.All(commands, command => Assert.IsTrue(box.Contains(GetBounds(command)), $"{icon}: {GetBounds(command)}"));
     }
 
-    [Fact]
+    [TestMethod]
     public void PalettesParseTheSpecifiedColors()
     {
-        Assert.Equal(new PanelColor(0xF9, 0xF9, 0xFB), TrayPanelPalette.Light.Background);
-        Assert.Equal(new PanelColor(0x6A, 0x4B, 0xD6), TrayPanelPalette.Light.Accent);
-        Assert.Equal(new PanelColor(0, 0, 0, 20), TrayPanelPalette.Light.Separator);
-        Assert.Equal(new PanelColor(0x25, 0x25, 0x29), TrayPanelPalette.Dark.Background);
-        Assert.Equal(new PanelColor(255, 255, 255, 18), TrayPanelPalette.Dark.Hover);
-        Assert.Equal("#11223344", PanelColor.FromHex("#11223344").ToHex());
-        Assert.Equal(new PanelColor(128, 128, 128), new PanelColor(255, 255, 255, 128).Over(new(0, 0, 0)));
+        Assert.AreEqual(new PanelColor(0xF9, 0xF9, 0xFB), TrayPanelPalette.Light.Background);
+        Assert.AreEqual(new PanelColor(0x6A, 0x4B, 0xD6), TrayPanelPalette.Light.Accent);
+        Assert.AreEqual(new PanelColor(0, 0, 0, 20), TrayPanelPalette.Light.Separator);
+        Assert.AreEqual(new PanelColor(0x25, 0x25, 0x29), TrayPanelPalette.Dark.Background);
+        Assert.AreEqual(new PanelColor(255, 255, 255, 18), TrayPanelPalette.Dark.Hover);
+        Assert.AreEqual("#11223344", PanelColor.FromHex("#11223344").ToHex());
+        Assert.AreEqual(new PanelColor(128, 128, 128), new PanelColor(255, 255, 255, 128).Over(new(0, 0, 0)));
     }
 
-    [Theory]
-    [InlineData("light")]
-    [InlineData("dark")]
+    [TestMethod]
+    [DataRow("light")]
+    [DataRow("dark")]
     public void ConfirmationButtonLabelsKeepReadableContrast(string name)
     {
         var palette = name == "dark" ? TrayPanelPalette.Dark : TrayPanelPalette.Light;
@@ -1391,19 +1394,19 @@ public class TrayPanelTests
         var panel = new TrayPanel(state, palette);
         Click(panel, panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ClearRecent).HitBounds);
         var accept = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ConfirmAccept);
-        var label = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Bounds == accept.Bounds);
+        var label = Assert.ContainsSingle(text => text.Bounds == accept.Bounds, panel.Scene.Commands.OfType<TextCommand>());
         var fill = panel.Scene.Commands.OfType<FillPathCommand>().Last(fill => fill.Path.GetControlBounds().Contains(accept.Bounds.CenterX, accept.Bounds.CenterY)
             && fill.Path.GetControlBounds().Width <= accept.Bounds.Width + 1);
 
         // 12 px labels need 4.5:1 (WCAG AA), also against the darkened hover and pressed fills.
-        Assert.Equal(palette.DangerFill, fill.Color);
-        Assert.True(TrayPanelPalette.ContrastRatio(label.Color, fill.Color) >= 4.5, $"{name}: {TrayPanelPalette.ContrastRatio(label.Color, fill.Color):F2}:1");
-        Assert.True(TrayPanelPalette.ContrastRatio(palette.OnColor, PanelColor.FromRgba(0, 0, 0, 0.22).Over(palette.DangerFill)) >= 4.5);
+        Assert.AreEqual(palette.DangerFill, fill.Color);
+        Assert.IsTrue(TrayPanelPalette.ContrastRatio(label.Color, fill.Color) >= 4.5, $"{name}: {TrayPanelPalette.ContrastRatio(label.Color, fill.Color):F2}:1");
+        Assert.IsTrue(TrayPanelPalette.ContrastRatio(palette.OnColor, PanelColor.FromRgba(0, 0, 0, 0.22).Over(palette.DangerFill)) >= 4.5);
     }
 
-    [Theory]
-    [InlineData("light")]
-    [InlineData("dark")]
+    [TestMethod]
+    [DataRow("light")]
+    [DataRow("dark")]
     public void SmallTextKeepsContrastOnEveryListBackground(string name)
     {
         // Section labels (TextTertiary), subtitles (TextSecondary) and error lines (Danger) are
@@ -1414,17 +1417,18 @@ public class TrayPanelTests
 
         foreach (var text in new[] { palette.TextSecondary, palette.TextTertiary, palette.Danger })
         {
-            Assert.All(backgrounds, background => Assert.True(TrayPanelPalette.ContrastRatio(text, background) >= 4.5,
+            AssertEx.All(backgrounds, background => Assert.IsTrue(TrayPanelPalette.ContrastRatio(text, background) >= 4.5,
                 $"{name}: {text.ToHex()} on {background.ToHex()} is {TrayPanelPalette.ContrastRatio(text, background):F2}:1"));
         }
-        Assert.True(TrayPanelPalette.ContrastRatio(palette.OnColor, palette.DangerFill) >= 4.5);
+        Assert.IsTrue(TrayPanelPalette.ContrastRatio(palette.OnColor, palette.DangerFill) >= 4.5);
         var commands = new List<PanelCommand>();
         TrayPanelGlyphs.AddStatus(commands, PanelStatusGlyph.Unhealthy, new(0, 0, 20, 20), palette);
-        Assert.Equal(palette.DangerFill, commands.OfType<FillPathCommand>().First().Color);
+        Assert.AreEqual(palette.DangerFill, commands.OfType<FillPathCommand>().First().Color);
     }
 
-    public static TheoryData<string> ContrastPaletteNames => new(
-        "light", "dark", "light-contrast", "dark-contrast", "hc-black", "hc-white", "hc-aquatic", "hc-desert", "hc-low-gray");
+    public static IEnumerable<string> ContrastPaletteNames =>
+    [
+        "light", "dark", "light-contrast", "dark-contrast", "hc-black", "hc-white", "hc-aquatic", "hc-desert", "hc-low-gray"];
 
     /// <summary>
     /// Palettes to check status marks in. The high-contrast ones use the Windows 11 contrast
@@ -1444,8 +1448,8 @@ public class TrayPanelTests
         _ => TrayPanelPalette.FromSystemColors(new(0, 0, 0), new(255, 255, 255), new(26, 235, 255), new(40, 40, 40))
     };
 
-    [Theory]
-    [MemberData(nameof(ContrastPaletteNames))]
+    [TestMethod]
+    [DynamicData(nameof(ContrastPaletteNames))]
     public void StatusMarksKeepThreeToOneAgainstTheirDisc(string name)
     {
         // The check, "!", cross and "?" are what tell the states apart without color, so each
@@ -1460,13 +1464,13 @@ public class TrayPanelTests
         })
         {
             var ratio = TrayPanelPalette.ContrastRatio(mark, disc);
-            Assert.True(ratio >= TrayPanelPalette.MinimumMarkContrast, $"{name} {glyph}: {mark.ToHex()} on {disc.ToHex()} is {ratio:F2}:1");
+            Assert.IsTrue(ratio >= TrayPanelPalette.MinimumMarkContrast, $"{name} {glyph}: {mark.ToHex()} on {disc.ToHex()} is {ratio:F2}:1");
 
             // The glyph draws exactly those colors: the disc first, then only the mark.
             var commands = new List<PanelCommand>();
             TrayPanelGlyphs.AddStatus(commands, glyph, new(0, 0, 20, 20), palette);
-            Assert.Equal(disc, Assert.IsType<FillPathCommand>(commands[0]).Color);
-            Assert.All(commands.Skip(1), command => Assert.Equal(mark, command switch
+            Assert.AreEqual(disc, Assert.IsExactInstanceOfType<FillPathCommand>(commands[0]).Color);
+            AssertEx.All(commands.Skip(1), command => Assert.AreEqual(mark, command switch
             {
                 FillPathCommand fill => fill.Color,
                 StrokePathCommand stroke => stroke.Color,
@@ -1475,50 +1479,50 @@ public class TrayPanelTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void StatusMarksStayWhiteWhereWhitePassesAndDarkenOnlyWhereItFails()
     {
         var white = PanelColor.FromHex("#FFFFFF");
         var dark = PanelColor.FromHex("#1C1C1E");
 
-        Assert.Equal([white, dark, white, white], Marks(TrayPanelPalette.Light));
-        Assert.Equal([dark, dark, white, white], Marks(TrayPanelPalette.Dark));
+        Assert.AreSequenceEqual([white, dark, white, white], Marks(TrayPanelPalette.Light));
+        Assert.AreSequenceEqual([dark, dark, white, white], Marks(TrayPanelPalette.Dark));
         // The switch knob and the danger button keep their white label color.
-        Assert.Equal(white, TrayPanelPalette.Light.OnColor);
-        Assert.Equal(white, TrayPanelPalette.Dark.OnColor);
+        Assert.AreEqual(white, TrayPanelPalette.Light.OnColor);
+        Assert.AreEqual(white, TrayPanelPalette.Dark.OnColor);
 
         static PanelColor[] Marks(TrayPanelPalette palette)
             => [palette.SuccessMark, palette.WarningMark, palette.DangerMark, palette.NeutralMark];
     }
 
-    [Fact]
+    [TestMethod]
     public void HighContrastPaletteUsesSystemColors()
     {
         var palette = TrayPanelPalette.FromSystemColors(new(0, 0, 0), new(255, 255, 255), new(26, 235, 255), new(63, 242, 63));
         var scene = new TrayPanel(TrayPanelSamples.Errors(), palette).Scene;
 
-        Assert.True(palette.IsHighContrast);
-        Assert.Equal(new PanelColor(255, 255, 255), palette.TextSecondary);
-        Assert.All(scene.Commands.OfType<TextCommand>().Where(text => text.Color != palette.Accent),
-            text => Assert.Equal(new PanelColor(255, 255, 255), text.Color));
+        Assert.IsTrue(palette.IsHighContrast);
+        Assert.AreEqual(new PanelColor(255, 255, 255), palette.TextSecondary);
+        AssertEx.All(scene.Commands.OfType<TextCommand>().Where(text => text.Color != palette.Accent),
+            text => Assert.AreEqual(new PanelColor(255, 255, 255), text.Color));
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void SvgRendererProducesWellFormedDocuments(string name)
     {
         var svg = TrayPanelSvgRenderer.Render(CreatePanel(name, TrayPanelPalette.Dark).Scene);
         var document = XDocument.Parse(svg);
 
-        Assert.Equal("svg", document.Root!.Name.LocalName);
-        Assert.Contains(document.Descendants(), element => element.Name.LocalName == "text");
+        Assert.AreEqual("svg", document.Root!.Name.LocalName);
+        Assert.Contains(element => element.Name.LocalName == "text", document.Descendants());
     }
 
     /// <summary>
     /// Writes preview images of each state to ASPIRE_TRAY_PANEL_PREVIEW_DIR, or to the test output
     /// directory, for design review and documentation.
     /// </summary>
-    [Fact]
+    [TestMethod]
     public void WritePreviewImages()
     {
         var directory = Environment.GetEnvironmentVariable("ASPIRE_TRAY_PANEL_PREVIEW_DIR") is { Length: > 0 } configured
@@ -1554,41 +1558,41 @@ public class TrayPanelTests
             }
         }
 
-        Assert.All(written, path => Assert.True(new FileInfo(path).Length > 0));
+        AssertEx.All(written, path => Assert.IsTrue(new FileInfo(path).Length > 0));
     }
 
-    [Theory]
-    [MemberData(nameof(SampleNames))]
+    [TestMethod]
+    [DynamicData(nameof(SampleNames))]
     public void AccessibilityListsEveryTargetOnceInReadingOrder(string name)
     {
         var scene = CreatePanel(name, TrayPanelPalette.Light).Scene;
 
-        Assert.Equal(scene.Targets, scene.Accessibility.Where(element => element.Target is not null).Select(element => element.Target));
-        Assert.Equal(scene.Accessibility.Count, scene.Accessibility.Select(element => element.Key).Distinct().Count());
-        Assert.Equal([PanelTargetKind.Settings, PanelTargetKind.Documentation, PanelTargetKind.Quit],
+        Assert.AreSequenceEqual(scene.Targets, scene.Accessibility.Where(element => element.Target is not null).Select(element => element.Target));
+        Assert.AreEqual(scene.Accessibility.Count, scene.Accessibility.Select(element => element.Key).Distinct().Count());
+        Assert.AreSequenceEqual([PanelTargetKind.Settings, PanelTargetKind.Documentation, PanelTargetKind.Quit],
             scene.Accessibility.TakeLast(3).Select(element => element.Target!.Kind));
-        Assert.All(scene.Accessibility, element => Assert.False(string.IsNullOrWhiteSpace(element.Name)));
+        AssertEx.All(scene.Accessibility, element => Assert.IsFalse(string.IsNullOrWhiteSpace(element.Name)));
     }
 
-    [Fact]
+    [TestMethod]
     public void AccessibilityReadsTheHeaderAndSectionTitlesAsText()
     {
         var state = TrayPanelSamples.Typical();
         var scene = new TrayPanel(state, TrayPanelPalette.Light).Scene;
         var (status, _) = TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light);
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [("Aspire", PanelAccessibleRole.Text), (status, PanelAccessibleRole.Text), ("Running", PanelAccessibleRole.Text)],
             scene.Accessibility.Take(3).Select(element => (element.Name, element.Role)));
         var firstRow = scene.Accessibility[3];
-        Assert.Equal(PanelTargetKind.Row, firstRow.Target?.Kind);
-        Assert.Equal(state.AppHosts[0], firstRow.Target?.Host);
-        Assert.Equal(PanelAccessibleRole.Button, firstRow.Role);
+        Assert.AreEqual(PanelTargetKind.Row, firstRow.Target?.Kind);
+        Assert.AreEqual(state.AppHosts[0], firstRow.Target?.Host);
+        Assert.AreEqual(PanelAccessibleRole.Button, firstRow.Role);
         var recent = scene.Accessibility.Single(element => element.Target?.Kind == PanelTargetKind.ToggleRecent);
-        Assert.Equal("Show 2 recent AppHosts", recent.Name);
+        Assert.AreEqual("Show 2 recent AppHosts", recent.Name);
     }
 
-    [Fact]
+    [TestMethod]
     public void ConfirmationStripReadsItsQuestionBeforeItsControls()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -1596,7 +1600,7 @@ public class TrayPanelTests
 
         var strip = panel.Scene.Accessibility.SkipWhile(element => element.Key.Label != "confirm.question").Take(4).ToList();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 ("Clear recent AppHosts?", PanelAccessibleRole.Text, (bool?)null),
                 ("Pinned AppHosts are kept.", PanelAccessibleRole.Text, null),
@@ -1606,54 +1610,54 @@ public class TrayPanelTests
             strip.Select(element => (element.Name, element.Role, element.Checked)));
     }
 
-    [Fact]
+    [TestMethod]
     public void InvokeActivatesLikeAClickAndMovesFocus()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
 
-        Assert.Null(panel.Invoke(panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ClearRecent).Key).Action);
-        Assert.Equal(PanelConfirmKind.ClearRecent, panel.Confirmation);
-        Assert.Equal(PanelTargetKind.ConfirmCancel, panel.FocusedTarget?.Kind);
+        Assert.IsNull(panel.Invoke(panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ClearRecent).Key).Action);
+        Assert.AreEqual(PanelConfirmKind.ClearRecent, panel.Confirmation);
+        Assert.AreEqual(PanelTargetKind.ConfirmCancel, panel.FocusedTarget?.Kind);
 
         var accept = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ConfirmAccept).Key;
         var clear = panel.Invoke(accept).Action;
-        Assert.Equal(PanelActionKind.ClearRecent, clear?.Kind);
-        Assert.Null(panel.Confirmation);
+        Assert.AreEqual(PanelActionKind.ClearRecent, clear?.Kind);
+        Assert.IsNull(panel.Confirmation);
     }
 
-    [Fact]
+    [TestMethod]
     public void InvokeIgnoresDisabledAndMissingTargets()
     {
         var state = TrayPanelSamples.Typical();
         var panel = new TrayPanel(state, TrayPanelPalette.Light);
         var disabled = Target(panel, PanelTargetKind.Dashboard, state.AppHosts[2]);
-        Assert.False(disabled.Enabled);
+        Assert.IsFalse(disabled.Enabled);
 
-        Assert.Equal(PanelResponse.None, panel.Invoke(disabled.Key));
-        Assert.Equal(PanelResponse.None, panel.Invoke(new(PanelTargetKind.Back, PanelSection.None, null)));
-        Assert.Null(panel.FocusedTarget);
+        Assert.AreEqual(PanelResponse.None, panel.Invoke(disabled.Key));
+        Assert.AreEqual(PanelResponse.None, panel.Invoke(new(PanelTargetKind.Back, PanelSection.None, null)));
+        Assert.IsNull(panel.FocusedTarget);
     }
 
-    [Fact]
+    [TestMethod]
     public void FocusScrollsAnOffscreenElementIntoView()
     {
         var panel = new TrayPanel(TrayPanelSamples.Many(), TrayPanelPalette.Light) { MaxHeight = 400 };
         var last = panel.Scene.Accessibility.Last(element => element.Target?.Kind == PanelTargetKind.Row);
-        Assert.True(last.IsOffscreen);
+        Assert.IsTrue(last.IsOffscreen);
         var status = panel.Scene.Accessibility.Single(element => element.Key.Label == "header.status");
-        Assert.Equal(status.Bounds, status.VisibleBounds);
+        Assert.AreEqual(status.Bounds, status.VisibleBounds);
 
-        Assert.True(panel.Focus(last.Target!.Key).Redraw);
+        Assert.IsTrue(panel.Focus(last.Target!.Key).Redraw);
 
-        Assert.Equal(last.Target.Key, panel.FocusedTarget);
-        Assert.True(panel.ScrollOffset > 0);
+        Assert.AreEqual(last.Target.Key, panel.FocusedTarget);
+        Assert.IsTrue(panel.ScrollOffset > 0);
         var visible = panel.Scene.Accessibility.Single(element => element.Key == last.Key);
-        Assert.False(visible.IsOffscreen);
-        Assert.Equal(visible.Bounds, visible.VisibleBounds);
-        Assert.True(panel.Scene.Accessibility.Single(element => element.Key.Label == "section.running").IsOffscreen);
+        Assert.IsFalse(visible.IsOffscreen);
+        Assert.AreEqual(visible.Bounds, visible.VisibleBounds);
+        Assert.IsTrue(panel.Scene.Accessibility.Single(element => element.Key.Label == "section.running").IsOffscreen);
     }
 
-    [Fact]
+    [TestMethod]
     public void SettingsSwitchesCarryTheirDescription()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
@@ -1661,15 +1665,15 @@ public class TrayPanelTests
 
         var launch = panel.Scene.Accessibility.Single(element => element.Target?.Kind == PanelTargetKind.LaunchAtSignIn);
 
-        Assert.Equal(PanelAccessibleRole.Switch, launch.Role);
-        Assert.Equal(TraySettingsText.PanelStartupOption, launch.Name);
-        Assert.Equal(TraySettingsText.StartupDescription, launch.Description);
-        Assert.False(launch.Checked);
-        Assert.Equal(["Back to AppHosts", TraySettingsText.PanelTitle, "General"],
+        Assert.AreEqual(PanelAccessibleRole.Switch, launch.Role);
+        Assert.AreEqual(TraySettingsText.PanelStartupOption, launch.Name);
+        Assert.AreEqual(TraySettingsText.StartupDescription, launch.Description);
+        Assert.IsFalse(launch.Checked);
+        Assert.AreSequenceEqual(["Back to AppHosts", TraySettingsText.PanelTitle, "General"],
             panel.Scene.Accessibility.Take(3).Select(element => element.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public void IconButtonsHaveTooltipsAndLabeledControlsDoNot()
     {
         var state = TrayPanelSamples.Typical();
@@ -1677,44 +1681,44 @@ public class TrayPanelTests
         var running = state.AppHosts[0];
         var stopped = state.AppHosts[3];
 
-        Assert.Equal("Open dashboard", Target(panel, PanelTargetKind.Dashboard, running).Tooltip);
-        Assert.Equal("Stop", Target(panel, PanelTargetKind.Stop, running).Tooltip);
-        Assert.Equal("Start", Target(panel, PanelTargetKind.Start, stopped).Tooltip);
-        Assert.Equal("More actions", Target(panel, PanelTargetKind.More, running).Tooltip);
-        Assert.Equal(["Settings", "Documentation", "Quit"],
+        Assert.AreEqual("Open dashboard", Target(panel, PanelTargetKind.Dashboard, running).Tooltip);
+        Assert.AreEqual("Stop", Target(panel, PanelTargetKind.Stop, running).Tooltip);
+        Assert.AreEqual("Start", Target(panel, PanelTargetKind.Start, stopped).Tooltip);
+        Assert.AreEqual("More actions", Target(panel, PanelTargetKind.More, running).Tooltip);
+        Assert.AreSequenceEqual(["Settings", "Documentation", "Quit"],
             panel.Scene.Targets.TakeLast(3).Select(target => target.Tooltip));
-        Assert.All(panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.ToggleRecent or PanelTargetKind.ClearRecent),
-            target => Assert.Null(target.Tooltip));
+        AssertEx.All(panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.ToggleRecent or PanelTargetKind.ClearRecent),
+            target => Assert.IsNull(target.Tooltip));
 
         Click(panel, Target(panel, PanelTargetKind.More, running).HitBounds);
-        Assert.Equal("Hide actions", Target(panel, PanelTargetKind.More, running).Tooltip);
+        Assert.AreEqual("Hide actions", Target(panel, PanelTargetKind.More, running).Tooltip);
         panel.ShowSettings(new(null, null, Preview: false));
-        Assert.Equal("Back", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Back).Tooltip);
-        Assert.Equal("Close settings", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Settings).Tooltip);
+        Assert.AreEqual("Back", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Back).Tooltip);
+        Assert.AreEqual("Close settings", panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.Settings).Tooltip);
     }
 
-    [Fact]
+    [TestMethod]
     public void QuitUsesTheSameLabelForItsNameDescriptionAndTooltip()
     {
         var panel = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light);
         var quit = panel.Scene.Accessibility.Single(element => element.Target?.Kind == PanelTargetKind.Quit);
 
-        Assert.Equal("Quit", quit.Name);
-        Assert.Equal("Quit", quit.Description);
-        Assert.Equal("Quit", quit.Target!.Tooltip);
-        Assert.Equal(PanelActionKind.Quit, panel.Invoke(quit.Target.Key).Action?.Kind);
+        Assert.AreEqual("Quit", quit.Name);
+        Assert.AreEqual("Quit", quit.Description);
+        Assert.AreEqual("Quit", quit.Target!.Tooltip);
+        Assert.AreEqual(PanelActionKind.Quit, panel.Invoke(quit.Target.Key).Action?.Kind);
     }
 
-    [Fact]
+    [TestMethod]
     public void FooterButtonsAreIconsOnTheRightInSettingsDocumentationQuitOrder()
     {
         var scene = new TrayPanel(TrayPanelSamples.Typical(), TrayPanelPalette.Light).Scene;
         var footer = scene.Targets.TakeLast(3).ToList();
 
-        Assert.Equal([PanelTargetKind.Settings, PanelTargetKind.Documentation, PanelTargetKind.Quit], footer.Select(target => target.Kind));
-        Assert.All(footer, target => Assert.Equal(TrayPanelLayout.ButtonSize, target.Bounds.Width));
-        Assert.True(footer[0].Bounds.Right <= footer[1].Bounds.X && footer[1].Bounds.Right <= footer[2].Bounds.X);
-        Assert.DoesNotContain(scene.Commands.OfType<TextCommand>(), text => text.Text == "Documentation");
+        Assert.AreSequenceEqual([PanelTargetKind.Settings, PanelTargetKind.Documentation, PanelTargetKind.Quit], footer.Select(target => target.Kind));
+        AssertEx.All(footer, target => Assert.AreEqual(TrayPanelLayout.ButtonSize, target.Bounds.Width));
+        Assert.IsTrue(footer[0].Bounds.Right <= footer[1].Bounds.X && footer[1].Bounds.Right <= footer[2].Bounds.X);
+        Assert.DoesNotContain(text => text.Text == "Documentation", scene.Commands.OfType<TextCommand>());
     }
 
     private static PanelHitTarget Target(TrayPanel panel, PanelTargetKind kind, AppHostMenuItem host)
@@ -1734,7 +1738,7 @@ public class TrayPanelTests
         {
             for (var j = i + 1; j < targets.Count; j++)
             {
-                Assert.False(targets[i].Bounds.IntersectsWith(targets[j].Bounds), $"{targets[i].Key} overlaps {targets[j].Key}");
+                Assert.IsFalse(targets[i].Bounds.IntersectsWith(targets[j].Bounds), $"{targets[i].Key} overlaps {targets[j].Key}");
             }
         }
     }

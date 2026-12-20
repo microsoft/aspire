@@ -8,14 +8,14 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Bunit;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ExemplarsDialogTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Render_NoExemplars_ShowsLocalizedEmptyMessage()
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -42,6 +42,6 @@ public class ExemplarsDialogTests : DashboardTestContext
 
         var cut = Render<ExemplarsDialog>(builder => builder.Add(p => p.Content, content));
 
-        cut.WaitForAssertion(() => Assert.Equal("No metrics data found", cut.Find(".aspire-empty-message").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("No metrics data found", cut.Find(".aspire-empty-message").TextContent.Trim()));
     }
 }

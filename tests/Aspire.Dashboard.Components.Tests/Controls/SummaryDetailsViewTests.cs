@@ -7,15 +7,15 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class SummaryDetailsViewTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(Orientation.Horizontal, Orientation.Vertical, 0.75f)]
-    [InlineData(Orientation.Vertical, Orientation.Horizontal, 0.25f)]
+    [TestMethod]
+    [DataRow(Orientation.Horizontal, Orientation.Vertical, 0.75f)]
+    [DataRow(Orientation.Vertical, Orientation.Horizontal, 0.25f)]
     public async Task OpenDetails_RestoresSizeForSavedOrientation(Orientation initialOrientation, Orientation savedOrientation, float expectedFraction)
     {
         const string viewKey = "test-view";
@@ -40,6 +40,6 @@ public class SummaryDetailsViewTests : DashboardTestContext
                 restoredSize = size;
             }));
 
-        cut.WaitForAssertion(() => Assert.Equal(new SummaryDetailsSize(savedOrientation, expectedFraction), restoredSize));
+        cut.WaitForAssertion(() => Assert.AreEqual(new SummaryDetailsSize(savedOrientation, expectedFraction), restoredSize));
     }
 }

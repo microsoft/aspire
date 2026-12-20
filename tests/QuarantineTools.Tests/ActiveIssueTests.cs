@@ -4,15 +4,15 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Xunit;
 using System.Text.RegularExpressions;
 
 namespace QuarantineTools.Tests;
 
+[TestClass]
 public class ActiveIssueTests
 {
-    [Theory]
-    [InlineData(
+    [TestMethod]
+    [DataRow(
         """
         namespace N1.N2;
         using Xunit;
@@ -23,7 +23,7 @@ public class ActiveIssueTests
         """,
         "N1.N2.C.M",
         "https://github.com/microsoft/aspire/issues/1")]
-    [InlineData(
+    [DataRow(
         """
         namespace N1.N2
         {
@@ -47,7 +47,7 @@ public class ActiveIssueTests
         Assert.Contains("[Fact]", updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_IsIdempotent_DoesNotDuplicateOrChangeReason()
     {
         const string originalUrl = "https://github.com/microsoft/aspire/issues/100";
@@ -64,12 +64,12 @@ public class ActiveIssueTests
 
         var updated = AddActiveIssue("N.C.M", newUrl, code);
         var count = Regex.Matches(updated, "ActiveIssue").Count;
-        Assert.Equal(1, count);
+        Assert.AreEqual(1, count);
         Assert.Contains(originalUrl, updated);
         Assert.DoesNotContain(newUrl, updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_RemovesAttribute_WhenPresent()
     {
         const string code = """
@@ -86,14 +86,14 @@ public class ActiveIssueTests
         var root = tree.GetCompilationUnitRoot();
         var method = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "M");
         var updated = RemoveActiveIssueAttribute(method, out var removed);
-        Assert.True(removed);
+        Assert.IsTrue(removed);
         var newRoot = root.ReplaceNode(method, updated);
         var text = newRoot.ToFullString();
         Assert.DoesNotContain("ActiveIssue", text);
         Assert.Contains("[Fact]", text);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_AddsUsingDirective_WhenMissing()
     {
         const string code = """
@@ -106,7 +106,7 @@ public class ActiveIssueTests
         Assert.Contains("[ActiveIssue(\"https://github.com/microsoft/aspire/issues/500\")]", updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_DoesNotDuplicateUsingDirective_WhenAlreadyPresent()
     {
         const string code = """
@@ -121,10 +121,10 @@ public class ActiveIssueTests
         var updated = AddActiveIssue("N.C.M", "https://github.com/microsoft/aspire/issues/501", code);
         var norm = NormalizeNewlines(updated);
         var count = Regex.Matches(norm, "using Xunit;").Count;
-        Assert.Equal(1, count);
+        Assert.AreEqual(1, count);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_WithConditionalArguments()
     {
         const string code = """
@@ -142,7 +142,7 @@ public class ActiveIssueTests
         Assert.Contains("[ActiveIssue(\"https://github.com/microsoft/aspire/issues/11820\")]", updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_Multiple_Targets_SameFile_UsingDirective_AddedOnce()
     {
         const string code = """
@@ -158,15 +158,15 @@ public class ActiveIssueTests
         var norm = NormalizeNewlines(updated2);
         // Only one using should be present
         var count = Regex.Matches(norm, "using Xunit;").Count;
-        Assert.Equal(1, count);
+        Assert.AreEqual(1, count);
         // Both methods should have ActiveIssue
         Assert.Contains("M1", updated2);
         Assert.Contains("M2", updated2);
         var activeIssueCount = Regex.Matches(norm, @"\[ActiveIssue\(").Count;
-        Assert.Equal(2, activeIssueCount);
+        Assert.AreEqual(2, activeIssueCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_DoesNotInsertBlankLine_BetweenAttributes()
     {
         const string code = """
@@ -181,12 +181,12 @@ public class ActiveIssueTests
         var updated = AddActiveIssue("N.C.M", "https://github.com/microsoft/aspire/issues/99", code);
         var norm = NormalizeNewlines(updated);
         // Ensure there is no blank line between [Fact] and [ActiveIssue]
-        Assert.DoesNotMatch(new Regex(@"\[Fact\]\n\s*\n\s*\[ActiveIssue", RegexOptions.Multiline), norm);
+        Assert.DoesNotMatchRegex(new Regex(@"\[Fact\]\n\s*\n\s*\[ActiveIssue", RegexOptions.Multiline), norm);
         // But [Fact] followed by [ActiveIssue(...)] on the next line should exist (ignore indentation)
-        Assert.Matches(new Regex(@"\[Fact\]\n\s+\[ActiveIssue\(""https://github.com/microsoft/aspire/issues/99""\)\]", RegexOptions.Multiline), norm);
+        Assert.MatchesRegex(new Regex(@"\[Fact\]\n\s+\[ActiveIssue\(""https://github.com/microsoft/aspire/issues/99""\)\]", RegexOptions.Multiline), norm);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_RecognizesAttributeWithOrWithoutSuffix()
     {
         const string codeWithSuffix = """
@@ -217,11 +217,11 @@ public class ActiveIssueTests
         var countWithSuffix = Regex.Matches(updatedWithSuffix, @"ActiveIssue").Count;
         var countWithoutSuffix = Regex.Matches(updatedWithoutSuffix, @"ActiveIssue").Count;
 
-        Assert.Equal(1, countWithSuffix);
-        Assert.Equal(1, countWithoutSuffix);
+        Assert.AreEqual(1, countWithSuffix);
+        Assert.AreEqual(1, countWithoutSuffix);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_RemovalDoesNotAffectOtherAttributes()
     {
         const string code = """
@@ -239,7 +239,7 @@ public class ActiveIssueTests
         var root = tree.GetCompilationUnitRoot();
         var method = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "M");
         var updated = RemoveActiveIssueAttribute(method, out var removed);
-        Assert.True(removed);
+        Assert.IsTrue(removed);
         var newRoot = root.ReplaceNode(method, updated);
         var text = newRoot.ToFullString();
         
@@ -248,7 +248,7 @@ public class ActiveIssueTests
         Assert.Contains("[Trait(\"Category\", \"Integration\")]", text);
     }
 
-    [Fact]
+    [TestMethod]
     public void ActiveIssue_CanCoexist_WithQuarantinedTest()
     {
         // Verify that having both attribute types in the same file works correctly

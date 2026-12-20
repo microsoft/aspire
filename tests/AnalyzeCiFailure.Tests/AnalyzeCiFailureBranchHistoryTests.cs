@@ -3,17 +3,16 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 using static Infrastructure.Tests.TestServices.GitHubHttpMessageHandler;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks successful-run search windows, branch selection and candidate-merge context.</summary>
-public sealed partial class AnalyzeCiFailureBranchHistoryTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+public sealed partial class AnalyzeCiFailureBranchHistoryTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData("main")]
-    [InlineData("release/13.1")]
+    [TestMethod]
+    [DataRow("main")]
+    [DataRow("release/13.1")]
     public async Task HistoryQueriesTheConfiguredBranch(string branch)
     {
         using var fixture = WorkflowRuns((_, _) => Json(
@@ -24,17 +23,17 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests(ITestOutputHelper
         var run = await new BranchHistoryReader(github, "microsoft/aspire", branch)
             .FindLastSuccessfulRunAsync("1", "2026-10-28T11:00:00Z", failedId: 13);
 
-        Assert.Equal(12, run["id"]!.GetValue<int>());
+        Assert.AreEqual(12, run["id"]!.GetValue<int>());
         Assert.Contains(
             $"?branch={Uri.EscapeDataString(branch)}&",
-            Assert.Single(fixture.Requests),
+            Assert.ContainsSingle(fixture.Requests),
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(null, 1)]
-    [InlineData("main", 1)]
-    [InlineData("release/13.1", 2)]
+    [TestMethod]
+    [DataRow(null, 1)]
+    [DataRow("main", 1)]
+    [DataRow("release/13.1", 2)]
     public void MergedPullRequestsMatchTheConfiguredBranch(string? branch, int expected)
     {
         var github = new AnalysisGitHubClient(CreateGitHubClient(), CancellationToken.None);
@@ -51,16 +50,16 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests(ITestOutputHelper
 
         var result = reader.FindMergedPullRequests(candidates);
 
-        Assert.Equal(expected, Assert.Single(result)["number"]!.GetValue<int>());
+        Assert.AreEqual(expected, Assert.ContainsSingle(result)["number"]!.GetValue<int>());
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow(" ")]
     public void HistoryRejectsAnEmptyBranch(string branch)
     {
         var github = new AnalysisGitHubClient(CreateGitHubClient(), CancellationToken.None);
 
-        Assert.Throws<ValidationException>(() => new BranchHistoryReader(github, "microsoft/aspire", branch));
+        Assert.ThrowsExactly<ValidationException>(() => new BranchHistoryReader(github, "microsoft/aspire", branch));
     }
 }

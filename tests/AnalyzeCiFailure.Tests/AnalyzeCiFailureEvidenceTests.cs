@@ -6,47 +6,45 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies trusted evidence construction, immutable facts and rejection of unsupported authority.</summary>
-public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass, UsesVerify]
+public sealed partial class AnalyzeCiFailureEvidenceTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData("""{"test":"Test","display_test":"Test","job":"Tests","error":false,"stack_trace":"","standard_output":"","standard_error":""}""")]
-    [InlineData("""{"test":"Test","display_test":"Test","job":"Tests","error":"","stack_trace":[],"standard_output":"","standard_error":""}""")]
+    [TestMethod]
+    [DataRow("""{"test":"Test","display_test":"Test","job":"Tests","error":false,"stack_trace":"","standard_output":"","standard_error":""}""")]
+    [DataRow("""{"test":"Test","display_test":"Test","job":"Tests","error":"","stack_trace":[],"standard_output":"","standard_error":""}""")]
     public void OwnedEvidenceContractsRejectNonTextDiagnostics(string json)
     {
-        Assert.ThrowsAny<JsonException>(() =>
+        Assert.Throws<JsonException>(() =>
             CiFailureJson.ToContract<TestFailureEvidence>(CiFailureJson.Parse(json)));
     }
 
-    [Fact]
+    [TestMethod]
     public void OptionalUpstreamMetadataKeepsLocalTextTolerance()
     {
         var metadata = CiFailureJson.ToContract<MergedPullRequest>(
             CiFailureJson.Parse("""{"number":42,"title":false,"user":{"login":[]},"head":{"ref":false}}"""))!;
 
-        Assert.Null(metadata.Title);
-        Assert.Null(metadata.User!.Login);
-        Assert.Null(metadata.Head!.Ref);
+        Assert.IsNull(metadata.Title);
+        Assert.IsNull(metadata.User!.Login);
+        Assert.IsNull(metadata.Head!.Ref);
     }
 
-    [Theory]
-    [InlineData("""{"id":"debugger-timeout","type":"flaky-test","test_name":false}""")]
-    [InlineData("""{"id":false,"type":"flaky-test","test_name":null}""")]
+    [TestMethod]
+    [DataRow("""{"id":"debugger-timeout","type":"flaky-test","test_name":false}""")]
+    [DataRow("""{"id":false,"type":"flaky-test","test_name":null}""")]
     public void StoredCauseIdentityRetainsLocalOptionalTextTolerance(string prior)
     {
         var identity = CiFailureJson.ToContract<StoredCauseIdentity>(CiFailureJson.Parse(prior))!;
-        Assert.Equal(CauseType.FlakyTest, identity.Type);
-        Assert.Null(identity.TestName);
-        Assert.Equal(prior.Contains("\"id\":false", StringComparison.Ordinal) ? null : "debugger-timeout", identity.Id);
+        Assert.AreEqual(CauseType.FlakyTest, identity.Type);
+        Assert.IsNull(identity.TestName);
+        Assert.AreEqual(prior.Contains("\"id\":false", StringComparison.Ordinal) ? null : "debugger-timeout", identity.Id);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task BoundReportUsesCollectedDiagnosticsAndDiscardsProducerProvenanceShapes()
     {
         await WriteGroupedFixtureAsync();
@@ -62,27 +60,27 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         var accepted = AnalyzeCiFailureFixtures.Validate(_workspace.Path);
 
-        Assert.Collection(
+        AssertEx.Collection(
             accepted.Report.Tests,
             bound =>
             {
-                Assert.Equal("Tests.Method(value: 1/2)", bound.Name);
-                Assert.Equal("Trusted debugger timeout", bound.Error);
-                Assert.Equal("results.trx", bound.ResultFile);
-                Assert.Equal(TestArtifactFormat.Trx, bound.ResultFormat);
-                Assert.Null(bound.ExecutionId);
+                Assert.AreEqual("Tests.Method(value: 1/2)", bound.Name);
+                Assert.AreEqual("Trusted debugger timeout", bound.Error);
+                Assert.AreEqual("results.trx", bound.ResultFile);
+                Assert.AreEqual(TestArtifactFormat.Trx, bound.ResultFormat);
+                Assert.IsNull(bound.ExecutionId);
             },
             bound =>
             {
-                Assert.Equal("Tests.Other", bound.Name);
-                Assert.Equal("Trusted debugger timeout", bound.Error);
+                Assert.AreEqual("Tests.Other", bound.Name);
+                Assert.AreEqual("Trusted debugger timeout", bound.Error);
             });
-        Assert.True(JsonNode.DeepEquals(proposal, JsonNode.Parse(await File.ReadAllTextAsync(file))));
+        Assert.IsTrue(JsonNode.DeepEquals(proposal, JsonNode.Parse(await File.ReadAllTextAsync(file))));
     }
 
-    [Theory]
-    [InlineData("flaky-test\n")]
-    [InlineData("flaky\u0000-test")]
+    [TestMethod]
+    [DataRow("flaky-test\n")]
+    [DataRow("flaky\u0000-test")]
     public async Task DecisionProposalRejectsProducerVerdictEvenWhenTextResemblesSupportedVerdict(string verdict)
     {
         await WriteGroupedFixtureAsync();
@@ -90,14 +88,14 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         var node = JsonNode.Parse(TransientJson.Write(proposal))!;
         node["verdict"] = verdict;
         var result = await RunStrictValidationAsync(TransientJson.Write(evidence), node.ToJsonString());
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("Cannot decode", result.Output, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("absent")]
-    [InlineData("null")]
-    [InlineData("populated")]
+    [TestMethod]
+    [DataRow("absent")]
+    [DataRow("null")]
+    [DataRow("populated")]
     public async Task TestEvidenceContractRoundTripsExactIdentityAndOptionalProvenance(string provenance)
     {
         const string exactName = "Tests.Method(value: \"one/two\", framework: \"net11.0\")";
@@ -124,20 +122,20 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         CiFailureJson.WriteContract(file, evidence);
         var restored = CiFailureJson.ReadContract<ImmutableArray<TestFailureEvidence>>(file);
 
-        var test = Assert.Single(restored);
-        Assert.Equal(exactName, test.Name);
-        Assert.Equal("9007199254740993.0", test.JobId!.Value.GetRawText());
-        Assert.Equal("Connection timed out", test.Error);
-        Assert.Equal("frame\nnext", test.StackTrace);
-        Assert.Equal("stdout", test.StandardOutput);
-        Assert.Equal("stderr", test.StandardError);
-        Assert.Equal(provenance == "populated" ? "00001.trx" : null, test.ResultFile);
-        Assert.Equal(provenance == "populated" ? TestArtifactFormat.Trx : (TestArtifactFormat?)null, test.ResultFormat);
-        Assert.Equal(provenance == "populated" ? "execution-one" : null, test.ExecutionId);
+        var test = Assert.ContainsSingle(restored);
+        Assert.AreEqual(exactName, test.Name);
+        Assert.AreEqual("9007199254740993.0", test.JobId!.Value.GetRawText());
+        Assert.AreEqual("Connection timed out", test.Error);
+        Assert.AreEqual("frame\nnext", test.StackTrace);
+        Assert.AreEqual("stdout", test.StandardOutput);
+        Assert.AreEqual("stderr", test.StandardError);
+        Assert.AreEqual(provenance == "populated" ? "00001.trx" : null, test.ResultFile);
+        Assert.AreEqual(provenance == "populated" ? TestArtifactFormat.Trx : (TestArtifactFormat?)null, test.ResultFormat);
+        Assert.AreEqual(provenance == "populated" ? "execution-one" : null, test.ExecutionId);
         await Verifier.Verify(await File.ReadAllTextAsync(file), "json").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AcceptedAnalysisProjectsOnlyDiagnosisFieldsFromProposal()
     {
         await WriteGroupedFixtureAsync();
@@ -151,16 +149,16 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         CiFailureJson.WriteContract(output, accepted.Report);
         var projection = JsonNode.Parse(await File.ReadAllTextAsync(output))!.AsObject();
 
-        Assert.Equal(["verdict", "failed_jobs", "failed_tests", "causes"], projection.Select(field => field.Key));
-        Assert.Equal("Trusted debugger timeout", projection["failed_tests"]![0]!["error"]!.GetValue<string>());
-        Assert.Equal(text, await File.ReadAllTextAsync(proposalPath));
+        Assert.AreSequenceEqual(["verdict", "failed_jobs", "failed_tests", "causes"], projection.Select(field => field.Key));
+        Assert.AreEqual("Trusted debugger timeout", projection["failed_tests"]![0]!["error"]!.GetValue<string>());
+        Assert.AreEqual(text, await File.ReadAllTextAsync(proposalPath));
     }
 
-    [Theory]
-    [InlineData("result_file", "123")]
-    [InlineData("result_format", "[]")]
-    [InlineData("execution_id", "false")]
-    [InlineData("observation_id", "{}")]
+    [TestMethod]
+    [DataRow("result_file", "123")]
+    [DataRow("result_format", "[]")]
+    [DataRow("execution_id", "false")]
+    [DataRow("observation_id", "{}")]
     public async Task ValidationRejectsNonTextTestProvenance(string field, string value)
     {
         await WriteGroupedFixtureAsync();
@@ -175,13 +173,13 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         {
             test["sources"]![0]![field == "result_format" ? "format" : field] = JsonNode.Parse(value);
         }
-        Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(
+        Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(
             TransientJson.Read<EvidenceBundle>(document.ToJsonString()),
             proposal,
             "microsoft/aspire"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AcceptedAnalysisKeepsDiagnosticsAndDefinitionsWhenWorkingValuesAreReplaced()
     {
         await WriteGroupedFixtureAsync();
@@ -202,24 +200,24 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
                 }),
         };
 
-        Assert.Equal(AnalysisVerdict.CodeIssue, modified.Report.Verdict);
-        var cause = Assert.Single(accepted.Causes);
+        Assert.AreEqual(AnalysisVerdict.CodeIssue, modified.Report.Verdict);
+        var cause = Assert.ContainsSingle(accepted.Causes);
         var occurrence = AnalysisPublisher.CreateOccurrence(
             accepted,
             cause,
             JsonValue.Create(value: 123)!,
             "2026-10-21T01:00:00Z");
-        Assert.Equal(AnalysisVerdict.FlakyTest, accepted.Report.Verdict);
-        Assert.Equal("Trusted debugger timeout", accepted.Report.Tests[0].Error);
-        Assert.Equal("Debugger timeout", cause.Definition!.Title);
-        Assert.Equal("Connection timed out", cause.Definition!.ErrorPattern);
-        Assert.Collection(
+        Assert.AreEqual(AnalysisVerdict.FlakyTest, accepted.Report.Verdict);
+        Assert.AreEqual("Trusted debugger timeout", accepted.Report.Tests[0].Error);
+        Assert.AreEqual("Debugger timeout", cause.Definition!.Title);
+        Assert.AreEqual("Connection timed out", cause.Definition!.ErrorPattern);
+        AssertEx.Collection(
             occurrence["tests"]!.AsArray(),
-            test => Assert.Equal("Trusted debugger timeout", test!["error"]!.GetValue<string>()),
-            test => Assert.Equal("Trusted debugger timeout", test!["error"]!.GetValue<string>()));
+            test => Assert.AreEqual("Trusted debugger timeout", test!["error"]!.GetValue<string>()),
+            test => Assert.AreEqual("Trusted debugger timeout", test!["error"]!.GetValue<string>()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidationDoesNotReadOptionalPublicationMetadata()
     {
         await WriteGroupedFixtureAsync();
@@ -227,11 +225,11 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         var accepted = AnalyzeCiFailureFixtures.Validate(_workspace.Path);
 
-        Assert.Equal(AnalysisVerdict.FlakyTest, accepted.Report.Verdict);
-        Assert.Single(accepted.Causes);
+        Assert.AreEqual(AnalysisVerdict.FlakyTest, accepted.Report.Verdict);
+        Assert.ContainsSingle(accepted.Causes);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task DestinationRejectionPrecedesOptionalMetadataParsing()
     {
@@ -250,17 +248,17 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         var result = await RunSuccessfulGroupedPublicationAsync(body: ExistingGroupedIssue);
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("destination is locked", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")));
+        Assert.IsFalse(File.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")));
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(1, branch.ExitCode);
+        Assert.AreEqual(1, branch.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task PureCodeIssuePublicationDoesNotReadOptionalMetadata()
     {
@@ -285,19 +283,19 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
         Assert.StartsWith("<!-- analyze-ci-failure run:123 -->\n<!-- analyze-ci-failure attempts:1=reported/code-issue -->\n", comment, StringComparison.Ordinal);
         Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(1, branch.ExitCode);
+        Assert.AreEqual(1, branch.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task PublicationUsesValidatedEvidenceAfterSourceFilesChange()
     {
@@ -306,12 +304,12 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var history = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show", "refs/heads/memory/ci-failure-analysis:runs/123.json"]);
-        Assert.True(history.ExitCode == 0, history.Output);
+        Assert.IsTrue(history.ExitCode == 0, history.Output);
         var projection = new JsonObject
         {
             ["summary"] = JsonNode.Parse(history.Output),
@@ -326,9 +324,9 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
             "json").UseDirectory("Snapshots");
     }
 
-    [Theory]
-    [InlineData("incomplete")]
-    [InlineData("unavailable")]
+    [TestMethod]
+    [DataRow("incomplete")]
+    [DataRow("unavailable")]
     public async Task SummaryDoesNotReadCandidatesWhenHistoryIsNotAvailable(string state)
     {
         await WritePersistenceFixtureAsync(
@@ -345,11 +343,11 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         WriteSummary(output);
 
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
-        Assert.Null(summary["main_context"]!["candidate_merges"]);
-        Assert.Equal(state, summary["main_context"]!["candidate_merge_history_state"]!.GetValue<string>());
+        Assert.IsNull(summary["main_context"]!["candidate_merges"]);
+        Assert.AreEqual(state, summary["main_context"]!["candidate_merge_history_state"]!.GetValue<string>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MainSummaryContractPreservesExactNumbersAndCompleteContext()
     {
         await WritePersistenceFixtureAsync(
@@ -373,11 +371,11 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         WriteSummary(output);
 
-        Assert.Equal(original, await File.ReadAllTextAsync(capture));
+        Assert.AreEqual(original, await File.ReadAllTextAsync(capture));
         await Verifier.Verify(await File.ReadAllTextAsync(output), "json").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EvidenceContractsNormalizeDuplicatePropertiesAndIgnoreUnknownFields()
     {
         var file = Path.Combine(_workspace.Path, "jobs.json");
@@ -386,13 +384,13 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
         var jobs = CiFailureJson.ReadContract<WorkflowJob[]>(file)!;
 
-        var job = Assert.Single(jobs);
-        Assert.Equal("Tests", job.Name);
-        Assert.Equal("123.0", job.Id!.Value.GetRawText());
-        Assert.Equal(json, await File.ReadAllTextAsync(file));
+        var job = Assert.ContainsSingle(jobs);
+        Assert.AreEqual("Tests", job.Name);
+        Assert.AreEqual("123.0", job.Id!.Value.GetRawText());
+        Assert.AreEqual(json, await File.ReadAllTextAsync(file));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SummaryTreatsNonObjectOptionalMetadataAsUnavailable()
     {
         await WritePersistenceFixtureAsync(
@@ -410,9 +408,9 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         await Verifier.Verify(await File.ReadAllTextAsync(output), "json").UseDirectory("Snapshots");
     }
 
-    [Theory]
-    [InlineData("pull-request", "available")]
-    [InlineData("main", "unavailable")]
+    [TestMethod]
+    [DataRow("pull-request", "available")]
+    [DataRow("main", "unavailable")]
     public async Task SummaryIgnoresNonObjectNestedMetadataOutsideTriggeringMergeGate(string scope, string state)
     {
         await WritePersistenceFixtureAsync(
@@ -429,28 +427,28 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         WriteSummary(output);
 
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
-        Assert.Null(summary["triggering_merge_pr"]);
+        Assert.IsNull(summary["triggering_merge_pr"]);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestRetryPatternsJsonIsValidAndWellFormed()
     {
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepoRoot.Path, "eng", "test-retry-patterns.json")));
         var root = doc.RootElement;
 
-        Assert.Equal(JsonValueKind.Object, root.ValueKind);
-        Assert.True(root.TryGetProperty("version", out var version));
-        Assert.Equal(1, version.GetInt32());
-        Assert.True(root.TryGetProperty("testFailurePatterns", out var testPatterns));
-        Assert.Equal(JsonValueKind.Array, testPatterns.ValueKind);
-        Assert.True(root.TryGetProperty("jobFailurePatterns", out var jobPatterns));
-        Assert.Equal(JsonValueKind.Array, jobPatterns.ValueKind);
-        Assert.Equal(
+        Assert.AreEqual(JsonValueKind.Object, root.ValueKind);
+        Assert.IsTrue(root.TryGetProperty("version", out var version));
+        Assert.AreEqual(1, version.GetInt32());
+        Assert.IsTrue(root.TryGetProperty("testFailurePatterns", out var testPatterns));
+        Assert.AreEqual(JsonValueKind.Array, testPatterns.ValueKind);
+        Assert.IsTrue(root.TryGetProperty("jobFailurePatterns", out var jobPatterns));
+        Assert.AreEqual(JsonValueKind.Array, jobPatterns.ValueKind);
+        Assert.AreSequenceEqual(
             ["jobFailurePatterns", "testFailurePatterns", "version"],
             root.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestRetryPatternsJsonHasValidRuleStructure()
     {
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepoRoot.Path, "eng", "test-retry-patterns.json")));
@@ -469,14 +467,14 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
 
     private static void ValidatePatternRule(JsonElement rule, HashSet<string> allowedFields, HashSet<string> matcherFields)
     {
-        Assert.Equal(JsonValueKind.Object, rule.ValueKind);
-        Assert.All(rule.EnumerateObject(), property => Assert.Contains(property.Name, allowedFields));
-        Assert.True(
+        Assert.AreEqual(JsonValueKind.Object, rule.ValueKind);
+        AssertEx.All(rule.EnumerateObject(), property => Assert.Contains(property.Name, allowedFields));
+        Assert.IsTrue(
             rule.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.String && reason.GetString()!.Length > 0,
             "Each rule must have a non-empty 'reason' string.");
         if (rule.TryGetProperty("enabled", out var enabled))
         {
-            Assert.True(enabled.ValueKind is JsonValueKind.True or JsonValueKind.False, "'enabled' must be a boolean.");
+            Assert.IsTrue(enabled.ValueKind is JsonValueKind.True or JsonValueKind.False, "'enabled' must be a boolean.");
         }
 
         var hasMatcherField = false;
@@ -489,7 +487,7 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
             }
         }
 
-        Assert.True(hasMatcherField, $"Rule must contain at least one matcher field ({string.Join(", ", matcherFields)}).");
+        Assert.IsTrue(hasMatcherField, $"Rule must contain at least one matcher field ({string.Join(", ", matcherFields)}).");
     }
 
     private static void ValidatePatternValue(JsonElement value, string fieldName)
@@ -497,10 +495,10 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         switch (value.ValueKind)
         {
             case JsonValueKind.String:
-                Assert.True(value.GetString()!.Length > 0, $"{fieldName}: string pattern must be non-empty.");
+                Assert.IsTrue(value.GetString()!.Length > 0, $"{fieldName}: string pattern must be non-empty.");
                 break;
             case JsonValueKind.Object:
-                Assert.True(
+                Assert.IsTrue(
                     value.TryGetProperty("regex", out var regex) && regex.ValueKind == JsonValueKind.String && regex.GetString()!.Length > 0,
                     $"{fieldName}: regex pattern must have a non-empty 'regex' string.");
                 break;

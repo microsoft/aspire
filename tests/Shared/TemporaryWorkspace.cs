@@ -2,7 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+#if ASPIRE_MSTEST
+// MSTest's TestContext provides the same WriteLine(string) used for test output.
+using ITestOutputHelper = Microsoft.VisualStudio.TestTools.UnitTesting.TestContext;
+#else
 using Xunit;
+#endif
 
 using IOPath = System.IO.Path;
 
@@ -192,16 +197,18 @@ public sealed class TemporaryWorkspace(ITestOutputHelper outputHelper, Directory
         var parentDir = s_workspacesParent.Value;
         var workspaceDirectory = parentDir.CreateSubdirectory(IOPath.GetRandomFileName());
         outputHelper.WriteLine($"Temporary workspace created at: {workspaceDirectory.FullName}");
+        var workspace = new TemporaryWorkspace(outputHelper, workspaceDirectory);
 
+#if !ASPIRE_MSTEST
         // CaptureWorkspaceOnFailure runs after method-local disposal. Preserve the workspace
         // immediately so disposal defers deletion until the attribute has copied or released it.
         TestContext.Current?.KeyValueStorage["WorkspacePath"] = workspaceDirectory.FullName;
-        var workspace = new TemporaryWorkspace(outputHelper, workspaceDirectory);
         if (TestContext.Current?.KeyValueStorage.TryGetValue("PreserveWorkspaceOnFailure", out var preserveValue) == true &&
             preserveValue is true)
         {
             workspace.Preserve();
         }
+#endif
 
         return workspace;
     }

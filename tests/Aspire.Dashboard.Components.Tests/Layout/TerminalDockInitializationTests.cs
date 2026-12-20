@@ -10,15 +10,14 @@ using Aspire.DashboardService.Proto.V1;
 using Bunit;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.JSInterop;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
 public partial class TerminalDockTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task FirstOpening_DefersRenderingButPreservesRemoteActivation(bool remoteActivation)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -43,14 +42,14 @@ public partial class TerminalDockTests
         foreach (var update in metadata)
         {
             await updates.Writer.WriteAsync(update);
-            Assert.Same(update, await processed.Reader.ReadAsync().AsTask().DefaultTimeout());
-            Assert.Equal(renderCount, cut.RenderCount);
+            Assert.AreSame(update, await processed.Reader.ReadAsync().AsTask().DefaultTimeout());
+            Assert.AreEqual(renderCount, cut.RenderCount);
         }
-        Assert.Equal(1, client.TerminalSubscriptionCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
-        Assert.Empty(cut.FindAll(".terminal-dock"));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal([], JSInterop.Invocations.Where(IsTerminalModuleImport));
+        Assert.AreEqual(1, client.TerminalSubscriptionCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
+        Assert.IsEmpty(cut.FindAll(".terminal-dock"));
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(IsTerminalModuleImport));
 
         if (remoteActivation)
         {
@@ -63,28 +62,28 @@ public partial class TerminalDockTests
         }
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".terminal-dock.visible"));
-            Assert.Equal(["Renamed", "second"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
-            Assert.Equal(2, cut.FindComponents<TerminalView>().Count);
+            Assert.ContainsSingle(cut.FindAll(".terminal-dock.visible"));
+            Assert.AreSequenceEqual(["Renamed", "second"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+            Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count);
         });
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot());
         await processed.Reader.ReadAsync().AsTask().DefaultTimeout();
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock-panel")));
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock-panel")));
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
 
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Equal(1, client.TerminalSubscriptionCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.TerminalSubscriptionCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Equal(0, client.ActiveTerminalSubscriptionCount);
+        Assert.AreEqual(0, client.ActiveTerminalSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
     public async Task DisabledOrReadOnly_DoesNotWatchOrInitialize(bool enabled, bool readOnly)
     {
         var client = new TestDashboardClient(isEnabled: enabled, isReadOnly: readOnly);
@@ -94,16 +93,16 @@ public partial class TerminalDockTests
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
 
-        Assert.Equal(0, client.TerminalSubscriptionCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
-        Assert.Empty(cut.FindAll(".terminal-dock"));
-        Assert.Equal([], JSInterop.Invocations.Where(IsTerminalModuleImport));
+        Assert.AreEqual(0, client.TerminalSubscriptionCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
+        Assert.IsEmpty(cut.FindAll(".terminal-dock"));
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(IsTerminalModuleImport));
     }
 
-    [Theory]
-    [InlineData("import")]
-    [InlineData("registerResizeHandle")]
-    [InlineData("registerTabNavigation")]
+    [TestMethod]
+    [DataRow("import")]
+    [DataRow("registerResizeHandle")]
+    [DataRow("registerTabNavigation")]
     public async Task Initialization_OverlappingRendersRegisterListenersOnce(string delayedStage)
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, TerminalSetupHelpers.CreateTerminalDashboardClient());
@@ -136,8 +135,8 @@ public partial class TerminalDockTests
             }
             cut.Render();
             await cut.InvokeAsync(() => cut.Instance.SetHeightAsync(450, 800));
-            Assert.Single(import.Invocations);
-            Assert.Equal(delayedStage switch
+            Assert.ContainsSingle(import.Invocations);
+            Assert.AreSequenceEqual(delayedStage switch
             {
                 "import" => [],
                 "registerResizeHandle" => new[] { "registerResizeHandle" },
@@ -156,20 +155,20 @@ public partial class TerminalDockTests
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => Task.FromResult(module.Invocations.Any(invocation => invocation.Identifier == "registerTabNavigation")),
             "Dock initialization did not complete.");
-        var reference = Assert.IsType<DotNetObjectReference<TerminalDock>>(module.Invocations.First().Arguments[1]);
+        var reference = Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalDock>>(module.Invocations.First().Arguments[1]);
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
 
-        Assert.Equal(["registerResizeHandle", "registerTabNavigation", "unregisterResizeHandle", "unregisterTabNavigation"],
+        Assert.AreSequenceEqual(["registerResizeHandle", "registerTabNavigation", "unregisterResizeHandle", "unregisterTabNavigation"],
             module.Invocations.Select(invocation => invocation.Identifier));
-        Assert.Equal(1, module.DisposeCount);
-        Assert.Throws<ObjectDisposedException>(() => reference.Value);
+        Assert.AreEqual(1, module.DisposeCount);
+        Assert.ThrowsExactly<ObjectDisposedException>(() => reference.Value);
     }
 
-    [Theory]
-    [InlineData("import")]
-    [InlineData("registerResizeHandle")]
-    [InlineData("registerTabNavigation")]
+    [TestMethod]
+    [DataRow("import")]
+    [DataRow("registerResizeHandle")]
+    [DataRow("registerTabNavigation")]
     public async Task Disposal_DuringInitialization_JoinsAndReleasesPartialRegistration(string delayedStage)
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, TerminalSetupHelpers.CreateTerminalDashboardClient());
@@ -202,9 +201,9 @@ public partial class TerminalDockTests
                 await started.Task.DefaultTimeout();
             }
             await cut.InvokeAsync(() => { disposing = cut.Instance.DisposeAsync().AsTask(); });
-            Assert.False(disposing.IsCompleted);
-            await cut.InvokeAsync(() => Assert.Same(disposing, cut.Instance.DisposeAsync().AsTask()));
-            Assert.Equal(0, module.DisposeCount);
+            Assert.IsFalse(disposing.IsCompleted);
+            await cut.InvokeAsync(() => Assert.AreSame(disposing, cut.Instance.DisposeAsync().AsTask()));
+            Assert.AreEqual(0, module.DisposeCount);
         }
         finally
         {
@@ -216,24 +215,24 @@ public partial class TerminalDockTests
             await disposing.DefaultTimeout();
         }
 
-        Assert.Equal(delayedStage switch
+        Assert.AreSequenceEqual(delayedStage switch
         {
             "import" => [],
             "registerResizeHandle" => new[] { "registerResizeHandle", "unregisterResizeHandle" },
             _ => new[] { "registerResizeHandle", "registerTabNavigation", "unregisterResizeHandle", "unregisterTabNavigation" }
         }, module.Invocations.Select(invocation => invocation.Identifier));
-        Assert.Equal(1, module.DisposeCount);
+        Assert.AreEqual(1, module.DisposeCount);
         if (delayedStage != "import")
         {
-            var reference = Assert.IsType<DotNetObjectReference<TerminalDock>>(module.Invocations.First().Arguments[1]);
-            Assert.Throws<ObjectDisposedException>(() => reference.Value);
+            var reference = Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalDock>>(module.Invocations.First().Arguments[1]);
+            Assert.ThrowsExactly<ObjectDisposedException>(() => reference.Value);
         }
     }
 
-    [Theory]
-    [InlineData("import")]
-    [InlineData("registerResizeHandle")]
-    [InlineData("registerTabNavigation")]
+    [TestMethod]
+    [DataRow("import")]
+    [DataRow("registerResizeHandle")]
+    [DataRow("registerTabNavigation")]
     public async Task InitializationFailure_PropagatesAndDisposalReleasesPartialState(string failedStage)
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, TerminalSetupHelpers.CreateTerminalDashboardClient());
@@ -255,20 +254,20 @@ public partial class TerminalDockTests
             import.SetResult(module);
         }
 
-        Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
+        Assert.AreSame(failure, await Renderer.UnhandledException.DefaultTimeout());
         await DisposeOnRendererDispatcherAsync(() => component.DisposeAsync().AsTask()).DefaultTimeout();
 
-        Assert.Equal(failedStage switch
+        Assert.AreSequenceEqual(failedStage switch
         {
             "import" => [],
             "registerResizeHandle" => new[] { "registerResizeHandle", "unregisterResizeHandle" },
             _ => new[] { "registerResizeHandle", "registerTabNavigation", "unregisterResizeHandle", "unregisterTabNavigation" }
         }, module.Invocations.Select(invocation => invocation.Identifier));
-        Assert.Equal(failedStage == "import" ? 0 : 1, module.DisposeCount);
+        Assert.AreEqual(failedStage == "import" ? 0 : 1, module.DisposeCount);
         if (failedStage != "import")
         {
-            var reference = Assert.IsType<DotNetObjectReference<TerminalDock>>(module.Invocations.First().Arguments[1]);
-            Assert.Throws<ObjectDisposedException>(() => reference.Value);
+            var reference = Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalDock>>(module.Invocations.First().Arguments[1]);
+            Assert.ThrowsExactly<ObjectDisposedException>(() => reference.Value);
         }
     }
 

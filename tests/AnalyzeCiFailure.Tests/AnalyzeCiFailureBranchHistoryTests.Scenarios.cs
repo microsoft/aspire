@@ -7,7 +7,6 @@ using System.Text.Json;
 using AnalyzeCiFailure;
 using Aspire.TestTools;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 using static Infrastructure.Tests.TestServices.GitHubHttpMessageHandler;
 using static Infrastructure.Tests.TestServices.GitHubScenarioFixture;
 
@@ -15,7 +14,7 @@ namespace Infrastructure.Tests;
 
 public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunUsesExplicitOrderingForShuffledResults()
     {
         using var fixture = WorkflowRuns((_, _) => Json("""
@@ -32,12 +31,12 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 
         var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(20, run["id"]!.GetValue<long>());
-        Assert.Equal("latest", run["head_sha"]!.GetValue<string>());
+        Assert.AreEqual(20, run["id"]!.GetValue<long>());
+        Assert.AreEqual("latest", run["head_sha"]!.GetValue<string>());
         AssertWorkflowRunFilters(fixture);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunOrdersRunsCreatedInTheSameSecond()
     {
         using var fixture = WorkflowRuns((_, _) => Json("""
@@ -53,11 +52,11 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 
         var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z", failedRunId: 25);
 
-        Assert.Equal(24, run["id"]!.GetValue<long>());
-        Assert.Equal("earlier", run["head_sha"]!.GetValue<string>());
+        Assert.AreEqual(24, run["id"]!.GetValue<long>());
+        Assert.AreEqual("earlier", run["head_sha"]!.GetValue<string>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunKeepsPushFilterAcrossPages()
     {
         using var fixture = WorkflowRuns((page, _) => page == 2
@@ -66,12 +65,12 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 
         var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(101, run["id"]!.GetValue<long>());
-        Assert.Equal(2, fixture.Requests.Count);
+        Assert.AreEqual(101, run["id"]!.GetValue<long>());
+        Assert.AreEqual(2, fixture.Requests.Count);
         AssertWorkflowRunFilters(fixture);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunContinuesPastStaleTotalCount()
     {
         using var fixture = WorkflowRuns((page, _) => page switch
@@ -84,40 +83,40 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 
         var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(301, run["id"]!.GetValue<long>());
+        Assert.AreEqual(301, run["id"]!.GetValue<long>());
         Assert.Contains(
-            fixture.Requests,
-            call => call.Contains("&page=3&", StringComparison.Ordinal));
+            call => call.Contains("&page=3&", StringComparison.Ordinal),
+            fixture.Requests);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunRejectsPartialPagination()
     {
         using var fixture = WorkflowRuns((page, _) => page == 2
             ? Json("""{"total_count":150,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"partial"}]}""")
             : WorkflowRunPage(150, 1, "2026-08-30T09:00:00Z", "page-one"));
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+        var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() =>
             FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z"));
 
         Assert.Contains("GitHub returned only 101 of 150 unique workflow runs.", exception.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("""{"workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z","head_sha":"latest"}]}""")]
-    [InlineData("""{"total_count":"1","workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z","head_sha":"latest"}]}""")]
-    [InlineData("""{"total_count":1,"workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z"}]}""")]
+    [TestMethod]
+    [DataRow("""{"workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z","head_sha":"latest"}]}""")]
+    [DataRow("""{"total_count":"1","workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z","head_sha":"latest"}]}""")]
+    [DataRow("""{"total_count":1,"workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z"}]}""")]
     public async Task LastSuccessfulMainRunRejectsMalformedMetadata(string response)
     {
         using var fixture = WorkflowRuns((_, _) => Json(response));
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+        var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() =>
             FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z"));
 
         Assert.Contains("GitHub returned invalid workflow-run metadata.", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunSubdividesCappedWindows()
     {
         using var fixture = WorkflowRuns((_, calls) => Json(calls == 1
@@ -126,12 +125,12 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 
         var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(77, run["id"]!.GetValue<long>());
-        Assert.True(fixture.Requests.Count >= 2);
-        Assert.True(RequestedWindows(fixture).Count() >= 2);
+        Assert.AreEqual(77, run["id"]!.GetValue<long>());
+        Assert.IsTrue(fixture.Requests.Count >= 2);
+        Assert.IsTrue(RequestedWindows(fixture).Count() >= 2);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunFallsBackToOlderWindow()
     {
         using var fixture = WorkflowRuns((_, calls) => Json(calls == 1
@@ -140,52 +139,52 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
 
         var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(55, run["id"]!.GetValue<long>());
-        Assert.Equal(2, fixture.Requests.Count);
-        Assert.Equal(2, RequestedWindows(fixture).Count());
+        Assert.AreEqual(55, run["id"]!.GetValue<long>());
+        Assert.AreEqual(2, fixture.Requests.Count);
+        Assert.AreEqual(2, RequestedWindows(fixture).Count());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastSuccessfulMainRunSurfacesApiFailure()
     {
         using var fixture = WorkflowRuns((_, _) => Failure());
-        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+        var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() =>
             FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z"));
 
-        Assert.Equal(HttpStatusCode.InternalServerError, Assert.IsType<GitHubApiException>(exception.InnerException).StatusCode);
+        Assert.AreEqual(HttpStatusCode.InternalServerError, Assert.IsExactInstanceOfType<GitHubApiException>(exception.InnerException).StatusCode);
     }
 
-    [Theory]
-    [InlineData("""[{"commits":[]}]""")]
-    [InlineData("""[{"total_commits":"0","commits":[]}]""")]
-    [InlineData("""[{"total_commits":1,"commits":[{"sha":"broken"}]}]""")]
+    [TestMethod]
+    [DataRow("""[{"commits":[]}]""")]
+    [DataRow("""[{"total_commits":"0","commits":[]}]""")]
+    [DataRow("""[{"total_commits":1,"commits":[{"sha":"broken"}]}]""")]
     public async Task CandidateMergeCollectionRejectsMalformedComparisonMetadata(string response)
     {
         using var fixture = CandidateHistory(response);
 
         var (candidates, state) = await RunCandidateHistoryAsync(fixture);
 
-        Assert.Equal("[]\n", candidates);
-        Assert.Equal("unavailable", state);
+        Assert.AreEqual("[]\n", candidates);
+        Assert.AreEqual("unavailable", state);
     }
 
-    [Theory]
-    [InlineData("""[{"status":"identical","total_commits":0,"commits":[]}]""")]
-    [InlineData("""[{"status":"behind","total_commits":0,"commits":[]}]""")]
-    [InlineData("""[{"status":"diverged","total_commits":1,"commits":[{"sha":"diverged","commit":{"message":"Diverged commit"},"html_url":"https://github.com/microsoft/aspire/commit/diverged"}]}]""")]
-    [InlineData("""[{"status":"unknown","total_commits":0,"commits":[]}]""")]
-    [InlineData("""[{"status":"ahead","total_commits":0,"commits":[]}]""")]
+    [TestMethod]
+    [DataRow("""[{"status":"identical","total_commits":0,"commits":[]}]""")]
+    [DataRow("""[{"status":"behind","total_commits":0,"commits":[]}]""")]
+    [DataRow("""[{"status":"diverged","total_commits":1,"commits":[{"sha":"diverged","commit":{"message":"Diverged commit"},"html_url":"https://github.com/microsoft/aspire/commit/diverged"}]}]""")]
+    [DataRow("""[{"status":"unknown","total_commits":0,"commits":[]}]""")]
+    [DataRow("""[{"status":"ahead","total_commits":0,"commits":[]}]""")]
     public async Task CandidateMergeCollectionRequiresAheadComparison(string response)
     {
         using var fixture = CandidateHistory(response);
 
         var (candidates, state) = await RunCandidateHistoryAsync(fixture);
 
-        Assert.Equal("[]\n", candidates);
-        Assert.Equal("unavailable", state);
+        Assert.AreEqual("[]\n", candidates);
+        Assert.AreEqual("unavailable", state);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CandidateMergeCollectionRequiresEveryUniqueCommit()
     {
         using var fixture = CandidateHistory(
@@ -209,11 +208,11 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
         using var candidates = JsonDocument.Parse(candidateJson);
-        Assert.Single(candidates.RootElement.EnumerateArray());
-        Assert.Equal("incomplete", state);
+        Assert.ContainsSingle(candidates.RootElement.EnumerateArray());
+        Assert.AreEqual("incomplete", state);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CandidateMergeCollectionPreservesResultsWhenAssociationIsIncomplete()
     {
         using var fixture = CandidateHistory(
@@ -238,16 +237,16 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
         using var candidates = JsonDocument.Parse(candidateJson);
-        var candidate = Assert.Single(candidates.RootElement.EnumerateArray());
-        Assert.Equal("associated", candidate.GetProperty("sha").GetString());
-        Assert.Equal(41, candidate.GetProperty("pull_request").GetProperty("number").GetInt32());
-        Assert.Equal("incomplete", state);
+        var candidate = Assert.ContainsSingle(candidates.RootElement.EnumerateArray());
+        Assert.AreEqual("associated", candidate.GetProperty("sha").GetString());
+        Assert.AreEqual(41, candidate.GetProperty("pull_request").GetProperty("number").GetInt32());
+        Assert.AreEqual("incomplete", state);
         Assert.Contains($"GET {ComparePath}&page=2", fixture.Requests);
         Assert.Contains("GET /repos/microsoft/aspire/commits/unavailable/pulls?per_page=100", fixture.Requests);
         Assert.Contains("GET /repos/microsoft/aspire/commits/associated/pulls?per_page=100", fixture.Requests);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CandidateMergeCollectionFindsAssociationOnLaterPage()
     {
         using var fixture = CandidateHistory(
@@ -271,13 +270,13 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
         using var candidates = JsonDocument.Parse(candidateJson);
-        var candidate = Assert.Single(candidates.RootElement.EnumerateArray());
-        Assert.Equal(41, candidate.GetProperty("pull_request").GetProperty("number").GetInt32());
-        Assert.Equal("available", state);
+        var candidate = Assert.ContainsSingle(candidates.RootElement.EnumerateArray());
+        Assert.AreEqual(41, candidate.GetProperty("pull_request").GetProperty("number").GetInt32());
+        Assert.AreEqual("available", state);
         Assert.Contains("GET /repos/microsoft/aspire/commits/associated/pulls?per_page=100&page=2", fixture.Requests);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CandidateMergeCollectionReportsIncompleteWhenAssociationIsAmbiguous()
     {
         using var fixture = CandidateHistory(
@@ -291,11 +290,11 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
         using var candidates = JsonDocument.Parse(candidateJson);
-        Assert.Empty(candidates.RootElement.EnumerateArray());
-        Assert.Equal("incomplete", state);
+        Assert.IsEmpty(candidates.RootElement.EnumerateArray());
+        Assert.AreEqual("incomplete", state);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CandidateMergeCollectionReportsIncompleteWhenAssociationIsMissing()
     {
         using var fixture = CandidateHistory(
@@ -314,11 +313,11 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
         using var candidates = JsonDocument.Parse(candidateJson);
-        Assert.Empty(candidates.RootElement.EnumerateArray());
-        Assert.Equal("incomplete", state);
+        Assert.IsEmpty(candidates.RootElement.EnumerateArray());
+        Assert.AreEqual("incomplete", state);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CandidateMergeCollectionReportsIncompleteWhenCompareRangeIsTruncated()
     {
         using var fixture = CandidateHistory(
@@ -337,9 +336,9 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
         using var candidates = JsonDocument.Parse(candidateJson);
-        var candidate = Assert.Single(candidates.RootElement.EnumerateArray());
-        Assert.Equal("associated", candidate.GetProperty("sha").GetString());
-        Assert.Equal("incomplete", state);
+        var candidate = Assert.ContainsSingle(candidates.RootElement.EnumerateArray());
+        Assert.AreEqual("associated", candidate.GetProperty("sha").GetString());
+        Assert.AreEqual("incomplete", state);
     }
 
     private const string ComparePath = "/repos/microsoft/aspire/compare/trusted-success...trusted-failure?per_page=100";
@@ -389,6 +388,6 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         => fixture.Requests.Select(call => call.Split('&').Single(part => part.StartsWith("created=", StringComparison.Ordinal))).Distinct(StringComparer.Ordinal);
 
     private static void AssertWorkflowRunFilters(GitHubScenarioFixture fixture)
-        => Assert.All(fixture.Requests, call =>
+        => AssertEx.All(fixture.Requests, call =>
             Assert.Contains("?branch=main&event=push&status=success&per_page=100&", call, StringComparison.Ordinal));
 }

@@ -6,11 +6,14 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class CliAppHostCommandsTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     public static bool SupportsShell => !OperatingSystem.IsWindows();
 
-    [Fact]
+    [TestMethod]
     public void StopPreservesTheDiscoveredSourcePathCasing()
     {
         var path = Path.GetFullPath(Path.Combine("MyWorktree", "Shop.AppHost", "AppHost.cs"));
@@ -18,56 +21,56 @@ public class CliAppHostCommandsTests
 
         var startInfo = CliAppHostCommands.CreateStopStartInfo(Path.GetFullPath("aspire"), host.Id);
 
-        Assert.Equal(Arguments(new AppHostId(path, 42, 1000)), startInfo.ArgumentList);
+        Assert.AreSequenceEqual(Arguments(new AppHostId(path, 42, 1000)), startInfo.ArgumentList);
     }
 
-    [Fact]
+    [TestMethod]
     public void StopAlwaysSuppliesExactIdentityAndUsesNoShell()
     {
         var executable = Path.GetFullPath("cli path/aspire");
         var host = Host();
         var startInfo = CliAppHostCommands.CreateStopStartInfo(executable, host);
 
-        Assert.Equal(executable, startInfo.FileName);
-        Assert.Equal(Arguments(host), startInfo.ArgumentList);
-        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), startInfo.WorkingDirectory);
-        Assert.False(startInfo.UseShellExecute);
-        Assert.True(startInfo.CreateNoWindow);
-        Assert.True(startInfo.RedirectStandardOutput);
-        Assert.True(startInfo.RedirectStandardError);
-        Assert.True(startInfo.RedirectStandardInput);
+        Assert.AreEqual(executable, startInfo.FileName);
+        Assert.AreSequenceEqual(Arguments(host), startInfo.ArgumentList);
+        Assert.AreEqual(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), startInfo.WorkingDirectory);
+        Assert.IsFalse(startInfo.UseShellExecute);
+        Assert.IsTrue(startInfo.CreateNoWindow);
+        Assert.IsTrue(startInfo.RedirectStandardOutput);
+        Assert.IsTrue(startInfo.RedirectStandardError);
+        Assert.IsTrue(startInfo.RedirectStandardInput);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-1)]
     public void StopRejectsInvalidPid(int pid)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
             CliAppHostCommands.CreateStopStartInfo(Path.GetFullPath("aspire"), Host() with { AppHostPid = pid }));
     }
 
-    [Fact]
+    [TestMethod]
     public void StopRejectsRelativePaths()
     {
-        Assert.Throws<ArgumentException>(() => CliAppHostCommands.CreateStopStartInfo("aspire", Host()));
-        Assert.Throws<ArgumentException>(() =>
+        Assert.ThrowsExactly<ArgumentException>(() => CliAppHostCommands.CreateStopStartInfo("aspire", Host()));
+        Assert.ThrowsExactly<ArgumentException>(() =>
             CliAppHostCommands.CreateStopStartInfo(Path.GetFullPath("aspire"), Host() with { AppHostPath = "apphost.cs" }));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData(0L)]
-    [InlineData(-1L)]
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(0L)]
+    [DataRow(-1L)]
     public void StopNeverFallsBackToPidOnlyIdentity(long? startedAt)
     {
-        Assert.Throws<ArgumentException>(() => CliAppHostCommands.CreateStopStartInfo(
+        Assert.ThrowsExactly<ArgumentException>(() => CliAppHostCommands.CreateStopStartInfo(
             Path.GetFullPath("aspire"), Host() with { ProcessStartTimeUnixMilliseconds = startedAt }));
     }
 
-    [Theory(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
-    [InlineData(0)]
-    [InlineData(17)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
+    [DataRow(0)]
+    [DataRow(17)]
     public async Task StopDrainsBothPipesAndPreservesTypedOutcomeAndExitCode(int exitCode)
     {
         var outcome = exitCode == 0 ? "stopped" : "stop_failed";
@@ -85,30 +88,30 @@ public class CliAppHostCommandsTests
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(30));
         var host = Host();
 
-        Assert.Equal(new StopResult(exitCode == 0 ? StopOutcome.Stopped : StopOutcome.Failed, exitCode),
-            await commands.StopAsync(host, TestContext.Current.CancellationToken));
-        Assert.Equal(Arguments(host), cli.ReadArguments());
+        Assert.AreEqual(new StopResult(exitCode == 0 ? StopOutcome.Stopped : StopOutcome.Failed, exitCode),
+            await commands.StopAsync(host, TestContext.CancellationToken));
+        Assert.AreSequenceEqual(Arguments(host), cli.ReadArguments());
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task CancellationTerminatesOnlyTheOwnedCliChild()
     {
         using var cli = new FixtureCli("exec /bin/sleep 60");
         using var otherCli = new FixtureCli("exec /bin/sleep 60");
         using var otherProcess = Process.Start(CliProcess.CreateStartInfo(otherCli.Path))
             ?? throw new InvalidOperationException("The other fixture process could not be started.");
-        using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(30));
         var task = commands.StopAsync(Host(), shutdown.Token);
         try
         {
-            var pid = await cli.WaitForPidAsync(TestContext.Current.CancellationToken);
+            var pid = await cli.WaitForPidAsync(TestContext.CancellationToken);
             using var process = Process.GetProcessById(pid);
             await shutdown.CancelAsync();
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-            Assert.True(process.HasExited);
-            Assert.False(otherProcess.HasExited);
+            await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+            Assert.IsTrue(process.HasExited);
+            Assert.IsFalse(otherProcess.HasExited);
         }
         finally
         {
@@ -130,34 +133,34 @@ public class CliAppHostCommandsTests
         }
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task TimeoutReportsUncertainShutdownAndCleansUpTheChild()
     {
         using var cli = new FixtureCli("exec /bin/sleep 60");
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(5));
-        var task = commands.StopAsync(Host(), TestContext.Current.CancellationToken);
-        var pid = await cli.WaitForPidAsync(TestContext.Current.CancellationToken);
+        var task = commands.StopAsync(Host(), TestContext.CancellationToken);
+        var pid = await cli.WaitForPidAsync(TestContext.CancellationToken);
         using var process = Process.GetProcessById(pid);
 
-        Assert.Equal(new StopResult(StopOutcome.TimedOut, null), await task.ConfigureAwait(true));
-        Assert.True(process.HasExited);
+        Assert.AreEqual(new StopResult(StopOutcome.TimedOut, null), await task.ConfigureAwait(true));
+        Assert.IsTrue(process.HasExited);
     }
 
-    [Theory(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
-    [InlineData("exit 0")]
-    [InlineData("printf 'Stopped successfully\\n'")]
-    [InlineData("printf '{\"version\":2,\"outcome\":\"stopped\",\"exitCode\":0}\\n'")]
-    [InlineData("printf '{\"version\":1,\"outcome\":\"stopped\",\"exitCode\":0}\\n'; exit 7")]
-    [InlineData("printf '{\"version\":1,\"outcome\":\"stopped\",\"exitCode\":0}\\n{\"version\":1,\"outcome\":\"stopped\",\"exitCode\":0}\\n'")]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
+    [DataRow("exit 0")]
+    [DataRow("printf 'Stopped successfully\\n'")]
+    [DataRow("printf '{\"version\":2,\"outcome\":\"stopped\",\"exitCode\":0}\\n'")]
+    [DataRow("printf '{\"version\":1,\"outcome\":\"stopped\",\"exitCode\":0}\\n'; exit 7")]
+    [DataRow("printf '{\"version\":1,\"outcome\":\"stopped\",\"exitCode\":0}\\n{\"version\":1,\"outcome\":\"stopped\",\"exitCode\":0}\\n'")]
     public async Task InvalidOutputIsNotSuccessfulEvenWhenTheProcessExitsZero(string script)
     {
         using var cli = new FixtureCli(script);
         var result = await new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(30))
-            .StopAsync(Host(), TestContext.Current.CancellationToken);
-        Assert.Equal(StopOutcome.Incompatible, result.Outcome);
+            .StopAsync(Host(), TestContext.CancellationToken);
+        Assert.AreEqual(StopOutcome.Incompatible, result.Outcome);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task SuccessPayloadStillRequiresTheCliProcessToExit()
     {
         using var cli = new FixtureCli("""
@@ -166,18 +169,18 @@ public class CliAppHostCommandsTests
             exec /bin/sleep 60
             """);
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(2));
-        var task = commands.StopAsync(Host(), TestContext.Current.CancellationToken);
-        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.Current.CancellationToken));
+        var task = commands.StopAsync(Host(), TestContext.CancellationToken);
+        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.CancellationToken));
 
-        Assert.Equal(new StopResult(StopOutcome.TimedOut, null), await task.ConfigureAwait(true));
-        Assert.True(process.HasExited);
+        Assert.AreEqual(new StopResult(StopOutcome.TimedOut, null), await task.ConfigureAwait(true));
+        Assert.IsTrue(process.HasExited);
     }
 
-    [Theory(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
-    [InlineData("not_found", "NotFound")]
-    [InlineData("ambiguous", "Ambiguous")]
-    [InlineData("identity_mismatch", "IdentityMismatch")]
-    [InlineData("identity_unavailable", "IdentityUnavailable")]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
+    [DataRow("not_found", "NotFound")]
+    [DataRow("ambiguous", "Ambiguous")]
+    [DataRow("identity_mismatch", "IdentityMismatch")]
+    [DataRow("identity_unavailable", "IdentityUnavailable")]
     public async Task StructuredFailuresDoNotRequireParsingDiagnosticText(string outcome, string expected)
     {
         using var cli = new FixtureCli($$"""
@@ -186,27 +189,27 @@ public class CliAppHostCommandsTests
             exit 7
             """);
         var result = await new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(30))
-            .StopAsync(Host(), TestContext.Current.CancellationToken);
-        Assert.Equal(expected, result.Outcome.ToString());
-        Assert.Equal(7, result.ExitCode);
+            .StopAsync(Host(), TestContext.CancellationToken);
+        Assert.AreEqual(expected, result.Outcome.ToString());
+        Assert.AreEqual(7, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CanceledRequestDoesNotStartTheCli()
     {
         var commands = new CliAppHostCommands(Path.GetFullPath("does-not-exist"), TimeSpan.FromSeconds(30));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commands.StopAsync(Host(), new CancellationToken(canceled: true)));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => commands.StopAsync(Host(), new CancellationToken(canceled: true)));
     }
 
-    [Fact]
+    [TestMethod]
     public void StopRequiresAFinitePositiveTimeout()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CliAppHostCommands(Path.GetFullPath("aspire"), TimeSpan.Zero));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CliAppHostCommands(Path.GetFullPath("aspire"), Timeout.InfiniteTimeSpan));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new CliAppHostCommands(Path.GetFullPath("aspire"), TimeSpan.Zero));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new CliAppHostCommands(Path.GetFullPath("aspire"), Timeout.InfiniteTimeSpan));
     }
 
-    [Fact]
+    [TestMethod]
     public void StartUsesConfiguredExecutableAndExplicitArgumentsWithoutAShell()
     {
         using var directory = new TestTrayStateDirectory();
@@ -215,35 +218,35 @@ public class CliAppHostCommandsTests
 
         var info = CliAppHostCommands.CreateStartStartInfo(executable, appHost);
 
-        Assert.Equal(executable, info.FileName);
-        Assert.Equal(["start", "--apphost", appHost, "--non-interactive", "--nologo"], info.ArgumentList);
-        Assert.Equal(Path.GetDirectoryName(appHost), info.WorkingDirectory);
-        Assert.False(info.UseShellExecute);
-        Assert.True(info.CreateNoWindow);
-        Assert.True(info.RedirectStandardInput);
-        Assert.True(info.RedirectStandardOutput);
-        Assert.True(info.RedirectStandardError);
+        Assert.AreEqual(executable, info.FileName);
+        Assert.AreSequenceEqual(["start", "--apphost", appHost, "--non-interactive", "--nologo"], info.ArgumentList);
+        Assert.AreEqual(Path.GetDirectoryName(appHost), info.WorkingDirectory);
+        Assert.IsFalse(info.UseShellExecute);
+        Assert.IsTrue(info.CreateNoWindow);
+        Assert.IsTrue(info.RedirectStandardInput);
+        Assert.IsTrue(info.RedirectStandardOutput);
+        Assert.IsTrue(info.RedirectStandardError);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task StartRequiresAnExistingAbsoluteFileAndDoesNotLaunchForMissingPaths()
     {
         using var directory = new TestTrayStateDirectory();
         var appHost = directory.CreateAppHost("apphost.cs");
         var commands = new CliAppHostCommands(Path.GetFullPath("missing-cli"), TimeSpan.FromSeconds(60));
-        Assert.Throws<ArgumentException>(() => CliAppHostCommands.CreateStartStartInfo("aspire", appHost));
-        Assert.Throws<ArgumentException>(() => CliAppHostCommands.CreateStartStartInfo(Path.GetFullPath("aspire"), "apphost.cs"));
-        Assert.Throws<FileNotFoundException>(() =>
+        Assert.ThrowsExactly<ArgumentException>(() => CliAppHostCommands.CreateStartStartInfo("aspire", appHost));
+        Assert.ThrowsExactly<ArgumentException>(() => CliAppHostCommands.CreateStartStartInfo(Path.GetFullPath("aspire"), "apphost.cs"));
+        Assert.ThrowsExactly<FileNotFoundException>(() =>
             CliAppHostCommands.CreateStartStartInfo(Path.GetFullPath("aspire"), Path.GetDirectoryName(appHost)!));
         File.Delete(appHost);
 
-        Assert.Equal(new StartResult(StartOutcome.NotFound, null),
-            await commands.StartAsync(appHost, TestContext.Current.CancellationToken));
+        Assert.AreEqual(new StartResult(StartOutcome.NotFound, null),
+            await commands.StartAsync(appHost, TestContext.CancellationToken));
     }
 
-    [Theory(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
-    [InlineData(0)]
-    [InlineData(17)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
+    [DataRow(0)]
+    [DataRow(17)]
     public async Task StartDrainsBothStreamsWithoutParsingOrExposingDiagnostics(int exitCode)
     {
         using var directory = new TestTrayStateDirectory();
@@ -259,13 +262,13 @@ public class CliAppHostCommandsTests
             """);
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(30));
 
-        var result = await commands.StartAsync(appHost, TestContext.Current.CancellationToken);
+        var result = await commands.StartAsync(appHost, TestContext.CancellationToken);
 
-        Assert.Equal(new StartResult(exitCode == 0 ? StartOutcome.Started : StartOutcome.Failed, exitCode), result);
-        Assert.Equal(["start", "--apphost", appHost, "--non-interactive", "--nologo"], cli.ReadArguments());
+        Assert.AreEqual(new StartResult(exitCode == 0 ? StartOutcome.Started : StartOutcome.Failed, exitCode), result);
+        Assert.AreSequenceEqual(["start", "--apphost", appHost, "--non-interactive", "--nologo"], cli.ReadArguments());
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task StartCancellationTerminatesOnlyCliAndLeavesDetachedAppHostRunning()
     {
         using var directory = new TestTrayStateDirectory();
@@ -275,19 +278,19 @@ public class CliAppHostCommandsTests
             printf '%s\n' "$!" > "$0.detached.pid"
             exec /bin/sleep 60
             """);
-        using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(30));
         var task = commands.StartAsync(appHost, shutdown.Token);
         Process? detached = null;
         try
         {
-            detached = Process.GetProcessById(await cli.WaitForDetachedPidAsync(TestContext.Current.CancellationToken));
-            using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.Current.CancellationToken));
+            detached = Process.GetProcessById(await cli.WaitForDetachedPidAsync(TestContext.CancellationToken));
+            using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.CancellationToken));
             await shutdown.CancelAsync();
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
-            Assert.True(process.HasExited);
-            Assert.False(detached.HasExited);
+            await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+            Assert.IsTrue(process.HasExited);
+            Assert.IsFalse(detached.HasExited);
         }
         finally
         {
@@ -315,37 +318,37 @@ public class CliAppHostCommandsTests
         }
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostCommandsTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task StartTimeoutReportsUncertainResultAndWaitsForCliExit()
     {
         using var directory = new TestTrayStateDirectory();
         var appHost = directory.CreateAppHost("apphost.cs");
         using var cli = new FixtureCli("exec /bin/sleep 60");
         var commands = new CliAppHostCommands(cli.Path, TimeSpan.FromSeconds(5));
-        var task = commands.StartAsync(appHost, TestContext.Current.CancellationToken);
-        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.Current.CancellationToken));
+        var task = commands.StartAsync(appHost, TestContext.CancellationToken);
+        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.CancellationToken));
 
-        Assert.Equal(new StartResult(StartOutcome.TimedOut, null), await task.ConfigureAwait(true));
-        Assert.True(process.HasExited);
+        Assert.AreEqual(new StartResult(StartOutcome.TimedOut, null), await task.ConfigureAwait(true));
+        Assert.IsTrue(process.HasExited);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingCliReturnsSafeTypedStartFailure()
     {
         using var directory = new TestTrayStateDirectory();
         var appHost = directory.CreateAppHost("apphost.cs");
         var commands = new CliAppHostCommands(Path.GetFullPath("missing-cli"), TimeSpan.FromSeconds(60));
 
-        Assert.Equal(new StartResult(StartOutcome.Failed, null),
-            await commands.StartAsync(appHost, TestContext.Current.CancellationToken));
+        Assert.AreEqual(new StartResult(StartOutcome.Failed, null),
+            await commands.StartAsync(appHost, TestContext.CancellationToken));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CanceledStartDoesNotLaunchCli()
     {
         var commands = new CliAppHostCommands(Path.GetFullPath("missing-cli"), TimeSpan.FromSeconds(60));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commands.StartAsync(
+        await Assert.ThrowsAsync<OperationCanceledException>(() => commands.StartAsync(
             Path.GetFullPath("missing-apphost.cs"), new CancellationToken(canceled: true)));
     }
 

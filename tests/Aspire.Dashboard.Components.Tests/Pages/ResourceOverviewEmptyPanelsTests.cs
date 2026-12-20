@@ -29,17 +29,17 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 {
     private static readonly ViewportInformation s_viewport = new(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
 
-    [Fact]
+    [TestMethod]
     public async Task TelemetryStats_LinkToAllMetricsAndFailedTracesForResource()
     {
         const string resourceName = "test-TestId";
@@ -57,29 +57,29 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var metricsLinks = cut.FindAll("[aria-labelledby='overview-metrics-title'] a.overview-stat");
-            Assert.Equal(["Instruments", "Meters"], metricsLinks.Select(link => link.QuerySelector(".overview-stat-label")!.TextContent));
-            Assert.All(metricsLinks, link => Assert.Equal($"/metrics/resource/{resourceName}", link.GetAttribute("href")));
+            Assert.AreSequenceEqual(["Instruments", "Meters"], metricsLinks.Select(link => link.QuerySelector(".overview-stat-label")!.TextContent));
+            AssertEx.All(metricsLinks, link => Assert.AreEqual($"/metrics/resource/{resourceName}", link.GetAttribute("href")));
 
             var traceLinks = cut.FindAll("[aria-labelledby='overview-traces-title'] a.overview-stat");
-            Assert.Equal(["Total", "Failed"], traceLinks.Select(link => link.QuerySelector(".overview-stat-label")!.TextContent));
-            Assert.Equal($"/traces/resource/{resourceName}", traceLinks[0].GetAttribute("href"));
-            Assert.Equal("0", traceLinks[1].QuerySelector(".overview-stat-value")!.TextContent);
+            Assert.AreSequenceEqual(["Total", "Failed"], traceLinks.Select(link => link.QuerySelector(".overview-stat-label")!.TextContent));
+            Assert.AreEqual($"/traces/resource/{resourceName}", traceLinks[0].GetAttribute("href"));
+            Assert.AreEqual("0", traceLinks[1].QuerySelector(".overview-stat-value")!.TextContent);
             var failedUrl = navigation.ToAbsoluteUri(traceLinks[1].GetAttribute("href")!);
-            Assert.Equal($"/traces/resource/{resourceName}", failedUrl.AbsolutePath);
-            var filter = Assert.Single(TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(failedUrl.Query)["filters"].ToString()));
-            Assert.True(filter.Enabled);
-            Assert.Equal(KnownTraceFields.StatusField, filter.Field);
-            Assert.Equal(FilterCondition.Equals, filter.Condition);
-            Assert.Equal(nameof(OtlpSpanStatusCode.Error), filter.Value);
+            Assert.AreEqual($"/traces/resource/{resourceName}", failedUrl.AbsolutePath);
+            var filter = Assert.ContainsSingle(TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(failedUrl.Query)["filters"].ToString()));
+            Assert.IsTrue(filter.Enabled);
+            Assert.AreEqual(KnownTraceFields.StatusField, filter.Field);
+            Assert.AreEqual(FilterCondition.Equals, filter.Condition);
+            Assert.AreEqual(nameof(OtlpSpanStatusCode.Error), filter.Value);
 
-            var traceRow = Assert.Single(cut.FindAll("[aria-labelledby='overview-traces-title'] a.overview-list-row-link"));
-            Assert.Equal("test: Test span. Id: span", traceRow.GetAttribute("data-tooltip"));
+            var traceRow = Assert.ContainsSingle(cut.FindAll("[aria-labelledby='overview-traces-title'] a.overview-list-row-link"));
+            Assert.AreEqual("test: Test span. Id: span", traceRow.GetAttribute("data-tooltip"));
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task StructuredLogPreview_ShowsCompactSeverityWithAccessibleText(bool showAttentionLogs)
     {
         const string resourceName = "test-TestId";
@@ -103,24 +103,24 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var rows = cut.FindAll("[aria-labelledby='overview-logs-title'] a.overview-list-row-link");
-            Assert.Equal(levels.Length, rows.Count);
+            Assert.AreEqual(levels.Length, rows.Count);
             foreach (var (_, level) in levels)
             {
-                var row = Assert.Single(rows, r => r.QuerySelector(".overview-list-value")!.TextContent == $"{level} message");
-                Assert.Equal($"{level} message", row.GetAttribute("data-tooltip"));
+                var row = Assert.ContainsSingle(r => r.QuerySelector(".overview-list-value")!.TextContent == $"{level} message", rows);
+                Assert.AreEqual($"{level} message", row.GetAttribute("data-tooltip"));
                 var severity = row.QuerySelector(".overview-level")!;
-                Assert.Equal(level, severity.GetAttribute("data-tooltip"));
-                Assert.Equal(level, severity.QuerySelector(".visually-hidden")!.TextContent);
+                Assert.AreEqual(level, severity.GetAttribute("data-tooltip"));
+                Assert.AreEqual(level, severity.QuerySelector(".visually-hidden")!.TextContent);
                 var indicatorSelector = showAttentionLogs ? "svg[aria-hidden='true']" : $".overview-log-level-dot[data-log-level='{level}'][aria-hidden='true']";
-                Assert.Single(severity.QuerySelectorAll(indicatorSelector));
+                Assert.ContainsSingle(severity.QuerySelectorAll(indicatorSelector));
             }
         });
     }
 
-    [Theory]
-    [InlineData(KnownResourceTypes.Container)]
-    [InlineData(KnownResourceTypes.Executable)]
-    [InlineData(KnownResourceTypes.Project)]
+    [TestMethod]
+    [DataRow(KnownResourceTypes.Container)]
+    [DataRow(KnownResourceTypes.Executable)]
+    [DataRow(KnownResourceTypes.Project)]
     public async Task Panels_DefaultsToHideEmptyAndRestoresAllPanelsWithoutNavigation(string resourceType)
     {
         var console = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -131,48 +131,48 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             consoleLogsChannelProvider: _ => console));
         var cut = RenderOverview(s_viewport);
         cut.WaitForAssertion(() => Assert.Contains("No console output", cut.Find("[aria-labelledby='overview-console-title']").TextContent));
-        Assert.Equal(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut));
-        Assert.Contains("--overview-span: 12;", cut.Find("[aria-labelledby='overview-status-title']").GetAttribute("style"));
+        Assert.AreSequenceEqual(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut));
+        Assert.Contains("--overview-span: 12;", cut.Find("[aria-labelledby='overview-status-title']").GetAttribute("style")!);
         var tabs = cut.FindAll("[role='tab']").Select(t => t.TextContent).ToArray();
         var navigation = Services.GetRequiredService<NavigationManager>();
         var initialUrl = navigation.Uri;
         var selector = cut.Find(".resource-header-controls .overview-panel-selector [role='group']");
-        Assert.Equal("Panels", selector.GetAttribute("aria-label"));
-        Assert.Equal(["Hide empty panels", "Show all panels"], selector.QuerySelectorAll("button").Select(b => b.GetAttribute("aria-label")));
+        Assert.AreEqual("Panels", selector.GetAttribute("aria-label"));
+        Assert.AreSequenceEqual(["Hide empty panels", "Show all panels"], selector.QuerySelectorAll("button").Select(b => b.GetAttribute("aria-label")));
         var all = cut.Find(".overview-panel-selector [aria-label='Show all panels']");
         var withContent = cut.Find(".overview-panel-selector [aria-label='Hide empty panels']");
-        Assert.Equal("false", all.GetAttribute("aria-pressed"));
-        Assert.Equal("true", withContent.GetAttribute("aria-pressed"));
+        Assert.AreEqual("false", all.GetAttribute("aria-pressed"));
+        Assert.AreEqual("true", withContent.GetAttribute("aria-pressed"));
 
         await SelectPanelsAsync(cut, hideEmpty: false);
         var titles = GetVisiblePanels(cut);
-        Assert.Equal(12, titles.Length);
-        Assert.Contains("--overview-span: 3;", cut.Find("[aria-labelledby='overview-status-title']").GetAttribute("style"));
+        Assert.AreEqual(12, titles.Length);
+        Assert.Contains("--overview-span: 3;", cut.Find("[aria-labelledby='overview-status-title']").GetAttribute("style")!);
 
         await SelectPanelsAsync(cut, hideEmpty: true);
         await SelectPanelsAsync(cut, hideEmpty: true);
 
         withContent = cut.Find(".overview-panel-selector [aria-label='Hide empty panels']");
         all = cut.Find(".overview-panel-selector [aria-label='Show all panels']");
-        Assert.Equal("true", withContent.GetAttribute("aria-pressed"));
-        Assert.Equal("false", all.GetAttribute("aria-pressed"));
-        Assert.Equal(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut));
-        Assert.Equal(tabs, cut.FindAll("[role='tab']").Select(t => t.TextContent).ToArray());
-        Assert.Equal(initialUrl, navigation.Uri);
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.AreEqual("true", withContent.GetAttribute("aria-pressed"));
+        Assert.AreEqual("false", all.GetAttribute("aria-pressed"));
+        Assert.AreSequenceEqual(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut));
+        Assert.AreSequenceEqual(tabs, cut.FindAll("[role='tab']").Select(t => t.TextContent).ToArray());
+        Assert.AreEqual(initialUrl, navigation.Uri);
+        Assert.AreSequenceEqual(["test"], cut.Instance.SelectedResourceNames);
 
         await SelectPanelsAsync(cut, hideEmpty: false);
 
         withContent = cut.Find(".overview-panel-selector [aria-label='Hide empty panels']");
         all = cut.Find(".overview-panel-selector [aria-label='Show all panels']");
-        Assert.Equal("false", withContent.GetAttribute("aria-pressed"));
-        Assert.Equal("true", all.GetAttribute("aria-pressed"));
-        Assert.Equal(titles, GetVisiblePanels(cut));
+        Assert.AreEqual("false", withContent.GetAttribute("aria-pressed"));
+        Assert.AreEqual("true", all.GetAttribute("aria-pressed"));
+        Assert.AreSequenceEqual(titles, GetVisiblePanels(cut));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task Panels_IconOnlyChoicesExposeNamesTooltipsAndState(bool isDesktop)
     {
         var viewport = s_viewport with { IsDesktop = isDesktop };
@@ -182,34 +182,34 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
                 resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/test");
         var cut = RenderOverview(viewport);
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         var selector = cut.Find(".resource-header-controls .overview-panel-selector [role='group']");
         var options = cut.FindAll(".overview-panel-selector button");
         // The choices are icons with tooltips; the group's name is for assistive technologies, not shown.
-        Assert.Equal("Panels", selector.GetAttribute("aria-label"));
-        Assert.Equal(string.Empty, selector.TextContent.Trim());
-        Assert.Equal(["Hide empty panels", "Show all panels"], options.Select(option => option.GetAttribute("aria-label")));
-        Assert.All(options, option =>
+        Assert.AreEqual("Panels", selector.GetAttribute("aria-label"));
+        Assert.AreEqual(string.Empty, selector.TextContent.Trim());
+        Assert.AreSequenceEqual(["Hide empty panels", "Show all panels"], options.Select(option => option.GetAttribute("aria-label")));
+        AssertEx.All(options, option =>
         {
-            Assert.Equal(option.GetAttribute("aria-label"), option.GetAttribute("data-tooltip"));
+            Assert.AreEqual(option.GetAttribute("aria-label"), option.GetAttribute("data-tooltip"));
         });
-        Assert.Equal(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
-        Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        Assert.AreSequenceEqual(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
+        Assert.IsTrue(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
 
         await SelectPanelsAsync(cut, hideEmpty: false);
 
         options = cut.FindAll(".overview-panel-selector button");
-        Assert.False(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
-        Assert.Equal(["false", "true"], options.Select(option => option.GetAttribute("aria-pressed")));
+        Assert.IsFalse(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        Assert.AreSequenceEqual(["false", "true"], options.Select(option => option.GetAttribute("aria-pressed")));
 
         await SelectPanelsAsync(cut, hideEmpty: true);
 
         options = cut.FindAll(".overview-panel-selector button");
-        Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
-        Assert.Equal(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
+        Assert.IsTrue(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        Assert.AreSequenceEqual(["true", "false"], options.Select(option => option.GetAttribute("aria-pressed")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Panels_RestoresSavedChoiceAndSavesChanges()
     {
         SetupOverview(new TestDashboardClient(isEnabled: true,
@@ -220,19 +220,19 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         var cut = RenderOverview(s_viewport);
 
-        cut.WaitForAssertion(() => Assert.Equal(["false", "true"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed"))));
-        Assert.False(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["false", "true"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed"))));
+        Assert.IsFalse(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
 
         await SelectPanelsAsync(cut, hideEmpty: true);
 
-        Assert.Equal(["true", "false"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed")));
-        Assert.True(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
+        Assert.AreSequenceEqual(["true", "false"], cut.FindAll(".overview-panel-selector button").Select(b => b.GetAttribute("aria-pressed")));
+        Assert.IsTrue(cut.Find("[aria-labelledby='overview-endpoints-title']").HasAttribute("hidden"));
         var saved = await storage.GetUnprotectedAsync<bool>(BrowserStorageKeys.HideEmptyPanels);
-        Assert.True(saved.Success);
-        Assert.True(saved.Value);
+        Assert.IsTrue(saved.Success);
+        Assert.IsTrue(saved.Value);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ConsolePreview_KeepsTenNewestLinesAcrossUpdatesAndPanelChoices()
     {
         var console = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -243,25 +243,25 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var cut = RenderOverview(s_viewport);
         await console.Writer.WriteAsync(Enumerable.Range(1, 16)
             .Select(number => new ResourceLogLine(number, $"line-{number}", false)).ToArray());
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             Enumerable.Range(7, 10).Select(number => $"line-{number}"),
             cut.FindAll(".overview-console-line").Select(line => line.TextContent)));
 
         await SelectPanelsAsync(cut, hideEmpty: true);
         await console.Writer.WriteAsync(Enumerable.Range(17, 4)
             .Select(number => new ResourceLogLine(number, $"line-{number}", false)).ToArray());
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             Enumerable.Range(11, 10).Select(number => $"line-{number}"),
             cut.FindAll(".overview-console-line").Select(line => line.TextContent)));
 
         await SelectPanelsAsync(cut, hideEmpty: false);
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             Enumerable.Range(11, 10).Select(number => $"line-{number}"),
             cut.FindAll(".overview-console-line").Select(line => line.TextContent));
-        Assert.False(cut.Find("[aria-labelledby='overview-console-title']").HasAttribute("hidden"));
+        Assert.IsFalse(cut.Find("[aria-labelledby='overview-console-title']").HasAttribute("hidden"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task HiddenPanels_AppearWhenResourceAndConsoleDataArrive()
     {
         var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -273,7 +273,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             consoleLogsChannelProvider: _ => console));
         var cut = RenderOverview(s_viewport);
         await SelectPanelsAsync(cut, hideEmpty: true);
-        cut.WaitForAssertion(() => Assert.Equal(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["overview-tags-title", "overview-status-title"], GetVisiblePanels(cut)));
 
         var populated = ModelTestHelpers.CreateResource("test",
             urls: [new("http", new Uri("http://localhost:5000"), false, false, UrlDisplayPropertiesViewModel.Empty)],
@@ -290,7 +290,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 ["overview-tags-title", "overview-status-title", "overview-endpoints-title", "overview-console-title",
                  "overview-relationships-title", "overview-properties-title", "overview-environment-title",
                  "overview-volumes-title", "overview-health-title"],
@@ -300,14 +300,14 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             Assert.Contains("EMPTY_VALUE", cut.Find("[aria-labelledby='overview-environment-title']").TextContent);
             Assert.Contains("pending-check", cut.Find("[aria-labelledby='overview-health-title']").TextContent);
         });
-        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.AreSequenceEqual(["test"], cut.Instance.SelectedResourceNames);
 
         await changes.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("test"))]);
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             ["overview-tags-title", "overview-status-title", "overview-console-title"], GetVisiblePanels(cut)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task HealthChecks_PreserveFullDetailsInTooltipAndVisualizer()
     {
         var lastRun = new DateTime(2025, 12, 20, 18, 15, 30, DateTimeKind.Utc);
@@ -331,7 +331,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         var cut = RenderOverview(s_viewport);
         var rows = cut.FindAll("[aria-labelledby='overview-health-title'] tr:has(.valueColumn)");
-        Assert.Equal(["description-check", "exception-check", "waiting-check"],
+        Assert.AreSequenceEqual(["description-check", "exception-check", "waiting-check"],
             rows.Select(row => row.QuerySelector(".nameColumn .grid-value")!.TextContent.Trim()));
 
         var localTime = FormatHelpers.FormatTimeWithOptionalDate(timeProvider, lastRun);
@@ -343,20 +343,20 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         {
             var valueCell = rows[index].QuerySelector(".valueColumn")!;
             var value = valueCell.QuerySelector(".grid-value")!;
-            Assert.Matches(expectedValuePattern, value.TextContent.Trim());
-            Assert.Equal(expectedTooltip, value.GetAttribute("data-tooltip"));
+            Assert.MatchesRegex(expectedValuePattern, value.TextContent.Trim());
+            Assert.AreEqual(expectedTooltip, value.GetAttribute("data-tooltip"));
 
             var previousDialog = dialogService.LastInstance;
             await valueCell.QuerySelector("fluent-button[aria-label='Open in text visualizer']")!.ClickAsync(new());
-            var instance = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
-            Assert.NotSame(previousDialog, instance);
-            var dialog = Assert.IsType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
-            Assert.Equal(expectedTooltip, dialog.Text);
+            var instance = Assert.IsInstanceOfType<IDialogInstance>(dialogService.LastInstance);
+            Assert.AreNotSame(previousDialog, instance);
+            var dialog = Assert.IsExactInstanceOfType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
+            Assert.AreEqual(expectedTooltip, dialog.Text);
             await instance.CloseAsync();
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Properties_DefaultToShowAllAndRetainExplicitCoreFilterControls()
     {
         SetupOverview(new TestDashboardClient(isEnabled: true,
@@ -370,34 +370,34 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var cut = RenderOverview(s_viewport);
         var properties = cut.Find("[aria-labelledby='overview-properties-title']");
         var environment = cut.Find("[aria-labelledby='overview-environment-title']");
-        Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("1", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.IsFalse(properties.HasAttribute("hidden"));
+        Assert.AreEqual("1", properties.QuerySelector(".overview-card-count")!.TextContent);
         Assert.Contains("custom-value", properties.TextContent);
-        Assert.False(environment.HasAttribute("hidden"));
-        Assert.NotEmpty(properties.QuerySelectorAll(".overview-card-actions fluent-button"));
-        Assert.NotEmpty(environment.QuerySelectorAll(".overview-card-actions fluent-button"));
+        Assert.IsFalse(environment.HasAttribute("hidden"));
+        Assert.IsNotEmpty(properties.QuerySelectorAll(".overview-card-actions fluent-button"));
+        Assert.IsNotEmpty(environment.QuerySelectorAll(".overview-card-actions fluent-button"));
 
         cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show core properties']").Click();
         properties = cut.Find("[aria-labelledby='overview-properties-title']");
-        Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("0", properties.QuerySelector(".overview-card-count")!.TextContent);
-        Assert.NotNull(properties.QuerySelector("[aria-label='Show all properties']"));
+        Assert.IsFalse(properties.HasAttribute("hidden"));
+        Assert.AreEqual("0", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.IsNotNull(properties.QuerySelector("[aria-label='Show all properties']"));
 
         await SelectPanelsAsync(cut, hideEmpty: false);
         await SelectPanelsAsync(cut, hideEmpty: true);
         properties = cut.Find("[aria-labelledby='overview-properties-title']");
-        Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("0", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.IsFalse(properties.HasAttribute("hidden"));
+        Assert.AreEqual("0", properties.QuerySelector(".overview-card-count")!.TextContent);
         cut.Find("[aria-labelledby='overview-properties-title'] [aria-label='Show all properties']").Click();
         properties = cut.Find("[aria-labelledby='overview-properties-title']");
-        Assert.False(properties.HasAttribute("hidden"));
-        Assert.Equal("1", properties.QuerySelector(".overview-card-count")!.TextContent);
+        Assert.IsFalse(properties.HasAttribute("hidden"));
+        Assert.AreEqual("1", properties.QuerySelector(".overview-card-count")!.TextContent);
         Assert.Contains("custom-value", properties.TextContent);
-        Assert.NotNull(properties.QuerySelector("[aria-label='Show core properties']"));
-        Assert.False(cut.Find("[aria-labelledby='overview-environment-title']").HasAttribute("hidden"));
+        Assert.IsNotNull(properties.QuerySelector("[aria-label='Show core properties']"));
+        Assert.IsFalse(cut.Find("[aria-labelledby='overview-environment-title']").HasAttribute("hidden"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ConsoleLoadingAndPause_RetainPanelAndResumeControl()
     {
         var console = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -406,24 +406,24 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
             consoleLogsChannelProvider: _ => console));
         var cut = RenderOverview(s_viewport);
-        Assert.False(cut.Find("[aria-labelledby='overview-console-title']").HasAttribute("hidden"));
+        Assert.IsFalse(cut.Find("[aria-labelledby='overview-console-title']").HasAttribute("hidden"));
         await cut.InvokeAsync(() => cut.Find("[aria-label='Pause incoming data']").Click());
         await console.Writer.WriteAsync([]);
         cut.WaitForAssertion(() =>
         {
             var panel = cut.Find("[aria-labelledby='overview-console-title']");
-            Assert.False(panel.HasAttribute("hidden"));
-            Assert.NotNull(panel.QuerySelector("[aria-label='Resume incoming data']"));
-            Assert.NotNull(panel.QuerySelector(".overview-console-paused"));
+            Assert.IsFalse(panel.HasAttribute("hidden"));
+            Assert.IsNotNull(panel.QuerySelector("[aria-label='Resume incoming data']"));
+            Assert.IsNotNull(panel.QuerySelector(".overview-console-paused"));
         });
 
         await SelectPanelsAsync(cut, hideEmpty: false);
         await SelectPanelsAsync(cut, hideEmpty: true);
         await cut.InvokeAsync(() => cut.Find("[aria-label='Resume incoming data']").Click());
-        cut.WaitForAssertion(() => Assert.True(cut.Find("[aria-labelledby='overview-console-title']").HasAttribute("hidden")));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Find("[aria-labelledby='overview-console-title']").HasAttribute("hidden")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Terminal_PanelChoicesPreserveViewerAndConnection()
     {
         TerminalSetupHelpers.SetupTerminalView(this);
@@ -432,20 +432,20 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             initialResources: [TerminalSetupHelpers.CreateTerminalResource("test", autoFit: true)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var cut = RenderOverview(s_viewport);
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
         var viewer = cut.FindComponent<TerminalView>().Instance;
 
         await SelectPanelsAsync(cut, hideEmpty: false);
         await SelectPanelsAsync(cut, hideEmpty: true);
 
-        Assert.Same(viewer, cut.FindComponent<TerminalView>().Instance);
-        Assert.False(cut.Find(".overview-terminal-card").HasAttribute("hidden"));
-        Assert.Single(JSInterop.Invocations, i => i.Identifier == "initTerminal");
+        Assert.AreSame(viewer, cut.FindComponent<TerminalView>().Instance);
+        Assert.IsFalse(cut.Find(".overview-terminal-card").HasAttribute("hidden"));
+        Assert.ContainsSingle(i => i.Identifier == "initTerminal", JSInterop.Invocations);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task Terminal_DockTransitionsPackOnlyRenderedOverviewCards(bool hideEmpty)
     {
         TerminalSetupHelpers.SetupTerminalView(this);
@@ -461,19 +461,19 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".overview-terminal-card"));
-            Assert.Empty(cut.FindAll("[aria-labelledby='overview-console-title']"));
-            Assert.Equal(
+            Assert.IsEmpty(cut.FindAll(".overview-terminal-card"));
+            Assert.IsEmpty(cut.FindAll("[aria-labelledby='overview-console-title']"));
+            Assert.AreEqual(
                 hideEmpty ? "--overview-span: 5; --overview-span-md: 6; --overview-card-height: 260px;"
                     : "--overview-span: 3; --overview-span-md: 6; --overview-card-height: 260px;",
                 cut.Find("[aria-labelledby='overview-status-title']").GetAttribute("style"));
-            Assert.Equal(
+            Assert.AreEqual(
                 hideEmpty ? "--overview-span: 7; --overview-span-md: 6; --overview-card-height: 340px;"
                     : "--overview-span: 6; --overview-span-md: 6; --overview-card-height: 340px;",
                 cut.Find("[aria-labelledby='overview-properties-title']").GetAttribute("style"));
             if (!hideEmpty)
             {
-                Assert.Equal("--overview-span: 6; --overview-span-md: 6; --overview-card-height: 300px;",
+                Assert.AreEqual("--overview-span: 6; --overview-span-md: 6; --overview-card-height: 300px;",
                     cut.Find("[aria-labelledby='overview-logs-title']").GetAttribute("style"));
             }
         });
@@ -482,17 +482,17 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var terminal = Assert.Single(cut.FindAll(".overview-terminal-card"));
-            Assert.Equal(
+            var terminal = Assert.ContainsSingle(cut.FindAll(".overview-terminal-card"));
+            Assert.AreEqual(
                 hideEmpty ? "--overview-span: 8; --overview-span-md: 12; --overview-card-height: 300px;"
                     : "--overview-span: 7; --overview-span-md: 12; --overview-card-height: 300px;",
                 terminal.GetAttribute("style"));
         });
     }
 
-    [Theory]
-    [InlineData(null, KnownResourceTypes.Project)]
-    [InlineData("test", KnownResourceTypes.Parameter)]
+    [TestMethod]
+    [DataRow(null, KnownResourceTypes.Project)]
+    [DataRow("test", KnownResourceTypes.Parameter)]
     public void SummaryAndParameter_DoNotOfferPanelChoices(string? resourceName, string resourceType)
     {
         SetupOverview(new TestDashboardClient(isEnabled: true,
@@ -501,13 +501,13 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(resourceName is null ? "/resources" : "/resources/test");
         var cut = RenderOverview(s_viewport, resourceName);
 
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.Empty(cut.FindAll(".overview-panel-selector"));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
+        Assert.IsEmpty(cut.FindAll(".overview-panel-selector"));
     }
 
-    [Theory]
-    [InlineData(KnownResourceTypes.Parameter)]
-    [InlineData(KnownResourceTypes.Project)]
+    [TestMethod]
+    [DataRow(KnownResourceTypes.Parameter)]
+    [DataRow(KnownResourceTypes.Project)]
     public void Status_ShowsOnlyBasicMetadataAndNoInlineCommandsForParameters(string resourceType)
     {
         var command = new CommandViewModel("refresh", CommandViewModelState.Enabled, "Refresh status", "",
@@ -528,32 +528,32 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         status.WaitForAssertion(() =>
         {
             var names = status.FindAll("td.nameColumn");
-            Assert.Equal(isParameter ? ["Display name", "State", "Type", "Start time"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
+            Assert.AreSequenceEqual(isParameter ? ["Display name", "State", "Type", "Start time"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
                 names.Select(cell => cell.TextContent.Trim()));
-            Assert.Equal(isParameter ? ["test-item", "Running", resourceType] : ["test-item", "Running", "Healthy", resourceType],
+            Assert.AreSequenceEqual(isParameter ? ["test-item", "Running", resourceType] : ["test-item", "Running", "Healthy", resourceType],
                 names.Take(isParameter ? 3 : 4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
-            Assert.Single(status.FindAll("td.valueColumn svg.resource-icon"));
+            Assert.ContainsSingle(status.FindAll("td.valueColumn svg.resource-icon"));
         });
 
         var actions = status.FindAll(".overview-status-actions fluent-button");
-        Assert.Equal(isParameter ? 1 : 2, actions.Count);
+        Assert.AreEqual(isParameter ? 1 : 2, actions.Count);
         if (!isParameter)
         {
-            Assert.Equal("Refresh status", actions[0].TextContent.Trim());
+            Assert.AreEqual("Refresh status", actions[0].TextContent.Trim());
         }
-        Assert.Equal("Actions for test-item", actions[^1].GetAttribute("aria-label"));
+        Assert.AreEqual("Actions for test-item", actions[^1].GetAttribute("aria-label"));
         var menu = status.FindComponent<AspireMenuButton>();
-        Assert.Contains(menu.Instance.ItemsProvider(), item => item.Text == "View JSON");
-        Assert.Contains(menu.Instance.ItemsProvider(), item => item.Text == "Refresh status");
+        Assert.Contains(item => item.Text == "View JSON", menu.Instance.ItemsProvider());
+        Assert.Contains(item => item.Text == "Refresh status", menu.Instance.ItemsProvider());
 
         if (isParameter)
         {
-            Assert.Equal(["overview-status-title", "parameter-value-title"],
+            Assert.AreSequenceEqual(["overview-status-title", "parameter-value-title"],
                 cut.FindComponent<ParameterOverview>().FindAll("section").Select(section => section.GetAttribute("aria-labelledby")));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ProvisioningResource_UpdatesIndicatorAndPreservesStateText()
     {
         var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -574,17 +574,17 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         void AssertState(string text, string stateClass, IRenderedComponent<FluentIcon<Icon>> expectedIcon)
         {
             var status = cut.FindComponent<OverviewStatusCard>();
-            var state = Assert.Single(status.FindAll("td.nameColumn"), cell => cell.TextContent.Trim() == "State").NextElementSibling!;
-            Assert.Equal(text, state.TextContent.Trim());
-            Assert.Equal(expectedIcon.Find("svg").InnerHtml, state.QuerySelector("svg.severity-icon")!.InnerHtml);
-            Assert.Equal(text, cut.Find("[data-resource-name='test'] .state-dot + span").TextContent);
+            var state = Assert.ContainsSingle(cell => cell.TextContent.Trim() == "State", status.FindAll("td.nameColumn")).NextElementSibling!;
+            Assert.AreEqual(text, state.TextContent.Trim());
+            Assert.AreEqual(expectedIcon.Find("svg").InnerHtml, state.QuerySelector("svg.severity-icon")!.InnerHtml);
+            Assert.AreEqual(text, cut.Find("[data-resource-name='test'] .state-dot + span").TextContent);
             Assert.Contains(stateClass, cut.Find("[data-resource-name='test'] .state-dot").ClassList);
         }
     }
 
-    [Theory]
-    [InlineData("2026-06-15T09:04:05.1234567+02:00", "2026-06-15T09:04:05.1234567+02:00")]
-    [InlineData(null, "2026-06-15T07:04:05.0000000Z")]
+    [TestMethod]
+    [DataRow("2026-06-15T09:04:05.1234567+02:00", "2026-06-15T09:04:05.1234567+02:00")]
+    [DataRow(null, "2026-06-15T07:04:05.0000000Z")]
     public void Status_SourceAndStartTimeVisualizersUseRawValues(string? startProperty, string expectedStart)
     {
         var projectPath = Path.Combine("projects", "test", "Test.csproj");
@@ -608,13 +608,13 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             .Where(cell => cell.Instance.TextVisualizerTitle is not null)
             .ToDictionary(cell => cell.Instance.TextVisualizerTitle!, cell => cell.Instance);
 
-        Assert.Equal("Test.csproj", status.Find(".overview-status-source").TextContent);
-        Assert.Equal(projectPath, values["Source"].ValueToVisualize);
-        Assert.Equal(expectedStart, values["Start time"].ValueToVisualize);
-        Assert.NotEqual(expectedStart, values["Start time"].Value);
+        Assert.AreEqual("Test.csproj", status.Find(".overview-status-source").TextContent);
+        Assert.AreEqual(projectPath, values["Source"].ValueToVisualize);
+        Assert.AreEqual(expectedStart, values["Start time"].ValueToVisualize);
+        Assert.AreNotEqual(expectedStart, values["Start time"].Value);
     }
 
-    [Fact]
+    [TestMethod]
     [UseCulture("cs-CZ")]
     public void Status_RendersStateAndHealthStateWithIdenticalLocalizedLabels()
     {
@@ -635,12 +635,12 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         var rows = cut.FindComponent<OverviewStatusCard>().FindAll("td.nameColumn")
             .Where(cell => cell.TextContent.Trim() == "Status");
-        Assert.Collection(rows,
+        AssertEx.Collection(rows,
             state => Assert.Contains(KnownResourceState.Running.ToString(), state.NextElementSibling!.TextContent),
             health => Assert.Contains("Healthy", health.NextElementSibling!.TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Status_MasksSensitiveSourceAndWarnsInVisualizer()
     {
         const string rawSource = "sample-sensitive-source";
@@ -656,39 +656,39 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             configureServices: services => services.AddSingleton<IDialogService>(dialogService));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/test");
         var status = RenderOverview(s_viewport).FindComponent<OverviewStatusCard>();
-        var source = Assert.Single(status.FindComponents<GridValue>(), cell => cell.Instance.TextVisualizerTitle == "Source");
+        var source = Assert.ContainsSingle(cell => cell.Instance.TextVisualizerTitle == "Source", status.FindComponents<GridValue>());
         var mask = DashboardUIHelpers.GetMaskingText(8).Text;
         var maskedValue = source.Find(".grid-value.masked");
 
-        Assert.Equal(mask, maskedValue.TextContent.Trim());
-        Assert.Equal(mask, maskedValue.GetAttribute("data-tooltip"));
+        Assert.AreEqual(mask, maskedValue.TextContent.Trim());
+        Assert.AreEqual(mask, maskedValue.GetAttribute("data-tooltip"));
 
         await AssertVisualizerWarnsAsync();
 
         await source.Find(".grid-value-mask-button").ClickAsync(new());
-        Assert.Equal(rawSource, source.Find(".overview-status-source").TextContent);
-        Assert.Equal(rawSource, source.Find(".grid-value").GetAttribute("data-tooltip"));
+        Assert.AreEqual(rawSource, source.Find(".overview-status-source").TextContent);
+        Assert.AreEqual(rawSource, source.Find(".grid-value").GetAttribute("data-tooltip"));
         await AssertVisualizerWarnsAsync();
 
         await source.Find(".grid-value-mask-button").ClickAsync(new());
         maskedValue = source.Find(".grid-value.masked");
-        Assert.Equal(mask, maskedValue.TextContent.Trim());
-        Assert.Equal(mask, maskedValue.GetAttribute("data-tooltip"));
+        Assert.AreEqual(mask, maskedValue.TextContent.Trim());
+        Assert.AreEqual(mask, maskedValue.GetAttribute("data-tooltip"));
 
         async Task AssertVisualizerWarnsAsync()
         {
             var previousDialog = dialogService.LastInstance;
             await source.Find("fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
-            var instance = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
-            Assert.NotSame(previousDialog, instance);
-            var dialog = Assert.IsType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
-            Assert.True(dialog.ContainsSecret);
-            Assert.Equal(rawSource, dialog.Text);
+            var instance = Assert.IsInstanceOfType<IDialogInstance>(dialogService.LastInstance);
+            Assert.AreNotSame(previousDialog, instance);
+            var dialog = Assert.IsExactInstanceOfType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
+            Assert.IsTrue(dialog.ContainsSecret);
+            Assert.AreEqual(rawSource, dialog.Text);
             await instance.CloseAsync();
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void ActionIcons_UseNeutralCurrentColorAtSixteenPixels()
     {
         SetupOverview(new TestDashboardClient(isEnabled: true,
@@ -701,10 +701,10 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
                 environment: [new("SECRET_VALUE", "secret-value", true)])],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var cut = RenderOverview(s_viewport);
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".overview-volume-action")));
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(cut.FindAll(".overview-volume-action")));
 
         var volumeActions = cut.FindAll(".overview-volume-action");
-        Assert.Equal(["Copy to clipboard", "Reveal in file explorer"], volumeActions.Select(a => a.GetAttribute("aria-label")!).ToArray());
+        Assert.AreSequenceEqual(["Copy to clipboard", "Reveal in file explorer"], volumeActions.Select(a => a.GetAttribute("aria-label")!).ToArray());
         AssertNeutralIcons(volumeActions);
         AssertNeutralIcons(cut.FindAll(".overview-card-actions .overview-card-action"));
         AssertNeutralIcons(cut.FindAll(".grid-value-visualizer-button"));
@@ -712,17 +712,17 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         static void AssertNeutralIcons(IReadOnlyList<AngleSharp.Dom.IElement> actions)
         {
-            Assert.NotEmpty(actions);
-            Assert.All(actions, action =>
+            Assert.IsNotEmpty(actions);
+            AssertEx.All(actions, action =>
             {
                 var style = action.QuerySelector("svg")!.GetAttribute("style");
-                Assert.Contains("fill: currentColor", style, StringComparison.Ordinal);
-                Assert.Contains("width: 16px", style, StringComparison.Ordinal);
+                Assert.Contains("fill: currentColor", style!, StringComparison.Ordinal);
+                Assert.Contains("width: 16px", style!, StringComparison.Ordinal);
             });
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Status_PreservesSourceRevealOnUpdateAndResetsOnSelectionChange()
     {
         var changes = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -750,17 +750,17 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         void AssertRevealedSource(string expected)
         {
             var value = cut.Find(".overview-status-card .overview-status-source");
-            Assert.Equal(expected, value.TextContent);
-            Assert.Equal(expected, value.ParentElement!.GetAttribute("data-tooltip"));
+            Assert.AreEqual(expected, value.TextContent);
+            Assert.AreEqual(expected, value.ParentElement!.GetAttribute("data-tooltip"));
         }
 
         void AssertMaskedSource(string resourceName)
         {
             var status = cut.FindComponent<OverviewStatusCard>();
-            Assert.Equal(resourceName, status.Instance.Resource?.Name);
+            Assert.AreEqual(resourceName, status.Instance.Resource?.Name);
             var value = status.Find(".grid-value.masked");
-            Assert.Equal(mask, value.TextContent.Trim());
-            Assert.Equal(mask, value.GetAttribute("data-tooltip"));
+            Assert.AreEqual(mask, value.TextContent.Trim());
+            Assert.AreEqual(mask, value.GetAttribute("data-tooltip"));
         }
 
         static ResourceViewModel CreateResource(string name, string source) =>
@@ -770,10 +770,10 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             });
     }
 
-    [Theory]
-    [InlineData(AspireDataType.StructuredLogs, "overview-logs-title")]
-    [InlineData(AspireDataType.Traces, "overview-traces-title")]
-    [InlineData(AspireDataType.Metrics, "overview-metrics-title")]
+    [TestMethod]
+    [DataRow(AspireDataType.StructuredLogs, "overview-logs-title")]
+    [DataRow(AspireDataType.Traces, "overview-traces-title")]
+    [DataRow(AspireDataType.Metrics, "overview-metrics-title")]
     public async Task HiddenTelemetryPanels_AppearWhileLoadingAndKeepReceivedSignals(AspireDataType signal, string expectedPanel)
     {
         var queryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -800,7 +800,7 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         var cut = RenderOverview(s_viewport, "test-TestId");
         cut.Find(".overview-panel-selector [aria-label='Hide empty panels']").Click();
         string[] telemetryPanels = ["overview-metrics-title", "overview-logs-title", "overview-traces-title"];
-        Assert.All(telemetryPanels, title => Assert.True(cut.Find($"[aria-labelledby='{title}']").HasAttribute("hidden")));
+        AssertEx.All(telemetryPanels, title => Assert.IsTrue(cut.Find($"[aria-labelledby='{title}']").HasAttribute("hidden")));
 
         try
         {
@@ -808,13 +808,13 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             await queryStarted.Task.WaitAsync(DefaultWaitTimeout);
             cut.WaitForAssertion(() =>
             {
-                Assert.All(telemetryPanels, title =>
+                AssertEx.All(telemetryPanels, title =>
                 {
                     var panel = cut.Find($"[aria-labelledby='{title}']");
-                    Assert.False(panel.HasAttribute("hidden"));
-                    Assert.NotEmpty(panel.QuerySelectorAll(".overview-stats"));
+                    Assert.IsFalse(panel.HasAttribute("hidden"));
+                    Assert.IsNotEmpty(panel.QuerySelectorAll(".overview-stats"));
                 });
-                Assert.NotEmpty(cut.FindComponent<ResourceOverview>().FindComponents<FluentSkeleton>());
+                Assert.IsNotEmpty(cut.FindComponent<ResourceOverview>().FindComponents<FluentSkeleton>());
             });
         }
         finally
@@ -824,18 +824,18 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.All(telemetryPanels, title =>
+            AssertEx.All(telemetryPanels, title =>
             {
                 var panel = cut.Find($"[aria-labelledby='{title}']");
-                Assert.Equal(title != expectedPanel, panel.HasAttribute("hidden"));
+                Assert.AreEqual(title != expectedPanel, panel.HasAttribute("hidden"));
             });
-            Assert.Empty(cut.FindComponent<ResourceOverview>().FindComponents<FluentSkeleton>());
+            Assert.IsEmpty(cut.FindComponent<ResourceOverview>().FindComponents<FluentSkeleton>());
         });
-        Assert.Equal("true", cut.Find(".overview-panel-selector [aria-label='Hide empty panels']").GetAttribute("aria-pressed"));
-        Assert.Equal(["test-TestId"], cut.Instance.SelectedResourceNames);
+        Assert.AreEqual("true", cut.Find(".overview-panel-selector [aria-label='Hide empty panels']").GetAttribute("aria-pressed"));
+        Assert.AreSequenceEqual(["test-TestId"], cut.Instance.SelectedResourceNames);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TelemetryRefresh_CoalescesNotificationsWhileFirstReadIsRunning()
     {
         var firstReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -881,21 +881,21 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         try
         {
             await firstReadStarted.Task.WaitAsync(DefaultWaitTimeout);
-            Assert.NotNull(notifyLogs);
+            Assert.IsNotNull(notifyLogs);
             await notifyLogs();
             await notifyLogs();
             await notifyLogs();
 
             // A live refresh must not even start its delay while the first read is held.
-            await Assert.ThrowsAsync<TimeoutException>(() => liveDelayStarted.Task.WaitAsync(TimeSpan.FromMilliseconds(500)));
+            await Assert.ThrowsExactlyAsync<TimeoutException>(() => liveDelayStarted.Task.WaitAsync(TimeSpan.FromMilliseconds(500)));
             releaseFirstRead.TrySetResult();
             await liveDelayStarted.Task.WaitAsync(DefaultWaitTimeout);
-            await cut.WaitForAssertionAsync(() => Assert.Equal("1", GetLogCount()));
+            await cut.WaitForAssertionAsync(() => Assert.AreEqual("1", GetLogCount()));
 
             await notifyLogs();
             releaseLiveDelay.TrySetResult();
-            await cut.WaitForAssertionAsync(() => Assert.Equal("2", GetLogCount()));
-            Assert.Equal(2, Volatile.Read(ref reads));
+            await cut.WaitForAssertionAsync(() => Assert.AreEqual("2", GetLogCount()));
+            Assert.AreEqual(2, Volatile.Read(ref reads));
         }
         finally
         {

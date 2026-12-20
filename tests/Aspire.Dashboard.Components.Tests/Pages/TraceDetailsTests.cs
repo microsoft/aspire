@@ -21,24 +21,24 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class TraceDetailsTests : DashboardTestContext
 {
     private static readonly DateTime s_testTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private readonly ITestOutputHelper _testOutputHelper;
+    private readonly TestContext _testOutputHelper;
 
-    public TraceDetailsTests(ITestOutputHelper testOutputHelper)
+    public TraceDetailsTests(TestContext testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ManySpanLogs_ShareOneHiddenPreview()
     {
         SetupTraceDetailsServices();
@@ -74,33 +74,33 @@ public partial class TraceDetailsTests : DashboardTestContext
             .AddCascadingValue(viewport));
 
         // A span can have thousands of logs, so the markers share one hidden preview rather than rendering one each.
-        cut.WaitForAssertion(() => Assert.Equal(501, cut.FindAll(".span-log-entry-button").Count));
-        Assert.Single(cut.FindAll(".log-tooltip"));
+        cut.WaitForAssertion(() => Assert.AreEqual(501, cut.FindAll(".span-log-entry-button").Count));
+        Assert.ContainsSingle(cut.FindAll(".log-tooltip"));
         var preview = cut.Find($"#{SpanLogPreview.ElementId}");
-        Assert.True(preview.HasAttribute("hidden"));
-        Assert.Empty(preview.Children);
-        Assert.All(cut.FindAll(".span-log-entry-button"), button =>
+        Assert.IsTrue(preview.HasAttribute("hidden"));
+        Assert.IsEmpty(preview.Children);
+        AssertEx.All(cut.FindAll(".span-log-entry-button"), button =>
         {
-            Assert.Equal(SpanLogPreview.ElementId, button.GetAttribute("data-tooltip-content"));
-            Assert.Equal("Log entry details", button.GetAttribute("aria-label"));
+            Assert.AreEqual(SpanLogPreview.ElementId, button.GetAttribute("data-tooltip-content"));
+            Assert.AreEqual("Log entry details", button.GetAttribute("aria-label"));
         });
 
         // Reaching a marker, with the pointer or the keyboard, fills the preview with its entry (see
         // SpanLogPreviewTests): every marker handles both.
-        Assert.All(cut.FindAll(".span-log-entry-button"), button =>
+        AssertEx.All(cut.FindAll(".span-log-entry-button"), button =>
         {
-            Assert.True(button.HasAttribute("blazor:onmouseenter"));
-            Assert.True(button.HasAttribute("blazor:onfocus"));
+            Assert.IsTrue(button.HasAttribute("blazor:onmouseenter"));
+            Assert.IsTrue(button.HasAttribute("blazor:onfocus"));
         });
 
-        Assert.Equal(
+        Assert.AreEqual(
             cut.Find(".resource-name").TextContent.Trim(),
             cut.Find("[data-tooltip-cell]").GetAttribute("data-tooltip-cell"));
         // Only the bounded trace header keeps its rich Fluent tooltip.
-        Assert.Single(cut.FindComponents<FluentTooltip>());
+        Assert.ContainsSingle(cut.FindComponents<FluentTooltip>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_HasTrace_SubscriptionRemovedOnDispose()
     {
         // Arrange
@@ -141,16 +141,16 @@ public partial class TraceDetailsTests : DashboardTestContext
         });
 
         // Assert
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
-        Assert.Single(cut.FindComponents<FluentDataGrid<SpanWaterfallViewModel>>());
-        cut.WaitForAssertion(() => Assert.Equal(1, telemetryRepository.TraceSubscriptionCount));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
+        Assert.ContainsSingle(cut.FindComponents<FluentDataGrid<SpanWaterfallViewModel>>());
+        cut.WaitForAssertion(() => Assert.AreEqual(1, telemetryRepository.TraceSubscriptionCount));
 
         await DisposeComponentsAsync();
 
-        Assert.Equal(0, telemetryRepository.TraceSubscriptionCount);
+        Assert.AreEqual(0, telemetryRepository.TraceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_HasLogs_RendersEveryLogMarkerOnEachSpan()
     {
         SetupTraceDetailsServices();
@@ -211,23 +211,23 @@ public partial class TraceDetailsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var spanContainers = cut.FindAll(".span-button-container");
-            Assert.Equal(2, spanContainers.Count);
+            Assert.AreEqual(2, spanContainers.Count);
 
             // Shared tooltip metadata does not require limiting the number of log markers per span.
-            Assert.All(spanContainers, container =>
+            AssertEx.All(spanContainers, container =>
             {
                 var buttons = container.QuerySelectorAll(".span-log-entry-button");
-                Assert.Equal(501, buttons.Length);
-                Assert.All(buttons, button =>
+                Assert.AreEqual(501, buttons.Length);
+                AssertEx.All(buttons, button =>
                 {
-                    Assert.Null(button.GetAttribute("title"));
-                    Assert.NotNull(button.GetAttribute("data-tooltip-content"));
+                    Assert.IsNull(button.GetAttribute("title"));
+                    Assert.IsNotNull(button.GetAttribute("data-tooltip-content"));
                 });
             });
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_LogQueryPending_PageTitleRendered()
     {
         SetupTraceDetailsServices();
@@ -279,13 +279,13 @@ public partial class TraceDetailsTests : DashboardTestContext
         });
 
         await queryStarted.Task.WaitAsync(DefaultWaitTimeout);
-        Assert.NotEmpty(Assert.IsType<string>(cut.Instance.GetPageTitle()));
+        Assert.IsNotEmpty(Assert.IsExactInstanceOfType<string>(cut.Instance.GetPageTitle()));
 
         continueQuery.SetResult();
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_FocusesAccessibleScrollContainerOnInitialRender()
     {
         SetupTraceDetailsServices();
@@ -330,31 +330,31 @@ public partial class TraceDetailsTests : DashboardTestContext
         var currentBreadcrumb = breadcrumb.QuerySelector("h1");
         var filterGroup = cut.Find(".trace-header-filters");
 
-        Assert.Equal("0", scrollContainer.GetAttribute("tabindex"));
-        Assert.Equal("region", scrollContainer.GetAttribute("role"));
-        Assert.Equal(loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailTraceStartHeader)].Value, scrollContainer.GetAttribute("aria-label"));
-        Assert.Equal("tracedetails-grid-container", scrollContainer.GetAttribute("class"));
-        Assert.Equal(loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailBreadcrumb)].Value, breadcrumb.GetAttribute("aria-label"));
-        Assert.Equal("/traces", breadcrumb.QuerySelector("a")?.GetAttribute("href"));
-        Assert.Equal("page", currentBreadcrumb?.GetAttribute("aria-current"));
-        Assert.Equal(cut.Instance.GetPageTitle(), breadcrumb.QuerySelector(".trace-breadcrumb-title")?.TextContent);
-        Assert.Null(header.GetAttribute("role"));
-        Assert.Equal("group", filterGroup.GetAttribute("role"));
-        Assert.Equal(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.PageToolbarLandmark)].Value, filterGroup.GetAttribute("aria-label"));
-        Assert.True(filterGroup.ClassList.Contains("filter-toolbar"));
-        Assert.True(header.Children[0].ClassList.Contains("trace-header-filters"));
-        Assert.True(header.Children[1].ClassList.Contains("trace-header-details"));
+        Assert.AreEqual("0", scrollContainer.GetAttribute("tabindex"));
+        Assert.AreEqual("region", scrollContainer.GetAttribute("role"));
+        Assert.AreEqual(loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailTraceStartHeader)].Value, scrollContainer.GetAttribute("aria-label"));
+        Assert.AreEqual("tracedetails-grid-container", scrollContainer.GetAttribute("class"));
+        Assert.AreEqual(loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailBreadcrumb)].Value, breadcrumb.GetAttribute("aria-label"));
+        Assert.AreEqual("/traces", breadcrumb.QuerySelector("a")?.GetAttribute("href"));
+        Assert.AreEqual("page", currentBreadcrumb?.GetAttribute("aria-current"));
+        Assert.AreEqual(cut.Instance.GetPageTitle(), breadcrumb.QuerySelector(".trace-breadcrumb-title")?.TextContent);
+        Assert.IsNull(header.GetAttribute("role"));
+        Assert.AreEqual("group", filterGroup.GetAttribute("role"));
+        Assert.AreEqual(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.PageToolbarLandmark)].Value, filterGroup.GetAttribute("aria-label"));
+        Assert.IsTrue(filterGroup.ClassList.Contains("filter-toolbar"));
+        Assert.IsTrue(header.Children[0].ClassList.Contains("trace-header-filters"));
+        Assert.IsTrue(header.Children[1].ClassList.Contains("trace-header-details"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 2 &&
                 string.Equals(invocation.Arguments[0]?.ToString(), "traceDetailScrollContainer", StringComparison.Ordinal) &&
-                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
+                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase), JSInterop.Invocations);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ChangeTrace_RowsRendered()
     {
         // Arrange
@@ -422,7 +422,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         }, "Expected rows to be rendered.", logger);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TraceUpdateWithNewSpans_RowsRendered()
     {
         // Arrange
@@ -503,7 +503,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         }, "Expected rows to be rendered.", logger);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_UpdateDifferentTrace_TraceNotUpdated()
     {
         // Arrange
@@ -584,7 +584,7 @@ public partial class TraceDetailsTests : DashboardTestContext
         }, "Expected trace not updated.", logger);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_SpansOrderedByStartTime_RowsRenderedInCorrectOrder()
     {
         // Arrange
@@ -642,19 +642,19 @@ public partial class TraceDetailsTests : DashboardTestContext
             builder.AddCascadingValue(viewport);
         });
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
+        cut.WaitForAssertion(() => Assert.IsNotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
         var data = await cut.InvokeAsync(() => cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>()).AsTask());
 
         // Assert
-        Assert.Collection(data.Items,
-            item => Assert.Equal("Test span. Id: 1-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 2-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 3-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 3-2", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 3-3", item.Span.Name));
+        AssertEx.Collection(data.Items,
+            item => Assert.AreEqual("Test span. Id: 1-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 2-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 3-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 3-2", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 3-3", item.Span.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public void ApplySpanFilters_ContextMatchIncludesAncestorsAndDescendants()
     {
         var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
@@ -672,13 +672,13 @@ public partial class TraceDetailsTests : DashboardTestContext
             contextFilterMatches: ["match"],
             durationFilterMatches: null);
 
-        Assert.Collection(filteredItems,
-            item => Assert.Equal("root", item.Span.SpanId),
-            item => Assert.Equal("match", item.Span.SpanId),
-            item => Assert.Equal("descendant", item.Span.SpanId));
+        AssertEx.Collection(filteredItems,
+            item => Assert.AreEqual("root", item.Span.SpanId),
+            item => Assert.AreEqual("match", item.Span.SpanId),
+            item => Assert.AreEqual("descendant", item.Span.SpanId));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_DurationFilter_FiltersShortSpans()
     {
         SetupTraceDetailsServices();
@@ -738,7 +738,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             builder.AddCascadingValue(viewport);
         });
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
+        cut.WaitForAssertion(() => Assert.IsNotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
         var unfilteredData = await cut.InvokeAsync(() => cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>()).AsTask());
 
         // Duration >= 10ms only matches 1-3. Its parent chain (1-1, 1-2) stays visible
@@ -760,10 +760,10 @@ public partial class TraceDetailsTests : DashboardTestContext
             contextFilterMatches: null,
             durationMatches).ToList();
 
-        Assert.Collection(filteredItems,
-            item => Assert.Equal("Test span. Id: 1-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-2", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-3", item.Span.Name));
+        AssertEx.Collection(filteredItems,
+            item => Assert.AreEqual("Test span. Id: 1-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-2", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-3", item.Span.Name));
 
         // Duration matches are per-span, so a visible ancestor does not automatically
         // include its descendants. With Duration >= 2ms, only 1-3 (18ms) and 1-5 (4ms)
@@ -787,21 +787,21 @@ public partial class TraceDetailsTests : DashboardTestContext
             contextFilterMatches: null,
             durationMatches).ToList();
 
-        Assert.Collection(rootMatchFilteredItems,
-            item => Assert.Equal("Test span. Id: 1-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-2", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-3", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-5", item.Span.Name));
+        AssertEx.Collection(rootMatchFilteredItems,
+            item => Assert.AreEqual("Test span. Id: 1-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-2", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-3", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-5", item.Span.Name));
 
-        Assert.Collection(unfilteredData.Items,
-            item => Assert.Equal("Test span. Id: 1-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-2", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-3", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-4", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 1-5", item.Span.Name));
+        AssertEx.Collection(unfilteredData.Items,
+            item => Assert.AreEqual("Test span. Id: 1-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-2", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-3", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-4", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 1-5", item.Span.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_DurationFilter_LongRoot_DoesNotExposeShortChildren()
     {
         // Regression test for the long-root / short-child case. Other structured filters
@@ -865,7 +865,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             builder.AddCascadingValue(viewport);
         });
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
+        cut.WaitForAssertion(() => Assert.IsNotNull(cut.Instance.PageViewModel.SpanWaterfallViewModels));
         var unfilteredData = await cut.InvokeAsync(() => cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>()).AsTask());
 
         var durationMatches = await GetMatchingSpanIdsAsync(
@@ -888,13 +888,13 @@ public partial class TraceDetailsTests : DashboardTestContext
         // of 2-4 so the waterfall stays navigable. 2-2 (2ms) has no matching descendant
         // and does not satisfy the filter itself, so it remains hidden even though its
         // long parent 2-1 matches.
-        Assert.Collection(filteredItems,
-            item => Assert.Equal("Test span. Id: 2-1", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 2-3", item.Span.Name),
-            item => Assert.Equal("Test span. Id: 2-4", item.Span.Name));
+        AssertEx.Collection(filteredItems,
+            item => Assert.AreEqual("Test span. Id: 2-1", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 2-3", item.Span.Name),
+            item => Assert.AreEqual("Test span. Id: 2-4", item.Span.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ToggleCollapse_SpanStateChanges()
     {
         // Arrange
@@ -943,9 +943,9 @@ public partial class TraceDetailsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, cut.FindAll(".main-grid-expand-button").Count);
-            Assert.Equal("Showing 3 spans", cut.Find(".result-count").TextContent.Trim());
-            Assert.Single(cut.FindComponents<PauseWarning>());
+            Assert.AreEqual(2, cut.FindAll(".main-grid-expand-button").Count);
+            Assert.AreEqual("Showing 3 spans", cut.Find(".result-count").TextContent.Trim());
+            Assert.ContainsSingle(cut.FindComponents<PauseWarning>());
         });
         // Act and assert
 
@@ -956,10 +956,10 @@ public partial class TraceDetailsTests : DashboardTestContext
         {
             var expandContainers = cut.FindAll(".main-grid-expand-container");
             // There should now be two containers since the 3rd level element should now be filtered out
-            Assert.Collection(expandContainers,
-                container => Assert.True(container.ClassList.Contains("main-grid-expanded")),
-                container => Assert.True(container.ClassList.Contains("main-grid-collapsed")));
-            Assert.Equal("Showing 2 spans", cut.Find(".result-count").TextContent.Trim());
+            AssertEx.Collection(expandContainers,
+                container => Assert.IsTrue(container.ClassList.Contains("main-grid-expanded")),
+                container => Assert.IsTrue(container.ClassList.Contains("main-grid-collapsed")));
+            Assert.AreEqual("Showing 2 spans", cut.Find(".result-count").TextContent.Trim());
         });
 
         // Collapse the parent span
@@ -968,9 +968,9 @@ public partial class TraceDetailsTests : DashboardTestContext
         {
             var expandContainers = cut.FindAll(".main-grid-expand-container");
             // There should now be one container since the 2nd level element should now be filtered out
-            Assert.Collection(expandContainers,
-                container => Assert.True(container.ClassList.Contains("main-grid-collapsed")));
-            Assert.Equal("Showing 1 span", cut.Find(".result-count").TextContent.Trim());
+            AssertEx.Collection(expandContainers,
+                container => Assert.IsTrue(container.ClassList.Contains("main-grid-collapsed")));
+            Assert.AreEqual("Showing 1 span", cut.Find(".result-count").TextContent.Trim());
         });
 
         // Expand the parent span, we should now see the same two containers as before
@@ -979,22 +979,22 @@ public partial class TraceDetailsTests : DashboardTestContext
         {
             var expandContainers = cut.FindAll(".main-grid-expand-container");
             // There should now be two containers since the 3rd level element should now be filtered out
-            Assert.Collection(expandContainers,
-                container => Assert.True(container.ClassList.Contains("main-grid-expanded")),
-                container => Assert.True(container.ClassList.Contains("main-grid-collapsed")));
-            Assert.Equal("Showing 2 spans", cut.Find(".result-count").TextContent.Trim());
+            AssertEx.Collection(expandContainers,
+                container => Assert.IsTrue(container.ClassList.Contains("main-grid-expanded")),
+                container => Assert.IsTrue(container.ClassList.Contains("main-grid-collapsed")));
+            Assert.AreEqual("Showing 2 spans", cut.Find(".result-count").TextContent.Trim());
         });
 
         await cut.InvokeAsync(async () =>
         {
             cut.Instance.PageViewModel.ContextFilterMatches = [];
             var result = await cut.Instance.GetData(new GridItemsProviderRequest<SpanWaterfallViewModel>());
-            Assert.Equal(0, result.TotalItemCount);
+            Assert.AreEqual(0, result.TotalItemCount);
         });
-        cut.WaitForAssertion(() => Assert.Equal("Showing 0 spans", cut.Find(".result-count").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("Showing 0 spans", cut.Find(".result-count").TextContent.Trim()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CollapseAllSpans_CollapsesAllSpans()
     {
         // Arrange
@@ -1040,12 +1040,12 @@ public partial class TraceDetailsTests : DashboardTestContext
             builder.AddCascadingValue(viewport);
         });
 
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".main-grid-expand-button").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindAll(".main-grid-expand-button").Count));
 
         // Act - Find the dropdown menu and click Collapse All
         var menuButton = cut.FindComponent<AspireMenuButton>();
         var collapseAllMenuItem = menuButton.Instance.ItemsProvider().FirstOrDefault(item => item.Text == "Collapse all"); // Locate by text since ID was removed
-        Assert.NotNull(collapseAllMenuItem);
+        Assert.IsNotNull(collapseAllMenuItem);
         await cut.InvokeAsync(() => collapseAllMenuItem!.OnClick?.Invoke() ?? Task.CompletedTask);
 
         // Assert
@@ -1064,12 +1064,12 @@ public partial class TraceDetailsTests : DashboardTestContext
                     ? "main-grid-expanded"
                     : "main-grid-collapsed";
 
-                Assert.True(expandContainers[i].ClassList.Contains(expectedClass));
+                Assert.IsTrue(expandContainers[i].ClassList.Contains(expectedClass));
             }
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExpandAllSpans_ExpandsAllSpans()
     {
         // Arrange
@@ -1115,12 +1115,12 @@ public partial class TraceDetailsTests : DashboardTestContext
             builder.AddCascadingValue(viewport);
         });
 
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".main-grid-expand-button").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindAll(".main-grid-expand-button").Count));
 
         // First click "Collapse All" to collapse everything
         var menuButton = cut.FindComponent<AspireMenuButton>();
         var collapseAllMenuItem = menuButton.Instance.ItemsProvider().FirstOrDefault(item => item.Text == "Collapse all"); // Locate by text since ID was removed
-        Assert.NotNull(collapseAllMenuItem);
+        Assert.IsNotNull(collapseAllMenuItem);
         await cut.InvokeAsync(() => collapseAllMenuItem!.OnClick?.Invoke() ?? Task.CompletedTask);
 
         // Wait for spans to collapse
@@ -1128,12 +1128,12 @@ public partial class TraceDetailsTests : DashboardTestContext
         {
             var expandContainers = cut.FindAll(".main-grid-expand-container");
             // At least one span should be collapsed
-            Assert.Contains(expandContainers, container => container.ClassList.Contains("main-grid-collapsed"));
+            Assert.Contains(container => container.ClassList.Contains("main-grid-collapsed"), expandContainers);
         });
 
         // Act - Click "Expand All"
         var expandAllMenuItem = menuButton.Instance.ItemsProvider().FirstOrDefault(item => item.Text == "Expand all"); // Locate by text since ID was removed
-        Assert.NotNull(expandAllMenuItem);
+        Assert.IsNotNull(expandAllMenuItem);
         await cut.InvokeAsync(() => expandAllMenuItem!.OnClick?.Invoke() ?? Task.CompletedTask);
 
         // Assert
@@ -1143,7 +1143,7 @@ public partial class TraceDetailsTests : DashboardTestContext
             // All containers should now be expanded
             foreach (var container in expandContainers)
             {
-                Assert.True(container.ClassList.Contains("main-grid-expanded"));
+                Assert.IsTrue(container.ClassList.Contains("main-grid-expanded"));
             }
         });
     }

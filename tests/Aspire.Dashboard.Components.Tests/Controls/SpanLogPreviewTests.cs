@@ -10,16 +10,16 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class SpanLogPreviewTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("Test event", "Test event")]
-    [InlineData(null, "Log entry details")]
+    [TestMethod]
+    [DataRow("Test event", "Test event")]
+    [DataRow(null, "Log entry details")]
     public async Task Show_FillsThePreviewWithTheMarkersEntry(string? eventName, string expectedEventName)
     {
         Services.AddLocalization();
@@ -28,8 +28,8 @@ public class SpanLogPreviewTests : DashboardTestContext
 
         // Nothing is shown until a marker is reached, so the page holds one empty preview however many logs it has.
         var preview = cut.Find($"#{SpanLogPreview.ElementId}");
-        Assert.True(preview.HasAttribute("hidden"));
-        Assert.Empty(preview.Children);
+        Assert.IsTrue(preview.HasAttribute("hidden"));
+        Assert.IsEmpty(preview.Children);
 
         var time = new DateTime(2026, 11, 13, 10, 0, 0, DateTimeKind.Utc);
         foreach (var (id, message) in new[] { (1L, "Test <message>\nwith details"), (2L, "Second message") })
@@ -38,14 +38,14 @@ public class SpanLogPreviewTests : DashboardTestContext
             await cut.InvokeAsync(() => cut.Instance.Show(entry));
 
             preview = cut.Find($"#{SpanLogPreview.ElementId}");
-            Assert.True(preview.HasAttribute("hidden"));
-            Assert.Equal(["DIV", "TABLE"], preview.Children.Select(child => child.TagName));
-            Assert.Equal(expectedEventName, preview.QuerySelector(".log-tooltip-title")!.TextContent);
-            Assert.Equal("test-scope", preview.QuerySelector(".log-tooltip-subtitle")!.TextContent);
-            Assert.Collection(preview.QuerySelectorAll("tr"),
-                row => Assert.Equal(["Level", "Information"], row.QuerySelectorAll("td").Select(cell => cell.TextContent)),
-                row => Assert.Equal(["Timestamp", FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), time.AddSeconds(id), MillisecondsDisplay.Truncated)], row.QuerySelectorAll("td").Select(cell => cell.TextContent)),
-                row => Assert.Equal(["Message", message], row.QuerySelectorAll("td").Select(cell => cell.TextContent)));
+            Assert.IsTrue(preview.HasAttribute("hidden"));
+            Assert.AreSequenceEqual(["DIV", "TABLE"], preview.Children.Select(child => child.TagName));
+            Assert.AreEqual(expectedEventName, preview.QuerySelector(".log-tooltip-title")!.TextContent);
+            Assert.AreEqual("test-scope", preview.QuerySelector(".log-tooltip-subtitle")!.TextContent);
+            AssertEx.Collection(preview.QuerySelectorAll("tr"),
+                row => Assert.AreSequenceEqual(["Level", "Information"], row.QuerySelectorAll("td").Select(cell => cell.TextContent)),
+                row => Assert.AreSequenceEqual(["Timestamp", FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), time.AddSeconds(id), MillisecondsDisplay.Truncated)], row.QuerySelectorAll("td").Select(cell => cell.TextContent)),
+                row => Assert.AreSequenceEqual(["Message", message], row.QuerySelectorAll("td").Select(cell => cell.TextContent)));
         }
     }
 

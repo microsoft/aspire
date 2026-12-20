@@ -12,18 +12,18 @@ using Aspire.Dashboard.Utils;
 using Bunit;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Metrics.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.HistogramTestHelpers;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class PlotlyChartTests : DashboardTestContext
 {
     private static string GetContainerHtml(string divId) => $"""<div id="{divId}" class="plotly-chart-container"></div>""";
 
-    [Fact]
+    [TestMethod]
     public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips()
     {
         var timeProvider = new TestTimeProvider { ConfiguredTimeFormat = TimeFormat.TwentyFourHour };
@@ -63,14 +63,14 @@ public class PlotlyChartTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var invocation = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "initializeChart");
-            var trace = Assert.IsType<PlotlyTrace>(invocation.Arguments[2]);
+            var invocation = Assert.ContainsSingle(invocation => invocation.Identifier == "initializeChart", JSInterop.Invocations);
+            var trace = Assert.IsExactInstanceOfType<PlotlyTrace>(invocation.Arguments[2]);
             var localSampleTime = timeProvider.ToLocalDateTimeOffset(sampleTime);
-            Assert.Equal([localSampleTime, localSampleTime], trace.X);
-            Assert.All(trace.X, time => Assert.Equal(TimeSpan.FromHours(1), time.Offset));
-            Assert.Equal([1d, 1d], trace.Y);
-            Assert.Equal(2, trace.TraceData.Count);
-            Assert.All(trace.Tooltips, tooltip => Assert.Equal(
+            Assert.AreSequenceEqual([localSampleTime, localSampleTime], trace.X);
+            AssertEx.All(trace.X, time => Assert.AreEqual(TimeSpan.FromHours(1), time.Offset));
+            Assert.AreSequenceEqual([1d, 1d], trace.Y);
+            Assert.AreEqual(2, trace.TraceData.Count);
+            AssertEx.All(trace.Tooltips, tooltip => AssertEx.AreEqual(
                 $"""
                 <b>Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}</b><br />
                 Value: 1 ms<br />
@@ -80,7 +80,7 @@ public class PlotlyChartTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_NoInstrument_NoPlotlyInvocations()
     {
         // Arrange
@@ -99,18 +99,18 @@ public class PlotlyChartTests : DashboardTestContext
         // Assert
         cut.MarkupMatches(GetContainerHtml(cut.Instance.ChartDivId));
 
-        Assert.Collection(JSInterop.Invocations,
+        AssertEx.Collection(JSInterop.Invocations,
             i =>
             {
-                Assert.Equal("import", i.Identifier);
-                Assert.Equal("/js/app-metrics.js", i.Arguments[0]);
+                Assert.AreEqual("import", i.Identifier);
+                Assert.AreEqual("/js/app-metrics.js", i.Arguments[0]);
             });
     }
 
-    [Theory]
-    [InlineData(TimeFormat.System, "12:59:57 AM", "%-I:%M:%S %p")]
-    [InlineData(TimeFormat.TwelveHour, "12:59:57 AM", "%-I:%M:%S %p")]
-    [InlineData(TimeFormat.TwentyFourHour, "0:59:57", "%H:%M:%S")]
+    [TestMethod]
+    [DataRow(TimeFormat.System, "12:59:57 AM", "%-I:%M:%S %p")]
+    [DataRow(TimeFormat.TwelveHour, "12:59:57 AM", "%-I:%M:%S %p")]
+    [DataRow(TimeFormat.TwentyFourHour, "0:59:57", "%H:%M:%S")]
     public async Task Render_HasInstrument_InitializeChartInvocation(TimeFormat timeFormat, string expectedTooltipTime, string expectedPlotlyTimeFormat)
     {
         // Arrange
@@ -157,28 +157,28 @@ public class PlotlyChartTests : DashboardTestContext
         // Assert
         cut.MarkupMatches(GetContainerHtml(cut.Instance.ChartDivId));
 
-        Assert.Collection(JSInterop.Invocations,
+        AssertEx.Collection(JSInterop.Invocations,
             i =>
             {
-                Assert.Equal("import", i.Identifier);
-                Assert.Equal("/js/app-metrics.js", i.Arguments[0]);
+                Assert.AreEqual("import", i.Identifier);
+                Assert.AreEqual("/js/app-metrics.js", i.Arguments[0]);
             },
             i =>
             {
-                Assert.Equal("initializeChart", i.Identifier);
-                Assert.Equal(cut.Instance.ChartDivId, i.Arguments[0]);
-                Assert.Collection((IEnumerable<PlotlyTrace>)i.Arguments[1]!, trace =>
+                Assert.AreEqual("initializeChart", i.Identifier);
+                Assert.AreEqual(cut.Instance.ChartDivId, i.Arguments[0]);
+                AssertEx.Collection((IEnumerable<PlotlyTrace>)i.Arguments[1]!, trace =>
                 {
-                    Assert.Equal("Unit-&lt;b&gt;Bold&lt;/b&gt;", trace.Name);
-                    Assert.Equal($"<b>Name-&lt;b&gt;Bold&lt;/b&gt;</b><br />Unit-&lt;b&gt;Bold&lt;/b&gt;: 1<br />Time: {expectedTooltipTime}", trace.Tooltips[0], ignoreWhiteSpaceDifferences: true);
+                    Assert.AreEqual("Unit-&lt;b&gt;Bold&lt;/b&gt;", trace.Name);
+                    AssertEx.AreEqual($"<b>Name-&lt;b&gt;Bold&lt;/b&gt;</b><br />Unit-&lt;b&gt;Bold&lt;/b&gt;: 1<br />Time: {expectedTooltipTime}", trace.Tooltips[0], ignoreWhiteSpaceDifferences: true);
                 });
-                Assert.Equal(expectedPlotlyTimeFormat, Assert.IsType<PlotlyUserLocale>(i.Arguments[5]).Time);
+                Assert.AreEqual(expectedPlotlyTimeFormat, Assert.IsExactInstanceOfType<PlotlyUserLocale>(i.Arguments[5]).Time);
             });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Render_Counter_ShowsChangePerIntervalUnlessRunningTotalSelected(bool showRunningTotal)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -214,25 +214,25 @@ public class PlotlyChartTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
-            var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
+            var invocation = Assert.ContainsSingle(i => i.Identifier == "initializeChart", JSInterop.Invocations);
+            var trace = Assert.ContainsSingle((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
             var values = trace.Y.OfType<double>().ToList();
-            Assert.NotEmpty(values);
+            Assert.IsNotEmpty(values);
             if (showRunningTotal)
             {
-                Assert.Equal("{request}", trace.Name);
-                Assert.All(values, v => Assert.Equal(5, v));
+                Assert.AreEqual("{request}", trace.Name);
+                AssertEx.All(values, v => Assert.AreEqual(5, v));
             }
             else
             {
                 // The total doesn't grow, so nothing happened in any interval.
-                Assert.Equal("{request} per interval", trace.Name);
-                Assert.All(values, v => Assert.Equal(0, v));
+                Assert.AreEqual("{request} per interval", trace.Name);
+                AssertEx.All(values, v => Assert.AreEqual(0, v));
             }
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UpdateDataAsync_RefreshedDimensionsWithEqualAttributes_DoesNotReinitializeChart()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -270,19 +270,19 @@ public class PlotlyChartTests : DashboardTestContext
             builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
-        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(i => i.Identifier == "initializeChart", JSInterop.Invocations));
 
         await cut.InvokeAsync(() => model.UpdateDataAsync(instrumentSummary, [CreateDimension(2)], hasOverflow: false));
         cut.Render();
 
         // A full re-initialization replaces the chart's DOM, which flickers and can reset the page's scroll position.
-        Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        Assert.ContainsSingle(i => i.Identifier == "initializeChart", JSInterop.Invocations);
     }
 
-    [Theory]
-    [InlineData("ms", OtlpInstrumentType.Sum, false)]
-    [InlineData("{request}", OtlpInstrumentType.Gauge, false)]
-    [InlineData("{request}", OtlpInstrumentType.Sum, true)]
+    [TestMethod]
+    [DataRow("ms", OtlpInstrumentType.Sum, false)]
+    [DataRow("{request}", OtlpInstrumentType.Gauge, false)]
+    [DataRow("{request}", OtlpInstrumentType.Sum, true)]
     public async Task UpdateDataAsync_SameInstrumentKeyWithDifferentUnitTypeOrMonotonicity_ReinitializesChart(string unit, OtlpInstrumentType type, bool isMonotonic)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -320,17 +320,17 @@ public class PlotlyChartTests : DashboardTestContext
             builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
-        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(i => i.Identifier == "initializeChart", JSInterop.Invocations));
 
         // Switching resources can show an instrument with the same meter, name and dimensions but a
         // different unit, type or monotonicity. Only a full initialization replaces the rendered trace names and layout.
         await cut.InvokeAsync(() => model.UpdateDataAsync(CreateInstrument(unit, type, isMonotonic), [CreateDimension()], hasOverflow: false));
         cut.Render();
 
-        cut.WaitForAssertion(() => Assert.Equal(2, JSInterop.Invocations.Count(i => i.Identifier == "initializeChart")));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, JSInterop.Invocations.Count(i => i.Identifier == "initializeChart")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UpdateDataAsync_SubscriptionRemovedDuringUpdate_CompletesSuccessfully()
     {
         var model = new InstrumentViewModel();
@@ -361,6 +361,6 @@ public class PlotlyChartTests : DashboardTestContext
 
         await updateTask;
 
-        Assert.True(secondSubscriptionCalled);
+        Assert.IsTrue(secondSubscriptionCalled);
     }
 }

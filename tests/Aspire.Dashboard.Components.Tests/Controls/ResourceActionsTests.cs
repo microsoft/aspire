@@ -13,19 +13,19 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 using DashboardResources = Aspire.Dashboard.Resources.Resources;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceActionsTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(true, true, false, true)]
-    [InlineData(false, true, false, false)]
-    [InlineData(true, true, true, false)]
-    [InlineData(true, false, false, false)]
+    [TestMethod]
+    [DataRow(true, true, false, true)]
+    [DataRow(false, true, false, false)]
+    [DataRow(true, true, true, false)]
+    [DataRow(true, false, false, false)]
     public async Task OutputShortcut_PrefersLiveTerminalAndRetainsConsoleLogsInMenu(
         bool hasTerminal, bool enabled, bool readOnly, bool expectTerminal)
     {
@@ -37,13 +37,13 @@ public class ResourceActionsTests : DashboardTestContext
             isReadOnly: readOnly);
         var cut = RenderActions(resource, client, isDesktop: true);
         var outputButton = cut.FindComponent<FluentButton>();
-        Assert.Equal(expectTerminal ? TerminalStrings.TerminalTitle : DashboardResources.ResourceActionConsoleLogsText,
+        Assert.AreEqual(expectTerminal ? TerminalStrings.TerminalTitle : DashboardResources.ResourceActionConsoleLogsText,
             outputButton.Find("fluent-button").GetAttribute("data-tooltip"));
 
         await cut.InvokeAsync(outputButton.Instance.OnClick.InvokeAsync);
         var navigation = Services.GetRequiredService<NavigationManager>();
         var expectedPath = expectTerminal ? "/terminals/resource/shell" : "/consolelogs/resource/shell";
-        Assert.Equal(navigation.ToAbsoluteUri(expectedPath).AbsoluteUri, navigation.Uri);
+        Assert.AreEqual(navigation.ToAbsoluteUri(expectedPath).AbsoluteUri, navigation.Uri);
 
         var menuItems = cut.FindComponent<AspireMenuButton>().Instance.ItemsProvider();
         var expectedItems = new List<string?> { ControlsStrings.ActionViewDetailsText };
@@ -55,17 +55,17 @@ public class ResourceActionsTests : DashboardTestContext
         // View JSON is rarely used, so it's last in the menu and separated from the navigation items by a divider.
         expectedItems.Add(null);
         expectedItems.Add(ControlsStrings.ViewJson);
-        Assert.Equal(expectedItems, menuItems.Select(item => item.Text));
-        Assert.True(menuItems[^2].IsDivider);
+        Assert.AreSequenceEqual(expectedItems, menuItems.Select(item => item.Text));
+        Assert.IsTrue(menuItems[^2].IsDivider);
 
-        var consoleLogs = Assert.Single(menuItems, item => item.Text == DashboardResources.ResourceActionConsoleLogsText);
+        var consoleLogs = Assert.ContainsSingle(item => item.Text == DashboardResources.ResourceActionConsoleLogsText, menuItems);
         await cut.InvokeAsync(consoleLogs.OnClick!);
-        Assert.Equal(navigation.ToAbsoluteUri("/consolelogs/resource/shell").AbsoluteUri, navigation.Uri);
+        Assert.AreEqual(navigation.ToAbsoluteUri("/consolelogs/resource/shell").AbsoluteUri, navigation.Uri);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task OutputShortcutAndMenu_PreserveReplicaSelection(bool multipleReplicas)
     {
         var resource = TerminalSetupHelpers.CreateTerminalResource("shell-abc123", displayName: "shell");
@@ -83,51 +83,51 @@ public class ResourceActionsTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
 
         await cut.InvokeAsync(() => cut.FindComponent<FluentButton>().Instance.OnClick.InvokeAsync());
-        Assert.Equal(navigation.ToAbsoluteUri($"/terminals/resource/{expectedName}").AbsoluteUri, navigation.Uri);
+        Assert.AreEqual(navigation.ToAbsoluteUri($"/terminals/resource/{expectedName}").AbsoluteUri, navigation.Uri);
 
         var menuItems = cut.FindComponent<AspireMenuButton>().Instance.ItemsProvider();
-        var consoleLogs = Assert.Single(menuItems, item => item.Text == DashboardResources.ResourceActionConsoleLogsText);
+        var consoleLogs = Assert.ContainsSingle(item => item.Text == DashboardResources.ResourceActionConsoleLogsText, menuItems);
         await cut.InvokeAsync(consoleLogs.OnClick!);
-        Assert.Equal(navigation.ToAbsoluteUri($"/consolelogs/resource/{expectedName}").AbsoluteUri, navigation.Uri);
+        Assert.AreEqual(navigation.ToAbsoluteUri($"/consolelogs/resource/{expectedName}").AbsoluteUri, navigation.Uri);
 
-        var terminal = Assert.Single(menuItems, item => item.Text == TerminalStrings.TerminalTitle);
+        var terminal = Assert.ContainsSingle(item => item.Text == TerminalStrings.TerminalTitle, menuItems);
         await cut.InvokeAsync(terminal.OnClick!);
-        Assert.Equal(navigation.ToAbsoluteUri($"/terminals/resource/{expectedName}").AbsoluteUri, navigation.Uri);
+        Assert.AreEqual(navigation.ToAbsoluteUri($"/terminals/resource/{expectedName}").AbsoluteUri, navigation.Uri);
     }
 
-    [Fact]
+    [TestMethod]
     public void OutputShortcut_UpdatesWithTerminalCapability()
     {
         var resource = ModelTestHelpers.CreateResource("shell");
         var client = new TestDashboardClient(isEnabled: true, initialResources: [resource],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
         var cut = RenderActions(resource, client, isDesktop: true);
-        Assert.Equal(DashboardResources.ResourceActionConsoleLogsText, cut.FindComponent<FluentButton>().Find("fluent-button").GetAttribute("data-tooltip"));
+        Assert.AreEqual(DashboardResources.ResourceActionConsoleLogsText, cut.FindComponent<FluentButton>().Find("fluent-button").GetAttribute("data-tooltip"));
 
         cut.Render(builder => builder.Add(component => component.Resource, TerminalSetupHelpers.CreateTerminalResource("shell")));
-        Assert.Equal(TerminalStrings.TerminalTitle, cut.FindComponent<FluentButton>().Find("fluent-button").GetAttribute("data-tooltip"));
+        Assert.AreEqual(TerminalStrings.TerminalTitle, cut.FindComponent<FluentButton>().Find("fluent-button").GetAttribute("data-tooltip"));
 
         cut.Render(builder => builder.Add(component => component.Resource, resource));
-        Assert.Equal(DashboardResources.ResourceActionConsoleLogsText, cut.FindComponent<FluentButton>().Find("fluent-button").GetAttribute("data-tooltip"));
+        Assert.AreEqual(DashboardResources.ResourceActionConsoleLogsText, cut.FindComponent<FluentButton>().Find("fluent-button").GetAttribute("data-tooltip"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MobileMenu_OffersTerminalAndConsoleLogs()
     {
         var resource = TerminalSetupHelpers.CreateTerminalResource("shell");
         var client = new TestDashboardClient(isEnabled: true, initialResources: [resource],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
         var cut = RenderActions(resource, client, isDesktop: false);
-        Assert.Single(cut.FindComponents<FluentButton>());
+        Assert.ContainsSingle(cut.FindComponents<FluentButton>());
         var menuItems = cut.FindComponent<AspireMenuButton>().Instance.ItemsProvider();
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             new[] { ControlsStrings.ActionViewDetailsText, TerminalStrings.TerminalTitle, DashboardResources.ResourceActionConsoleLogsText, null, ControlsStrings.ViewJson },
             menuItems.Select(item => item.Text));
 
-        var terminal = Assert.Single(menuItems, item => item.Text == TerminalStrings.TerminalTitle);
+        var terminal = Assert.ContainsSingle(item => item.Text == TerminalStrings.TerminalTitle, menuItems);
         await cut.InvokeAsync(terminal.OnClick!);
         var navigation = Services.GetRequiredService<NavigationManager>();
-        Assert.Equal(navigation.ToAbsoluteUri("/terminals/resource/shell").AbsoluteUri, navigation.Uri);
+        Assert.AreEqual(navigation.ToAbsoluteUri("/terminals/resource/shell").AbsoluteUri, navigation.Uri);
     }
 
     private IRenderedComponent<ResourceActions> RenderActions(

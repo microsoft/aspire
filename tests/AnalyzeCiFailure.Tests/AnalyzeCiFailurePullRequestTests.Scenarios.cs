@@ -4,7 +4,6 @@
 using System.Text.Json;
 using AnalyzeCiFailure;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 using static Infrastructure.Tests.TestServices.GitHubHttpMessageHandler;
 using static Infrastructure.Tests.TestServices.GitHubScenarioFixture;
 
@@ -12,9 +11,9 @@ namespace Infrastructure.Tests;
 
 public sealed partial class AnalyzeCiFailurePullRequestTests
 {
-    [Theory]
-    [InlineData("open")]
-    [InlineData("closed")]
+    [TestMethod]
+    [DataRow("open")]
+    [DataRow("closed")]
     public async Task CauseIssueInventoryFailsWhenEitherIssueLookupFails(string failingState)
     {
         using var fixture = new GitHubScenarioFixture((request, _) =>
@@ -26,20 +25,20 @@ public sealed partial class AnalyzeCiFailurePullRequestTests
             });
         var queries = CreatePublicationQueries(fixture);
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() => queries.GetCauseIssuesAsync("microsoft/aspire"));
+        var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() => queries.GetCauseIssuesAsync("microsoft/aspire"));
 
         Assert.Contains($"Failed to load {failingState} cause issues", exception.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("""{"state":"open","locked":false}""", false, true)]
-    [InlineData("""{"state":"closed","locked":false}""", false, false)]
-    [InlineData("""{"state":"open","locked":true}""", false, false)]
-    [InlineData("", true, null)]
-    [InlineData("", false, null)]
-    [InlineData("{}", false, null)]
-    [InlineData("""{"state":"open","locked":"false"}""", false, null)]
-    [InlineData("""{"state":1,"locked":false}""", false, null)]
+    [TestMethod]
+    [DataRow("""{"state":"open","locked":false}""", false, true)]
+    [DataRow("""{"state":"closed","locked":false}""", false, false)]
+    [DataRow("""{"state":"open","locked":true}""", false, false)]
+    [DataRow("", true, null)]
+    [DataRow("", false, null)]
+    [DataRow("{}", false, null)]
+    [DataRow("""{"state":"open","locked":"false"}""", false, null)]
+    [DataRow("""{"state":1,"locked":false}""", false, null)]
     public async Task PrActionableLookupRequiresOpenUnlockedResponse(
         string response,
         bool requestFails,
@@ -50,28 +49,28 @@ public sealed partial class AnalyzeCiFailurePullRequestTests
 
         if (actionable is { } expected)
         {
-            Assert.Equal(expected, await queries.IsPullRequestOpenAndUnlockedAsync("microsoft/aspire", "42"));
+            Assert.AreEqual(expected, await queries.IsPullRequestOpenAndUnlockedAsync("microsoft/aspire", "42"));
         }
         else
         {
-            var exception = await Assert.ThrowsAsync<ValidationException>(() => queries.IsPullRequestOpenAndUnlockedAsync("microsoft/aspire", "42"));
+            var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() => queries.IsPullRequestOpenAndUnlockedAsync("microsoft/aspire", "42"));
             Assert.Contains("Unable to determine whether PR #42 is actionable", exception.Message, StringComparison.Ordinal);
         }
 
-        Assert.Equal("GET /repos/microsoft/aspire/pulls/42", Assert.Single(fixture.Requests));
+        Assert.AreEqual("GET /repos/microsoft/aspire/pulls/42", Assert.ContainsSingle(fixture.Requests));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExistingAnalysisCommentLookupSurfacesApiFailure()
     {
         using var fixture = new GitHubScenarioFixture((_, _) => Failure());
         var queries = CreatePublicationQueries(fixture);
-        var exception = await Assert.ThrowsAsync<ValidationException>(() => queries.FindAnalysisCommentIdAsync("microsoft/aspire", "42"));
+        var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() => queries.FindAnalysisCommentIdAsync("microsoft/aspire", "42"));
 
         Assert.Contains("Failed to list existing analysis comments", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExistingAnalysisCommentLookupReturnsFirstMatchInLargeResponse()
     {
         var response = JsonSerializer.Serialize(
@@ -83,12 +82,12 @@ public sealed partial class AnalyzeCiFailurePullRequestTests
             }));
         using var fixture = new GitHubScenarioFixture((_, _) => Json(response));
         var id = await CreatePublicationQueries(fixture).FindAnalysisCommentIdAsync("microsoft/aspire", "42");
-        Assert.Equal("GET /repos/microsoft/aspire/issues/42/comments?per_page=100", Assert.Single(fixture.Requests));
+        Assert.AreEqual("GET /repos/microsoft/aspire/issues/42/comments?per_page=100", Assert.ContainsSingle(fixture.Requests));
 
-        Assert.Equal("1", id);
+        Assert.AreEqual("1", id);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CauseIssueInventoryPaginatesAndExcludesPullRequests()
     {
         var openPath = IssueInventoryPath("open");
@@ -101,9 +100,9 @@ public sealed partial class AnalyzeCiFailurePullRequestTests
         });
         var (open, closed) = await CreatePublicationQueries(fixture).GetCauseIssuesAsync("microsoft/aspire");
 
-        Assert.Equal("""[{"number":1,"body":"open"},{"number":3,"body":"second page"}]""", open.ToJsonString());
-        Assert.Equal("""[{"number":2,"body":"closed"},{"number":4,"body":"second closed page"}]""", closed.ToJsonString());
-        Assert.Equal([$"GET {openPath}", $"GET {openPath}&page=2", $"GET {closedPath}", $"GET {closedPath}&page=2"], fixture.Requests);
+        Assert.AreEqual("""[{"number":1,"body":"open"},{"number":3,"body":"second page"}]""", open.ToJsonString());
+        Assert.AreEqual("""[{"number":2,"body":"closed"},{"number":4,"body":"second closed page"}]""", closed.ToJsonString());
+        Assert.AreSequenceEqual([$"GET {openPath}", $"GET {openPath}&page=2", $"GET {closedPath}", $"GET {closedPath}&page=2"], fixture.Requests);
     }
 
     private AnalysisPublicationQueries CreatePublicationQueries(HttpMessageHandler handler)

@@ -5,153 +5,153 @@ using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
-using Xunit;
 using NavSection = Aspire.Dashboard.Components.Layout.DesktopNavMenu.NavSection;
 using ResourceTab = Aspire.Dashboard.Components.Layout.ResourceTab;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 public class ResourcesNavigationTests
 {
-    [Theory]
-    [InlineData("", nameof(NavSection.Resources))]
-    [InlineData("?resource=frontend", nameof(NavSection.Resources))]
-    [InlineData("resources", nameof(NavSection.Resources))]
-    [InlineData("resources/frontend", nameof(NavSection.Resources))]
-    [InlineData("consolelogs/resource/frontend", nameof(NavSection.Resources))]
-    [InlineData("consolelogs", nameof(NavSection.Resources))]
-    [InlineData("consolelogs?pane=resources#logs", nameof(NavSection.Resources))]
-    [InlineData("consolelogs?resource=api&resource=worker", nameof(NavSection.Resources))]
-    [InlineData("consolelogs?pane=telemetry", nameof(NavSection.Resources))]
-    [InlineData("structuredlogs?logLevel=error", nameof(NavSection.Resources))]
-    [InlineData("traces/detail/abc", nameof(NavSection.Resources))]
-    [InlineData("metrics/resource/frontend", nameof(NavSection.Resources))]
-    [InlineData("parameters", nameof(NavSection.Parameters))]
-    [InlineData("graph#node", nameof(NavSection.Graph))]
-    [InlineData("terminals", nameof(NavSection.Terminals))]
-    [InlineData("terminals/resource/shell", nameof(NavSection.Resources))]
-    [InlineData("extensions", nameof(NavSection.Extensions))]
-    [InlineData("login", nameof(NavSection.None))]
+    [TestMethod]
+    [DataRow("", nameof(NavSection.Resources))]
+    [DataRow("?resource=frontend", nameof(NavSection.Resources))]
+    [DataRow("resources", nameof(NavSection.Resources))]
+    [DataRow("resources/frontend", nameof(NavSection.Resources))]
+    [DataRow("consolelogs/resource/frontend", nameof(NavSection.Resources))]
+    [DataRow("consolelogs", nameof(NavSection.Resources))]
+    [DataRow("consolelogs?pane=resources#logs", nameof(NavSection.Resources))]
+    [DataRow("consolelogs?resource=api&resource=worker", nameof(NavSection.Resources))]
+    [DataRow("consolelogs?pane=telemetry", nameof(NavSection.Resources))]
+    [DataRow("structuredlogs?logLevel=error", nameof(NavSection.Resources))]
+    [DataRow("traces/detail/abc", nameof(NavSection.Resources))]
+    [DataRow("metrics/resource/frontend", nameof(NavSection.Resources))]
+    [DataRow("parameters", nameof(NavSection.Parameters))]
+    [DataRow("graph#node", nameof(NavSection.Graph))]
+    [DataRow("terminals", nameof(NavSection.Terminals))]
+    [DataRow("terminals/resource/shell", nameof(NavSection.Resources))]
+    [DataRow("extensions", nameof(NavSection.Extensions))]
+    [DataRow("login", nameof(NavSection.None))]
     public void GetSection_WithResourceService(string path, string expectedSection)
     {
-        Assert.Equal(Enum.Parse<NavSection>(expectedSection), DesktopNavMenu.GetSection(path, hasResourceService: true));
+        Assert.AreEqual(Enum.Parse<NavSection>(expectedSection), DesktopNavMenu.GetSection(path, hasResourceService: true));
     }
 
-    [Theory]
-    [InlineData("", nameof(NavSection.Telemetry))]
-    [InlineData("resources", nameof(NavSection.Telemetry))]
-    [InlineData("resources/frontend", nameof(NavSection.Telemetry))]
-    [InlineData("terminals", nameof(NavSection.None))]
-    [InlineData("structuredlogs", nameof(NavSection.Telemetry))]
-    [InlineData("traces/detail/abc", nameof(NavSection.Telemetry))]
-    [InlineData("metrics?meter=m", nameof(NavSection.Telemetry))]
+    [TestMethod]
+    [DataRow("", nameof(NavSection.Telemetry))]
+    [DataRow("resources", nameof(NavSection.Telemetry))]
+    [DataRow("resources/frontend", nameof(NavSection.Telemetry))]
+    [DataRow("terminals", nameof(NavSection.None))]
+    [DataRow("structuredlogs", nameof(NavSection.Telemetry))]
+    [DataRow("traces/detail/abc", nameof(NavSection.Telemetry))]
+    [DataRow("metrics?meter=m", nameof(NavSection.Telemetry))]
     public void GetSection_WithoutResourceService(string path, string expectedSection)
     {
-        Assert.Equal(Enum.Parse<NavSection>(expectedSection), DesktopNavMenu.GetSection(path, hasResourceService: false));
+        Assert.AreEqual(Enum.Parse<NavSection>(expectedSection), DesktopNavMenu.GetSection(path, hasResourceService: false));
     }
 
-    [Theory]
-    [InlineData("resources?pane=tags", ResourcePaneMode.Tags)]
-    [InlineData("resources?pane=TAGS", ResourcePaneMode.Tags)]
-    [InlineData("structuredlogs?pane=telemetry", null)]
-    [InlineData("resources?resource=api&pane=resources", ResourcePaneMode.Resources)]
-    [InlineData("consolelogs/resource/api?pane=tags#end", ResourcePaneMode.Tags)]
-    [InlineData("resources", null)]
-    [InlineData("resources?resource=api", null)]
-    [InlineData("resources?pane=unknown", null)]
+    [TestMethod]
+    [DataRow("resources?pane=tags", ResourcePaneMode.Tags)]
+    [DataRow("resources?pane=TAGS", ResourcePaneMode.Tags)]
+    [DataRow("structuredlogs?pane=telemetry", null)]
+    [DataRow("resources?resource=api&pane=resources", ResourcePaneMode.Resources)]
+    [DataRow("consolelogs/resource/api?pane=tags#end", ResourcePaneMode.Tags)]
+    [DataRow("resources", null)]
+    [DataRow("resources?resource=api", null)]
+    [DataRow("resources?pane=unknown", null)]
     public void ParsePaneMode_ReturnsModeFromQuery(string path, ResourcePaneMode? expectedMode)
     {
-        Assert.Equal(expectedMode, ResourcesLayout.ParsePaneMode(path));
+        Assert.AreEqual(expectedMode, ResourcesLayout.ParsePaneMode(path));
     }
 
-    [Theory]
-    [InlineData("resources", nameof(ResourceTab.Overview), null, false)]
-    [InlineData("resources/frontend", nameof(ResourceTab.Overview), "frontend", false)]
-    [InlineData("resources/my%20app?x=1", nameof(ResourceTab.Overview), "my app", false)]
-    [InlineData("resources/shell?terminal=true", nameof(ResourceTab.Overview), "shell", false)]
-    [InlineData("consolelogs", nameof(ResourceTab.Console), null, false)]
-    [InlineData("consolelogs/resource/frontend", nameof(ResourceTab.Console), "frontend", false)]
-    [InlineData("terminals", nameof(ResourceTab.Terminal), null, false)]
-    [InlineData("terminals/resource/shell%20%231", nameof(ResourceTab.Terminal), "shell #1", false)]
-    [InlineData("structuredlogs/resource/api?logLevel=error", nameof(ResourceTab.StructuredLogs), "api", false)]
-    [InlineData("traces", nameof(ResourceTab.Traces), null, false)]
-    [InlineData("traces/resource/api", nameof(ResourceTab.Traces), "api", false)]
-    [InlineData("traces/detail/abc123", nameof(ResourceTab.Traces), null, true)]
-    [InlineData("metrics/resource/api", nameof(ResourceTab.Metrics), "api", false)]
+    [TestMethod]
+    [DataRow("resources", nameof(ResourceTab.Overview), null, false)]
+    [DataRow("resources/frontend", nameof(ResourceTab.Overview), "frontend", false)]
+    [DataRow("resources/my%20app?x=1", nameof(ResourceTab.Overview), "my app", false)]
+    [DataRow("resources/shell?terminal=true", nameof(ResourceTab.Overview), "shell", false)]
+    [DataRow("consolelogs", nameof(ResourceTab.Console), null, false)]
+    [DataRow("consolelogs/resource/frontend", nameof(ResourceTab.Console), "frontend", false)]
+    [DataRow("terminals", nameof(ResourceTab.Terminal), null, false)]
+    [DataRow("terminals/resource/shell%20%231", nameof(ResourceTab.Terminal), "shell #1", false)]
+    [DataRow("structuredlogs/resource/api?logLevel=error", nameof(ResourceTab.StructuredLogs), "api", false)]
+    [DataRow("traces", nameof(ResourceTab.Traces), null, false)]
+    [DataRow("traces/resource/api", nameof(ResourceTab.Traces), "api", false)]
+    [DataRow("traces/detail/abc123", nameof(ResourceTab.Traces), null, true)]
+    [DataRow("metrics/resource/api", nameof(ResourceTab.Metrics), "api", false)]
     public void ParseLocation_ReturnsTabAndResource(string path, string expectedTab, string? expectedResourceName, bool expectedKeepSelection)
     {
         var location = ResourcesLayout.ParseLocation(path);
 
-        Assert.Equal(Enum.Parse<ResourceTab>(expectedTab), location.Tab);
-        Assert.Equal(expectedResourceName, location.RouteResourceName);
-        Assert.Equal(expectedResourceName is null ? [] : [expectedResourceName], location.SelectedResourceNames);
-        Assert.Equal(expectedKeepSelection, location.KeepSelection);
+        Assert.AreEqual(Enum.Parse<ResourceTab>(expectedTab), location.Tab);
+        Assert.AreEqual(expectedResourceName, location.RouteResourceName);
+        Assert.AreSequenceEqual(expectedResourceName is null ? [] : [expectedResourceName], location.SelectedResourceNames);
+        Assert.AreEqual(expectedKeepSelection, location.KeepSelection);
     }
 
-    [Theory]
-    [InlineData("resources?resource=api&resource=worker", nameof(ResourceTab.Overview), null, new[] { "api", "worker" })]
-    [InlineData("consolelogs?resource=api&resource=worker&resource=api", nameof(ResourceTab.Console), null, new[] { "api", "worker" })]
-    [InlineData("structuredlogs?logLevel=error&resource=api&resource=my%20app", nameof(ResourceTab.StructuredLogs), null, new[] { "api", "my app" })]
-    [InlineData("metrics/resource/worker?resource=api&resource=worker#chart", nameof(ResourceTab.Metrics), "worker", new[] { "api", "worker" })]
-    [InlineData("resources/api?resource=", nameof(ResourceTab.Overview), "api", new[] { "api" })]
+    [TestMethod]
+    [DataRow("resources?resource=api&resource=worker", nameof(ResourceTab.Overview), null, new[] { "api", "worker" })]
+    [DataRow("consolelogs?resource=api&resource=worker&resource=api", nameof(ResourceTab.Console), null, new[] { "api", "worker" })]
+    [DataRow("structuredlogs?logLevel=error&resource=api&resource=my%20app", nameof(ResourceTab.StructuredLogs), null, new[] { "api", "my app" })]
+    [DataRow("metrics/resource/worker?resource=api&resource=worker#chart", nameof(ResourceTab.Metrics), "worker", new[] { "api", "worker" })]
+    [DataRow("resources/api?resource=", nameof(ResourceTab.Overview), "api", new[] { "api" })]
     public void ParseLocation_ReturnsSelectedResourcesFromQuery(string path, string expectedTab, string? expectedRouteResourceName, string[] expectedSelection)
     {
         var location = ResourcesLayout.ParseLocation(path);
 
-        Assert.Equal(Enum.Parse<ResourceTab>(expectedTab), location.Tab);
-        Assert.Equal(expectedRouteResourceName, location.RouteResourceName);
-        Assert.Equal(expectedSelection, location.SelectedResourceNames);
-        Assert.False(location.KeepSelection);
+        Assert.AreEqual(Enum.Parse<ResourceTab>(expectedTab), location.Tab);
+        Assert.AreEqual(expectedRouteResourceName, location.RouteResourceName);
+        Assert.AreSequenceEqual(expectedSelection, location.SelectedResourceNames);
+        Assert.IsFalse(location.KeepSelection);
     }
 
-    [Theory]
-    [InlineData(nameof(ResourceTab.Overview), "api", "/resources/api")]
-    [InlineData(nameof(ResourceTab.Overview), null, "/resources")]
-    [InlineData(nameof(ResourceTab.Console), "api", "/consolelogs/resource/api")]
-    [InlineData(nameof(ResourceTab.Console), null, "/consolelogs")]
-    [InlineData(nameof(ResourceTab.Terminal), "shell #1", "/terminals/resource/shell%20%231")]
-    [InlineData(nameof(ResourceTab.Terminal), null, "/terminals")]
-    [InlineData(nameof(ResourceTab.StructuredLogs), "api", "/structuredlogs/resource/api")]
-    [InlineData(nameof(ResourceTab.Traces), null, "/traces")]
-    [InlineData(nameof(ResourceTab.Metrics), "api", "/metrics/resource/api")]
-    [InlineData(nameof(ResourceTab.Metrics), null, "/metrics")]
+    [TestMethod]
+    [DataRow(nameof(ResourceTab.Overview), "api", "/resources/api")]
+    [DataRow(nameof(ResourceTab.Overview), null, "/resources")]
+    [DataRow(nameof(ResourceTab.Console), "api", "/consolelogs/resource/api")]
+    [DataRow(nameof(ResourceTab.Console), null, "/consolelogs")]
+    [DataRow(nameof(ResourceTab.Terminal), "shell #1", "/terminals/resource/shell%20%231")]
+    [DataRow(nameof(ResourceTab.Terminal), null, "/terminals")]
+    [DataRow(nameof(ResourceTab.StructuredLogs), "api", "/structuredlogs/resource/api")]
+    [DataRow(nameof(ResourceTab.Traces), null, "/traces")]
+    [DataRow(nameof(ResourceTab.Metrics), "api", "/metrics/resource/api")]
+    [DataRow(nameof(ResourceTab.Metrics), null, "/metrics")]
     public void GetTabUrl_ReturnsTabUrl(string tab, string? resourceName, string expectedUrl)
     {
-        Assert.Equal(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), resourceName is null ? [] : [resourceName]));
+        Assert.AreEqual(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), resourceName is null ? [] : [resourceName]));
     }
 
-    [Theory]
-    [InlineData(nameof(ResourceTab.Overview), null, "/resources?resource=api&resource=worker")]
-    [InlineData(nameof(ResourceTab.Console), null, "/consolelogs?resource=api&resource=worker")]
-    [InlineData(nameof(ResourceTab.StructuredLogs), null, "/structuredlogs?resource=api&resource=worker")]
-    [InlineData(nameof(ResourceTab.Traces), "api", "/traces?resource=api&resource=worker")]
-    [InlineData(nameof(ResourceTab.Metrics), "worker", "/metrics/resource/worker?resource=api&resource=worker")]
-    [InlineData(nameof(ResourceTab.Metrics), "other", "/metrics?resource=api&resource=worker")]
-    [InlineData(nameof(ResourceTab.Metrics), null, "/metrics?resource=api&resource=worker")]
+    [TestMethod]
+    [DataRow(nameof(ResourceTab.Overview), null, "/resources?resource=api&resource=worker")]
+    [DataRow(nameof(ResourceTab.Console), null, "/consolelogs?resource=api&resource=worker")]
+    [DataRow(nameof(ResourceTab.StructuredLogs), null, "/structuredlogs?resource=api&resource=worker")]
+    [DataRow(nameof(ResourceTab.Traces), "api", "/traces?resource=api&resource=worker")]
+    [DataRow(nameof(ResourceTab.Metrics), "worker", "/metrics/resource/worker?resource=api&resource=worker")]
+    [DataRow(nameof(ResourceTab.Metrics), "other", "/metrics?resource=api&resource=worker")]
+    [DataRow(nameof(ResourceTab.Metrics), null, "/metrics?resource=api&resource=worker")]
     public void GetTabUrl_WithSeveralResources_AddsSelectionToQuery(string tab, string? activeResourceName, string expectedUrl)
     {
-        Assert.Equal(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), ["api", "worker"], activeResourceName));
+        Assert.AreEqual(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), ["api", "worker"], activeResourceName));
     }
 
-    [Theory]
-    [InlineData(null, "Graph", "/graph")]
-    [InlineData("api", "graph", "/graph")]
-    [InlineData(null, "Parameters", "/resources")]
-    [InlineData("api", null, "/resources/api")]
-    [InlineData("api", "Table", "/resources/api")]
-    [InlineData(null, null, null)]
-    [InlineData("", "Table", null)]
+    [TestMethod]
+    [DataRow(null, "Graph", "/graph")]
+    [DataRow("api", "graph", "/graph")]
+    [DataRow(null, "Parameters", "/resources")]
+    [DataRow("api", null, "/resources/api")]
+    [DataRow("api", "Table", "/resources/api")]
+    [DataRow(null, null, null)]
+    [DataRow("", "Table", null)]
     public void TryGetLegacyRedirectUrl_MapsLegacyResourcesQuery(string? resourceName, string? viewKind, string? expectedUrl)
     {
-        Assert.Equal(expectedUrl, Home.TryGetLegacyRedirectUrl(resourceName, viewKind));
+        Assert.AreEqual(expectedUrl, Home.TryGetLegacyRedirectUrl(resourceName, viewKind));
     }
 
-    [Fact]
+    [TestMethod]
     public void HeaderSectionUrls_MatchSections()
     {
-        Assert.Equal(NavSection.Resources, DesktopNavMenu.GetSection(DashboardUrls.HomeUrl().TrimStart('/'), hasResourceService: true));
-        Assert.Equal(NavSection.Resources, DesktopNavMenu.GetSection(DashboardUrls.ResourceOverviewUrl().TrimStart('/'), hasResourceService: true));
-        Assert.Equal(NavSection.Parameters, DesktopNavMenu.GetSection(DashboardUrls.ParametersUrl().TrimStart('/'), hasResourceService: true));
-        Assert.Equal(NavSection.Graph, DesktopNavMenu.GetSection(DashboardUrls.GraphUrl().TrimStart('/'), hasResourceService: true));
+        Assert.AreEqual(NavSection.Resources, DesktopNavMenu.GetSection(DashboardUrls.HomeUrl().TrimStart('/'), hasResourceService: true));
+        Assert.AreEqual(NavSection.Resources, DesktopNavMenu.GetSection(DashboardUrls.ResourceOverviewUrl().TrimStart('/'), hasResourceService: true));
+        Assert.AreEqual(NavSection.Parameters, DesktopNavMenu.GetSection(DashboardUrls.ParametersUrl().TrimStart('/'), hasResourceService: true));
+        Assert.AreEqual(NavSection.Graph, DesktopNavMenu.GetSection(DashboardUrls.GraphUrl().TrimStart('/'), hasResourceService: true));
     }
 }

@@ -26,17 +26,17 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class TracesTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void Render_FooterShowsCountAndPauseWarningInCorrectLocation(bool isDesktop)
     {
         SetupTracesServices();
@@ -56,40 +56,40 @@ public class TracesTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var footer = cut.Find(isDesktop ? ".resource-footer-page-status" : "footer[style='grid-area: footer']");
-            Assert.Equal("Showing 0 traces", footer.QuerySelector(".result-count")!.TextContent.Trim());
-            Assert.Single(footer.QuerySelectorAll(".pause-warning"));
-            Assert.Single(cut.FindComponents<TotalItemsFooter>());
+            Assert.AreEqual("Showing 0 traces", footer.QuerySelector(".result-count")!.TextContent.Trim());
+            Assert.ContainsSingle(footer.QuerySelectorAll(".pause-warning"));
+            Assert.ContainsSingle(cut.FindComponents<TotalItemsFooter>());
         });
     }
 
-    [Theory]
-    [InlineData(AspireDataType.StructuredLogs)]
-    [InlineData(AspireDataType.Traces)]
-    [InlineData(AspireDataType.Metrics)]
+    [TestMethod]
+    [DataRow(AspireDataType.StructuredLogs)]
+    [DataRow(AspireDataType.Traces)]
+    [DataRow(AspireDataType.Metrics)]
     public async Task EmptyState_HelpDisappearsAfterAnySignalAndStaysHiddenAfterClear(AspireDataType signal)
     {
         SetupTracesServices();
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
         var cut = Render<Traces>(parameters => parameters.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".telemetry-help-button")));
-        Assert.Equal(Resources.Traces.TracesNoTraces, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".telemetry-help-button")));
+        Assert.AreEqual(Resources.Traces.TracesNoTraces, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
 
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await TelemetryHelpSetupHelpers.AddSignalAsync(repository, signal);
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".telemetry-help-button")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".telemetry-help-button")));
         await repository.ClearStructuredLogsAsync();
         await repository.ClearTracesAsync();
         await repository.ClearMetricsAsync();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".telemetry-empty-content"));
-            Assert.Empty(cut.FindAll(".telemetry-help-button"));
+            Assert.ContainsSingle(cut.FindAll(".telemetry-empty-content"));
+            Assert.IsEmpty(cut.FindAll(".telemetry-help-button"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_FocusesAccessibleScrollContainerOnInitialRender()
     {
         SetupTracesServices();
@@ -105,28 +105,28 @@ public class TracesTests : DashboardTestContext
         });
 
         var scrollContainer = cut.Find("#tracesScrollContainer");
-        var scrollButton = Assert.Single(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
-        Assert.True(scrollButton.HasAttribute("hidden"));
+        var scrollButton = Assert.ContainsSingle(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
+        Assert.IsTrue(scrollButton.HasAttribute("hidden"));
         var controlsLoc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.ControlsStrings>>();
-        Assert.Equal(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
+        Assert.AreEqual(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
         var grid = cut.FindComponent<AspireFluentDataGrid<TraceSummary>>();
         var loc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.Traces>>();
 
-        Assert.Equal("0", scrollContainer.GetAttribute("tabindex"));
-        Assert.Equal("region", scrollContainer.GetAttribute("role"));
-        Assert.Equal(loc[nameof(Dashboard.Resources.Traces.TracesHeader)].Value, scrollContainer.GetAttribute("aria-label"));
-        Assert.Equal(VirtualizeAnchorMode.End, grid.Instance.AnchorMode);
+        Assert.AreEqual("0", scrollContainer.GetAttribute("tabindex"));
+        Assert.AreEqual("region", scrollContainer.GetAttribute("role"));
+        Assert.AreEqual(loc[nameof(Dashboard.Resources.Traces.TracesHeader)].Value, scrollContainer.GetAttribute("aria-label"));
+        Assert.AreEqual(VirtualizeAnchorMode.End, grid.Instance.AnchorMode);
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 2 &&
                 string.Equals(invocation.Arguments[0]?.ToString(), "tracesScrollContainer", StringComparison.Ordinal) &&
-                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
+                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase), JSInterop.Invocations);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ItemsProvider_ZeroCountRefresh_RendersUpdatedTrace()
     {
         SetupTracesServices();
@@ -162,7 +162,7 @@ public class TracesTests : DashboardTestContext
         var grid = cut.FindComponent<AspireFluentDataGrid<TraceSummary>>();
         await grid.InvokeAsync(() => grid.Instance.RefreshDataAsync(force: true));
 
-        cut.WaitForAssertion(() => Assert.All(cut.FindAll(".trace-service-tag"), element => Assert.Contains("(1)", element.TextContent, StringComparison.Ordinal)));
+        cut.WaitForAssertion(() => AssertEx.All(cut.FindAll(".trace-service-tag"), element => Assert.Contains("(1)", element.TextContent, StringComparison.Ordinal)));
 
         var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<TraceSummary>
         {
@@ -194,33 +194,33 @@ public class TracesTests : DashboardTestContext
             Count = 0
         }).AsTask());
 
-        Assert.Equal(6, result.TotalItemCount);
-        Assert.Equal(6, result.Items.Count);
-        Assert.Equal(6, refreshedResult.TotalItemCount);
-        Assert.Equal(6, refreshedResult.Items.Count);
-        var itemComparer = Assert.IsAssignableFrom<IEqualityComparer<TraceSummary>>(grid.Instance.ItemComparer);
+        Assert.AreEqual(6, result.TotalItemCount);
+        Assert.AreEqual(6, result.Items.Count);
+        Assert.AreEqual(6, refreshedResult.TotalItemCount);
+        Assert.AreEqual(6, refreshedResult.Items.Count);
+        var itemComparer = Assert.IsInstanceOfType<IEqualityComparer<TraceSummary>>(grid.Instance.ItemComparer);
         foreach (var original in result.Items)
         {
             var refreshed = refreshedResult.Items.Single(item => item.TraceId == original.TraceId);
-            Assert.NotSame(original, refreshed);
+            Assert.AreNotSame(original, refreshed);
             if (original.TraceId == updatedTraceId)
             {
-                Assert.True(refreshed.LastUpdatedTimestampTicks > original.LastUpdatedTimestampTicks);
-                Assert.False(itemComparer.Equals(original, refreshed));
+                Assert.IsTrue(refreshed.LastUpdatedTimestampTicks > original.LastUpdatedTimestampTicks);
+                Assert.IsFalse(itemComparer.Equals(original, refreshed));
             }
             else
             {
-                Assert.Equal(original.LastUpdatedTimestampTicks, refreshed.LastUpdatedTimestampTicks);
-                Assert.True(itemComparer.Equals(original, refreshed));
-                Assert.Equal(itemComparer.GetHashCode(original), itemComparer.GetHashCode(refreshed));
-                Assert.False(itemComparer.Equals(original, result.Items.Single(item => item.TraceId == updatedTraceId)));
+                Assert.AreEqual(original.LastUpdatedTimestampTicks, refreshed.LastUpdatedTimestampTicks);
+                Assert.IsTrue(itemComparer.Equals(original, refreshed));
+                Assert.AreEqual(itemComparer.GetHashCode(original), itemComparer.GetHashCode(refreshed));
+                Assert.IsFalse(itemComparer.Equals(original, result.Items.Single(item => item.TraceId == updatedTraceId)));
             }
         }
-        Assert.Equal(2, refreshedResult.Items.Single(item => item.TraceId == updatedTraceId).Resources.Single().TotalSpans);
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".trace-service-tag"), element => element.TextContent.Contains("(2)", StringComparison.Ordinal)));
+        Assert.AreEqual(2, refreshedResult.Items.Single(item => item.TraceId == updatedTraceId).Resources.Single().TotalSpans);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(element => element.TextContent.Contains("(2)", StringComparison.Ordinal), cut.FindAll(".trace-service-tag")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TraceResources_RendersEveryResourceTagForBrowserOverflow()
     {
         SetupTracesServices();
@@ -245,8 +245,8 @@ public class TracesTests : DashboardTestContext
             StartIndex = 0,
             Count = 0
         }).AsTask());
-        var expectedTags = Assert.Single(result.Items).Resources.Select(resource => $"{resource.Resource.ResourceName} ({resource.TotalSpans})").ToList();
-        Assert.Equal(3, expectedTags.Count);
+        var expectedTags = Assert.ContainsSingle(result.Items).Resources.Select(resource => $"{resource.Resource.ResourceName} ({resource.TotalSpans})").ToList();
+        Assert.AreEqual(3, expectedTags.Count);
 
         // The browser decides which tags fit and fills the count, so the server renders every tag and an empty
         // count placeholder. The hidden tags stay in the accessibility tree, and the count is presentational.
@@ -254,16 +254,16 @@ public class TracesTests : DashboardTestContext
         {
             var tagLine = cut.Find("aspire-tag-overflow");
             var children = tagLine.Children.ToList();
-            Assert.Equal(expectedTags, children.SkipLast(1).Select(child => string.Join(" ", child.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))));
-            Assert.All(children.SkipLast(1), child => Assert.Contains("trace-service-tag", child.ClassList));
+            Assert.AreSequenceEqual(expectedTags, children.SkipLast(1).Select(child => string.Join(" ", child.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))));
+            AssertEx.All(children.SkipLast(1), child => Assert.Contains("trace-service-tag", child.ClassList));
             var more = children[^1];
-            Assert.True(more.HasAttribute("data-tag-overflow-more"));
-            Assert.Equal("true", more.GetAttribute("aria-hidden"));
-            Assert.Equal(string.Empty, more.TextContent);
-            Assert.All(children, child =>
+            Assert.IsTrue(more.HasAttribute("data-tag-overflow-more"));
+            Assert.AreEqual("true", more.GetAttribute("aria-hidden"));
+            Assert.AreEqual(string.Empty, more.TextContent);
+            AssertEx.All(children, child =>
             {
-                Assert.False(child.HasAttribute("data-count"));
-                Assert.False(child.HasAttribute("data-tag-overflow-hidden"));
+                Assert.IsFalse(child.HasAttribute("data-count"));
+                Assert.IsFalse(child.HasAttribute("data-tag-overflow-hidden"));
             });
         });
 
@@ -284,9 +284,9 @@ public class TracesTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 0)]
+    [TestMethod]
+    [DataRow(false, 1)]
+    [DataRow(true, 0)]
     public async Task Render_AtTraceLimit_LimitMessageOnlyDisplayedForLiveRun(bool isReadOnly, int expectedMessageCount)
     {
         SetupTracesServices();
@@ -316,10 +316,10 @@ public class TracesTests : DashboardTestContext
 
         var grid = cut.FindComponent<AspireFluentDataGrid<TraceSummary>>();
         await grid.InvokeAsync(() => grid.Instance.RefreshDataAsync(force: true));
-        cut.WaitForAssertion(() => Assert.Equal(expectedMessageCount, cut.FindComponents<DashboardMessageBar>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(expectedMessageCount, cut.FindComponents<DashboardMessageBar>().Count));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_SelectedResourceSendsTelemetryAfterPageOpened_ShowsOnlyThatResource()
     {
         SetupTracesServices();
@@ -338,7 +338,7 @@ public class TracesTests : DashboardTestContext
             builder.AddAttribute(1, nameof(Traces.ResourceName), "api");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         var page = cut.FindComponent<Traces>();
         var grid = page.FindComponent<AspireFluentDataGrid<TraceSummary>>();
 
@@ -348,8 +348,8 @@ public class TracesTests : DashboardTestContext
         // the layout's telemetry key that the grid queries.
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("api", page.Instance.PageViewModel.SelectedResource.Name);
-            Assert.Equal(["api"], page.Instance.TracesViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
+            Assert.AreEqual("api", page.Instance.PageViewModel.SelectedResource.Name);
+            Assert.AreSequenceEqual(["api"], page.Instance.TracesViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
         });
         await AddTraceAsync(repository, "worker", "trace-worker");
 
@@ -359,10 +359,10 @@ public class TracesTests : DashboardTestContext
             Count = 100
         }).AsTask());
 
-        Assert.Equal(["api"], result.Items.Select(item => item.RootResource.ResourceName));
+        Assert.AreSequenceEqual(["api"], result.Items.Select(item => item.RootResource.ResourceName));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_AllResources_HidesTracesWithoutVisibleResources()
     {
         SetupTracesServices();
@@ -390,12 +390,12 @@ public class TracesTests : DashboardTestContext
 
         async Task AssertTraceRowsAsync(string[] resourceNames, string[] expectedTraceIds)
         {
-            cut.WaitForAssertion(() => Assert.Equal(resourceNames, page.Instance.TracesViewModel.ResourceKeys?.Select(key => key.Name).Order()));
+            cut.WaitForAssertion(() => Assert.AreSequenceEqual(resourceNames, page.Instance.TracesViewModel.ResourceKeys?.Select(key => key.Name).Order()));
             var grid = page.FindComponent<AspireFluentDataGrid<TraceSummary>>();
             var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<TraceSummary> { StartIndex = 0, Count = 100 }).AsTask());
-            Assert.Equal(expectedTraceIds.Select(GetHexId), result.Items.Select(item => item.TraceId).Order());
-            var mixedTrace = Assert.Single(result.Items, item => item.TraceId == GetHexId("trace-mixed"));
-            Assert.Equal(["api", "worker"], mixedTrace.Resources.Select(summary => summary.Resource.ResourceName).Order());
+            Assert.AreSequenceEqual(expectedTraceIds.Select(GetHexId), result.Items.Select(item => item.TraceId).Order());
+            var mixedTrace = Assert.ContainsSingle(item => item.TraceId == GetHexId("trace-mixed"), result.Items);
+            Assert.AreSequenceEqual(["api", "worker"], mixedTrace.Resources.Select(summary => summary.Resource.ResourceName).Order());
         }
     }
 

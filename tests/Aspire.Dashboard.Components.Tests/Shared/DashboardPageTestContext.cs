@@ -54,6 +54,26 @@ public abstract class DashboardTestContext : BunitContext
             .Invoke(this, [$"{VirtualizeJsFunctionsPrefix}alignToItem"]);
     }
 
+    private IDisposable? _cultureScope;
+
+    // MSTest flows the execution context from [TestInitialize] into the test method, so the
+    // culture set here is the one the test observes.
+    [TestInitialize]
+    public void ApplyUseCulture()
+    {
+        var testName = TestContext.Current!.TestName;
+        var testMethod = GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(m => m.Name == testName);
+        _cultureScope = UseCultureAttribute.Apply(GetType(), testMethod);
+    }
+
+    [TestCleanup]
+    public void RestoreUseCulture()
+    {
+        _cultureScope?.Dispose();
+        _cultureScope = null;
+    }
+
     private void SetupNullResult<T>(string identifier)
     {
         JSInterop.Setup<T>(identifier, _ => true).SetResult(default!);

@@ -8,11 +8,12 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class MacTrayLauncherTests
 {
     public static bool SupportsMac => OperatingSystem.IsMacOS();
 
-    [Fact(Skip = "Uses Darwin file descriptors and spawn.", SkipUnless = nameof(SupportsMac))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin file descriptors and spawn.")]
     [SupportedOSPlatform("macos")]
     public async Task DetachedChildAppendsToProtectedLogAndHasItsOwnProcessGroup()
     {
@@ -34,17 +35,17 @@ public class MacTrayLauncherTests
         }
 
         var lines = await File.ReadAllLinesAsync(directory.LogPath);
-        Assert.Equal(4, lines.Length);
-        Assert.Equal(["existing", "stdout", "stderr"], lines[..3]);
-        Assert.Equal(id, int.Parse(lines[3], CultureInfo.InvariantCulture));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(directory.LogPath));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+        Assert.AreEqual(4, lines.Length);
+        Assert.AreSequenceEqual(["existing", "stdout", "stderr"], lines[..3]);
+        Assert.AreEqual(id, int.Parse(lines[3], CultureInfo.InvariantCulture));
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(directory.LogPath));
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
             File.GetUnixFileMode(Path.GetDirectoryName(directory.LogPath)!));
     }
 
-    [Theory(Skip = "Uses Darwin no-follow opens.", SkipUnless = nameof(SupportsMac))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin no-follow opens.")]
+    [DataRow(false)]
+    [DataRow(true)]
     [SupportedOSPlatform("macos")]
     public async Task ExistingFileAndParentSymlinksAreRejectedWithoutWritingTargets(bool parentLink)
     {
@@ -62,11 +63,11 @@ public class MacTrayLauncherTests
             File.CreateSymbolicLink(directory.LogPath, target);
         }
 
-        Assert.Throws<IOException>(() => MacTrayLog.Open(directory.LogPath));
-        Assert.Equal("untouched", await File.ReadAllTextAsync(target));
+        Assert.ThrowsExactly<IOException>(() => MacTrayLog.Open(directory.LogPath));
+        Assert.AreEqual("untouched", await File.ReadAllTextAsync(target));
     }
 
-    [Fact(Skip = "Uses Darwin no-follow opens.", SkipUnless = nameof(SupportsMac))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin no-follow opens.")]
     [SupportedOSPlatform("macos")]
     public async Task HardLinkedLogIsRejectedWithoutChangingTheTarget()
     {
@@ -76,26 +77,26 @@ public class MacTrayLauncherTests
         await File.WriteAllTextAsync(target, "untouched");
         File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
         var result = await TestNativeCommand.RunAsync("/bin/ln", target, directory.LogPath);
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
 
-        Assert.Throws<IOException>(() => MacTrayLog.Open(directory.LogPath));
-        Assert.Equal("untouched", await File.ReadAllTextAsync(target));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead, File.GetUnixFileMode(target));
+        Assert.ThrowsExactly<IOException>(() => MacTrayLog.Open(directory.LogPath));
+        Assert.AreEqual("untouched", await File.ReadAllTextAsync(target));
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead, File.GetUnixFileMode(target));
     }
 
-    [Fact(Skip = "Uses Darwin nonblocking opens.", SkipUnless = nameof(SupportsMac))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin nonblocking opens.")]
     [SupportedOSPlatform("macos")]
     public async Task FifoLogIsRejectedWithoutWaitingForAReader()
     {
         using var directory = new TestMacTrayLogDirectory();
         Directory.CreateDirectory(Path.GetDirectoryName(directory.LogPath)!);
         var result = await TestNativeCommand.RunAsync("/usr/bin/mkfifo", directory.LogPath);
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
 
-        Assert.Throws<IOException>(() => MacTrayLog.Open(directory.LogPath));
+        Assert.ThrowsExactly<IOException>(() => MacTrayLog.Open(directory.LogPath));
     }
 
-    [Fact(Skip = "Uses Darwin descriptor inheritance.", SkipUnless = nameof(SupportsMac))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin descriptor inheritance.")]
     [SupportedOSPlatform("macos")]
     public async Task DetachedChildCannotInheritParentLeaseDescriptors()
     {
@@ -112,7 +113,7 @@ public class MacTrayLauncherTests
         var command = $"if {{ IFS= read -r value < /dev/fd/{descriptor}; }} 2>/dev/null && [ \"$value\" = \"$LEASE_SENTINEL\" ]; then printf inherited; else printf isolated; fi";
         var control = await TestNativeCommand.RunAsync("/bin/sh", "-c",
             $"LEASE_SENTINEL=$2; exec {descriptor}< \"$1\"; {command}", "--", leasePath, sentinel);
-        Assert.Equal((0, "inherited", ""), control);
+        Assert.AreEqual((0, "inherited", ""), control);
         var start = CreateCommand(directory.Root, command);
         start.Environment["LEASE_SENTINEL"] = sentinel;
         var child = MacDetachedProcess.Start(start, log);
@@ -125,12 +126,12 @@ public class MacTrayLauncherTests
         {
             await child.TerminateAndWaitAsync();
         }
-        Assert.Equal("isolated", await File.ReadAllTextAsync(directory.LogPath));
+        Assert.AreEqual("isolated", await File.ReadAllTextAsync(directory.LogPath));
     }
 
-    [Theory(Skip = "Uses Darwin descriptor inheritance.", SkipUnless = nameof(SupportsMac))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin descriptor inheritance.")]
+    [DataRow(false)]
+    [DataRow(true)]
     [SupportedOSPlatform("macos")]
     public async Task ReplacingLogOrParentAfterOpenCannotRedirectChildOutput(bool replaceParent)
     {
@@ -164,13 +165,13 @@ public class MacTrayLauncherTests
         {
             await child.TerminateAndWaitAsync();
         }
-        Assert.Equal("stdoutstderr", await File.ReadAllTextAsync(retained));
-        Assert.Equal("untouched", await File.ReadAllTextAsync(target));
+        Assert.AreEqual("stdoutstderr", await File.ReadAllTextAsync(retained));
+        Assert.AreEqual("untouched", await File.ReadAllTextAsync(target));
     }
 
-    [Theory(Skip = "Uses Darwin child ownership.", SkipUnless = nameof(SupportsMac))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin child ownership.")]
+    [DataRow(false)]
+    [DataRow(true)]
     [SupportedOSPlatform("macos")]
     public async Task FailedReadinessTerminatesAndReapsOnlyTheExactChild(bool rejected)
     {
@@ -181,12 +182,12 @@ public class MacTrayLauncherTests
         Exception failure = rejected ? new InvalidOperationException("rejected") : new TimeoutException("timed out");
         try
         {
-            Assert.Equal(child.ProcessId, TestMacProcessInterop.GetSessionId(child.ProcessId));
-            var actual = await Assert.ThrowsAsync(failure.GetType(),
+            Assert.AreEqual(child.ProcessId, TestMacProcessInterop.GetSessionId(child.ProcessId));
+            var actual = await Assert.ThrowsAsync<Exception>(
                 () => child.CompleteStartupAsync(() => Task.FromException(failure)));
-            Assert.Same(failure, actual);
-            Assert.Equal(0, child.ProcessId);
-            Assert.False(unrelated.HasExited);
+            Assert.AreSame(failure, actual);
+            Assert.AreEqual(0, child.ProcessId);
+            Assert.IsFalse(unrelated.HasExited);
         }
         finally
         {
@@ -195,7 +196,7 @@ public class MacTrayLauncherTests
         }
     }
 
-    [Fact(Skip = "Uses Darwin child ownership.", SkipUnless = nameof(SupportsMac))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayLauncherTests), nameof(SupportsMac), IgnoreMessage = "Uses Darwin child ownership.")]
     [SupportedOSPlatform("macos")]
     public async Task FailedReadinessCanReapAnAlreadyExitedChild()
     {
@@ -204,13 +205,13 @@ public class MacTrayLauncherTests
         var child = MacDetachedProcess.Start(CreateCommand(directory.Root, "exit 0"), log);
         try
         {
-            await Assert.ThrowsAsync<IOException>(() => child.CompleteStartupAsync(async () =>
+            await Assert.ThrowsExactlyAsync<IOException>(() => child.CompleteStartupAsync(async () =>
             {
                 // The callback models an IPC failure independent of whether exit preceded it.
                 await Task.Yield();
                 throw new IOException("disconnected");
             }));
-            Assert.Equal(0, child.ProcessId);
+            Assert.AreEqual(0, child.ProcessId);
         }
         finally
         {

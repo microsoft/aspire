@@ -5,14 +5,12 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text.Json;
 using AnalyzeCiFailure;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 public sealed partial class AnalyzeCiFailurePreparationTests
 {
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionStreamsOnlyTrxFiles()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -24,12 +22,12 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
         TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 1024);
-        var extractedFile = Assert.Single(Directory.GetFiles(outputDirectory));
-        Assert.Equal("00001.trx", Path.GetFileName(extractedFile));
-        Assert.Equal("<TestRun />", await File.ReadAllTextAsync(extractedFile));
+        var extractedFile = Assert.ContainsSingle(Directory.GetFiles(outputDirectory));
+        Assert.AreEqual("00001.trx", Path.GetFileName(extractedFile));
+        Assert.AreEqual("<TestRun />", await File.ReadAllTextAsync(extractedFile));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionStreamsOnlyMochaResults()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -41,12 +39,12 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
         TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 1024, format: "mocha");
-        var extractedFile = Assert.Single(Directory.GetFiles(outputDirectory));
-        Assert.Equal("00001.json", Path.GetFileName(extractedFile));
-        Assert.Equal("""{"failures":[]}""", await File.ReadAllTextAsync(extractedFile));
+        var extractedFile = Assert.ContainsSingle(Directory.GetFiles(outputDirectory));
+        Assert.AreEqual("00001.json", Path.GetFileName(extractedFile));
+        Assert.AreEqual("""{"failures":[]}""", await File.ReadAllTextAsync(extractedFile));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionRejectsWrittenBytesAboveBudget()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -56,13 +54,13 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         }
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 10));
         Assert.Contains("uncompressed data exceeds the 10-byte budget", exception.Message, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outputDirectory));
+        Assert.IsFalse(Directory.Exists(outputDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionRejectsDownloadedBytesAboveBudget()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -72,13 +70,13 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         }
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 1024, maxArchiveBytes: 10));
         Assert.Contains("downloaded archive exceeds the 10-byte budget", exception.Message, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outputDirectory));
+        Assert.IsFalse(Directory.Exists(outputDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionRejectsDownloadedSizeMismatch()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -89,16 +87,16 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
         var expectedSize = new FileInfo(archivePath).Length + 1;
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 1024, expectedBytes: expectedSize));
         Assert.Contains(
             "downloaded archive size does not match artifact metadata",
             exception.Message,
             StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outputDirectory));
+        Assert.IsFalse(Directory.Exists(outputDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionRejectsExcessiveEntryCount()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -109,19 +107,19 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         }
         var archiveBytes = await File.ReadAllBytesAsync(archivePath);
         var endRecordOffset = archiveBytes.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
-        Assert.True(endRecordOffset >= 0);
+        Assert.IsTrue(endRecordOffset >= 0);
         BinaryPrimitives.WriteUInt16LittleEndian(archiveBytes.AsSpan(endRecordOffset + 8, length: 2), value: 1);
         BinaryPrimitives.WriteUInt16LittleEndian(archiveBytes.AsSpan(endRecordOffset + 10, length: 2), value: 1);
         await File.WriteAllBytesAsync(archivePath, archiveBytes);
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 1, maxExpandedBytes: 1024));
         Assert.Contains("archive contains more than the 1-entry budget", exception.Message, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outputDirectory));
+        Assert.IsFalse(Directory.Exists(outputDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionRejectsUnsafePaths()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -131,13 +129,13 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         }
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 1024));
         Assert.Contains("archive contains an unsafe path", exception.Message, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outputDirectory));
+        Assert.IsFalse(Directory.Exists(outputDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultsArtifactExtractionRejectsUnsupportedFileTypes()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -151,13 +149,13 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         }
         var outputDirectory = Path.Combine(_workspace.Path, "extracted");
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             TestResultArchiveExtractor.Extract(archivePath, outputDirectory, maxEntries: 10, maxExpandedBytes: 1024));
         Assert.Contains("archive contains an unsupported file type", exception.Message, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(outputDirectory));
+        Assert.IsFalse(Directory.Exists(outputDirectory));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorBindsProducingJob()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -189,14 +187,14 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             """);
 
         var selectedJson = SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()).ToJsonString();
-        Assert.Equal(
+        Assert.AreEqual(
             """
             [{"id":10,"name":"logs-Infrastructure-8-core-ubuntu-latest","size_in_bytes":1024,"job":"Tests / No-package tests / Infrastructure (8-core-ubuntu-latest)","format":"trx"}]
             """,
             selectedJson);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorBindsExtensionE2eShardAndAttempt()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -234,14 +232,14 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             """);
 
         var selectedJson = SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray(), attempt: 2).ToJsonString();
-        Assert.Equal(
+        Assert.AreEqual(
             """
             [{"id":20,"name":"extension-e2e-diagnostics-linux-x64-debug-attempt2","size_in_bytes":2048,"job":"Tests / VS Code extension E2E tests / VS Code extension E2E (Linux, debug)","format":"mocha"}]
             """,
             selectedJson);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorAllowsMissingOptionalExtensionDiagnostics()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -258,10 +256,10 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             """);
 
         var selectedJson = SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()).ToJsonString();
-        Assert.Equal("[]", selectedJson);
+        Assert.AreEqual("[]", selectedJson);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorSkipsOversizedOptionalExtensionDiagnostics()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -288,12 +286,12 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             """);
 
         var selectedJson = SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()).ToJsonString();
-        Assert.Equal("[]", selectedJson);
+        Assert.AreEqual("[]", selectedJson);
     }
 
-    [Theory]
-    [InlineData(2, 100)]
-    [InlineData(3, 10)]
+    [TestMethod]
+    [DataRow(2, (long)100)]
+    [DataRow(3, (long)10)]
     public async Task TestResultArtifactSelectorKeepsRequiredEvidenceWhenOptionalArtifactsExceedSharedBudget(
         int maxArtifacts,
         long maxTotalBytes)
@@ -349,13 +347,13 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var selectedJson = SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray(), maxArtifacts, maxTotalBytes, maxArtifactBytes: 10).ToJsonString();
         using var selected = JsonDocument.Parse(selectedJson);
-        Assert.Equal(2, selected.RootElement.GetArrayLength());
-        Assert.Equal(10, selected.RootElement[0].GetProperty("id").GetInt32());
-        Assert.Equal("trx", selected.RootElement[0].GetProperty("format").GetString());
-        Assert.Equal("mocha", selected.RootElement[1].GetProperty("format").GetString());
+        Assert.AreEqual(2, selected.RootElement.GetArrayLength());
+        Assert.AreEqual(10, selected.RootElement[0].GetProperty("id").GetInt32());
+        Assert.AreEqual("trx", selected.RootElement[0].GetProperty("format").GetString());
+        Assert.AreEqual("mocha", selected.RootElement[1].GetProperty("format").GetString());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorRejectsMissingArtifactForRecognizedTestJob()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -373,7 +371,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             ]
             """);
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()));
         Assert.Contains(
             "test result artifact is missing for a failed test job",
@@ -381,7 +379,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorRejectsRecognizedTestJobWithMalformedName()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -399,7 +397,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             ]
             """);
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()));
         Assert.Contains(
             "failed test job name does not match the artifact naming contract",
@@ -407,7 +405,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorRecognizesTestJobBeforeUploadStepStarts()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -425,7 +423,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             ]
             """);
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()));
         Assert.Contains(
             "test result artifact is missing for a failed test job",
@@ -433,7 +431,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TestResultArtifactSelectorRejectsAmbiguousProducingJobs()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -468,7 +466,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             ]
             """);
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             SelectArtifacts(CiFailureJson.Read(artifactsPath)!.AsArray(), CiFailureJson.Read(jobsPath)!.AsArray()));
         Assert.Contains(
             "test result artifact does not identify exactly one failed job",
@@ -476,7 +474,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorBindsProducingJob()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -512,11 +510,11 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             jobsPath,
             outputPath);
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         await Verifier.Verify(await File.ReadAllTextAsync(outputPath), "json").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorReadsCompletedMochaFailures()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -540,11 +538,11 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var result = await RunResultPreparationAsync(testResultsDirectory.FullName, jobName, jobsPath, outputPath, "mocha");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         await Verifier.Verify(await File.ReadAllTextAsync(outputPath), "json").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorExcludesMochaHarnessFailures()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -568,11 +566,11 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var result = await RunResultPreparationAsync(testResultsDirectory.FullName, jobName, jobsPath, outputPath, "mocha");
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal("[]", (await File.ReadAllTextAsync(outputPath)).Trim());
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual("[]", (await File.ReadAllTextAsync(outputPath)).Trim());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorRetainsCompletedTestsAlongsideMochaHookFailures()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -602,12 +600,12 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var result = await RunResultPreparationAsync(testResultsDirectory.FullName, jobName, jobsPath, outputPath, "mocha");
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Single(System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(outputPath))!.AsArray());
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.ContainsSingle(System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(outputPath))!.AsArray());
         await Verifier.Verify(await File.ReadAllTextAsync(outputPath), "json").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorAllowsMissingMochaResult()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -620,11 +618,11 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var result = await RunResultPreparationAsync(testResultsDirectory.FullName, jobName, jobsPath, outputPath, "mocha");
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal("[]", (await File.ReadAllTextAsync(outputPath)).Trim());
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual("[]", (await File.ReadAllTextAsync(outputPath)).Trim());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorRejectsMalformedMochaReport()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -640,15 +638,15 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var result = await RunResultPreparationAsync(testResultsDirectory.FullName, jobName, jobsPath, outputPath, "mocha");
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.False(File.Exists(outputPath));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.IsFalse(File.Exists(outputPath));
         Assert.Contains(
             "::error::Cannot parse test result 'extracted-results/8/00001.json' from artifact 8:",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorRejectsPartialEvidenceWhenAnyTrxIsMalformed()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -676,15 +674,15 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             jobsPath,
             outputPath);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.False(File.Exists(outputPath));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.IsFalse(File.Exists(outputPath));
         Assert.Contains(
             "::error::Cannot parse test result 'extracted-results/8/00002.trx' from artifact 8:",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorRejectsWellFormedXmlThatIsNotTrx()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -703,15 +701,15 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             jobsPath,
             outputPath);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.False(File.Exists(outputPath));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.IsFalse(File.Exists(outputPath));
         Assert.Contains(
             "::error::Cannot parse test result 'extracted-results/8/00001.trx' from artifact 8:",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorRejectsArtifactWithoutTrx()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -728,15 +726,15 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             jobsPath,
             outputPath);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.False(File.Exists(outputPath));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.IsFalse(File.Exists(outputPath));
         Assert.Contains(
             "::error::Cannot read TRX results for artifact 8: no '*.trx' files were found in 'extracted-results/8'.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TrustedTestFailureCollectorRejectsUnboundJobEvidence()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -761,8 +759,8 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             jobsPath,
             outputPath);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.False(File.Exists(outputPath));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.IsFalse(File.Exists(outputPath));
         Assert.Contains(
             "::error::Cannot associate test artifact 8 with a failed job:",
             result.Output,

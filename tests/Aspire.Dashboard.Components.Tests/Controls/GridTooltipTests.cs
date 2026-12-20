@@ -7,15 +7,15 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class GridTooltipTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void CellTooltip_PreservesContentAndUpdatesDescription(bool propertyColumn)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -29,21 +29,21 @@ public class GridTooltipTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Displayed value", cut.Find("[role=gridcell]").TextContent);
-            Assert.Equal(["Full description"], cut.FindAll("[data-tooltip-cell]").Select(e => e.GetAttribute("data-tooltip-cell")));
+            Assert.AreEqual("Displayed value", cut.Find("[role=gridcell]").TextContent);
+            Assert.AreSequenceEqual(["Full description"], cut.FindAll("[data-tooltip-cell]").Select(e => e.GetAttribute("data-tooltip-cell")));
         });
 
         tooltip = "Updated description";
         cut.Render();
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             ["Updated description"], cut.FindAll("[data-tooltip-cell]").Select(e => e.GetAttribute("data-tooltip-cell"))));
 
         tooltip = null;
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Displayed value", cut.Find("[role=gridcell]").TextContent);
-            Assert.Equal(Array.Empty<string>(), cut.FindAll("[data-tooltip-cell]").Select(e => e.GetAttribute("data-tooltip-cell")));
+            Assert.AreEqual("Displayed value", cut.Find("[role=gridcell]").TextContent);
+            Assert.AreSequenceEqual(Array.Empty<string>(), cut.FindAll("[data-tooltip-cell]").Select(e => e.GetAttribute("data-tooltip-cell")));
         });
 
         void RenderColumn(RenderTreeBuilder builder)

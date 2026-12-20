@@ -13,19 +13,19 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public class HelpDialogTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Render_ShowsDocumentationShortcutsAndAgentsTabs()
     {
         var cut = RenderHelpDialog();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 Resources.Dialogs.HelpDialogDocumentationTab,
                 Resources.Layout.MainLayoutKeyboardShortcuts,
@@ -34,14 +34,14 @@ public class HelpDialogTests : DashboardTestContext
             cut.FindComponents<FluentTab>().Select(tab => tab.Instance.Header));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_DocumentationTab_LinksOpenInNewTab()
     {
         var cut = RenderHelpDialog();
 
         var links = cut.FindAll("a.help-link[target='_blank']");
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 "https://aspire.dev/dashboard/overview/",
                 "https://aspire.dev/",
@@ -51,73 +51,73 @@ public class HelpDialogTests : DashboardTestContext
                 DashboardFeedbackDialog.DiscussionUrl
             ],
             links.Select(link => link.GetAttribute("href")));
-        Assert.All(links, link =>
+        AssertEx.All(links, link =>
         {
-            Assert.Equal("_blank", link.GetAttribute("target"));
-            Assert.Equal("noreferrer noopener", link.GetAttribute("rel"));
+            Assert.AreEqual("_blank", link.GetAttribute("target"));
+            Assert.AreEqual("noreferrer noopener", link.GetAttribute("rel"));
         });
     }
 
-    [Theory]
-    [InlineData(HelpDialogTab.Documentation)]
-    [InlineData(HelpDialogTab.KeyboardShortcuts)]
-    [InlineData(HelpDialogTab.AIAgents)]
+    [TestMethod]
+    [DataRow(HelpDialogTab.Documentation)]
+    [DataRow(HelpDialogTab.KeyboardShortcuts)]
+    [DataRow(HelpDialogTab.AIAgents)]
     public void Render_OpensOnRequestedTab(HelpDialogTab tab)
     {
         var cut = RenderHelpDialog(content: tab);
 
-        Assert.Equal($"help-tab-{tab}", cut.FindComponent<FluentTabs>().Instance.ActiveTabId);
+        Assert.AreEqual($"help-tab-{tab}", cut.FindComponent<FluentTabs>().Instance.ActiveTabId);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_AgentHelpDisabled_HidesAgentsTabAndOpensOnDocumentation()
     {
         var cut = RenderHelpDialog(content: HelpDialogTab.AIAgents, disableAgentHelp: true);
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [Resources.Dialogs.HelpDialogDocumentationTab, Resources.Layout.MainLayoutKeyboardShortcuts],
             cut.FindComponents<FluentTab>().Select(tab => tab.Instance.Header));
-        Assert.Equal($"help-tab-{HelpDialogTab.Documentation}", cut.FindComponent<FluentTabs>().Instance.ActiveTabId);
+        Assert.AreEqual($"help-tab-{HelpDialogTab.Documentation}", cut.FindComponent<FluentTabs>().Instance.ActiveTabId);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void Render_ShortcutsListGameKeyWhereTheGraphIsAvailable(bool graphAvailable)
     {
         var cut = RenderHelpDialog(subscribedShortcuts: graphAvailable ? [AspireKeyboardShortcut.GoToGraph] : []);
 
         var shortcut = cut.FindAll(".help-shortcut").SingleOrDefault(s => s.QuerySelector("dt")!.TextContent == Resources.Dialogs.HelpDialogPlayGame);
 
-        Assert.Equal(graphAvailable, shortcut is not null);
+        Assert.AreEqual(graphAvailable, shortcut is not null);
         if (shortcut is not null)
         {
-            Assert.Equal("o", shortcut.QuerySelector("kbd")!.TextContent);
+            Assert.AreEqual("o", shortcut.QuerySelector("kbd")!.TextContent);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_GameAvailable_ShowsCommunityLinkInsideTheDashboard()
     {
         var cut = RenderHelpDialog(content: HelpDialogTab.Documentation);
 
         var link = cut.Find("section[aria-labelledby='help-links-community'] a.help-link[href='/graph']");
-        Assert.Equal(Resources.Dialogs.HelpDialogGameTitle, link.QuerySelector(".help-link-title")!.TextContent);
-        Assert.Equal(Resources.Dialogs.HelpDialogGameDescription, link.QuerySelector(".help-link-description")!.TextContent);
-        Assert.Null(link.GetAttribute("target"));
+        Assert.AreEqual(Resources.Dialogs.HelpDialogGameTitle, link.QuerySelector(".help-link-title")!.TextContent);
+        Assert.AreEqual(Resources.Dialogs.HelpDialogGameDescription, link.QuerySelector(".help-link-description")!.TextContent);
+        Assert.IsNull(link.GetAttribute("target"));
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
     public void Render_GameUnavailable_HidesGameLink(bool disableResourceGraph, bool disableResourceService)
     {
         var cut = RenderHelpDialog(content: HelpDialogTab.Documentation, disableResourceGraph: disableResourceGraph, isDashboardClientEnabled: !disableResourceService);
 
-        Assert.Empty(cut.FindAll("a.help-link[href='/graph']"));
+        Assert.IsEmpty(cut.FindAll("a.help-link[href='/graph']"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ClickGameLink_SwitchesToGraphOfAllResourcesAndNavigates()
     {
         // The test storage doesn't keep values, so capture what's written to it.
@@ -136,10 +136,10 @@ public class HelpDialogTests : DashboardTestContext
 
         await cut.Find("a.help-link[href='/graph']").ClickAsync(new MouseEventArgs());
 
-        Assert.Equal(GroupOverview.Graph, Services.GetRequiredService<DashboardViewPreferences>().GroupOverview);
-        Assert.NotNull(lastSelected);
-        Assert.Empty(lastSelected);
-        Assert.Equal("/resources", new Uri(Services.GetRequiredService<NavigationManager>().Uri).AbsolutePath);
+        Assert.AreEqual(GroupOverview.Graph, Services.GetRequiredService<DashboardViewPreferences>().GroupOverview);
+        Assert.IsNotNull(lastSelected);
+        Assert.IsEmpty(lastSelected);
+        Assert.AreEqual("/resources", new Uri(Services.GetRequiredService<NavigationManager>().Uri).AbsolutePath);
     }
 
     private IRenderedComponent<HelpDialog> RenderHelpDialog(HelpDialogTab content = HelpDialogTab.KeyboardShortcuts, bool disableAgentHelp = false, bool disableResourceGraph = false, bool isDashboardClientEnabled = true, TestSessionStorage? sessionStorage = null, AspireKeyboardShortcut[]? subscribedShortcuts = null)
@@ -157,7 +157,7 @@ public class HelpDialogTests : DashboardTestContext
             options.UI.DisableResourceGraph = disableResourceGraph;
             // The agents tab builds the dashboard's URL from its parsed endpoints.
             options.Frontend.EndpointUrls = "http://localhost:18888";
-            Assert.True(options.Frontend.TryParseOptions(out _));
+            Assert.IsTrue(options.Frontend.TryParseOptions(out _));
         });
 
         // The layout is what subscribes the shortcuts the help tab lists.

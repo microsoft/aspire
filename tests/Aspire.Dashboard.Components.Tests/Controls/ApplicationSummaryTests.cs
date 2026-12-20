@@ -33,63 +33,63 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 using ResourceStrings = Aspire.Dashboard.Resources.Resources;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ApplicationSummaryTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void Render_DefaultSetting_ShowsSummaryAndOnlyAvailableLayouts(bool graphEnabled)
     {
         Services.Configure<DashboardOptions>(options => options.UI.DisableResourceGraph = !graphEnabled);
         var cut = RenderSummary();
         var outlet = Render<SectionOutlet>(builder => builder.Add(p => p.SectionName, ResourcesLayout.HeaderActionsSectionName));
 
-        cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
-        Assert.Single(cut.FindAll(".home-activity"));
-        Assert.Empty(cut.FindAll(".home-insights"));
-        Assert.Single(cut.FindAll(".home-problems"));
-        Assert.Empty(cut.FindAll(".resource-card, .home-resource-table"));
-        Assert.Equal(graphEnabled ? ["Summary", "Graph"] : ["Summary"],
+        cut.WaitForAssertion(() => Assert.AreEqual("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
+        Assert.ContainsSingle(cut.FindAll(".home-activity"));
+        Assert.IsEmpty(cut.FindAll(".home-insights"));
+        Assert.ContainsSingle(cut.FindAll(".home-problems"));
+        Assert.IsEmpty(cut.FindAll(".resource-card, .home-resource-table"));
+        Assert.AreSequenceEqual(graphEnabled ? ["Summary", "Graph"] : ["Summary"],
             outlet.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
-        Assert.IsType<Icons.Regular.Size20.DataUsage>(
+        Assert.IsExactInstanceOfType<Icons.Regular.Size20.DataUsage>(
             outlet.FindComponent<IconToggleGroup<GroupOverview>>().Instance.Options.Single(option => option.Value == GroupOverview.Summary).Icon);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_SelectionChanges_UpdatesSummaryWithoutChangingLayout()
     {
         var cut = RenderSummary();
-        cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
 
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["api"])));
-        cut.WaitForAssertion(() => Assert.Equal("1 resource is running", cut.Find(".home-hero-headline").TextContent));
-        Assert.Single(cut.FindAll(".home-activity"));
-        Assert.Empty(cut.FindAll(".home-insights"));
-        Assert.Single(cut.FindAll(".home-problems"));
+        cut.WaitForAssertion(() => Assert.AreEqual("1 resource is running", cut.Find(".home-hero-headline").TextContent));
+        Assert.ContainsSingle(cut.FindAll(".home-activity"));
+        Assert.IsEmpty(cut.FindAll(".home-insights"));
+        Assert.ContainsSingle(cut.FindAll(".home-problems"));
 
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["broken"])));
-        cut.WaitForAssertion(() => Assert.Equal("1 resource needs attention", cut.Find(".home-hero-headline").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("1 resource needs attention", cut.Find(".home-hero-headline").TextContent));
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["api", "broken"])));
-        cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
-        Assert.Equal(GroupOverview.Summary, Services.GetRequiredService<DashboardViewPreferences>().GroupOverview);
+        cut.WaitForAssertion(() => Assert.AreEqual("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
+        Assert.AreEqual(GroupOverview.Summary, Services.GetRequiredService<DashboardViewPreferences>().GroupOverview);
     }
 
-    [Theory]
-    [InlineData(KnownResourceState.Running, 1, "1 resource is running")]
-    [InlineData(KnownResourceState.Running, 2, "All 2 resources are running")]
-    [InlineData(KnownResourceState.Starting, 1, "1 resource is pending")]
-    [InlineData(KnownResourceState.Starting, 2, "2 of 2 resources are pending")]
-    [InlineData(KnownResourceState.FailedToStart, 1, "1 resource needs attention")]
-    [InlineData(KnownResourceState.FailedToStart, 2, "2 of 2 resources need attention")]
-    [InlineData(KnownResourceState.Running, 0, "No resources found")]
+    [TestMethod]
+    [DataRow(KnownResourceState.Running, 1, "1 resource is running")]
+    [DataRow(KnownResourceState.Running, 2, "All 2 resources are running")]
+    [DataRow(KnownResourceState.Starting, 1, "1 resource is pending")]
+    [DataRow(KnownResourceState.Starting, 2, "2 of 2 resources are pending")]
+    [DataRow(KnownResourceState.FailedToStart, 1, "1 resource needs attention")]
+    [DataRow(KnownResourceState.FailedToStart, 2, "2 of 2 resources need attention")]
+    [DataRow(KnownResourceState.Running, 0, "No resources found")]
     public void Render_ResourceCount_UsesSingularAndPluralHeadlines(KnownResourceState state, int count, string expectedHeadline)
     {
         var resources = Enumerable.Range(0, count)
@@ -97,10 +97,10 @@ public class ApplicationSummaryTests : DashboardTestContext
             .ToList();
         var cut = RenderSummary(resources: resources);
 
-        cut.WaitForAssertion(() => Assert.Equal(expectedHeadline, cut.Find(".home-hero-headline").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual(expectedHeadline, cut.Find(".home-hero-headline").TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_MissingParameters_HeadlineSaysSo()
     {
         // Missing values keep resources from starting, so "no resources need attention" would be wrong.
@@ -109,19 +109,19 @@ public class ApplicationSummaryTests : DashboardTestContext
             ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
             ModelTestHelpers.CreateResource("parameter", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.ValueMissing)
         ]);
-        cut.WaitForAssertion(() => Assert.Equal("1 parameter needs a value", cut.Find(".home-hero-headline").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("1 parameter needs a value", cut.Find(".home-hero-headline").TextContent));
         Assert.Contains("state-warning", cut.Find(".home-hero").ClassList);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_MissingParametersAndBrokenResource_AttentionComesFirst()
     {
         var cut = RenderSummary(missingParameters: true);
-        cut.WaitForAssertion(() => Assert.Equal("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("1 of 2 resources need attention", cut.Find(".home-hero-headline").TextContent));
         Assert.Contains("state-error", cut.Find(".home-hero").ClassList);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_StoppedResources_LegendNamesFinishedNotStartedAndUnknown()
     {
         var cut = RenderSummary(resources:
@@ -133,14 +133,14 @@ public class ApplicationSummaryTests : DashboardTestContext
             ModelTestHelpers.CreateResource("mystery", state: KnownResourceState.Unknown)
         ]);
 
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             [("1", "Running"), ("2", "Finished"), ("1", "Not started"), ("1", "Unknown")],
             cut.FindAll(".home-legend-item").Select(item => (
                 item.QuerySelector(".home-legend-value")!.TextContent,
                 item.QuerySelector(".home-legend-value + span")!.TextContent))));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ActivityAndInsights_UseLocalizedText()
     {
         var loc = new TestStringLocalizer<ResourceStrings>();
@@ -151,24 +151,24 @@ public class ApplicationSummaryTests : DashboardTestContext
         // invalidate bUnit's node cache while the title and window assertions populate it.
         await cut.WaitForAssertionAsync(() =>
         {
-            Assert.Equal(loc[nameof(ResourceStrings.HomeLiveActivity)], cut.Find("#home-activity-title").TextContent);
-            Assert.Equal(loc[nameof(ResourceStrings.HomeActivityWindow)], cut.Find(".home-activity-window").TextContent);
-            Assert.Equal(loc[nameof(ResourceStrings.HomeActivityWaiting)], cut.Find(".home-chart-empty").TextContent);
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeLiveActivity)], cut.Find("#home-activity-title").TextContent);
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeActivityWindow)], cut.Find(".home-activity-window").TextContent);
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeActivityWaiting)], cut.Find(".home-chart-empty").TextContent);
         });
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             new[] { nameof(ResourceStrings.HomeLogsLabel), nameof(ResourceStrings.HomeTracesLabel), nameof(ResourceStrings.HomeMetricsLabel) }
                 .Select(key => $"0 {loc[key]}"),
             cut.FindAll(".home-activity-totals a").Select(element => element.TextContent));
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             new[] { nameof(ResourceStrings.HomeRequestsPerMinute), nameof(ResourceStrings.HomeErrorRate), nameof(ResourceStrings.HomeP95Latency) }
                 .Select(key => loc[key].Value),
             cut.FindAll(".home-stat-label").Select(element => element.TextContent));
-        Assert.Equal(loc[nameof(ResourceStrings.HomeActivityChartLabel)], cut.Find(".home-chart-svg").GetAttribute("aria-label"));
-        Assert.Equal(loc[nameof(ResourceStrings.HomeActivityWaiting)], cut.Find(".home-chart-empty").TextContent);
-        Assert.Equal(
+        Assert.AreEqual(loc[nameof(ResourceStrings.HomeActivityChartLabel)], cut.Find(".home-chart-svg").GetAttribute("aria-label"));
+        Assert.AreEqual(loc[nameof(ResourceStrings.HomeActivityWaiting)], cut.Find(".home-chart-empty").TextContent);
+        Assert.AreSequenceEqual(
             new[] { nameof(ResourceStrings.HomeActivityWindowStart), nameof(ResourceStrings.HomeActivityWindowEnd) }.Select(key => loc[key].Value),
             cut.FindAll(".home-chart-axis span").Select(element => element.TextContent));
-        Assert.Empty(cut.FindAll(".home-insights"));
+        Assert.IsEmpty(cut.FindAll(".home-insights"));
 
         var now = Services.GetRequiredService<BrowserTimeProvider>().GetUtcNow().UtcDateTime.AddSeconds(-1);
         await Services.GetRequiredService<SqliteTelemetryRepository>().AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
@@ -190,23 +190,23 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(loc[nameof(ResourceStrings.HomeInsightsLabel)], cut.Find(".home-insights").GetAttribute("aria-label"));
-            Assert.Equal(
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeInsightsLabel)], cut.Find(".home-insights").GetAttribute("aria-label"));
+            Assert.AreSequenceEqual(
                 new[] { nameof(ResourceStrings.HomeSlowestEndpoints), nameof(ResourceStrings.HomeBusiestResources), nameof(ResourceStrings.HomeErrorHotspots) }
                     .Select(key => loc[key].Value),
                 cut.FindAll(".home-insight h2").Select(element => element.TextContent));
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 new[] { nameof(ResourceStrings.HomeP95Label), nameof(ResourceStrings.HomeRequestsPerMinute), nameof(ResourceStrings.HomeErrorHotspotsHint) }
                     .Select(key => loc[key].Value),
                 cut.FindAll(".home-insight-hint").Select(element => element.TextContent));
             var insights = cut.FindAll(".home-insight");
-            Assert.Equal(loc[nameof(ResourceStrings.HomeRequestCountShort), "1"], insights[0].QuerySelector(".home-event-meta > span:last-child")!.TextContent);
-            Assert.Equal(loc[nameof(ResourceStrings.HomeEndpointTooltip), "api", "Test span. Id: span", "1"],
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeRequestCountShort), "1"], insights[0].QuerySelector(".home-event-meta > span:last-child")!.TextContent);
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeEndpointTooltip), "api", "Test span. Id: span", "1"],
                 insights[0].QuerySelector("a")!.GetAttribute("data-tooltip"));
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 new[] { loc[nameof(ResourceStrings.HomeRequestCount), "1"].Value, loc[nameof(ResourceStrings.HomeFailedCount), "1"].Value },
                 insights[1].QuerySelectorAll(".home-event-meta > span:not([aria-hidden])").Select(element => element.TextContent));
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 new[] { loc[nameof(ResourceStrings.HomeFailedRequestCount), "1"].Value, loc[nameof(ResourceStrings.HomeErrorLogCount), "0"].Value },
                 insights[2].QuerySelectorAll(".home-event-meta > span:not([aria-hidden])").Select(element => element.TextContent));
             var bucketStart = new DateTime(now.Ticks / ApplicationSummary.s_activityBucketSize.Ticks * ApplicationSummary.s_activityBucketSize.Ticks, DateTimeKind.Utc);
@@ -214,16 +214,16 @@ public class ApplicationSummaryTests : DashboardTestContext
                 FormatHelpers.FormatTimeWithOptionalDate(Services.GetRequiredService<BrowserTimeProvider>(), bucketStart), "1", "1"];
             var traceHint = loc[nameof(ResourceStrings.HomeActivityBucketErrorTraceHint)];
             var traceCaveat = loc[nameof(ResourceStrings.HomeActivityBucketTraceCaveat)];
-            Assert.Equal($"{bucketSummary}\n\n{traceHint}\n{traceCaveat}",
+            Assert.AreEqual($"{bucketSummary}\n\n{traceHint}\n{traceCaveat}",
                 cut.Find(".home-chart-bar").GetAttribute("data-tooltip"));
-            Assert.Equal(loc[nameof(ResourceStrings.HomeSingleRequestCount), "1"], cut.Find(".home-chart-max").TextContent);
+            Assert.AreEqual(loc[nameof(ResourceStrings.HomeSingleRequestCount), "1"], cut.Find(".home-chart-max").TextContent);
         });
     }
 
-    [Theory]
-    [InlineData(1, null)]
-    [InlineData(5, new[] { "api-TestId" })]
-    [InlineData(5, new[] { "api-TestId", "broken" })]
+    [TestMethod]
+    [DataRow(1, null)]
+    [DataRow(5, new[] { "api-TestId" })]
+    [DataRow(5, new[] { "api-TestId", "broken" })]
     public async Task Render_ActivityColumns_LinkToSelectedInterval(int requestCount, string[]? resourceNames)
     {
         var bucketStart = new DateTime(2020, 1, 15, 12, 0, 0, DateTimeKind.Utc);
@@ -258,23 +258,23 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(requestCount == 1 ? "1 request" : "5 requests", cut.Find(".home-chart-max").TextContent);
-            Assert.Equal(3, cut.FindAll(".home-chart-svg > g").Count);
+            Assert.AreEqual(requestCount == 1 ? "1 request" : "5 requests", cut.Find(".home-chart-max").TextContent);
+            Assert.AreEqual(3, cut.FindAll(".home-chart-svg > g").Count);
         });
         var column = cut.FindAll(".home-chart-svg > g")[1];
         var links = column.QuerySelectorAll("a");
         string[] expectedSegments = requestCount == 1 ? ["error"] : ["ok", "error"];
-        Assert.Equal(expectedSegments, links.Select(link => Assert.Single(link.Children).ClassName));
-        Assert.Equal("group", cut.Find(".home-chart-svg").GetAttribute("role"));
+        Assert.AreSequenceEqual(expectedSegments, links.Select(link => Assert.ContainsSingle(link.Children).ClassName));
+        Assert.AreEqual("group", cut.Find(".home-chart-svg").GetAttribute("role"));
 
         foreach (var link in links)
         {
             var failed = link.QuerySelector("rect.error") is not null;
-            Assert.Equal(link.GetAttribute("data-tooltip"), link.GetAttribute("aria-label"));
+            Assert.AreEqual(link.GetAttribute("data-tooltip"), link.GetAttribute("aria-label"));
             var uri = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
-            Assert.Equal("/traces", uri.AbsolutePath);
+            Assert.AreEqual("/traces", uri.AbsolutePath);
             var query = HttpUtility.ParseQueryString(uri.Query);
-            Assert.Equal(resourceNames, query.GetValues(DashboardUrls.ResourceSelectionQueryName));
+            Assert.AreSequenceEqual(resourceNames, query.GetValues(DashboardUrls.ResourceSelectionQueryName));
             var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!);
             List<(string Field, FilterCondition Condition, string Value)> expectedFilters =
             [
@@ -285,7 +285,7 @@ public class ApplicationSummaryTests : DashboardTestContext
             {
                 expectedFilters.Add((KnownTraceFields.StatusField, FilterCondition.Equals, nameof(OtlpSpanStatusCode.Error)));
             }
-            Assert.Equal(expectedFilters, filters.Select(filter => (filter.Field, filter.Condition, filter.Value)));
+            Assert.AreSequenceEqual(expectedFilters, filters.Select(filter => (filter.Field, filter.Condition, filter.Value)));
 
             var result = await repository.GetTraceSummariesAsync(new GetTracesRequest
             {
@@ -294,11 +294,11 @@ public class ApplicationSummaryTests : DashboardTestContext
                 Count = 100,
                 Filters = [.. filters]
             }, CancellationToken.None);
-            Assert.Equal(failed ? 1 : requestCount, result.PagedResult.TotalItemCount);
+            Assert.AreEqual(failed ? 1 : requestCount, result.PagedResult.TotalItemCount);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ActivityLinks_PreserveSingleQueryStringSelection()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -326,18 +326,18 @@ public class ApplicationSummaryTests : DashboardTestContext
         var summary = cut.WaitForComponent<ApplicationSummary>();
         summary.WaitForAssertion(() =>
         {
-            var link = Assert.Single(summary.FindAll(".home-chart-bar"));
+            var link = Assert.ContainsSingle(summary.FindAll(".home-chart-bar"));
             var uri = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
-            Assert.Equal("/traces", uri.AbsolutePath);
+            Assert.AreEqual("/traces", uri.AbsolutePath);
             var query = HttpUtility.ParseQueryString(uri.Query);
-            Assert.Equal("2020-01-15T12:00:00Z", TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!)[0].Value);
-            Assert.Equal("api", query[DashboardUrls.ResourceSelectionQueryName]);
+            Assert.AreEqual("2020-01-15T12:00:00Z", TelemetryFilterFormatter.DeserializeFiltersFromString(query["filters"]!)[0].Value);
+            Assert.AreEqual("api", query[DashboardUrls.ResourceSelectionQueryName]);
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task Render_ActivityLinks_FollowTelemetrySourcesFilter(bool appHasRequests)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -351,7 +351,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         var browserTime = apiTime + ApplicationSummary.s_activityBucketSize;
         await FluentUISetupHelpers.SeedTelemetryRepositoryAsync(this, writer => writer.AddTracesAsync(new AddContext(),
             appHasRequests ? [CreateServerRequest("api", apiTime), CreateServerRequest("browser", browserTime)] : [CreateServerRequest("browser", browserTime)]));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        var storage = Assert.IsExactInstanceOfType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneKinds ? (true, string.Empty) : (false, null);
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
 
@@ -374,8 +374,8 @@ public class ApplicationSummaryTests : DashboardTestContext
         summary.WaitForAssertion(() =>
         {
             var links = summary.FindAll(".home-chart-bar");
-            Assert.Equal(appHasRequests ? 2 : 1, links.Count);
-            Assert.Equal("2020-01-15T12:00:30Z", GetBucketStart(links[^1].GetAttribute("href")!));
+            Assert.AreEqual(appHasRequests ? 2 : 1, links.Count);
+            Assert.AreEqual("2020-01-15T12:00:30Z", GetBucketStart(links[^1].GetAttribute("href")!));
         });
 
         await SetShowTelemetrySourcesAsync(false);
@@ -385,13 +385,13 @@ public class ApplicationSummaryTests : DashboardTestContext
         {
             if (appHasRequests)
             {
-                var link = Assert.Single(summary.FindAll(".home-chart-bar"));
-                Assert.Equal("2020-01-15T12:00:00Z", GetBucketStart(link.GetAttribute("href")!));
+                var link = Assert.ContainsSingle(summary.FindAll(".home-chart-bar"));
+                Assert.AreEqual("2020-01-15T12:00:00Z", GetBucketStart(link.GetAttribute("href")!));
             }
             else
             {
-                Assert.Equal("No requests were recorded in this run.", summary.Find(".home-chart-empty").TextContent);
-                Assert.Empty(summary.FindAll(".home-chart-bar"));
+                Assert.AreEqual("No requests were recorded in this run.", summary.Find(".home-chart-empty").TextContent);
+                Assert.IsEmpty(summary.FindAll(".home-chart-bar"));
             }
         }
 
@@ -418,7 +418,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         }
     };
 
-    [Fact]
+    [TestMethod]
     public async Task Render_GraphSetting_ShowsTheResourceGraph()
     {
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
@@ -432,18 +432,18 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
 
-        cut.WaitForAssertion(() => Assert.False(cut.Find(".home-resource-graph-layout").HasAttribute("hidden")));
-        Assert.Empty(cut.FindAll(".home-hero"));
-        Assert.Single(module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph");
+        cut.WaitForAssertion(() => Assert.IsFalse(cut.Find(".home-resource-graph-layout").HasAttribute("hidden")));
+        Assert.IsEmpty(cut.FindAll(".home-hero"));
+        Assert.ContainsSingle(invocation => invocation.Identifier == "initializeResourcesGraph", module.Invocations);
         cut.WaitForAssertion(() =>
         {
             var update = module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph");
-            var resources = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
-            Assert.Equal(["z-cache", "api", "worker"], resources.Select(resource => resource.Name));
+            var resources = Assert.IsExactInstanceOfType<List<ResourceDto>>(update.Arguments[0]);
+            Assert.AreSequenceEqual(["z-cache", "api", "worker"], resources.Select(resource => resource.Name));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_GraphVisibilityChanges_UpdateHiddenNodesAndEdges()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -473,40 +473,40 @@ public class ApplicationSummaryTests : DashboardTestContext
         void AssertGraph(bool showHidden)
         {
             var update = module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph");
-            var nodes = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
-            Assert.Equal(showHidden ? ["api", "worker"] : ["api"], nodes.Select(node => node.Name));
-            Assert.Equal(showHidden ? ["worker"] : [], nodes[0].ReferencedNames);
+            var nodes = Assert.IsExactInstanceOfType<List<ResourceDto>>(update.Arguments[0]);
+            Assert.AreSequenceEqual(showHidden ? ["api", "worker"] : ["api"], nodes.Select(node => node.Name));
+            Assert.AreSequenceEqual(showHidden ? ["worker"] : [], nodes[0].ReferencedNames);
             if (showHidden)
             {
-                Assert.True(nodes[1].IsHidden);
+                Assert.IsTrue(nodes[1].IsHidden);
             }
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_GraphSelectionChanges_UpdateResourcesImmediately()
     {
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
         module.Mode = JSRuntimeMode.Loose;
         var cut = RenderSummary();
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
-        cut.WaitForAssertion(() => Assert.Contains(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraph"));
+        cut.WaitForAssertion(() => Assert.Contains(invocation => invocation.Identifier == "updateResourcesGraph", module.Invocations));
 
         List<ResourceDto> GetGraphResources() =>
-            Assert.IsType<List<ResourceDto>>(module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0]);
+            Assert.IsExactInstanceOfType<List<ResourceDto>>(module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0]);
 
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["api"])));
-        cut.WaitForAssertion(() => Assert.Equal(["api"], GetGraphResources().Select(resource => resource.Name)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["api"], GetGraphResources().Select(resource => resource.Name)));
 
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, null)));
-        cut.WaitForAssertion(() => Assert.Equal(["api", "broken"], GetGraphResources().Select(resource => resource.Name).Order(StringComparer.Ordinal)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["api", "broken"], GetGraphResources().Select(resource => resource.Name).Order(StringComparer.Ordinal)));
     }
 
-    [Theory]
-    [InlineData("api", false)]
-    [InlineData("no-matches", false)]
-    [InlineData("api", true)]
-    [InlineData("no-matches", true)]
+    [TestMethod]
+    [DataRow("api", false)]
+    [DataRow("no-matches", false)]
+    [DataRow("api", true)]
+    [DataRow("no-matches", true)]
     public async Task GraphTagSelection_UsesGraphScopeInsteadOfSidebarSearch(string search, bool scoped)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -523,7 +523,7 @@ public class ApplicationSummaryTests : DashboardTestContext
                 ModelTestHelpers.CreateResource("hidden-parameter", resourceType: KnownResourceTypes.Parameter, hidden: true)
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        var storage = Assert.IsExactInstanceOfType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, "Tags") : (false, null);
         var tags = Services.GetRequiredService<ResourceTagStore>();
         foreach (var name in new[] { "api", "worker", "other", "parameter", "hidden-parameter" })
@@ -534,10 +534,10 @@ public class ApplicationSummaryTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        layout.WaitForAssertion(() => Assert.IsTrue(layout.Instance.IsLoaded));
         var sidebarSearch = layout.FindComponent<FluentTextInput>();
         await sidebarSearch.InvokeAsync(() => sidebarSearch.Instance.ValueChanged.InvokeAsync(search));
-        Assert.Equal(search == "api" ? ["api-1", "api-2"] : [],
+        Assert.AreSequenceEqual(search == "api" ? ["api-1", "api-2"] : [],
             layout.FindAll(".resource-tag-group .resource-row-name").Select(row => row.TextContent.Trim()));
 
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
@@ -550,23 +550,23 @@ public class ApplicationSummaryTests : DashboardTestContext
         graph.WaitForAssertion(() =>
         {
             var update = module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph");
-            var nodes = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
-            Assert.Equal(scoped ? ["api-1", "worker"] : ["api-1", "api-2", "cache", "other", "worker"],
+            var nodes = Assert.IsExactInstanceOfType<List<ResourceDto>>(update.Arguments[0]);
+            Assert.AreSequenceEqual(scoped ? ["api-1", "worker"] : ["api-1", "api-2", "cache", "other", "worker"],
                 nodes.Select(resource => resource.Name));
-            Assert.Equal(scoped ? ["api-1", "worker"] : ["api-1", "api-2", "other", "worker"],
+            Assert.AreSequenceEqual(scoped ? ["api-1", "worker"] : ["api-1", "api-2", "other", "worker"],
                 nodes.Where(resource => resource.Tags.Any(tag => tag.Name == "Backend")).Select(resource => resource.Name));
         });
 
-        var initialize = Assert.Single(module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph");
-        var interop = Assert.IsType<DotNetObjectReference<ApplicationSummary.ApplicationSummaryInterop>>(initialize.Arguments[0]).Value;
+        var initialize = Assert.ContainsSingle(invocation => invocation.Identifier == "initializeResourcesGraph", module.Invocations);
+        var interop = Assert.IsExactInstanceOfType<DotNetObjectReference<ApplicationSummary.ApplicationSummaryInterop>>(initialize.Arguments[0]).Value;
         await graph.InvokeAsync(() => interop.SelectTagGroup("bAcKeNd", new MouseEventArgs()));
         layout.Render();
 
-        layout.WaitForAssertion(() => Assert.Equal(scoped ? ["api-1", "api-2", "parameter", "worker"] : ["api-1", "api-2", "other", "parameter", "worker"],
+        layout.WaitForAssertion(() => Assert.AreSequenceEqual(scoped ? ["api-1", "api-2", "parameter", "worker"] : ["api-1", "api-2", "other", "parameter", "worker"],
             layout.Instance.SelectedResourceNames.Order(StringComparer.Ordinal)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_GraphSettingWhenGraphDisabled_ShowsSummary()
     {
         Services.Configure<DashboardOptions>(options => options.UI.DisableResourceGraph = true);
@@ -576,17 +576,17 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         await cut.InvokeAsync(() => preferences.SetGroupOverviewAsync(GroupOverview.Graph));
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".home-hero")));
-        Assert.Equal(GroupOverview.Summary, preferences.GroupOverview);
-        Assert.True(cut.Find(".home-resource-graph-layout").HasAttribute("hidden"));
-        Assert.Equal(["Summary"], outlet.FindAll(".icon-toggle").Select(button => button.GetAttribute("aria-label")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".home-hero")));
+        Assert.AreEqual(GroupOverview.Summary, preferences.GroupOverview);
+        Assert.IsTrue(cut.Find(".home-resource-graph-layout").HasAttribute("hidden"));
+        Assert.AreSequenceEqual(["Summary"], outlet.FindAll(".icon-toggle").Select(button => button.GetAttribute("aria-label")));
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    [DataRow(false, true)]
     public async Task Render_LayoutToggleChangesViewsWithMissingParameters(bool isDesktop, bool missingParameters)
     {
         var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: !isDesktop);
@@ -599,28 +599,28 @@ public class ApplicationSummaryTests : DashboardTestContext
         // leave bUnit's node cache holding a replaced click handler.
         await outlet.WaitForAssertionAsync(() =>
         {
-            Assert.Equal("Layout", outlet.Find(".icon-toggle-group").GetAttribute("aria-label"));
-            Assert.Equal(["Summary", "Graph"], outlet.FindAll(".icon-toggle").Select(button => button.GetAttribute("aria-label")));
-            Assert.Equal(missingParameters ? 1 : 0, outlet.FindAll(".missing-parameters-link").Count);
-            Assert.Equal("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed"));
+            Assert.AreEqual("Layout", outlet.Find(".icon-toggle-group").GetAttribute("aria-label"));
+            Assert.AreSequenceEqual(["Summary", "Graph"], outlet.FindAll(".icon-toggle").Select(button => button.GetAttribute("aria-label")));
+            Assert.AreEqual(missingParameters ? 1 : 0, outlet.FindAll(".missing-parameters-link").Count);
+            Assert.AreEqual("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed"));
             if (missingParameters)
             {
-                Assert.Contains("parameter", outlet.Find(".missing-parameters-link").GetAttribute("href"));
+                Assert.Contains("parameter", outlet.Find(".missing-parameters-link").GetAttribute("href")!);
             }
         });
 
         await outlet.InvokeAsync(() => outlet.Find("[aria-label='Graph']").ClickAsync());
-        cut.WaitForAssertion(() => Assert.False(cut.Find(".home-resource-graph-layout").HasAttribute("hidden")));
-        Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
-        await outlet.InvokeAsync(() => Assert.Equal("true", outlet.Find("[aria-label='Graph']").GetAttribute("aria-pressed")));
+        cut.WaitForAssertion(() => Assert.IsFalse(cut.Find(".home-resource-graph-layout").HasAttribute("hidden")));
+        Assert.AreEqual(GroupOverview.Graph, preferences.GroupOverview);
+        await outlet.InvokeAsync(() => Assert.AreEqual("true", outlet.Find("[aria-label='Graph']").GetAttribute("aria-pressed")));
 
         await outlet.InvokeAsync(() => outlet.Find("[aria-label='Summary']").ClickAsync());
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".home-hero")));
-        Assert.Equal(GroupOverview.Summary, preferences.GroupOverview);
-        await outlet.InvokeAsync(() => Assert.Equal("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".home-hero")));
+        Assert.AreEqual(GroupOverview.Summary, preferences.GroupOverview);
+        await outlet.InvokeAsync(() => Assert.AreEqual("true", outlet.Find("[aria-label='Summary']").GetAttribute("aria-pressed")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Recording_ActivityWindowEndsAtLastRequest()
     {
         // Much older than the activity window, which would be empty if it ended at the current time.
@@ -646,14 +646,14 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Activity", cut.Find("#home-activity-title").TextContent);
-            Assert.Empty(cut.FindAll(".home-live-dot"));
-            Assert.Single(cut.FindAll(".home-chart-bar"));
-            Assert.Equal(2, cut.FindAll(".home-chart-axis span").Count);
+            Assert.AreEqual("Activity", cut.Find("#home-activity-title").TextContent);
+            Assert.IsEmpty(cut.FindAll(".home-live-dot"));
+            Assert.ContainsSingle(cut.FindAll(".home-chart-bar"));
+            Assert.AreEqual(2, cut.FindAll(".home-chart-axis span").Count);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Recording_ManyErrorLogsAfterWindow_DoesNotHideErrorsInWindow()
     {
         var requestTime = new DateTime(2020, 1, 15, 12, 0, 10, DateTimeKind.Utc);
@@ -708,16 +708,16 @@ public class ApplicationSummaryTests : DashboardTestContext
         }, DefaultWaitTimeout);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Recording_WithoutRequests_HidesActivityAxis()
     {
         var cut = await RenderRecordingSummaryAsync(_ => Task.CompletedTask);
 
-        cut.WaitForAssertion(() => Assert.Equal("No requests were recorded in this run.", cut.Find(".home-chart-empty").TextContent));
-        Assert.Empty(cut.FindAll(".home-chart-axis"));
+        cut.WaitForAssertion(() => Assert.AreEqual("No requests were recorded in this run.", cut.Find(".home-chart-empty").TextContent));
+        Assert.IsEmpty(cut.FindAll(".home-chart-axis"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Live_InitialScopeAndSelectionChangeLoadWithoutWaitingForLiveRefresh()
     {
         var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -736,7 +736,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         // A scoped initial render must not show the request belonging to the unselected resource.
         var context = await RenderLiveSummaryAsync(GroupOverview.Summary, resourceNames: ["missing"], resourceKeys: []);
         var cut = context.Summary;
-        cut.WaitForAssertion(() => Assert.Equal("0", cut.Find(".home-activity-totals a:nth-child(2) strong").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("0", cut.Find(".home-activity-totals a:nth-child(2) strong").TextContent));
 
         context.Timers.Advance(ApplicationSummary.s_activityBucketSize);
         await holding.Task.WaitAsync(DefaultWaitTimeout);
@@ -744,20 +744,20 @@ public class ApplicationSummaryTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Render(builder => builder
             .Add(p => p.ResourceNames, ["TestService-TestId"])
             .Add(p => p.TelemetryResourceKeys, [new("TestService", "TestId")])));
-        cut.WaitForAssertion(() => Assert.Equal("1", cut.Find(".home-activity-totals a:nth-child(2) strong").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("1", cut.Find(".home-activity-totals a:nth-child(2) strong").TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Live_RequestsAgeOutOfActivityWindowWithoutNewTelemetry()
     {
         var context = await RenderLiveSummaryAsync(GroupOverview.Summary);
         var cut = context.Summary;
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".home-chart-bar"));
-            Assert.Collection(cut.FindAll(".home-stat-value").Skip(1),
-                stat => Assert.NotEmpty(stat.TextContent),
-                stat => Assert.NotEmpty(stat.TextContent));
+            Assert.ContainsSingle(cut.FindAll(".home-chart-bar"));
+            AssertEx.Collection(cut.FindAll(".home-stat-value").Skip(1),
+                stat => Assert.IsNotEmpty(stat.TextContent),
+                stat => Assert.IsNotEmpty(stat.TextContent));
         }, DefaultWaitTimeout);
         var requestRate = cut.Find(".home-stat-value").TextContent;
 
@@ -767,15 +767,15 @@ public class ApplicationSummaryTests : DashboardTestContext
         // The request rate, error rate and latency expire with the request, not only the chart.
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".home-chart-bar"));
-            Assert.Collection(cut.FindAll(".home-stat-value").Skip(1),
+            Assert.IsEmpty(cut.FindAll(".home-chart-bar"));
+            AssertEx.Collection(cut.FindAll(".home-stat-value").Skip(1),
                 stat => Assert.Contains("empty-data", stat.ClassList),
                 stat => Assert.Contains("empty-data", stat.ClassList));
-            Assert.NotEqual(requestRate, cut.Find(".home-stat-value").TextContent);
+            Assert.AreNotEqual(requestRate, cut.Find(".home-stat-value").TextContent);
         }, DefaultWaitTimeout);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Live_GraphSkipsActivityAndSummaryLoadsImmediately()
     {
         JSInterop.SetupModule("/js/app-resourcegraph.js").Mode = JSRuntimeMode.Loose;
@@ -787,19 +787,19 @@ public class ApplicationSummaryTests : DashboardTestContext
         });
         var context = await RenderLiveSummaryAsync(GroupOverview.Graph);
         context.Timers.Advance(TimeSpan.FromSeconds(30));
-        Assert.Equal(0, Volatile.Read(ref context.RequestQueries.Count));
+        Assert.AreEqual(0, Volatile.Read(ref context.RequestQueries.Count));
 
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
         await context.Summary.InvokeAsync(() => preferences.SetGroupOverviewAsync(GroupOverview.Summary));
-        await context.Summary.WaitForAssertionAsync(() => Assert.Single(context.Summary.FindAll(".home-chart-bar")));
-        Assert.Equal(1, Volatile.Read(ref context.RequestQueries.Count));
+        await context.Summary.WaitForAssertionAsync(() => Assert.ContainsSingle(context.Summary.FindAll(".home-chart-bar")));
+        Assert.AreEqual(1, Volatile.Read(ref context.RequestQueries.Count));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Live_DisposalStopsPeriodicRefresh()
     {
         var context = await RenderLiveSummaryAsync(GroupOverview.Summary);
-        context.Summary.WaitForAssertion(() => Assert.Single(context.Summary.FindAll(".home-chart-bar")), DefaultWaitTimeout);
+        context.Summary.WaitForAssertion(() => Assert.ContainsSingle(context.Summary.FindAll(".home-chart-bar")), DefaultWaitTimeout);
 
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
         var queries = Volatile.Read(ref context.RequestQueries.Count);
@@ -807,7 +807,7 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         // Longer than the delay before a queued refresh runs.
         await Task.Delay(TimeSpan.FromSeconds(2));
-        Assert.Equal(queries, Volatile.Read(ref context.RequestQueries.Count));
+        Assert.AreEqual(queries, Volatile.Read(ref context.RequestQueries.Count));
     }
 
     private async Task<LiveSummaryContext> RenderLiveSummaryAsync(GroupOverview overview, IReadOnlyList<string>? resourceNames = null, IReadOnlyList<ResourceKey>? resourceKeys = null)

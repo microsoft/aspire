@@ -9,35 +9,35 @@ using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Model;
 
+[TestClass]
 public class DashboardCommandExecutorTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("Playwright exited with code 1.\nExpected: <button>Retry</button>\nExpected: 1 > 0")]
-    [InlineData("<div>Failure</div>")]
-    [InlineData("<div>Failure</div><img src=\"x\" onerror=\"alert(1)\"><script>alert(1)</script>")]
-    [InlineData("Already escaped: &lt;button&gt; & \"quoted\"")]
-    [InlineData("Command failed")]
-    [InlineData("Command failed \U0001F600")]
-    [InlineData("")]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow("Playwright exited with code 1.\nExpected: <button>Retry</button>\nExpected: 1 > 0")]
+    [DataRow("<div>Failure</div>")]
+    [DataRow("<div>Failure</div><img src=\"x\" onerror=\"alert(1)\"><script>alert(1)</script>")]
+    [DataRow("Already escaped: &lt;button&gt; & \"quoted\"")]
+    [DataRow("Command failed")]
+    [DataRow("Command failed \U0001F600")]
+    [DataRow("")]
+    [DataRow(null)]
     public async Task ExecuteAsyncCore_FailedCommand_RendersMessageAsPlainText(string? message)
     {
         await AssertFailureMessageAsync(message, message);
     }
 
-    [Theory]
-    [InlineData('&', 249)]
-    [InlineData('&', 250)]
-    [InlineData('&', 251)]
-    [InlineData('&', 10000)]
-    [InlineData('<', 249)]
-    [InlineData('<', 250)]
-    [InlineData('<', 251)]
-    [InlineData('<', 10000)]
+    [TestMethod]
+    [DataRow('&', 249)]
+    [DataRow('&', 250)]
+    [DataRow('&', 251)]
+    [DataRow('&', 10000)]
+    [DataRow('<', 249)]
+    [DataRow('<', 250)]
+    [DataRow('<', 251)]
+    [DataRow('<', 10000)]
     public async Task ExecuteAsyncCore_FailedCommand_TruncatesPlainTextBeforeEncoding(char character, int messageLength)
     {
         var message = new string(character, messageLength);
@@ -46,10 +46,10 @@ public class DashboardCommandExecutorTests : DashboardTestContext
         await AssertFailureMessageAsync(message, expectedMessage);
     }
 
-    [Theory]
-    [InlineData(247, true)]
-    [InlineData(248, false)]
-    [InlineData(249, false)]
+    [TestMethod]
+    [DataRow(247, true)]
+    [DataRow(248, false)]
+    [DataRow(249, false)]
     public async Task ExecuteAsyncCore_FailedCommand_TruncationPreservesSurrogatePairs(int prefixLength, bool includeEmoji)
     {
         var prefix = new string('a', prefixLength);
@@ -92,21 +92,21 @@ public class DashboardCommandExecutorTests : DashboardTestContext
             .WaitAsync(TimeSpan.FromSeconds(10));
         toasts.Render();
 
-        var toast = Assert.Single(toasts.FindComponents<FluentToast>());
-        Assert.Equal(ToastIntent.Error, toast.Instance.Intent);
+        var toast = Assert.ContainsSingle(toasts.FindComponents<FluentToast>());
+        Assert.AreEqual(ToastIntent.Error, toast.Instance.Intent);
         if (string.IsNullOrEmpty(expectedMessage))
         {
-            Assert.Null(toast.Instance.ChildContent);
+            Assert.IsNull(toast.Instance.ChildContent);
         }
         else
         {
             var body = toast.Find($"[id=\"{toast.Instance.Id}-body\"]");
-            Assert.Equal(expectedMessage, body.TextContent);
-            Assert.Empty(body.Children);
+            Assert.AreEqual(expectedMessage, body.TextContent);
+            Assert.IsEmpty(body.Children);
         }
 
         var notifications = Services.GetRequiredService<Aspire.Dashboard.Model.INotificationService>();
-        Assert.Equal(message, Assert.Single(notifications.GetNotifications()).Entry.Body);
-        Assert.Equal(message, response.Message);
+        Assert.AreEqual(message, Assert.ContainsSingle(notifications.GetNotifications()).Entry.Body);
+        Assert.AreEqual(message, response.Message);
     }
 }

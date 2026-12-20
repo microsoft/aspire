@@ -5,32 +5,35 @@ using System.Diagnostics;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayProcessIdentityTests
 {
-    [Fact]
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
     public async Task AnExactLiveLifetimeWaitsUntilCancelled()
     {
         using var process = Process.GetCurrentProcess();
         var identity = new TrayProcessIdentity(process.Id, process.StartTime.ToUniversalTime().Ticks);
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var wait = identity.WaitForExitAsync(cancellation.Token);
-        Assert.False(wait.IsCompleted);
+        Assert.IsFalse(wait.IsCompleted);
 
         await cancellation.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
-        Assert.False(process.HasExited);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => wait);
+        Assert.IsFalse(process.HasExited);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AReusedPidCompletesWithoutWaitingForTheNewLifetime()
     {
         using var process = Process.GetCurrentProcess();
         var identity = new TrayProcessIdentity(process.Id, process.StartTime.ToUniversalTime().Ticks - 1);
 
-        await identity.WaitForExitAsync(TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await identity.WaitForExitAsync(TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
-        Assert.False(process.HasExited);
+        Assert.IsFalse(process.HasExited);
     }
 }

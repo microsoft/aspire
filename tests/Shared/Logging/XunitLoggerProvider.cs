@@ -3,7 +3,12 @@
 
 using System.Globalization;
 using System.Text;
+#if ASPIRE_MSTEST
+// MSTest's TestContext provides the same WriteLine(string) used for test output.
+using ITestOutputHelper = Microsoft.VisualStudio.TestTools.UnitTesting.TestContext;
+#else
 using Xunit;
+#endif
 
 namespace Microsoft.Extensions.Logging.Testing;
 

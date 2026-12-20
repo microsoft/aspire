@@ -4,19 +4,17 @@
 using System.Net;
 using AnalyzeCiFailure;
 using Aspire.TestTools;
-using Aspire.TestUtilities;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks operation input boundaries, independent output lifetimes and offline replay behavior.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [SkipOnPlatform(TestPlatforms.Windows, "Creating directory symlinks requires elevated privileges on Windows.")]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows, IgnoreMessage = "Creating directory symlinks requires elevated privileges on Windows.")]
     public async Task HistoryCheckoutValidationResolvesInputAndDestinationAliases(bool historyThroughLink)
     {
         var evidence = Directory.CreateDirectory(Path.Combine(_workspace.Path, "saved-evidence")).FullName;
@@ -30,16 +28,16 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             ["publish", "--repo", "microsoft/aspire", "--evidence-dir", input,
                 "--analysis-dir", proposal, "--history-dir", checkout]);
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("--history-dir must be outside", result.Output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFileSystemEntries(evidence));
-        Assert.Empty(Directory.GetFileSystemEntries(proposal));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(evidence));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(proposal));
     }
 
-    [Theory]
-    [InlineData("valid", 0, false)]
-    [InlineData("missing-artifact", 0, true)]
-    [InlineData("history-transport", 1, true)]
+    [TestMethod]
+    [DataRow("valid", 0, false)]
+    [DataRow("missing-artifact", 0, true)]
+    [DataRow("history-transport", 1, true)]
     [RequiresTools(["git"])]
     public async Task WorkflowArtifactInputsSurviveScratchCleanup(
         string scenario,
@@ -48,105 +46,105 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     {
         var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
 
-        Assert.Equal(expectedExitCode, result.ExitCode);
+        Assert.AreEqual(expectedExitCode, result.ExitCode);
         var outputs = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "workflow-output"));
         var evidence = ReadNamedPath(outputs, "evidence_dir");
         var recovery = ReadNamedPath(outputs, "recovery_dir");
         var diagnostics = ReadNamedPath(outputs, "diagnostics_dir");
         var workspace = ReadNamedPath(outputs, "workspace_dir");
-        Assert.Equal(EvidenceDirectory, evidence);
-        Assert.True(File.Exists(Path.Combine(evidence, "collection-outcome.json")));
-        Assert.True(File.Exists(Path.Combine(diagnostics, "summary.json")));
-        Assert.False(Directory.Exists(Path.Combine(workspace, "scratch")));
-        Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "ci-failure-data")));
+        Assert.AreEqual(EvidenceDirectory, evidence);
+        Assert.IsTrue(File.Exists(Path.Combine(evidence, "collection-outcome.json")));
+        Assert.IsTrue(File.Exists(Path.Combine(diagnostics, "summary.json")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(workspace, "scratch")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_workspace.Path, "ci-failure-data")));
         if (expectedExitCode == 0)
         {
-            Assert.True(File.Exists(Path.Combine(evidence, "evidence.json")));
-            Assert.True(File.Exists(Path.Combine(evidence, "analysis-summary.md")));
-            Assert.True(File.Exists(Path.Combine(evidence, "diagnostics", "job-77.log")));
+            Assert.IsTrue(File.Exists(Path.Combine(evidence, "evidence.json")));
+            Assert.IsTrue(File.Exists(Path.Combine(evidence, "analysis-summary.md")));
+            Assert.IsTrue(File.Exists(Path.Combine(evidence, "diagnostics", "job-77.log")));
         }
-        Assert.Equal(recoveryExpected, File.Exists(Path.Combine(recovery, "manifest.json")));
+        Assert.AreEqual(recoveryExpected, File.Exists(Path.Combine(recovery, "manifest.json")));
         if (recoveryExpected)
         {
-            Assert.True(File.Exists(Path.Combine(recovery, "diagnostics", "job-77.log")));
+            Assert.IsTrue(File.Exists(Path.Combine(recovery, "diagnostics", "job-77.log")));
         }
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task GeneratedDiagnosticJsonUsesNativeLineEnding()
     {
         var result = await RunCollectionAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         var json = await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "diagnostics", "run.json"));
         Assert.EndsWith(Environment.NewLine, json);
         using var document = System.Text.Json.JsonDocument.Parse(json);
-        Assert.Equal(123, document.RootElement.GetProperty("id").GetInt64());
+        Assert.AreEqual(123, document.RootElement.GetProperty("id").GetInt64());
     }
 
-    [Theory]
-    [InlineData("collect", "--run-id", "--evidence-dir")]
-    [InlineData("replay", "--evidence-dir", "--run-id")]
+    [TestMethod]
+    [DataRow("collect", "--run-id", "--evidence-dir")]
+    [DataRow("replay", "--evidence-dir", "--run-id")]
     public async Task CollectionAndReplayExposeDistinctInputContracts(string command, string supported, string unsupported)
     {
         var help = await RunCommandAsync([command, "--help"]);
 
-        Assert.Equal(0, help.ExitCode);
+        Assert.AreEqual(0, help.ExitCode);
         Assert.Contains(supported, help.Output, StringComparison.Ordinal);
         var invalid = await RunCommandAsync([command, unsupported, "input"]);
-        Assert.Equal(2, invalid.ExitCode);
+        Assert.AreEqual(2, invalid.ExitCode);
         Assert.Contains($"Unrecognized command or argument '{unsupported}'", invalid.Output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 
-    [Theory]
-    [InlineData("--repo", "collect", "--run-id", "123")]
-    [InlineData("--run-id", "collect", "--repo", "microsoft/aspire")]
-    [InlineData("--evidence-dir", "replay")]
+    [TestMethod]
+    [DataRow("--repo", "collect", "--run-id", "123")]
+    [DataRow("--run-id", "collect", "--repo", "microsoft/aspire")]
+    [DataRow("--evidence-dir", "replay")]
     public async Task OperationSpecificInputsAreRequiredBeforeAcquisition(string missing, params string[] arguments)
     {
         var result = await RunCommandProcessAsync(arguments);
 
-        Assert.Equal(2, result.ExitCode);
+        Assert.AreEqual(2, result.ExitCode);
         Assert.Contains($"Option '{missing}' is required.", result.Output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     [RequiresTools(["git"])]
     public async Task UnavailableTestResultsAllowCollectionAndReplayButNotValidation(bool useWorkflowAdapter)
     {
         var collection = await RunCollectionAsync("missing-artifact", useWorkflowAdapter: useWorkflowAdapter);
 
-        Assert.Equal(0, collection.ExitCode);
+        Assert.AreEqual(0, collection.ExitCode);
         var input = new EvidencePaths(EvidenceDirectory);
         var original = await File.ReadAllTextAsync(input.Bundle);
         var evidence = TransientJson.Read<EvidenceBundle>(original);
-        Assert.Equal(EvidenceState.Unavailable, evidence.TestEvidence.State);
-        Assert.Empty(evidence.TestEvidence.Failures);
-        Assert.NotEmpty(evidence.TestEvidence.Problems);
+        Assert.AreEqual(EvidenceState.Unavailable, evidence.TestEvidence.State);
+        Assert.IsEmpty(evidence.TestEvidence.Failures);
+        Assert.IsNotEmpty(evidence.TestEvidence.Problems);
 
         var replay = await RunCommandAsync(["replay", "--evidence-dir", input.RootDirectory]);
 
-        Assert.Equal(0, replay.ExitCode);
+        Assert.AreEqual(0, replay.ExitCode);
         var output = new EvidencePaths(ReadNamedPath(replay.Output, "replay_dir"));
         var replayed = TransientJson.Read<EvidenceBundle>(await File.ReadAllTextAsync(output.Bundle));
-        Assert.Equal(EvidenceState.Unavailable, replayed.TestEvidence.State);
-        Assert.Equal(original, await File.ReadAllTextAsync(input.Bundle));
-        Assert.Equal("degraded", TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(output.Outcome)).Status);
-        var error = Assert.Throws<ValidationException>(() =>
+        Assert.AreEqual(EvidenceState.Unavailable, replayed.TestEvidence.State);
+        Assert.AreEqual(original, await File.ReadAllTextAsync(input.Bundle));
+        Assert.AreEqual("degraded", TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(output.Outcome)).Status);
+        var error = Assert.ThrowsExactly<ValidationException>(() =>
             AnalysisValidator.Validate(replayed, AnalyzeCiFailureFixtures.CreateInfrastructureProposal(replayed), "microsoft/aspire"));
         Assert.Contains("publication and reruns are not authorized", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RepeatedFailedInvocationsRetainIndependentOutputsWithoutResettingPreviousFiles()
     {
         var first = await RunCommandAsync(["collect", "--repo", "microsoft/aspire", "--run-id", "invalid"]);
-        Assert.Equal(1, first.ExitCode);
+        Assert.AreEqual(1, first.ExitCode);
         var firstRoot = ReadNamedPath(first.Output, "workspace_dir");
         var firstOutcome = Path.Combine(firstRoot, "evidence", "collection-outcome.json");
         var bytes = await File.ReadAllBytesAsync(firstOutcome);
@@ -154,20 +152,20 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 
         var second = await RunCommandAsync(["collect", "--repo", "microsoft/aspire", "--run-id", "invalid"]);
 
-        Assert.Equal(1, second.ExitCode);
+        Assert.AreEqual(1, second.ExitCode);
         var secondRoot = ReadNamedPath(second.Output, "workspace_dir");
-        Assert.NotEqual(firstRoot, secondRoot);
-        Assert.Equal(bytes, await File.ReadAllBytesAsync(firstOutcome));
-        Assert.Equal("keep", await File.ReadAllTextAsync(Path.Combine(firstRoot, "operator-note.txt")));
-        Assert.True(File.Exists(Path.Combine(secondRoot, "recovery", "collection", "manifest.json")));
-        Assert.False(Directory.Exists(Path.Combine(firstRoot, "scratch")));
-        Assert.False(Directory.Exists(Path.Combine(secondRoot, "scratch")));
+        Assert.AreNotEqual(firstRoot, secondRoot);
+        Assert.AreSequenceEqual(bytes, await File.ReadAllBytesAsync(firstOutcome));
+        Assert.AreEqual("keep", await File.ReadAllTextAsync(Path.Combine(firstRoot, "operator-note.txt")));
+        Assert.IsTrue(File.Exists(Path.Combine(secondRoot, "recovery", "collection", "manifest.json")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(firstRoot, "scratch")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(secondRoot, "scratch")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ConcurrentCommandsKeepOutputAndRelativePathsInTheirOwnWorkspace()
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var bothRequestsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var requestCount = 0;
@@ -189,10 +187,10 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 
         foreach (var (runId, exitCode, stdout, stderr) in results)
         {
-            Assert.Equal(1, exitCode);
+            Assert.AreEqual(1, exitCode);
             var outputs = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, runId, "outputs.txt"), timeout.Token);
-            Assert.Equal(ReadNamedPath(stdout, "workspace_dir"), ReadNamedPath(outputs, "workspace_dir"));
-            Assert.Equal(1, stdout.Split('\n').Count(line => line.StartsWith("workspace_dir=", StringComparison.Ordinal)));
+            Assert.AreEqual(ReadNamedPath(stdout, "workspace_dir"), ReadNamedPath(outputs, "workspace_dir"));
+            Assert.AreEqual(1, stdout.Split('\n').Count(line => line.StartsWith("workspace_dir=", StringComparison.Ordinal)));
             Assert.Contains($"/actions/runs/{runId}", stderr, StringComparison.Ordinal);
         }
 
@@ -210,10 +208,10 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [SkipOnPlatform(TestPlatforms.Windows, "Creating directory symlinks requires elevated privileges on Windows.")]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows, IgnoreMessage = "Creating directory symlinks requires elevated privileges on Windows.")]
     public async Task ReplayUsesFreshOutputEvenWhenInputIsLinkedToAnEarlierReplay(bool invalid)
     {
         var saved = Directory.CreateDirectory(Path.Combine(_workspace.Path, "earlier-replay")).FullName;
@@ -223,14 +221,14 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         Directory.CreateSymbolicLink(linkedInput, saved);
         var result = await RunCommandAsync(["replay", "--evidence-dir", linkedInput]);
 
-        Assert.True(result.ExitCode == (invalid ? 1 : 0), result.Output);
+        Assert.IsTrue(result.ExitCode == (invalid ? 1 : 0), result.Output);
         var output = ReadNamedPath(result.Output, "replay_dir");
-        Assert.NotEqual(saved, output);
-        Assert.Equal(original, await File.ReadAllTextAsync(Path.Combine(saved, "evidence.json")));
-        Assert.Equal(!invalid, File.Exists(Path.Combine(output, "analysis-summary.md")));
+        Assert.AreNotEqual(saved, output);
+        Assert.AreEqual(original, await File.ReadAllTextAsync(Path.Combine(saved, "evidence.json")));
+        Assert.AreEqual(!invalid, File.Exists(Path.Combine(output, "analysis-summary.md")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvocationDisposesOnlyScratchAndRetainsPublishedOutputs()
     {
         var invocation = new AnalysisInvocation();
@@ -242,11 +240,11 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 
         invocation.Dispose();
 
-        Assert.False(Directory.Exists(invocation.Scratch.RootDirectory));
-        Assert.Equal("retain", await File.ReadAllTextAsync(invocation.Evidence.Summary));
+        Assert.IsFalse(Directory.Exists(invocation.Scratch.RootDirectory));
+        Assert.AreEqual("retain", await File.ReadAllTextAsync(invocation.Evidence.Summary));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WorkflowOutputCancellationRetainsSameInvocationsScratchDiagnostics()
     {
         using var invocation = new AnalysisInvocation();
@@ -264,17 +262,17 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             output,
             cancellation.Token);
 
-        Assert.Equal(1, exitCode);
+        Assert.AreEqual(1, exitCode);
         var report = Path.Combine(invocation.RecoveryDirectory("collection"), "extracted-results", "failed.trx");
-        Assert.Equal("current report", await File.ReadAllTextAsync(report));
+        Assert.AreEqual("current report", await File.ReadAllTextAsync(report));
         var lines = await File.ReadAllLinesAsync(output);
         Assert.Contains("recovery_dir=" + invocation.RecoveryDirectory("collection"), lines);
-        Assert.All(lines, line => Assert.False(line.StartsWith("has_work=", StringComparison.Ordinal)));
+        AssertEx.All(lines, line => Assert.IsFalse(line.StartsWith("has_work=", StringComparison.Ordinal)));
     }
 
-    [Theory]
-    [InlineData("evidence")]
-    [InlineData("proposal")]
+    [TestMethod]
+    [DataRow("evidence")]
+    [DataRow("proposal")]
     public async Task PublicationRejectsHistoryCheckoutInsideItsInputs(string input)
     {
         var evidence = Directory.CreateDirectory(Path.Combine(_workspace.Path, "input-evidence")).FullName;
@@ -284,12 +282,12 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             "--evidence-dir", evidence, "--analysis-dir", proposal,
             "--history-dir", Path.Combine(input == "evidence" ? evidence : proposal, "history-checkout")]);
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("--history-dir must be outside", result.Output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFileSystemEntries(evidence));
-        Assert.Empty(Directory.GetFileSystemEntries(proposal));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(evidence));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(proposal));
     }
 
     private static string ReadNamedPath(string output, string name)
-        => Assert.Single(output.Split('\n'), line => line.StartsWith(name + "=", StringComparison.Ordinal))[(name.Length + 1)..].TrimEnd('\r');
+        => Assert.ContainsSingle(line => line.StartsWith(name + "=", StringComparison.Ordinal), output.Split('\n'))[(name.Length + 1)..].TrimEnd('\r');
 }

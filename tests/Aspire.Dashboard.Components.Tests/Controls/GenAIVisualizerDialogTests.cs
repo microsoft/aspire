@@ -23,16 +23,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class GenAIVisualizerDialogTests : DashboardTestContext
 {
     private static readonly DateTime s_testTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    [Fact]
+    [TestMethod]
     public async Task Render_NoGenAIAttributes_Success()
     {
         var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
@@ -56,25 +56,25 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         var cut = getCut();
         var instance = cut.FindComponent<GenAIVisualizerDialog>().Instance;
 
-        Assert.Null(instance.Content.DisplayErrorMessage);
-        Assert.Empty(instance.Content.Items);
-        Assert.Equal("app", instance.Content.SourceName);
-        Assert.Equal("unknown-peer", instance.Content.PeerName);
-        Assert.Single(cut.FindAll("fluent-dialog-body [slot='title']"));
-        Assert.Single(cut.FindAll("fluent-dialog-body [slot='title'] svg"));
-        Assert.Empty(cut.FindAll("header"));
+        Assert.IsNull(instance.Content.DisplayErrorMessage);
+        Assert.IsEmpty(instance.Content.Items);
+        Assert.AreEqual("app", instance.Content.SourceName);
+        Assert.AreEqual("unknown-peer", instance.Content.PeerName);
+        Assert.ContainsSingle(cut.FindAll("fluent-dialog-body [slot='title']"));
+        Assert.ContainsSingle(cut.FindAll("fluent-dialog-body [slot='title'] svg"));
+        Assert.IsEmpty(cut.FindAll("header"));
 
         var tree = cut.FindComponent<FluentTreeView>();
-        Assert.Equal("genai-span", tree.Instance.SelectedId);
-        Assert.Equal(
+        Assert.AreEqual("genai-span", tree.Instance.SelectedId);
+        Assert.AreEqual(
             Services.GetRequiredService<IStringLocalizer<Aspire.Dashboard.Resources.Dialogs>>()
                 [nameof(Aspire.Dashboard.Resources.Dialogs.GenAIMessageTreeLabel)].Value,
             cut.Find(".genai-message-tree").GetAttribute("aria-label"));
-        var selectedItem = Assert.Single(cut.FindComponents<FluentTreeItem>(), item => item.Instance.Id == tree.Instance.SelectedId);
-        Assert.True(selectedItem.Find("fluent-tree-item").HasAttribute("selected"));
+        var selectedItem = Assert.ContainsSingle(item => item.Instance.Id == tree.Instance.SelectedId, cut.FindComponents<FluentTreeItem>());
+        Assert.IsTrue(selectedItem.Find("fluent-tree-item").HasAttribute("selected"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_HasGenAIMessages_Success()
     {
         var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
@@ -136,10 +136,10 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         var cut = getCut();
         var instance = cut.FindComponent<GenAIVisualizerDialog>().Instance;
 
-        Assert.Equal(5, instance.Content.Items.Count);
+        Assert.AreEqual(5, instance.Content.Items.Count);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_HasGenAIMessages_CopyButtonHasAccessibleName()
     {
         var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
@@ -191,18 +191,18 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         var copyButtonLabel = Services.GetRequiredService<IStringLocalizer<ControlsStrings>>()
             [nameof(ControlsStrings.GridValueCopyToClipboard)].Value;
 
-        Assert.Equal(copyButtonLabel, copyButton.GetAttribute("aria-label"));
-        Assert.Equal(copyButtonLabel, copyButton.GetAttribute("data-tooltip"));
+        Assert.AreEqual(copyButtonLabel, copyButton.GetAttribute("aria-label"));
+        Assert.AreEqual(copyButtonLabel, copyButton.GetAttribute("data-tooltip"));
 
         var instance = cut.FindComponent<GenAIVisualizerDialog>().Instance;
-        var selectedMessage = Assert.Single(instance.Content.Items, item => item.InternalId == selectedLogEntryId);
+        var selectedMessage = Assert.ContainsSingle(item => item.InternalId == selectedLogEntryId, instance.Content.Items);
         var tree = cut.FindComponent<FluentTreeView>();
-        Assert.Equal($"genai-item-{selectedMessage.Index}", tree.Instance.SelectedId);
-        var selectedTreeItem = Assert.Single(cut.FindComponents<FluentTreeItem>(), item => item.Instance.Id == tree.Instance.SelectedId);
-        Assert.True(selectedTreeItem.Find("fluent-tree-item").HasAttribute("selected"));
+        Assert.AreEqual($"genai-item-{selectedMessage.Index}", tree.Instance.SelectedId);
+        var selectedTreeItem = Assert.ContainsSingle(item => item.Instance.Id == tree.Instance.SelectedId, cut.FindComponents<FluentTreeItem>());
+        Assert.IsTrue(selectedTreeItem.Find("fluent-tree-item").HasAttribute("selected"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UpdateTelemetry_DifferentTrace_ContentInstanceUnchanged()
     {
         // Arrange - Setup dialog infrastructure and repository
@@ -284,10 +284,10 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
 
         // Assert - Content instance should remain the same since a different trace was updated
         var currentContent = cut.FindComponent<GenAIVisualizerDialog>().Instance.Content;
-        Assert.Same(originalContent, currentContent);
+        Assert.AreSame(originalContent, currentContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UpdateTelemetry_SameTrace_ContentInstanceChanged()
     {
         // Arrange - Setup dialog infrastructure and repository
@@ -381,7 +381,7 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var currentContent = cut.FindComponent<GenAIVisualizerDialog>().Instance.Content;
-            Assert.NotSame(originalContent, currentContent);
+            Assert.AreNotSame(originalContent, currentContent);
         });
     }
 
@@ -402,7 +402,7 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
                 builder.Add(cascadingValue => cascadingValue.Value, testDialogService!.LastInstance!);
                 builder.AddChildContent<GenAIVisualizerDialog>(childBuilder =>
                 {
-                    childBuilder.Add(dialog => dialog.Content, Assert.IsType<GenAIVisualizerDialogViewModel>(content));
+                    childBuilder.Add(dialog => dialog.Content, Assert.IsExactInstanceOfType<GenAIVisualizerDialogViewModel>(content));
                 });
             });
             return Task.CompletedTask;

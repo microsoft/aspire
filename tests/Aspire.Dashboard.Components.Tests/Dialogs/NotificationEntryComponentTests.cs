@@ -10,13 +10,13 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 public sealed class NotificationEntryComponentTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task PrimaryAction_InvokesActionWithoutClosingNotificationCenter()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -46,7 +46,7 @@ public sealed class NotificationEntryComponentTests : DashboardTestContext
 
         await cut.Find(".notification-entry-action").ClickAsync(new MouseEventArgs());
 
-        Assert.True(invoked);
-        Assert.False(dismissed);
+        Assert.IsTrue(invoked);
+        Assert.IsFalse(dismissed);
     }
 }

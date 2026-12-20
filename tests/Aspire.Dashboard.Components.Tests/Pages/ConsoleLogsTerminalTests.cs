@@ -12,16 +12,15 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
 public partial class ConsoleLogsTests
 {
-    [Theory]
-    [InlineData(KnownResourceState.Running)]
-    [InlineData(KnownResourceState.Waiting)]
-    [InlineData(KnownResourceState.Finished)]
+    [TestMethod]
+    [DataRow(KnownResourceState.Running)]
+    [DataRow(KnownResourceState.Waiting)]
+    [DataRow(KnownResourceState.Finished)]
     public async Task TerminalResource_AlwaysShowsLogsAndConsoleOptions(KnownResourceState state)
     {
         var logs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -42,9 +41,9 @@ public partial class ConsoleLogsTests
         cut.WaitForAssertion(() =>
         {
             var viewer = cut.FindComponent<LogViewer>();
-            Assert.Single(viewer.Instance.LogEntries!.GetEntries(), l => l.RawContent == "startup output");
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Equal("console-logs-search", cut.FindComponent<FluentTextInput>().Instance.Name);
+            Assert.ContainsSingle(l => l.RawContent == "startup output", viewer.Instance.LogEntries!.GetEntries());
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual("console-logs-search", cut.FindComponent<FluentTextInput>().Instance.Name);
             var expectedMenuItems = new List<string?>
             {
                 Resources.ConsoleLogs.DownloadLogs,
@@ -57,7 +56,7 @@ public partial class ConsoleLogsTests
             }
             expectedMenuItems.Add(viewer.Instance.NoWrapLogs ? Resources.ConsoleLogs.ConsoleLogsWrapLogs : Resources.ConsoleLogs.ConsoleLogsNoWrapLogs);
 
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 expectedMenuItems,
                 cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text));
         });

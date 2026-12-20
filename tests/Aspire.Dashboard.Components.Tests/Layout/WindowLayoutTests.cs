@@ -8,10 +8,10 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 public class WindowLayoutTests : DashboardTestContext
 {
     public WindowLayoutTests()
@@ -19,23 +19,23 @@ public class WindowLayoutTests : DashboardTestContext
         FluentUISetupHelpers.AddCommonDashboardServices(this);
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken)]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
     public void Initialize_SecuredModeMissingAuthenticationState_Throws(FrontendAuthMode authMode)
     {
         Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Render<WindowLayout>());
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Render<WindowLayout>());
 
-        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+        Assert.AreEqual("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken, true)]
-    [InlineData(FrontendAuthMode.OpenIdConnect, true)]
-    [InlineData(FrontendAuthMode.Unsecured, false)]
-    [InlineData(null, false)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken, true)]
+    [DataRow(FrontendAuthMode.OpenIdConnect, true)]
+    [DataRow(FrontendAuthMode.Unsecured, false)]
+    [DataRow(null, false)]
     public void Initialize_AllowedAuthenticationState_RendersBodyAndTooltipProvider(FrontendAuthMode? authMode, bool authenticated)
     {
         var authorizationContext = this.AddAuthorization();
@@ -52,7 +52,7 @@ public class WindowLayoutTests : DashboardTestContext
         var cut = Render<WindowLayout>(builder => builder
             .Add(p => p.Body, bodyBuilder => bodyBuilder.AddMarkupContent(0, "<div id=\"window-content\">Window content</div>")));
 
-        Assert.Equal("Window content", cut.Find("#window-content").TextContent);
-        Assert.Single(cut.FindComponents<FluentTooltipProvider>());
+        Assert.AreEqual("Window content", cut.Find("#window-content").TextContent);
+        Assert.ContainsSingle(cut.FindComponents<FluentTooltipProvider>());
     }
 }

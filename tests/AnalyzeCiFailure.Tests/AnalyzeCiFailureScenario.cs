@@ -8,12 +8,11 @@ using System.Text.Json;
 using AnalyzeCiFailure;
 using Aspire.TestTools;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Provides isolated workspaces and shared fixtures for analyzer scenarios.</summary>
-public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output) : IDisposable
+public abstract partial class AnalyzeCiFailureScenario(TestContext output) : IDisposable
 {
     protected readonly TemporaryWorkspace _workspace = TemporaryWorkspace.Create(output);
     private readonly List<HttpClient> _httpClients = [];
@@ -70,7 +69,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var exitCode = await Program.RunAsync(
             arguments.ToArray(),
@@ -363,7 +362,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Failed-job classifications and persisted cause types do not match",
             result.Output,
@@ -375,7 +374,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "references an unknown or incompatible failed job",
             result.Output,

@@ -13,7 +13,9 @@ using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+#if !ASPIRE_MSTEST
 using Xunit;
+#endif
 
 namespace Aspire.Dashboard.Tests;
 
@@ -85,8 +87,13 @@ public sealed class DashboardTelemetryFixture : IDisposable
 
     public void AssertAttributes(IReadOnlyList<KeyValuePair<string, object?>> attributes, params KeyValuePair<string, object?>[] eventProperties)
     {
+#if ASPIRE_MSTEST
+        Assert.AreSequenceEqual(Telemetry.GetDefaultProperties().Concat(eventProperties).OrderBy(tag => tag.Key, StringComparer.Ordinal).ToList(),
+            attributes.OrderBy(tag => tag.Key, StringComparer.Ordinal).ToList());
+#else
         Assert.Equal(Telemetry.GetDefaultProperties().Concat(eventProperties).OrderBy(tag => tag.Key, StringComparer.Ordinal),
             attributes.OrderBy(tag => tag.Key, StringComparer.Ordinal));
+#endif
     }
 
     internal static DashboardTelemetryService CreateTelemetryService(ILoggerFactory loggerFactory, DashboardTelemetryConfiguration configuration)

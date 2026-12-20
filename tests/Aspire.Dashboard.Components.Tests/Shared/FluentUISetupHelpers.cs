@@ -209,7 +209,7 @@ internal static class FluentUISetupHelpers
         context.Services.AddSingleton<BrowserTimeProvider>(browserTimeProvider ?? new TestTimeProvider());
         context.Services.AddSingleton(TimeProvider.System);
         context.Services.AddSingleton(_ => TemporaryWorkspace.Create(
-            global::Xunit.TestContext.Current.TestOutputHelper ?? throw new InvalidOperationException("An active test output helper is required.")));
+            TestContext.Current ?? throw new InvalidOperationException("An active test context is required.")));
         context.Services.AddSingleton(services =>
         {
             var databasePath = Path.Combine(services.GetRequiredService<TemporaryWorkspace>().Path, "dashboard.db");

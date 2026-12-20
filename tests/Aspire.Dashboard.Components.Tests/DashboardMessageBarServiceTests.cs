@@ -3,23 +3,23 @@
 
 using Aspire.Dashboard.Model;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests;
 
+[TestClass]
 public class DashboardMessageBarServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task ShowAsync_ResultCompletesBeforeVisible_Throws()
     {
         var result = new TestMessageBarResult(MessageBarCloseReason.Programmatic);
         var opened = new TaskCompletionSource<IMessageBarInstance>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => DashboardMessageBarService.WaitForVisibleAsync(
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => DashboardMessageBarService.WaitForVisibleAsync(
             opened.Task,
             Task.FromResult<MessageBarResult>(result)).WaitAsync(TimeSpan.FromSeconds(1)));
 
-        Assert.Equal("The message bar closed before becoming visible.", exception.Message);
+        Assert.AreEqual("The message bar closed before becoming visible.", exception.Message);
     }
 }
 

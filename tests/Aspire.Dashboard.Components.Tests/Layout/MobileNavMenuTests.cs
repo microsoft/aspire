@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Layout;
@@ -6,26 +6,26 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 [UseCulture("en-US")]
 public class MobileNavMenuTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void WithoutPageEntries_ShowsOnlyHeaderActions()
     {
         var cut = RenderMobileNavMenu();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [Resources.Layout.MainLayoutHelp, Resources.Layout.MainLayoutLaunchNotifications, Resources.Layout.MainLayoutLaunchSettings],
             cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip")));
-        Assert.Empty(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
+        Assert.IsEmpty(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
     }
 
-    [Fact]
+    [TestMethod]
     public void MobileNavMenu_ConstrainedToRemainingViewport()
     {
         var cut = RenderMobileNavMenu();
@@ -33,13 +33,14 @@ public class MobileNavMenuTests : DashboardTestContext
         var menu = cut.Find("fluent-menu-list");
         var style = menu.GetAttribute("style");
 
-        Assert.Empty(cut.FindAll("fluent-menu"));
-        Assert.Equal(MobileNavMenu.MobileNavMenuId, menu.Id);
-        Assert.Equal(cut.FindAll("fluent-menu-item").Count, menu.QuerySelectorAll(":scope > fluent-menu-item").Length);
-        Assert.Equal(cut.FindAll("fluent-menu-item").Count - 1, cut.FindAll("fluent-divider").Count);
-        Assert.Equal("fluent-menu-item", menu.Children[0].LocalName);
-        Assert.Equal("fluent-menu-item", menu.Children[menu.Children.Length - 1].LocalName);
+        Assert.IsEmpty(cut.FindAll("fluent-menu"));
+        Assert.AreEqual(MobileNavMenu.MobileNavMenuId, menu.Id);
+        Assert.AreEqual(cut.FindAll("fluent-menu-item").Count, menu.QuerySelectorAll(":scope > fluent-menu-item").Length);
+        Assert.AreEqual(cut.FindAll("fluent-menu-item").Count - 1, cut.FindAll("fluent-divider").Count);
+        Assert.AreEqual("fluent-menu-item", menu.Children[0].LocalName);
+        Assert.AreEqual("fluent-menu-item", menu.Children[menu.Children.Length - 1].LocalName);
 
+        Assert.IsNotNull(style);
         Assert.Contains("max-height: calc(100dvh - var(--mobile-header-height))", style);
         Assert.DoesNotContain("height: 100vh", style);
         Assert.DoesNotContain("margin-top", style);
@@ -47,22 +48,22 @@ public class MobileNavMenuTests : DashboardTestContext
         Assert.Contains("padding-block: var(--mobile-nav-menu-focus-padding)", style);
         Assert.Contains("scroll-padding-block: var(--mobile-nav-menu-focus-padding)", style);
         Assert.Contains("mobile-nav-menu", menu.ClassList);
-        Assert.Single(cut.FindAll(".mobile-nav-scrim"));
+        Assert.ContainsSingle(cut.FindAll(".mobile-nav-scrim"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_OpenMenu_InitializesKeyboardNavigationWithComponentReferenceAndMenuId()
     {
         _ = RenderMobileNavMenu();
 
-        var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeMobileNavMenuKeyboardNavigation");
-        Assert.Collection(
+        var invocation = Assert.ContainsSingle(i => i.Identifier == "initializeMobileNavMenuKeyboardNavigation", JSInterop.Invocations);
+        AssertEx.Collection(
             invocation.Arguments,
-            argument => Assert.IsAssignableFrom<DotNetObjectReference<MobileNavMenu>>(argument),
-            argument => Assert.Equal(MobileNavMenu.MobileNavMenuId, argument));
+            argument => Assert.IsInstanceOfType<DotNetObjectReference<MobileNavMenu>>(argument),
+            argument => Assert.AreEqual(MobileNavMenu.MobileNavMenuId, argument));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CloseMobileNavMenuFromFocusLossAsync_ClosesMenuWithoutRestoringFocus()
     {
         var closeNavMenuCalled = false;
@@ -70,11 +71,11 @@ public class MobileNavMenuTests : DashboardTestContext
 
         await cut.InvokeAsync(cut.Instance.CloseMobileNavMenuFromFocusLossAsync);
 
-        Assert.True(closeNavMenuCalled);
-        Assert.DoesNotContain(JSInterop.Invocations, invocation => invocation.Identifier == "focusElement");
+        Assert.IsTrue(closeNavMenuCalled);
+        Assert.DoesNotContain(invocation => invocation.Identifier == "focusElement", JSInterop.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CloseMobileNavMenuFromKeyboardAsync_ClosesMenuAndRestoresFocus()
     {
         JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
@@ -83,13 +84,13 @@ public class MobileNavMenuTests : DashboardTestContext
 
         await cut.InvokeAsync(cut.Instance.CloseMobileNavMenuFromKeyboardAsync);
 
-        Assert.True(closeNavMenuCalled);
-        var invocation = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "focusElement");
-        var argument = Assert.Single(invocation.Arguments);
-        Assert.Equal(MainLayout.NavigationButtonId, argument);
+        Assert.IsTrue(closeNavMenuCalled);
+        var invocation = Assert.ContainsSingle(invocation => invocation.Identifier == "focusElement", JSInterop.Invocations);
+        var argument = Assert.ContainsSingle(invocation.Arguments);
+        Assert.AreEqual(MainLayout.NavigationButtonId, argument);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PageEntries_AreListedFirstWithTheirActiveStateAndErrorCount()
     {
         var menuClosed = false;
@@ -103,18 +104,18 @@ public class MobileNavMenuTests : DashboardTestContext
         ];
         var cut = RenderMobileNavMenu(() => menuClosed = true, pageEntries: () => pageEntries);
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["Home", "Overview", "Structured logs", Resources.Layout.MainLayoutHelp],
             cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip")).Take(4));
         AssertMenuItemIsActive(cut, "Structured logs");
-        Assert.Equal("3", Assert.Single(cut.FindAll(".mobile-nav-menu-error-count")).TextContent.Trim());
+        Assert.AreEqual("3", Assert.ContainsSingle(cut.FindAll(".mobile-nav-menu-error-count")).TextContent.Trim());
 
         var overviewItem = cut.FindAll("fluent-menu-item").Single(item => item.GetAttribute("data-tooltip") == "Overview");
         await cut.InvokeAsync(() => overviewItem.TriggerEvent("onmenuitemchange",
             new MenuItemEventArgs { Id = overviewItem.Id, Text = overviewItem.TextContent }));
 
-        Assert.True(menuClosed);
-        Assert.True(overviewClicked);
+        Assert.IsTrue(menuClosed);
+        Assert.IsTrue(overviewClicked);
     }
 
     private IRenderedComponent<MobileNavMenu> RenderMobileNavMenu(Action? closeNavMenu = null, bool isNavMenuOpen = true, Func<IEnumerable<MobileNavMenuEntry>>? pageEntries = null)
@@ -139,25 +140,25 @@ public class MobileNavMenuTests : DashboardTestContext
 
     private static void AssertMenuItemIsActive(IRenderedComponent<MobileNavMenu> cut, string expectedText)
     {
-        var currentItem = Assert.Single(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
+        var currentItem = Assert.ContainsSingle(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
 
         Assert.Contains(expectedText, currentItem.TextContent);
-        Assert.True(currentItem.ClassList.Contains("mobile-nav-menu-item-active"));
+        Assert.IsTrue(currentItem.ClassList.Contains("mobile-nav-menu-item-active"));
 
         // The active item swaps to the filled icon variant and tags the slot wrapper
         // so the selected state has a non-color cue.
-        var activeIconSlot = Assert.Single(currentItem.QuerySelectorAll(".mobile-nav-menu-icon-active"));
-        Assert.Equal("start", activeIconSlot.GetAttribute("slot"));
-        Assert.NotEmpty(activeIconSlot.QuerySelectorAll("svg"));
+        var activeIconSlot = Assert.ContainsSingle(currentItem.QuerySelectorAll(".mobile-nav-menu-icon-active"));
+        Assert.AreEqual("start", activeIconSlot.GetAttribute("slot"));
+        Assert.IsNotEmpty(activeIconSlot.QuerySelectorAll("svg"));
 
         var inactiveItems = cut.FindAll("fluent-menu-item")
             .Where(item => item.GetAttribute("aria-current") != "page")
             .ToList();
-        Assert.NotEmpty(inactiveItems);
-        Assert.All(inactiveItems, item =>
+        Assert.IsNotEmpty(inactiveItems);
+        AssertEx.All(inactiveItems, item =>
         {
-            Assert.False(item.ClassList.Contains("mobile-nav-menu-item-active"));
-            Assert.Empty(item.QuerySelectorAll(".mobile-nav-menu-icon-active"));
+            Assert.IsFalse(item.ClassList.Contains("mobile-nav-menu-item-active"));
+            Assert.IsEmpty(item.QuerySelectorAll(".mobile-nav-menu-icon-active"));
         });
     }
 }

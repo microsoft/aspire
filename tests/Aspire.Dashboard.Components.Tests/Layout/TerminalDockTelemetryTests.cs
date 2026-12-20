@@ -11,19 +11,18 @@ using Aspire.DashboardService.Proto.V1;
 using Bunit;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
 public partial class TerminalDockTests
 {
-    [Theory]
-    [InlineData("button", "User", true)]
-    [InlineData("keyboard", "User", true)]
-    [InlineData("activation", "AppHost", true)]
-    [InlineData("snapshot", "AppHost", true)]
-    [InlineData("button", "User", false)]
-    [InlineData("activation", "AppHost", false)]
+    [TestMethod]
+    [DataRow("button", "User", true)]
+    [DataRow("keyboard", "User", true)]
+    [DataRow("activation", "AppHost", true)]
+    [DataRow("snapshot", "AppHost", true)]
+    [DataRow("button", "User", false)]
+    [DataRow("activation", "AppHost", false)]
     public async Task Telemetry_TracksVisibleIntervalsAndOpeningTrigger(string action, string trigger, bool telemetryEnabled)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -33,16 +32,16 @@ public partial class TerminalDockTests
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         using var fixture = new DashboardTelemetryFixture(reportedTelemetryEnabled: telemetryEnabled);
         Services.AddSingleton(fixture.Telemetry);
-        Assert.Empty(DrainTelemetryEvents(fixture));
+        Assert.IsEmpty(DrainTelemetryEvents(fixture));
         var cut = Render<TerminalDock>();
-        Assert.Null(cut.Instance.TelemetryContext);
+        Assert.IsNull(cut.Instance.TelemetryContext);
 
         var renderCount = cut.RenderCount;
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
         await processed.Task.DefaultTimeout();
-        Assert.Equal(renderCount, cut.RenderCount);
-        Assert.Null(cut.Instance.TelemetryContext);
-        Assert.Empty(DrainTelemetryEvents(fixture));
+        Assert.AreEqual(renderCount, cut.RenderCount);
+        Assert.IsNull(cut.Instance.TelemetryContext);
+        Assert.IsEmpty(DrainTelemetryEvents(fixture));
 
         switch (action)
         {
@@ -62,30 +61,30 @@ public partial class TerminalDockTests
                 break;
         }
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock:not(.collapsed)")));
-        var firstContext = Assert.IsType<ComponentTelemetryContext>(cut.Instance.TelemetryContext);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock:not(.collapsed)")));
+        var firstContext = Assert.IsExactInstanceOfType<ComponentTelemetryContext>(cut.Instance.TelemetryContext);
         AssertDockTelemetryProperties(firstContext, trigger);
-        Assert.Equal(telemetryEnabled ? new[]
+        Assert.AreSequenceEqual(telemetryEnabled ? new[]
         {
             TelemetryEventKeys.ComponentInitialize,
             TelemetryEventKeys.ParametersSet
         } : [], DrainTelemetryEvents(fixture));
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Activated, "second"));
-        cut.WaitForAssertion(() => Assert.Equal("second", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("second", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim()));
         await cut.FindAll("[role=tab]")[0].ClickAsync(new());
-        Assert.Equal("first", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.AreEqual("first", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
         var recovery = TerminalSetupHelpers.Snapshot("first", "second");
         recovery.Snapshot.ActivatedTerminalId = "second";
         await updates.Writer.WriteAsync(recovery);
-        cut.WaitForAssertion(() => Assert.Equal("second", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim()));
-        Assert.Same(firstContext, cut.Instance.TelemetryContext);
+        cut.WaitForAssertion(() => Assert.AreEqual("second", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim()));
+        Assert.AreSame(firstContext, cut.Instance.TelemetryContext);
         AssertDockTelemetryProperties(firstContext, trigger);
-        Assert.Empty(DrainTelemetryEvents(fixture));
+        Assert.IsEmpty(DrainTelemetryEvents(fixture));
 
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Null(cut.Instance.TelemetryContext);
-        Assert.Equal(telemetryEnabled ? new[] { TelemetryEventKeys.ComponentDispose } : [],
+        Assert.IsNull(cut.Instance.TelemetryContext);
+        Assert.AreSequenceEqual(telemetryEnabled ? new[] { TelemetryEventKeys.ComponentDispose } : [],
             DrainTelemetryEvents(fixture));
 
         if (trigger == "User")
@@ -96,15 +95,15 @@ public partial class TerminalDockTests
         {
             await cut.InvokeAsync(cut.Instance.ToggleAsync);
         }
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock:not(.collapsed)")));
-        var secondContext = Assert.IsType<ComponentTelemetryContext>(cut.Instance.TelemetryContext);
-        Assert.NotSame(firstContext, secondContext);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock:not(.collapsed)")));
+        var secondContext = Assert.IsExactInstanceOfType<ComponentTelemetryContext>(cut.Instance.TelemetryContext);
+        Assert.AreNotSame(firstContext, secondContext);
         AssertDockTelemetryProperties(secondContext, trigger == "User" ? "AppHost" : "User");
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Null(cut.Instance.TelemetryContext);
-        Assert.Equal(telemetryEnabled ? new[]
+        Assert.IsNull(cut.Instance.TelemetryContext);
+        Assert.AreSequenceEqual(telemetryEnabled ? new[]
         {
             TelemetryEventKeys.ComponentInitialize,
             TelemetryEventKeys.ParametersSet,
@@ -120,8 +119,8 @@ public partial class TerminalDockTests
             ("aspire.dashboard.component.type", "Control"),
             ("aspire.dashboard.terminal_dock.trigger", trigger)
         ];
-        Assert.Equal(expected, context.Properties.OrderBy(p => p.Key)
-            .Select(p => (p.Key, Assert.IsType<string>(p.Value.Value))));
+        Assert.AreSequenceEqual(expected, context.Properties.OrderBy(p => p.Key)
+            .Select(p => (p.Key, Assert.IsExactInstanceOfType<string>(p.Value.Value))));
     }
 
     private static string[] DrainTelemetryEvents(DashboardTelemetryFixture fixture)
@@ -129,7 +128,7 @@ public partial class TerminalDockTests
         List<string> events = [];
         while (fixture.LogChannel.Reader.TryRead(out var log))
         {
-            events.Add(Assert.IsType<string>(log.Message));
+            events.Add(Assert.IsExactInstanceOfType<string>(log.Message));
         }
         return events.ToArray();
     }

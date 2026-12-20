@@ -6,22 +6,20 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies cause occurrence merging, replay identity and preservation of operator-owned content.</summary>
-public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass, UsesVerify]
+public sealed partial class AnalyzeCiFailureOccurrenceTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
     private const string StoredOccurrenceRow = "| 2026-10-20 | [122](https://github.com/microsoft/aspire/actions/runs/122) | ` Original job ` | #42 |";
     private const string CurrentOccurrenceRow = "| 2026-10-21 | [123](https://github.com/microsoft/aspire/actions/runs/123) | ` Tests ` | #42 |";
     private const string OperatorSuffix = "\nOperator suffix: preserve 日本語.\nSecond operator line.\n";
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ManagedOccurrenceAppendPreservesOperatorPrefixAndSuffix(bool crlf)
     {
         var body = ExistingGroupedIssue.Replace(
@@ -40,9 +38,9 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
         await Verifier.Verify(updated, "md").UseDirectory("Snapshots").UseParameters(crlf);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ManagedOccurrenceMainMigrationPreservesOperatorPrefixAndSuffix(bool crlf)
     {
         var body = ExistingGroupedIssue
@@ -63,9 +61,9 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
         await Verifier.Verify(updated, "md").UseDirectory("Snapshots").UseParameters(crlf);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ManagedOccurrenceFittingCountsSuffixWithoutTrimmingOperatorText(bool observations)
     {
         var oldest = StoredOccurrenceRow.Replace("Original job", new string('x', count: 1000), StringComparison.Ordinal);
@@ -82,20 +80,20 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
 
         var updated = CauseIssueRenderer.FitIssue(body, tests, budget);
 
-        Assert.NotNull(updated);
-        Assert.InRange(Encoding.UTF8.GetByteCount(updated), 1, budget);
+        Assert.IsNotNull(updated);
+        Assert.IsInRange(1, budget, Encoding.UTF8.GetByteCount(updated));
         Assert.EndsWith(suffix, updated, StringComparison.Ordinal);
-        Assert.Equal([CurrentOccurrenceRow], updated.Split('\n').Where(line => line.StartsWith("| 2026-", StringComparison.Ordinal)));
-        Assert.Null(CauseIssueRenderer.FitIssue(body, tests, Encoding.UTF8.GetByteCount(updated) - 1));
+        Assert.AreSequenceEqual([CurrentOccurrenceRow], updated.Split('\n').Where(line => line.StartsWith("| 2026-", StringComparison.Ordinal)));
+        Assert.IsNull(CauseIssueRenderer.FitIssue(body, tests, Encoding.UTF8.GetByteCount(updated) - 1));
         await Verifier.Verify(updated, "md").UseDirectory("Snapshots").UseParameters(observations);
     }
 
-    [Theory]
-    [InlineData("duplicate-start")]
-    [InlineData("duplicate-end")]
-    [InlineData("reversed")]
-    [InlineData("inside-notes")]
-    [InlineData("legacy-trailing-notes")]
+    [TestMethod]
+    [DataRow("duplicate-start")]
+    [DataRow("duplicate-end")]
+    [DataRow("reversed")]
+    [DataRow("inside-notes")]
+    [DataRow("legacy-trailing-notes")]
     public void ManagedOccurrenceAppendRejectsAmbiguousOrUnrecognizedRegion(string shape)
     {
         var body = shape switch
@@ -110,19 +108,19 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
                 .Replace("<!-- ci-failure-occurrences:end -->", "Un-delimited trailing notes.", StringComparison.Ordinal),
         };
 
-        var error = Assert.Throws<ValidationException>(() => CauseIssueRenderer.AppendOccurrence(body, CurrentOccurrenceRow, total: 1));
+        var error = Assert.ThrowsExactly<ValidationException>(() => CauseIssueRenderer.AppendOccurrence(body, CurrentOccurrenceRow, total: 1));
 
-        Assert.Equal(
+        Assert.AreEqual(
             shape is "duplicate-start" or "duplicate-end" or "reversed"
             ? "ambiguous managed occurrence section" : "unsupported occurrence section contents",
             error.Message);
     }
 
-    [Theory]
-    [InlineData("prefix")]
-    [InlineData("suffix")]
-    [InlineData("managed")]
-    [InlineData("managed-with-notes")]
+    [TestMethod]
+    [DataRow("prefix")]
+    [DataRow("suffix")]
+    [DataRow("managed")]
+    [DataRow("managed-with-notes")]
     [RequiresTools(["git"])]
     public async Task ManagedOccurrenceReplayGuardIgnoresHumanLinksOutsideRegion(string location)
     {
@@ -146,29 +144,29 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
 
         var result = await RunSuccessfulGroupedPublicationAsync(body: body);
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var path = Path.Combine(_workspace.Path, "issue-body.md");
-        Assert.True(File.Exists(path), result.Output);
+        Assert.IsTrue(File.Exists(path), result.Output);
         var updated = await File.ReadAllTextAsync(path);
-        Assert.Equal([expectedRow], updated.Split('\n').Where(line => line.StartsWith("| 2026-", StringComparison.Ordinal)));
+        Assert.AreSequenceEqual([expectedRow], updated.Split('\n').Where(line => line.StartsWith("| 2026-", StringComparison.Ordinal)));
         await Verifier.Verify(updated, "md").UseDirectory("Snapshots").UseParameters(location);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task ManagedOccurrenceReplayRestoresFirstStoredJobDateAndUrl()
     {
         await WriteGroupedFixtureAsync();
         var first = await RunSuccessfulGroupedPublicationAsync();
-        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.IsTrue(first.ExitCode == 0, first.Output);
         var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
         var body = await File.ReadAllTextAsync(bodyPath);
-        var originalRow = Assert.Single(body.Split('\n'), line => line.StartsWith("| 2026-", StringComparison.Ordinal));
+        var originalRow = Assert.ContainsSingle(line => line.StartsWith("| 2026-", StringComparison.Ordinal), body.Split('\n'));
         var firstHistory = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
-        Assert.Equal(0, firstHistory.ExitCode);
+        Assert.AreEqual(0, firstHistory.ExitCode);
         await File.WriteAllTextAsync(
             Path.Combine(_workspace.Path, "issue.json"),
             new JsonArray(new JsonObject
@@ -202,17 +200,17 @@ public sealed partial class AnalyzeCiFailureOccurrenceTests(ITestOutputHelper ou
 
         var replay = await RunPublicationCommandAsync("2026-10-23T12:00:00Z");
 
-        Assert.True(replay.ExitCode == 0, replay.Output);
-        Assert.True(File.Exists(bodyPath), replay.Output);
+        Assert.IsTrue(replay.ExitCode == 0, replay.Output);
+        Assert.IsTrue(File.Exists(bodyPath), replay.Output);
         var updated = await File.ReadAllTextAsync(bodyPath);
-        var restoredRow = Assert.Single(updated.Split('\n'), line => line.StartsWith("| 2026-", StringComparison.Ordinal));
-        Assert.Equal(originalRow, restoredRow);
+        var restoredRow = Assert.ContainsSingle(line => line.StartsWith("| 2026-", StringComparison.Ordinal), updated.Split('\n'));
+        Assert.AreEqual(originalRow, restoredRow);
         var replayHistory = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
-        Assert.Equal(0, replayHistory.ExitCode);
-        Assert.True(
+        Assert.AreEqual(0, replayHistory.ExitCode);
+        Assert.IsTrue(
             JsonNode.DeepEquals(JsonNode.Parse(firstHistory.Output), JsonNode.Parse(replayHistory.Output)),
             "Replay must leave the first stored occurrence and its trusted diagnostics unchanged.");
         await Verifier.Verify(

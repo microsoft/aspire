@@ -1,0 +1,81 @@
+<Project>
+  <!--
+    Imported by Xunit3.targets for test projects that set UseMSTest=true. These projects run on MSTest with
+    Microsoft.Testing.Platform instead of xUnit v3, while keeping the rest of the repository's test
+    infrastructure (filters, timeouts, crash and hang dumps, TRX reports, Helix) unchanged.
+  -->
+  <ItemGroup>
+    <PackageVersion Include="MSTest.TestAdapter" Version="$(MSTestVersion)" />
+    <PackageVersion Include="MSTest.Analyzers" Version="$(MSTestVersion)" />
+    <PackageVersion Include="Microsoft.Testing.Platform" Version="$(MSTestMicrosoftTestingPlatformVersion)" />
+    <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="$(MSTestMicrosoftTestingPlatformVersion)" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="$(MSTestMicrosoftTestingPlatformVersion)" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.CrashDump" Version="$(MSTestMicrosoftTestingPlatformVersion)" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="$(MSTestMicrosoftTestingPlatformVersion)" />
+
+    <PackageReference Include="MSTest.TestAdapter" />
+    <PackageReference Include="MSTest.TestFramework" />
+    <PackageReference Include="MSTest.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Testing.Platform" />
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CrashDump" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!--
+      MSTest.TestAdapter derives IsTestingPlatformApplication from EnableMSTestRunner. Set both because
+      NuGet package targets may be evaluated before or after this file.
+    -->
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+    <GenerateProgramFile>false</GenerateProgramFile>
+
+    <!-- tests/Shared/MSTest/MSTestEntryPoint.cs provides Main; see the remarks in that file. -->
+    <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+
+    <!-- Lets source shared with xUnit projects (for example tests/Shared/Logging) select the MSTest APIs. -->
+    <DefineConstants>$(DefineConstants);ASPIRE_MSTEST</DefineConstants>
+
+    <!--
+      MSTESTEXP: TestContext.Current is still experimental in MSTest 4. Tests use the injected
+      TestContext property, but constructors, static helpers and test doubles need ambient access.
+    -->
+    <NoWarn>$(NoWarn);MSTESTEXP</NoWarn>
+
+    <!--
+      MSTest runs tests sequentially unless parallelization is enabled. Mirror the xUnit settings in
+      eng/testing/xunit.runner.json (test classes run in parallel) and tests/helix/xunit.runner.json (no
+      parallelization on Helix). Projects can override these properties, or use [Parallelize],
+      [DoNotParallelize] and [ResourceLock] in code.
+
+      Projects whose tests are independent and mostly wait on I/O or async work can set
+      MSTestParallelizeMethods=true to run individual test methods in parallel (outside Helix). Measured on the
+      pilot projects, this roughly halves AnalyzeCiFailure.Tests and Aspire.Dashboard.Components.Tests. It is
+      not the default because CPU-bound suites get slower: Aspire.Hosting.Analyzers.Tests (Roslyn compilations)
+      took about 2.4x longer, and most other projects share fixtures or external resources (DCP, containers).
+    -->
+    <MSTestParallelizeScope Condition="'$(MSTestParallelizeScope)' == '' and '$(PrepareForHelix)' == 'true'">None</MSTestParallelizeScope>
+    <MSTestParallelizeScope Condition="'$(MSTestParallelizeScope)' == '' and '$(MSTestParallelizeMethods)' == 'true'">MethodLevel</MSTestParallelizeScope>
+    <MSTestParallelizeScope Condition="'$(MSTestParallelizeScope)' == ''">ClassLevel</MSTestParallelizeScope>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)tests\Shared\MSTest\MSTestEntryPoint.cs" Link="Shared\MSTest\MSTestEntryPoint.cs" />
+    <Compile Include="$(RepoRoot)tests\Shared\MSTest\MSTestCommandLineTranslator.cs" Link="Shared\MSTest\MSTestCommandLineTranslator.cs" />
+    <Using Include="$(RootNamespace).SelfRegisteredExtensions" Alias="AspireSelfRegisteredExtensions" />
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <!-- AssertEx (xUnit-style collection/exception helpers missing from MSTest) lives here. -->
+    <Using Include="Aspire.TestUtilities" />
+  </ItemGroup>
+
+  <Target Name="_ValidateMSTestConfiguration" BeforeTargets="Build">
+    <!--
+      Class-based CI splitting (eng/scripts/split-test-projects-for-ci.ps1 and tools/ExtractTestPartitions) parses
+      xUnit's list-tests output, which lists fully qualified test names, and xUnit partition attributes.
+      MSTest lists display names instead.
+    -->
+    <Error Condition="'$(SplitTestsOnCI)' == 'true'" Text="SplitTestsOnCI is not supported for MSTest projects (UseMSTest=true)." />
+  </Target>
+</Project>

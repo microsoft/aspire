@@ -5,14 +5,14 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class AspireMenuButtonTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Disabled_DisablesButton()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -25,10 +25,10 @@ public class AspireMenuButtonTests : DashboardTestContext
             .Add(component => component.ItemsProvider, () => [new MenuButtonItem { Text = "Item" }])
             .Add(component => component.Disabled, true));
 
-        Assert.True(cut.FindComponent<FluentButton>().Instance.Disabled);
+        Assert.IsTrue(cut.FindComponent<FluentButton>().Instance.Disabled);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_AddsCollapsedMenuPopupAria()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -45,12 +45,12 @@ public class AspireMenuButtonTests : DashboardTestContext
 
         var button = cut.Find("#view-options-button");
 
-        Assert.Equal("menu", button.GetAttribute("aria-haspopup"));
-        Assert.Equal("false", button.GetAttribute("aria-expanded"));
-        Assert.False(button.HasAttribute("icon-only"));
+        Assert.AreEqual("menu", button.GetAttribute("aria-haspopup"));
+        Assert.AreEqual("false", button.GetAttribute("aria-expanded"));
+        Assert.IsFalse(button.HasAttribute("icon-only"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_WithoutText_AddsIconOnlyAttribute()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -64,10 +64,10 @@ public class AspireMenuButtonTests : DashboardTestContext
             builder.Add(p => p.ItemsProvider, () => [new MenuButtonItem { Text = "Action" }]);
         });
 
-        Assert.True(cut.Find("#icon-only-button").HasAttribute("icon-only"));
+        Assert.IsTrue(cut.Find("#icon-only-button").HasAttribute("icon-only"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_DefaultsIconColorToCurrentColorAndAllowsOverride()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -81,14 +81,14 @@ public class AspireMenuButtonTests : DashboardTestContext
             builder.Add(p => p.ItemsProvider, () => [new MenuButtonItem { Text = "Action" }]);
         });
 
-        Assert.Equal(Color.Custom, cut.FindComponent<FluentIcon<Icon>>().Instance.Color);
+        Assert.AreEqual(Color.Custom, cut.FindComponent<FluentIcon<Icon>>().Instance.Color);
 
         cut.Render(builder => builder.Add(p => p.IconColor, Color.Default));
 
-        Assert.Equal(Color.Default, cut.FindComponent<FluentIcon<Icon>>().Instance.Color);
+        Assert.AreEqual(Color.Default, cut.FindComponent<FluentIcon<Icon>>().Instance.Color);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_WithoutTextAndWithStartIcon_SizesForBothIcons()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -106,19 +106,19 @@ public class AspireMenuButtonTests : DashboardTestContext
         });
 
         var button = cut.Find("#icon-only-button");
-        Assert.False(button.HasAttribute("icon-only"));
-        Assert.Collection(
+        Assert.IsFalse(button.HasAttribute("icon-only"));
+        AssertEx.Collection(
             button.QuerySelectorAll("svg"),
             startIcon =>
             {
-                Assert.Equal("start", startIcon.GetAttribute("slot"));
+                Assert.AreEqual("start", startIcon.GetAttribute("slot"));
                 Assert.Contains("start-icon", startIcon.ClassList);
-                Assert.Contains("fill: var(--success)", startIcon.GetAttribute("style"), StringComparison.Ordinal);
+                Assert.Contains("fill: var(--success)", startIcon.GetAttribute("style")!, StringComparison.Ordinal);
             },
-            menuIcon => Assert.Null(menuIcon.GetAttribute("slot")));
+            menuIcon => Assert.IsNull(menuIcon.GetAttribute("slot")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ItemsProvider_AddsMenuWhenButtonIsClicked()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -138,38 +138,38 @@ public class AspireMenuButtonTests : DashboardTestContext
             });
         });
 
-        Assert.Equal(0, providerInvocationCount);
-        Assert.Empty(cut.FindComponents<AspireMenu>());
+        Assert.AreEqual(0, providerInvocationCount);
+        Assert.IsEmpty(cut.FindComponents<AspireMenu>());
 
         cut.Find("#lazy-menu-button").Click();
 
-        Assert.Equal(1, providerInvocationCount);
-        Assert.Single(cut.FindComponents<AspireMenu>());
-        Assert.Single(cut.FindComponents<FluentMenu>());
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<AspireMenu>().Instance.Open));
-        Assert.Equal("Item 1", cut.FindComponent<FluentMenuItem>().Instance.Label);
+        Assert.AreEqual(1, providerInvocationCount);
+        Assert.ContainsSingle(cut.FindComponents<AspireMenu>());
+        Assert.ContainsSingle(cut.FindComponents<FluentMenu>());
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.FindComponent<AspireMenu>().Instance.Open));
+        Assert.AreEqual("Item 1", cut.FindComponent<FluentMenuItem>().Instance.Label);
 
         var menu = cut.FindComponent<AspireMenu>().Instance;
         cut.Find("#lazy-menu-button").Click();
 
-        Assert.Equal(1, providerInvocationCount);
-        Assert.Same(menu, cut.FindComponent<AspireMenu>().Instance);
-        Assert.False(cut.FindComponent<AspireMenu>().Instance.Open);
+        Assert.AreEqual(1, providerInvocationCount);
+        Assert.AreSame(menu, cut.FindComponent<AspireMenu>().Instance);
+        Assert.IsFalse(cut.FindComponent<AspireMenu>().Instance.Open);
 
         cut.Find("#lazy-menu-button").Click();
 
-        Assert.Equal(2, providerInvocationCount);
-        Assert.Same(menu, cut.FindComponent<AspireMenu>().Instance);
-        Assert.True(cut.FindComponent<AspireMenu>().Instance.Open);
-        cut.WaitForAssertion(() => Assert.Equal("Item 2", cut.FindComponent<FluentMenuItem>().Instance.Label));
+        Assert.AreEqual(2, providerInvocationCount);
+        Assert.AreSame(menu, cut.FindComponent<AspireMenu>().Instance);
+        Assert.IsTrue(cut.FindComponent<AspireMenu>().Instance.Open);
+        cut.WaitForAssertion(() => Assert.AreEqual("Item 2", cut.FindComponent<FluentMenuItem>().Instance.Label));
 
         var fluentMenu = cut.FindComponent<FluentMenu>();
         await fluentMenu.InvokeAsync(() => fluentMenu.Instance.OpenedChanged.InvokeAsync(false));
 
-        Assert.False(cut.FindComponent<AspireMenu>().Instance.Open);
+        Assert.IsFalse(cut.FindComponent<AspireMenu>().Instance.Open);
     }
 
-    [Fact]
+    [TestMethod]
     public void ItemsProvider_RefreshesOpenMenuWhenParametersChange()
     {
         FluentUISetupHelpers.SetupFluentUIComponents(this);
@@ -187,12 +187,12 @@ public class AspireMenuButtonTests : DashboardTestContext
         });
 
         cut.Find("#refresh-menu-button").Click();
-        cut.WaitForAssertion(() => Assert.Equal("First item", cut.FindComponent<FluentMenuItem>().Instance.Label));
+        cut.WaitForAssertion(() => Assert.AreEqual("First item", cut.FindComponent<FluentMenuItem>().Instance.Label));
 
         itemText = "Second item";
         cut.Render(builder => builder.Add(p => p.Text, "Updated view options"));
 
-        cut.WaitForAssertion(() => Assert.Equal("Second item", cut.FindComponent<FluentMenuItem>().Instance.Label));
+        cut.WaitForAssertion(() => Assert.AreEqual("Second item", cut.FindComponent<FluentMenuItem>().Instance.Label));
     }
 
 }

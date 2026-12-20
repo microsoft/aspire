@@ -4,47 +4,47 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks exact positive GitHub identifier decoding without coercion or precision loss.</summary>
+[TestClass]
 public sealed class AnalyzeCiFailureGitHubJsonTests
 {
-    [Theory]
-    [InlineData("1", 1L)]
-    [InlineData("9007199254740993", 9007199254740993L)]
-    [InlineData("9223372036854775807", long.MaxValue)]
+    [TestMethod]
+    [DataRow("1", 1L)]
+    [DataRow("9007199254740993", 9007199254740993L)]
+    [DataRow("9223372036854775807", long.MaxValue)]
     public void UpstreamIdsPreserveExactPositiveIntegers(string json, long expected)
     {
         var node = JsonNode.Parse(json);
         using var document = JsonDocument.Parse(json);
 
-        Assert.True(GitHubJson.TryReadId(node, out var id));
-        Assert.Equal(expected, id);
-        Assert.Equal(expected, GitHubJson.ReadRequiredId(node));
-        Assert.Equal(expected, GitHubJson.ReadRequiredId(document.RootElement));
+        Assert.IsTrue(GitHubJson.TryReadId(node, out var id));
+        Assert.AreEqual(expected, id);
+        Assert.AreEqual(expected, GitHubJson.ReadRequiredId(node));
+        Assert.AreEqual(expected, GitHubJson.ReadRequiredId(document.RootElement));
     }
 
-    [Theory]
-    [InlineData("null")]
-    [InlineData("false")]
-    [InlineData("{}")]
-    [InlineData("[]")]
-    [InlineData("\"123\"")]
-    [InlineData("0")]
-    [InlineData("-1")]
-    [InlineData("1.0")]
-    [InlineData("1e1")]
-    [InlineData("1.5")]
-    [InlineData("9223372036854775808")]
+    [TestMethod]
+    [DataRow("null")]
+    [DataRow("false")]
+    [DataRow("{}")]
+    [DataRow("[]")]
+    [DataRow("\"123\"")]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("1.0")]
+    [DataRow("1e1")]
+    [DataRow("1.5")]
+    [DataRow("9223372036854775808")]
     public void UpstreamIdsRejectCoercionAndOverflow(string json)
     {
         var node = JsonNode.Parse(json);
         using var document = JsonDocument.Parse(json);
 
-        Assert.False(GitHubJson.TryReadId(node, out _));
-        Assert.Throws<ValidationException>(() => GitHubJson.ReadRequiredId(node));
-        Assert.Throws<ValidationException>(() => GitHubJson.ReadRequiredId(document.RootElement));
+        Assert.IsFalse(GitHubJson.TryReadId(node, out _));
+        Assert.ThrowsExactly<ValidationException>(() => GitHubJson.ReadRequiredId(node));
+        Assert.ThrowsExactly<ValidationException>(() => GitHubJson.ReadRequiredId(document.RootElement));
     }
 }

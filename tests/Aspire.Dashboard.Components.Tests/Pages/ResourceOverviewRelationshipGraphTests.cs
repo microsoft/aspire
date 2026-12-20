@@ -11,14 +11,14 @@ using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceOverviewRelationshipGraphTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task Labels_TrimAtEndUnlessResourceHasMultipleInstances()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -44,7 +44,7 @@ public class ResourceOverviewRelationshipGraphTests : DashboardTestContext
         }));
 
         string[] singletonLabels = ["frontendservice…", "catalogservice-…", "catalogdatabase…"];
-        cut.WaitForAssertion(() => Assert.Equal(singletonLabels,
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(singletonLabels,
             cut.FindAll(".relationship-graph-node text").Select(n => n.TextContent)));
 
         // The center's other instance has no relationships, so it isn't a node in this graph.
@@ -57,16 +57,16 @@ public class ResourceOverviewRelationshipGraphTests : DashboardTestContext
         };
         await changes.Writer.WriteAsync(replicas.Select(r => new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, r)).ToArray());
 
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             ["frontend…abc1234", "frontend…xyz9876", "catalogs…duction", "catalogd…abc1234", "catalogd…xyz9876"],
             cut.FindAll(".relationship-graph-node text").Select(n => n.TextContent)));
         var outgoing = cut.Find(".relationship-graph-node[href='/resources/catalogdatabase-production-abc1234']");
-        Assert.Equal("Reference: catalogdatabase-production-abc1234", outgoing.GetAttribute("aria-label"));
-        Assert.Equal("Reference: catalogdatabase-production-abc1234", outgoing.GetAttribute("data-tooltip"));
+        Assert.AreEqual("Reference: catalogdatabase-production-abc1234", outgoing.GetAttribute("aria-label"));
+        Assert.AreEqual("Reference: catalogdatabase-production-abc1234", outgoing.GetAttribute("data-tooltip"));
 
         await changes.Writer.WriteAsync(replicas.Select(r => new ResourceViewModelChange(ResourceViewModelChangeType.Delete, r)).ToArray());
 
-        cut.WaitForAssertion(() => Assert.Equal(singletonLabels,
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(singletonLabels,
             cut.FindAll(".relationship-graph-node text").Select(n => n.TextContent)));
     }
 }

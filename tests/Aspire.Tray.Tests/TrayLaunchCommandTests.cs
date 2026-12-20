@@ -7,18 +7,22 @@ using Microsoft.DotNet.RemoteExecutor;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayLaunchCommandTests
 {
-    [Theory]
-    [InlineData("mac", false)]
-    [InlineData("mac", true)]
-    [InlineData("windows", false)]
-    [InlineData("windows", true)]
-    [InlineData("linux", false)]
-    [InlineData("linux", true)]
+    [TestMethod]
+    [DataRow("mac", false)]
+    [DataRow("mac", true)]
+    [DataRow("windows", false)]
+    [DataRow("windows", true)]
+    [DataRow("linux", false)]
+    [DataRow("linux", true)]
     public void DetachedLaunchPreservesOptionalBundleLeaseHandoff(string platform, bool leased)
     {
-        Assert.SkipWhen(platform == "linux" && !OperatingSystem.IsLinux(), "Requires Linux.");
+        if (platform == "linux" && !OperatingSystem.IsLinux())
+        {
+            Assert.Inconclusive("Requires Linux.");
+        }
         using var bundle = new TestTrayBundle();
         File.WriteAllText(Path.Combine(bundle.Root, "tray", "aspire-tray.exe"), "");
         File.WriteAllText(Path.Combine(bundle.Root, "tray", "aspire-tray"), "");
@@ -45,24 +49,24 @@ public class TrayLaunchCommandTests
             };
 
             start.Environment.TryGetValue(BundleDiscovery.BundleVersionDirectoryEnvVar, out var inheritedVersionDirectory);
-            Assert.Equal(leased ? root : null, inheritedVersionDirectory);
+            Assert.AreEqual(leased ? root : null, inheritedVersionDirectory);
             using var guiLease = BundleVersionLease.TryAcquireFromEnvironment("tray", "tray");
             using (var helperLease = BundleVersionLease.TryAcquireFromEnvironment("tray-launcher", "tray start"))
             {
-                Assert.Equal(leased, helperLease is not null);
-                Assert.Equal(leased, guiLease is not null);
-                Assert.Equal(leased, BundleVersionLease.HasActiveLease(root));
+                Assert.AreEqual(leased, helperLease is not null);
+                Assert.AreEqual(leased, guiLease is not null);
+                Assert.AreEqual(leased, BundleVersionLease.HasActiveLease(root));
             }
-            Assert.Equal(leased, BundleVersionLease.HasActiveLease(root));
+            Assert.AreEqual(leased, BundleVersionLease.HasActiveLease(root));
         }, bundle.CliPath, bundle.Root, platform, leased.ToString(), remoteOptions))
         {
         }
 
-        Assert.False(BundleVersionLease.HasActiveLease(bundle.Root));
-        Assert.False(Directory.Exists(Path.Combine(bundle.Root, BundleVersionLease.LeasesDirectoryName)));
+        Assert.IsFalse(BundleVersionLease.HasActiveLease(bundle.Root));
+        Assert.IsFalse(Directory.Exists(Path.Combine(bundle.Root, BundleVersionLease.LeasesDirectoryName)));
     }
 
-    [Fact]
+    [TestMethod]
     public void DetachedLaunchGetsExactBundleAndCliPathsWithoutShellQuoting()
     {
         using var bundle = new TestTrayBundle();
@@ -70,65 +74,65 @@ public class TrayLaunchCommandTests
 
         var start = TrayLaunchCommand.CreateStartInfo(options);
 
-        Assert.Equal(Path.Combine(bundle.AppPath, "Contents", "MacOS", "aspire-tray"), start.FileName);
-        Assert.False(start.UseShellExecute);
-        Assert.False(start.RedirectStandardOutput);
-        Assert.False(start.RedirectStandardError);
-        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), start.WorkingDirectory);
-        Assert.Equal(new[]
+        Assert.AreEqual(Path.Combine(bundle.AppPath, "Contents", "MacOS", "aspire-tray"), start.FileName);
+        Assert.IsFalse(start.UseShellExecute);
+        Assert.IsFalse(start.RedirectStandardOutput);
+        Assert.IsFalse(start.RedirectStandardError);
+        Assert.AreEqual(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), start.WorkingDirectory);
+        Assert.AreSequenceEqual(new[]
         {
             "--cli", bundle.CliPath, "--bundle-root", bundle.Root
         }, start.ArgumentList);
     }
 
-    [Fact]
+    [TestMethod]
     public void MissingPackagedExecutableDoesNotFallBackToPath()
     {
         using var bundle = new TestTrayBundle();
         File.Delete(Path.Combine(bundle.AppPath, "Contents", "MacOS", "aspire-tray"));
 
-        Assert.Throws<FileNotFoundException>(() => TrayLaunchCommand.CreateStartInfo(
+        Assert.ThrowsExactly<FileNotFoundException>(() => TrayLaunchCommand.CreateStartInfo(
             new(bundle.CliPath, null, bundle.Root, null)));
     }
 
-    [Fact]
+    [TestMethod]
     public void MissingAppMetadataIsRejected()
     {
         using var bundle = new TestTrayBundle();
         File.Delete(Path.Combine(bundle.AppPath, "Contents", "Info.plist"));
 
-        Assert.Throws<FileNotFoundException>(() => TrayLaunchCommand.CreateStartInfo(
+        Assert.ThrowsExactly<FileNotFoundException>(() => TrayLaunchCommand.CreateStartInfo(
             new(bundle.CliPath, null, bundle.Root, null)));
     }
 
-    [Fact]
+    [TestMethod]
     public void ForegroundDevelopmentLaunchDoesNotRequireABundle()
     {
         using var bundle = new TestTrayBundle();
-        Assert.Equal(new(bundle.CliPath, null, null, null), TrayOptions.Parse(["--cli", bundle.CliPath]));
+        Assert.AreEqual(new(bundle.CliPath, null, null, null), TrayOptions.Parse(["--cli", bundle.CliPath]));
     }
 
-    [Theory]
-    [InlineData("--bundle-root", "relative")]
-    [InlineData("--bundle-root", "")]
-    [InlineData("--unknown", "value")]
+    [TestMethod]
+    [DataRow("--bundle-root", "relative")]
+    [DataRow("--bundle-root", "")]
+    [DataRow("--unknown", "value")]
     public void InvalidLaunchOptionsAreRejected(string option, string value)
     {
         using var bundle = new TestTrayBundle();
-        Assert.Throws<ArgumentException>(() => TrayOptions.Parse(["--cli", bundle.CliPath, option, value]));
+        Assert.ThrowsExactly<ArgumentException>(() => TrayOptions.Parse(["--cli", bundle.CliPath, option, value]));
     }
 
-    [Fact]
+    [TestMethod]
     public void SmokeCannotUseARealBundleLease()
     {
         using var bundle = new TestTrayBundle();
-        Assert.Throws<ArgumentException>(() => TrayOptions.Parse([
+        Assert.ThrowsExactly<ArgumentException>(() => TrayOptions.Parse([
             "--cli", bundle.CliPath, "--bundle-root", bundle.Root, "--smoke-seconds", "20"]));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void InteractiveSmokeCanPrecedeOrFollowTheDuration(bool interactiveFirst)
     {
         using var bundle = new TestTrayBundle();
@@ -136,29 +140,29 @@ public class TrayLaunchCommandTests
             ? ["--cli", bundle.CliPath, "--smoke-interactive", "--smoke-seconds", "120"]
             : ["--cli", bundle.CliPath, "--smoke-seconds", "120", "--smoke-interactive"]);
 
-        Assert.True(options.InteractiveSmoke);
-        Assert.Equal(120, options.SmokeSeconds);
-        Assert.Null(options.BundleRoot);
-        Assert.Null(options.StartupCliPath);
+        Assert.IsTrue(options.InteractiveSmoke);
+        Assert.AreEqual(120, options.SmokeSeconds);
+        Assert.IsNull(options.BundleRoot);
+        Assert.IsNull(options.StartupCliPath);
     }
 
-    [Fact]
+    [TestMethod]
     public void SmokeIsNotInteractiveUnlessRequested()
     {
         using var bundle = new TestTrayBundle();
-        Assert.False(TrayOptions.Parse(["--cli", bundle.CliPath]).InteractiveSmoke);
-        Assert.False(TrayOptions.Parse(["--cli", bundle.CliPath, "--smoke-seconds", "1"]).InteractiveSmoke);
+        Assert.IsFalse(TrayOptions.Parse(["--cli", bundle.CliPath]).InteractiveSmoke);
+        Assert.IsFalse(TrayOptions.Parse(["--cli", bundle.CliPath, "--smoke-seconds", "1"]).InteractiveSmoke);
     }
 
-    [Fact]
+    [TestMethod]
     public void InteractiveSmokeRequiresADurationAndCannotBeRepeated()
     {
         using var bundle = new TestTrayBundle();
-        Assert.Equal("Interactive smoke requires --smoke-seconds.",
-            Assert.Throws<ArgumentException>(() => TrayOptions.Parse(["--cli", bundle.CliPath, "--smoke-interactive"])).Message);
-        Assert.Throws<ArgumentException>(() => TrayOptions.Parse([
+        Assert.AreEqual("Interactive smoke requires --smoke-seconds.",
+            Assert.ThrowsExactly<ArgumentException>(() => TrayOptions.Parse(["--cli", bundle.CliPath, "--smoke-interactive"])).Message);
+        Assert.ThrowsExactly<ArgumentException>(() => TrayOptions.Parse([
             "--cli", bundle.CliPath, "--smoke-seconds", "120", "--smoke-interactive", "--smoke-interactive"]));
-        Assert.Throws<ArgumentException>(() => TrayOptions.Parse([
+        Assert.ThrowsExactly<ArgumentException>(() => TrayOptions.Parse([
             "--cli", bundle.CliPath, "--bundle-root", bundle.Root, "--smoke-seconds", "120", "--smoke-interactive"]));
     }
 }

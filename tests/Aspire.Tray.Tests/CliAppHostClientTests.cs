@@ -8,23 +8,26 @@ using static Aspire.Tray.Tests.CliProtocolTests;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class CliAppHostClientTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     public static bool SupportsShell => !OperatingSystem.IsWindows();
 
-    [Fact]
+    [TestMethod]
     public void WatchOptsIntoTheVersionedContractWithoutAShell()
     {
         var executable = Path.GetFullPath("cli path/aspire");
         var startInfo = CliAppHostClient.CreateWatchStartInfo(executable);
-        Assert.Equal(executable, startInfo.FileName);
-        Assert.Equal(["ps", "--follow", "--format", "json", "--output", "snapshot", "--non-interactive", "--nologo"],
+        Assert.AreEqual(executable, startInfo.FileName);
+        Assert.AreSequenceEqual(["ps", "--follow", "--format", "json", "--output", "snapshot", "--non-interactive", "--nologo"],
             startInfo.ArgumentList);
-        Assert.False(startInfo.UseShellExecute);
-        Assert.Equal(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), startInfo.WorkingDirectory);
+        Assert.IsFalse(startInfo.UseShellExecute);
+        Assert.AreEqual(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), startInfo.WorkingDirectory);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task StartUsesTheConfiguredCliWithoutCreatingADiscoveryStream()
     {
         using var directory = new TestTrayStateDirectory();
@@ -32,12 +35,12 @@ public class CliAppHostClientTests
         using var cli = new FixtureCli("exit 0");
         IAppHostClient client = new CliAppHostClient(cli.Path);
 
-        Assert.Equal(new StartResult(StartOutcome.Started, 0),
-            await client.StartAsync(appHost, TestContext.Current.CancellationToken));
-        Assert.Equal(["start", "--apphost", appHost, "--non-interactive", "--nologo"], cli.ReadArguments());
+        Assert.AreEqual(new StartResult(StartOutcome.Started, 0),
+            await client.StartAsync(appHost, TestContext.CancellationToken));
+        Assert.AreSequenceEqual(["start", "--apphost", appHost, "--non-interactive", "--nologo"], cli.ReadArguments());
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task EmptySnapshotIsLiveAndDisposingTheReaderCleansUpItsChild()
     {
         using var cli = new FixtureCli("""
@@ -45,54 +48,54 @@ public class CliAppHostClientTests
             exec /bin/sleep 60
             """);
         var client = new CliAppHostClient(cli.Path);
-        var stream = client.WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        var stream = client.WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Connecting, stream.Current.Discovery);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
-        Assert.Empty(stream.Current.AppHosts);
-        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.Current.CancellationToken));
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Connecting, stream.Current.Discovery);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
+        Assert.IsEmpty(stream.Current.AppHosts);
+        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.CancellationToken));
         await stream.DisposeAsync();
-        Assert.True(process.HasExited);
+        Assert.IsTrue(process.HasExited);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task EofKeepsTheLastSnapshotButMarksItDisconnected()
     {
         using var cli = new FixtureCli($"printf '%s\\n' '{Snapshot(Host(42))}'");
         var stream = new CliAppHostClient(cli.Path)
-            .WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            .WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
-        Assert.Equal(42, Assert.Single(stream.Current.AppHosts).AppHostPid);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
-        Assert.Equal(42, Assert.Single(stream.Current.AppHosts).AppHostPid);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
+        Assert.AreEqual(42, Assert.ContainsSingle(stream.Current.AppHosts).AppHostPid);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
+        Assert.AreEqual(42, Assert.ContainsSingle(stream.Current.AppHosts).AppHostPid);
     }
 
-    [Theory(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
-    [InlineData("exit 0")]
-    [InlineData("printf 'unsupported option\\n' >&2; exit 1")]
-    [InlineData("printf '{\"version\":2,\"type\":\"snapshot\",\"appHosts\":[]}\\n'")]
-    [InlineData("printf '{\"version\":1,\"type\":\"heartbeat\"}\\n'")]
-    [InlineData("printf 'Unexpected diagnostic on stdout\\n'")]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
+    [DataRow("exit 0")]
+    [DataRow("printf 'unsupported option\\n' >&2; exit 1")]
+    [DataRow("printf '{\"version\":2,\"type\":\"snapshot\",\"appHosts\":[]}\\n'")]
+    [DataRow("printf '{\"version\":1,\"type\":\"heartbeat\"}\\n'")]
+    [DataRow("printf 'Unexpected diagnostic on stdout\\n'")]
     public async Task IncompatibleCliFailsClosedWithoutRetrying(string script)
     {
         using var cli = new FixtureCli(script);
         var stream = new CliAppHostClient(cli.Path)
-            .WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            .WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Incompatible, stream.Current.Discovery);
-        Assert.Empty(stream.Current.AppHosts);
-        Assert.False(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Incompatible, stream.Current.Discovery);
+        Assert.IsEmpty(stream.Current.AppHosts);
+        Assert.IsFalse(await stream.MoveNextAsync());
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task HeartbeatsDoNotCreatePresentationUpdates()
     {
         using var cli = new FixtureCli($$"""
@@ -101,17 +104,17 @@ public class CliAppHostClientTests
             printf '%s\n' '{{Snapshot(Host(42))}}'
             """);
         var stream = new CliAppHostClient(cli.Path)
-            .WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            .WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Empty(stream.Current.AppHosts);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
-        Assert.Equal(42, Assert.Single(stream.Current.AppHosts).AppHostPid);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsEmpty(stream.Current.AppHosts);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
+        Assert.AreEqual(42, Assert.ContainsSingle(stream.Current.AppHosts).AppHostPid);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task DiscoveryFailureNeverBecomesAnEmptyLiveList()
     {
         using var cli = new FixtureCli("""
@@ -119,14 +122,14 @@ public class CliAppHostClientTests
             exit 1
             """);
         var stream = new CliAppHostClient(cli.Path)
-            .WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            .WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task LimitFailureIsExplicitAndDoesNotRestartTheSameOversizedQuery()
     {
         using var cli = new FixtureCli("""
@@ -134,15 +137,15 @@ public class CliAppHostClientTests
             exit 1
             """);
         var stream = new CliAppHostClient(cli.Path)
-            .WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            .WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.LimitExceeded, stream.Current.Discovery);
-        Assert.False(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.LimitExceeded, stream.Current.Discovery);
+        Assert.IsFalse(await stream.MoveNextAsync());
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task ReconnectReplacesThePreviousListInOneSnapshot()
     {
         using var cli = new FixtureCli($$"""
@@ -154,22 +157,22 @@ public class CliAppHostClientTests
             printf '%s\n' '{{Snapshot(Host(42))}}'
             """);
         var client = new CliAppHostClient(cli.Path, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(10), TimeProvider.System);
-        var stream = client.WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        var stream = client.WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(42, Assert.Single(stream.Current.AppHosts).AppHostPid);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Connecting, stream.Current.Discovery);
-        Assert.Equal(42, Assert.Single(stream.Current.AppHosts).AppHostPid);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
-        Assert.Equal(43, Assert.Single(stream.Current.AppHosts).AppHostPid);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(42, Assert.ContainsSingle(stream.Current.AppHosts).AppHostPid);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Connecting, stream.Current.Discovery);
+        Assert.AreEqual(42, Assert.ContainsSingle(stream.Current.AppHosts).AppHostPid);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
+        Assert.AreEqual(43, Assert.ContainsSingle(stream.Current.AppHosts).AppHostPid);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task QuietHungWatcherTimesOutAndItsProcessIsCleanedUp()
     {
         using var cli = new FixtureCli("""
@@ -177,34 +180,34 @@ public class CliAppHostClientTests
             exec /bin/sleep 60
             """);
         var client = new CliAppHostClient(cli.Path, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1), TimeProvider.System);
-        var stream = client.WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        var stream = client.WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.Current.CancellationToken));
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
-        Assert.True(process.HasExited);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.CancellationToken));
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
+        Assert.IsTrue(process.HasExited);
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task CancellationWhileConnectingJoinsTheWatcherChild()
     {
         using var cli = new FixtureCli("exec /bin/sleep 60");
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
         var stream = new CliAppHostClient(cli.Path).WatchAsync(cancellation.Token).GetAsyncEnumerator(cancellation.Token);
         await using var lifetime = stream.ConfigureAwait(true);
-        Assert.True(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
         var next = stream.MoveNextAsync().AsTask();
-        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.Current.CancellationToken));
+        using var process = Process.GetProcessById(await cli.WaitForPidAsync(TestContext.CancellationToken));
         await cancellation.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
-        Assert.True(process.HasExited);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => next);
+        Assert.IsTrue(process.HasExited);
     }
 
-    [Theory(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ShortLivedSessionsRetainExponentialBackoff(bool emitHeartbeat)
     {
         using var cli = new FixtureCli("""
@@ -215,26 +218,26 @@ public class CliAppHostClientTests
             """ : ""));
         var time = new FakeTimeProvider();
         var client = new CliAppHostClient(cli.Path, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), time);
-        await using var stream = client.WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Connecting, stream.Current.Discovery);
+        await using var stream = client.WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Connecting, stream.Current.Discovery);
 
         foreach (var seconds in new[] { 1, 2, 4, 8, 10, 10 })
         {
-            Assert.True(await stream.MoveNextAsync());
-            Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
-            Assert.True(await stream.MoveNextAsync());
-            Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
+            Assert.IsTrue(await stream.MoveNextAsync());
+            Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
+            Assert.IsTrue(await stream.MoveNextAsync());
+            Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
             var reconnect = stream.MoveNextAsync().AsTask();
             time.Advance(TimeSpan.FromSeconds(seconds) - TimeSpan.FromMilliseconds(1));
-            Assert.False(reconnect.IsCompleted);
+            Assert.IsFalse(reconnect.IsCompleted);
             time.Advance(TimeSpan.FromMilliseconds(1));
-            Assert.True(await reconnect.WaitAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(DiscoveryState.Connecting, stream.Current.Discovery);
+            Assert.IsTrue(await reconnect.WaitAsync(TestContext.CancellationToken));
+            Assert.AreEqual(DiscoveryState.Connecting, stream.Current.Discovery);
         }
     }
 
-    [Fact(Skip = "The fixture requires /bin/sh.", SkipUnless = nameof(SupportsShell))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(CliAppHostClientTests), nameof(SupportsShell), IgnoreMessage = "The fixture requires /bin/sh.")]
     public async Task SustainedHeartbeatResetsRetryBackoff()
     {
         using var cli = new FixtureCli("""
@@ -248,28 +251,28 @@ public class CliAppHostClientTests
             """);
         var time = new FakeTimeProvider();
         var client = new CliAppHostClient(cli.Path, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1), time);
-        await using var stream = client.WatchAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
+        await using var stream = client.WatchAsync(TestContext.CancellationToken).GetAsyncEnumerator(TestContext.CancellationToken);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
         var reconnect = stream.MoveNextAsync().AsTask();
         time.Advance(TimeSpan.FromSeconds(1));
-        Assert.True(await reconnect.WaitAsync(TestContext.Current.CancellationToken));
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
+        Assert.IsTrue(await reconnect.WaitAsync(TestContext.CancellationToken));
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
 
         time.Advance(TimeSpan.FromSeconds(30));
         File.WriteAllText(cli.Path + ".heartbeat", "ready");
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Live, stream.Current.Discovery);
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal(DiscoveryState.Disconnected, stream.Current.Discovery);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Live, stream.Current.Discovery);
+        Assert.IsTrue(await stream.MoveNextAsync());
+        Assert.AreEqual(DiscoveryState.Disconnected, stream.Current.Discovery);
         reconnect = stream.MoveNextAsync().AsTask();
         time.Advance(TimeSpan.FromMilliseconds(999));
-        Assert.False(reconnect.IsCompleted);
+        Assert.IsFalse(reconnect.IsCompleted);
         time.Advance(TimeSpan.FromMilliseconds(1));
-        Assert.True(await reconnect.WaitAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(DiscoveryState.Connecting, stream.Current.Discovery);
+        Assert.IsTrue(await reconnect.WaitAsync(TestContext.CancellationToken));
+        Assert.AreEqual(DiscoveryState.Connecting, stream.Current.Discovery);
     }
 }

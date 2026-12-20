@@ -6,11 +6,12 @@ using static Aspire.Tray.Tests.Helpers.TestAppHostClient;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayControllerPinPruningTests
 {
     public static bool SupportsRestrictedUnixDirectory => !OperatingSystem.IsWindows() && Environment.UserName != "root";
 
-    [Fact]
+    [TestMethod]
     public async Task FirstLiveSnapshotPrunesMissingPinnedFilesAndFoldersDurably()
     {
         using var directory = new TestTrayStateDirectory();
@@ -29,22 +30,22 @@ public class TrayControllerPinPruningTests
         var controller = new TrayController(client, new FileTraySavedStateStore(directory.StatePath));
         await using var lifetime = controller.ConfigureAwait(true);
 
-        Assert.Equal(3, controller.State.AppHosts.Count);
+        Assert.AreEqual(3, controller.State.AppHosts.Count);
         controller.PruneMissingPinnedAppHosts();
-        Assert.Equal(3, controller.State.AppHosts.Count);
+        Assert.AreEqual(3, controller.State.AppHosts.Count);
         controller.Start();
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
 
-        Assert.Equal(new AppHostInfo(retained, 0, null).Id, Assert.Single(controller.State.AppHosts).Id);
-        Assert.Equal(new AppHostInfo(recent, 0, null).Id, Assert.Single(controller.State.RecentAppHosts).Id);
-        Assert.Equal("Stopped", controller.State.AppHosts[0].Subtitle);
+        Assert.AreEqual(new AppHostInfo(retained, 0, null).Id, Assert.ContainsSingle(controller.State.AppHosts).Id);
+        Assert.AreEqual(new AppHostInfo(recent, 0, null).Id, Assert.ContainsSingle(controller.State.RecentAppHosts).Id);
+        Assert.AreEqual("Stopped", controller.State.AppHosts[0].Subtitle);
         var reloaded = new FileTraySavedStateStore(directory.StatePath).Load();
-        Assert.Equal([new SavedAppHost(recent, false, true), new SavedAppHost(retained, true, true)], reloaded.AppHosts);
-        Assert.True(File.Exists(retained));
-        Assert.Empty(client.StartRequests);
+        Assert.AreSequenceEqual([new SavedAppHost(recent, false, true), new SavedAppHost(retained, true, true)], reloaded.AppHosts);
+        Assert.IsTrue(File.Exists(retained));
+        Assert.IsEmpty(client.StartRequests);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SubsequentLiveRefreshPrunesDeletedPinsButDisconnectDoesNot()
     {
         using var directory = new TestTrayStateDirectory();
@@ -60,18 +61,18 @@ public class TrayControllerPinPruningTests
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Disconnected));
         controller.PruneMissingPinnedAppHosts();
 
-        Assert.True(Assert.Single(controller.State.AppHosts).IsPinned);
-        Assert.Equal([new SavedAppHost(path, true, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsPinned);
+        Assert.AreSequenceEqual([new SavedAppHost(path, true, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
 
-        Assert.Empty(controller.State.AppHosts);
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.Empty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-        Assert.False(controller.State.CanClearRecent);
-        Assert.Equal("No AppHosts running", controller.State.Status);
+        Assert.IsEmpty(controller.State.AppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.IsFalse(controller.State.CanClearRecent);
+        Assert.AreEqual("No AppHosts running", controller.State.Status);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LiveDiscoveredAppHostsRemainPinnedEvenWhenTheirSourceWasDeletedBeforeTrayStartup()
     {
         using var directory = new TestTrayStateDirectory();
@@ -87,22 +88,22 @@ public class TrayControllerPinPruningTests
         await client.PublishAndWaitAsync(controller, new([host], DiscoveryState.Live));
         controller.PruneMissingPinnedAppHosts();
 
-        var row = Assert.Single(controller.State.AppHosts);
-        Assert.Equal(host.Id, row.Id);
-        Assert.True(row.IsPinned);
-        Assert.True(row.IsRunning);
-        Assert.Equal(AppHostHealth.Healthy, row.Health);
-        Assert.Equal([new SavedAppHost(path, true, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        var row = Assert.ContainsSingle(controller.State.AppHosts);
+        Assert.AreEqual(host.Id, row.Id);
+        Assert.IsTrue(row.IsPinned);
+        Assert.IsTrue(row.IsRunning);
+        Assert.AreEqual(AppHostHealth.Healthy, row.Health);
+        Assert.AreSequenceEqual([new SavedAppHost(path, true, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Disconnected));
-        Assert.Equal(host.Id, Assert.Single(controller.State.AppHosts).Id);
+        Assert.AreEqual(host.Id, Assert.ContainsSingle(controller.State.AppHosts).Id);
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
 
-        Assert.Empty(controller.State.AppHosts);
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.Empty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.IsEmpty(controller.State.AppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExplicitPruningRemovesDeletedPinsWithoutRepeatedChangeNotifications()
     {
         using var directory = new TestTrayStateDirectory();
@@ -120,15 +121,15 @@ public class TrayControllerPinPruningTests
 
         controller.PruneMissingPinnedAppHosts();
 
-        Assert.Empty(controller.State.AppHosts);
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.Empty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-        Assert.Equal(1, notifications);
+        Assert.IsEmpty(controller.State.AppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.AreEqual(1, notifications);
         controller.PruneMissingPinnedAppHosts();
-        Assert.Equal(1, notifications);
+        Assert.AreEqual(1, notifications);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingUnpinnedRecentRequiresExplicitRemoval()
     {
         using var directory = new TestTrayStateDirectory();
@@ -143,16 +144,16 @@ public class TrayControllerPinPruningTests
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
         controller.PruneMissingPinnedAppHosts();
 
-        Assert.Throws<FileNotFoundException>(() => controller.RequestStart(path));
-        Assert.Equal(new AppHostInfo(path, 0, null).Id, Assert.Single(controller.State.RecentAppHosts).Id);
-        Assert.Equal([new SavedAppHost(path, false, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-        Assert.Empty(client.StartRequests);
+        Assert.ThrowsExactly<FileNotFoundException>(() => controller.RequestStart(path));
+        Assert.AreEqual(new AppHostInfo(path, 0, null).Id, Assert.ContainsSingle(controller.State.RecentAppHosts).Id);
+        Assert.AreSequenceEqual([new SavedAppHost(path, false, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.IsEmpty(client.StartRequests);
         controller.RemoveRecent(path);
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.Empty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PendingAndSuccessfulStartsProtectPinsUntilDiscoveryObservesThem()
     {
         using var directory = new TestTrayStateDirectory();
@@ -168,24 +169,24 @@ public class TrayControllerPinPruningTests
         await client.NextStartAsync();
         File.Delete(path);
         controller.PruneMissingPinnedAppHosts();
-        Assert.True(Assert.Single(controller.State.AppHosts).IsStarting);
-        Assert.Equal([new SavedAppHost(path, true, true)], store.Load().AppHosts);
+        Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsStarting);
+        Assert.AreSequenceEqual([new SavedAppHost(path, true, true)], store.Load().AppHosts);
         var previous = controller.State;
         client.CompleteStart(path, new(StartOutcome.Started, 0));
         await WaitForStateAsync(controller, state => !ReferenceEquals(previous, state));
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
-        Assert.True(Assert.Single(controller.State.AppHosts).IsStarting);
+        Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsStarting);
         var host = Host(42) with { AppHostPath = path };
         await client.PublishAndWaitAsync(controller, new([host], DiscoveryState.Live));
-        Assert.Equal(host.Id, Assert.Single(controller.State.AppHosts).Id);
+        Assert.AreEqual(host.Id, Assert.ContainsSingle(controller.State.AppHosts).Id);
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
 
-        Assert.Empty(controller.State.AppHosts);
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.Empty(store.Load().AppHosts);
+        Assert.IsEmpty(controller.State.AppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(store.Load().AppHosts);
     }
 
-    [Fact(Skip = "Requires a non-root Unix user.", SkipUnless = nameof(SupportsRestrictedUnixDirectory))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(TrayControllerPinPruningTests), nameof(SupportsRestrictedUnixDirectory), IgnoreMessage = "Requires a non-root Unix user.")]
     public async Task PermissionErrorsPreservePinsAndReportTheProbeFailure()
     {
         if (OperatingSystem.IsWindows())
@@ -206,25 +207,25 @@ public class TrayControllerPinPruningTests
         try
         {
             File.SetUnixFileMode(sourceDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            Assert.Throws<UnauthorizedAccessException>(() => TrayAppHostPath.IsMissing(path));
+            Assert.ThrowsExactly<UnauthorizedAccessException>(() => TrayAppHostPath.IsMissing(path));
 
             controller.PruneMissingPinnedAppHosts();
 
-            Assert.True(Assert.Single(controller.State.AppHosts).IsPinned);
-            Assert.Equal("Unable to check saved AppHost paths. Unavailable pins were kept.", controller.State.Status);
-            Assert.Equal([new SavedAppHost(path, true, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-            Assert.Throws<UnauthorizedAccessException>(() => controller.RequestStart(path));
-            Assert.Empty(client.StartRequests);
+            Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsPinned);
+            Assert.AreEqual("Unable to check saved AppHost paths. Unavailable pins were kept.", controller.State.Status);
+            Assert.AreSequenceEqual([new SavedAppHost(path, true, true)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+            Assert.ThrowsExactly<UnauthorizedAccessException>(() => controller.RequestStart(path));
+            Assert.IsEmpty(client.StartRequests);
         }
         finally
         {
             File.SetUnixFileMode(sourceDirectory, originalMode);
         }
         controller.PruneMissingPinnedAppHosts();
-        Assert.True(Assert.Single(controller.State.AppHosts).IsPinned);
+        Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsPinned);
     }
 
-    [Fact(Skip = "Requires a non-root Unix user.", SkipUnless = nameof(SupportsRestrictedUnixDirectory))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(TrayControllerPinPruningTests), nameof(SupportsRestrictedUnixDirectory), IgnoreMessage = "Requires a non-root Unix user.")]
     public async Task InaccessibleRecentAppHostIsNotReportedAsDeleted()
     {
         if (OperatingSystem.IsWindows())
@@ -245,10 +246,10 @@ public class TrayControllerPinPruningTests
             var controller = new TrayController(new TestAppHostClient(), store);
             await using var lifetime = controller.ConfigureAwait(true);
 
-            Assert.Equal("AppHost source path unavailable",
-                Assert.Single(controller.State.RecentAppHosts, host => host.Id == new AppHostInfo(restricted, 0, null).Id).Subtitle);
-            Assert.Equal("AppHost source file not found",
-                Assert.Single(controller.State.RecentAppHosts, host => host.Id == new AppHostInfo(deleted, 0, null).Id).Subtitle);
+            Assert.AreEqual("AppHost source path unavailable",
+                Assert.ContainsSingle(host => host.Id == new AppHostInfo(restricted, 0, null).Id, controller.State.RecentAppHosts).Subtitle);
+            Assert.AreEqual("AppHost source file not found",
+                Assert.ContainsSingle(host => host.Id == new AppHostInfo(deleted, 0, null).Id, controller.State.RecentAppHosts).Subtitle);
         }
         finally
         {
@@ -256,7 +257,7 @@ public class TrayControllerPinPruningTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PruningDoesNotOverwriteCorruptExternalEditsOrClaimThePinWasRemoved()
     {
         using var directory = new TestTrayStateDirectory();
@@ -273,12 +274,12 @@ public class TrayControllerPinPruningTests
 
         controller.PruneMissingPinnedAppHosts();
 
-        Assert.True(Assert.Single(controller.State.AppHosts).IsPinned);
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.Equal("Unable to save AppHost history. The saved file was left unchanged.", controller.State.Status);
-        Assert.Equal("{externally corrupted", File.ReadAllText(directory.StatePath));
+        Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsPinned);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.AreEqual("Unable to save AppHost history. The saved file was left unchanged.", controller.State.Status);
+        Assert.AreEqual("{externally corrupted", File.ReadAllText(directory.StatePath));
         controller.RequestStart(path);
-        Assert.Empty(client.StartRequests);
-        Assert.Equal("{externally corrupted", File.ReadAllText(directory.StatePath));
+        Assert.IsEmpty(client.StartRequests);
+        Assert.AreEqual("{externally corrupted", File.ReadAllText(directory.StatePath));
     }
 }

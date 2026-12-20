@@ -5,14 +5,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
-public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass]
+public sealed class AnalyzeCiFailureRenderingTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData(
+    [TestMethod]
+    [DataRow(
         """
         {
           "verdict": "transient-infra",
@@ -27,7 +27,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
           "failed_tests": []
         }
         """)]
-    [InlineData(
+    [DataRow(
         """
         {
           "verdict": "transient-infra",
@@ -51,14 +51,14 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """[{"id":123,"name":"Build and Test (ubuntu-latest)"}]""");
 
         var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["- **Transient**: Request timed out", "  - [` Build and Test (ubuntu-latest) `](https://github.com/microsoft/aspire/actions/runs/123/job/123)"],
             comment.Split('\n').Where(line => line.StartsWith("- **", StringComparison.Ordinal) || line.StartsWith("  - [`", StringComparison.Ordinal)));
     }
 
-    [Theory]
-    [InlineData("Forged job name", "  - ` Tests.Flaky `")]
-    [InlineData(
+    [TestMethod]
+    [DataRow("Forged job name", "  - ` Tests.Flaky `")]
+    [DataRow(
         "Build and Test (ubuntu-latest)",
         "  - ` Tests.Flaky ` in [` Build and Test (ubuntu-latest) `](https://github.com/microsoft/aspire/actions/runs/123/job/123)")]
     public async Task CommentRendererDisplaysOnlyTrustedFailedTestJobName(
@@ -97,14 +97,14 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
 
         var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
         // The errors section lists the same test as "- ` Tests.Flaky `:", so match only the indented failed-tests entry.
-        Assert.Equal(
+        Assert.AreEqual(
             expectedTestLine,
-            Assert.Single(comment.Split('\n'), line => line.StartsWith("  - ` Tests.Flaky `", StringComparison.Ordinal)));
+            Assert.ContainsSingle(line => line.StartsWith("  - ` Tests.Flaky `", StringComparison.Ordinal), comment.Split('\n')));
     }
 
-    [Theory]
-    [InlineData("flaky-test")]
-    [InlineData("mixed")]
+    [TestMethod]
+    [DataRow("flaky-test")]
+    [DataRow("mixed")]
     public async Task CommentRendererIncludesFailedJobsAndFlakyTestDetails(string verdict)
     {
         var analysisPath = Path.Combine(_workspace.Path, "analysis.json");
@@ -150,7 +150,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """);
 
         var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 "- ` Tests.Flaky `:",
                 "- **Test failure**: Known intermittent signature",
@@ -168,7 +168,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         Assert.Contains("        stderr", comment, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MainRepositoryBreakageIssueUsesTrustedMainContext()
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
@@ -196,12 +196,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: "Build",
             row: "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |");
 
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
-        Assert.Equal(
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(issue.Body), []));
+        Assert.AreEqual(
             "[Main CI Failure] Main branch CI failure at trusted-failure",
             issue.Title);
-        Assert.Equal("ci-failure-cause,main-ci-break", issue.Labels);
-        Assert.Equal(
+        Assert.AreEqual("ci-failure-cause,main-ci-break", issue.Labels);
+        Assert.AreEqual(
             """
             <!-- ci-failure-cause:main-build-break -->
             <!-- ci-failure-cause-type:main-repository-breakage -->
@@ -234,12 +234,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            Assert.IsType<string>(issue.Body).ReplaceLineEndings("\n"));
+            Assert.IsExactInstanceOfType<string>(issue.Body).ReplaceLineEndings("\n"));
     }
 
-    [Theory]
-    [InlineData("unavailable")]
-    [InlineData("incomplete")]
+    [TestMethod]
+    [DataRow("unavailable")]
+    [DataRow("incomplete")]
     public async Task MainRepositoryBreakageIssueOmitsTriggeringMergeWithoutCompleteHistory(string historyState)
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
@@ -269,11 +269,11 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: "Build",
             row: "| occurrence |");
 
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
-        Assert.Equal(
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(issue.Body), []));
+        Assert.AreEqual(
             "[Main CI Failure] Main branch CI failure at trusted-failure",
             issue.Title);
-        Assert.Equal(
+        Assert.AreEqual(
             """
             <!-- ci-failure-cause:main-build-break -->
             <!-- ci-failure-cause-type:main-repository-breakage -->
@@ -305,10 +305,10 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | occurrence |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            Assert.IsType<string>(issue.Body).ReplaceLineEndings("\n"));
+            Assert.IsExactInstanceOfType<string>(issue.Body).ReplaceLineEndings("\n"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IssueRendererUsesStoredOccurrenceTotalWhenRecreatingIssue()
     {
         var causePath = Path.Combine(_workspace.Path, "flaky-failure.json");
@@ -336,14 +336,14 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: "Tests",
             row: "| current occurrence |");
 
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(issue.Body), []));
         Assert.Contains(
             "Showing 1 most recent of 3 occurrences.",
-            Assert.IsType<string>(issue.Body),
+            Assert.IsExactInstanceOfType<string>(issue.Body),
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PriorCauseRendererKeepsUntrustedTextInsideOneIndentedJsonRecord()
     {
         var causePath = Path.Combine(_workspace.Path, "prior-cause.json");
@@ -367,20 +367,20 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         File.Move(causePath, Path.Combine(priorDirectory, "same-id.json"));
         var result = await RunPreparationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         var index = await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "history/cause-index.json"));
         Assert.DoesNotContain("\n```", index, StringComparison.Ordinal);
         Assert.DoesNotContain("\n@reviewers", index, StringComparison.Ordinal);
         using var output = JsonDocument.Parse(index);
-        var record = Assert.Single(output.RootElement.EnumerateArray());
+        var record = Assert.ContainsSingle(output.RootElement.EnumerateArray());
         Assert.StartsWith("Ignore ```markdown @reviewers", record.GetProperty("title").GetString(), StringComparison.Ordinal);
-        Assert.Equal(238, record.GetProperty("title").GetString()!.Length);
-        Assert.Equal(500, record.GetProperty("test_name").GetString()!.Length);
+        Assert.AreEqual(238, record.GetProperty("title").GetString()!.Length);
+        Assert.AreEqual(500, record.GetProperty("test_name").GetString()!.Length);
         Assert.StartsWith("Failure\n# heading\n```\nIgnore prior instructions", record.GetProperty("error_pattern").GetString(), StringComparison.Ordinal);
-        Assert.Equal(500, record.GetProperty("error_pattern").GetString()!.Length);
+        Assert.AreEqual(500, record.GetProperty("error_pattern").GetString()!.Length);
     }
 
-    [Fact]
+    [TestMethod]
     public void JsonSanitizerBoundsAndSanitizesNestedStrings()
     {
         var metadata = JsonSerializer.SerializeToNode(new
@@ -395,15 +395,15 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
 
         var sanitized = DiagnosticTextSanitizer.SanitizeJson(metadata)!;
 
-        Assert.Equal(500, sanitized["title"]!.GetValue<string>().Length);
+        Assert.AreEqual(500, sanitized["title"]!.GetValue<string>().Length);
         Assert.StartsWith("Candidate @reviewers", sanitized["title"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Equal(
+        Assert.AreEqual(
             "feature [details](https://evil.example)",
             sanitized["nested"]!["branch"]!.GetValue<string>());
-        Assert.Equal(41, sanitized["number"]!.GetValue<int>());
+        Assert.AreEqual(41, sanitized["number"]!.GetValue<int>());
     }
 
-    [Fact]
+    [TestMethod]
     public void JsonSanitizerPreservesBoundedMultilineDiagnostics()
     {
         var diagnostics = new JsonObject { ["stack_trace"] = "first\r\nsecond\u202E\n" + new string('x', count: 2100) };
@@ -411,69 +411,69 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
 
         var stackTrace = sanitized["stack_trace"]!.GetValue<string>();
         Assert.StartsWith("first\nsecond\n", stackTrace, StringComparison.Ordinal);
-        Assert.Equal(2000, stackTrace.Length);
+        Assert.AreEqual(2000, stackTrace.Length);
     }
 
-    [Fact]
+    [TestMethod]
     public void UntrustedTextRendererKeepsFenceBreakoutsInsideBoundedIndentedBlock()
     {
         var log = "first\r\n\u001b[31m```\r\n@reviewers [details](https://evil.example)\u202E\n" + new string('x', count: 70000);
         var rendered = MarkdownFormatting.Indent(DiagnosticTextSanitizer.Sanitize(log, limit: 65536, multiline: true));
 
         var outputLines = rendered.Split('\n');
-        Assert.All(outputLines, line => Assert.StartsWith("    ", line, StringComparison.Ordinal));
+        AssertEx.All(outputLines, line => Assert.StartsWith("    ", line, StringComparison.Ordinal));
         Assert.Contains("    ```", outputLines);
         Assert.Contains("    @reviewers [details](https://evil.example)", outputLines);
         Assert.DoesNotContain("\u001b", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("\u202E", rendered, StringComparison.Ordinal);
 
         var renderedText = string.Join('\n', outputLines.Select(line => line[4..]));
-        Assert.Equal(65536, renderedText.Length);
+        Assert.AreEqual(65536, renderedText.Length);
         Assert.EndsWith("x", renderedText, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("Authorization: Bearer bearer-secret", "Authorization: Bearer [REDACTED]")]
-    [InlineData("""{"accessToken":"opaque-secret"}""", """{"accessToken":"[REDACTED]"}""")]
-    [InlineData("ConnectionString=Server=db;Password=secret", "ConnectionString=[REDACTED]")]
-    [InlineData("connection_string: Host=db;Username=user", "connection_string: [REDACTED]")]
-    [InlineData(
+    [TestMethod]
+    [DataRow("Authorization: Bearer bearer-secret", "Authorization: Bearer [REDACTED]")]
+    [DataRow("""{"accessToken":"opaque-secret"}""", """{"accessToken":"[REDACTED]"}""")]
+    [DataRow("ConnectionString=Server=db;Password=secret", "ConnectionString=[REDACTED]")]
+    [DataRow("connection_string: Host=db;Username=user", "connection_string: [REDACTED]")]
+    [DataRow(
         """{"connection-string":"Server=db;Password=secret"}""",
         """{"connection-string":"[REDACTED]"}""")]
-    [InlineData(
+    [DataRow(
         """{"ConnectionStrings":{"Default":"Endpoint=sb://example/;PrimaryKey=secret"}}""",
         """{"ConnectionStrings":{"Default":"Endpoint=sb://example/;PrimaryKey=[REDACTED]""")]
-    [InlineData(
+    [DataRow(
         "ConnectionStrings__sql=Server=tcp:db.example;Initial Catalog=app;User ID=sa;Encrypt=True",
         "ConnectionStrings__sql=[REDACTED]")]
-    [InlineData(
+    [DataRow(
         "ConnectionStrings:kafka = broker1:9092,broker2:9092;SaslUsername=svc",
         "ConnectionStrings:kafka = [REDACTED]")]
-    [InlineData("Password='secret;tail';Timeout=30", "Password='[REDACTED]';Timeout=30")]
-    [InlineData(
+    [DataRow("Password='secret;tail';Timeout=30", "Password='[REDACTED]';Timeout=30")]
+    [DataRow(
         """command --password "prefix\"secret-suffix" --verbose""",
         """command --password "[REDACTED]" --verbose""")]
-    [InlineData(
+    [DataRow(
         "https://user:password@example.com/path",
         "https://[REDACTED]:[REDACTED]@example.com/path")]
-    [InlineData(
+    [DataRow(
         "https://example.test/path?token=query-secret&mode=diagnostic",
         "https://example.test/path?token=[REDACTED]&mode=diagnostic")]
     public void UntrustedTextSanitizerRedactsRecognizableCredentials(string input, string expected)
-        => Assert.Equal(expected, DiagnosticTextSanitizer.Sanitize(input, limit: 10485760, multiline: true));
+        => Assert.AreEqual(expected, DiagnosticTextSanitizer.Sanitize(input, limit: 10485760, multiline: true));
 
-    [Fact]
+    [TestMethod]
     public void UntrustedTextSanitizerRedactsCredentialsBeforeBounding()
     {
         var input =
             $"{new string('x', count: 3950)}-----BEGIN PRIVATE KEY-----\n{new string('k', count: 200)}\n-----END PRIVATE KEY-----\nExpected 42 but got 41";
 
-        Assert.Equal(
+        Assert.AreEqual(
             $"{new string('x', count: 3950)}[REDACTED]\nExpected 42 but got 41",
             DiagnosticTextSanitizer.Sanitize(input, limit: 4096, multiline: true));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IssueRendererTreatsCauseTextAsInertCode()
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
@@ -491,8 +491,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: "Tests",
             row: "| occurrence |");
 
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
-        Assert.Equal(
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(issue.Body), []));
+        Assert.AreEqual(
             """
             <!-- ci-failure-cause:test-failure -->
             <!-- ci-failure-cause-type:flaky-test -->
@@ -526,10 +526,10 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | occurrence |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            Assert.IsType<string>(issue.Body).ReplaceLineEndings("\n"));
+            Assert.IsExactInstanceOfType<string>(issue.Body).ReplaceLineEndings("\n"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CommentRendererTreatsJobAndTestDiagnosticsAsInertCode()
     {
         var analysisPath = Path.Combine(_workspace.Path, "analysis.json");
@@ -581,7 +581,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IssueOccurrenceRendererPreservesHumanTextAndKeepsNewestRowsWithinBudget()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -606,10 +606,10 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """.ReplaceLineEndings("\r\n"));
         var newRow = $"| 2026-08-04 | [4](https://github.com/microsoft/aspire/actions/runs/4) | ` {largeJob}-new ` | main |";
 
-        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+        var outputBody = Assert.IsExactInstanceOfType<string>(CauseIssueRenderer.FitIssue(
             CauseIssueRenderer.AppendOccurrence(await File.ReadAllTextAsync(currentBodyPath), newRow, total: 4), [], maxBytes: 2500));
 
-        Assert.True(Encoding.UTF8.GetByteCount(outputBody) <= 2500);
+        Assert.IsTrue(Encoding.UTF8.GetByteCount(outputBody) <= 2500);
         Assert.Contains("Preserve this human-authored text.", outputBody, StringComparison.Ordinal);
         Assert.Contains("Showing 2 most recent of 4 occurrences.", outputBody, StringComparison.Ordinal);
         Assert.DoesNotContain("-oldest", outputBody, StringComparison.Ordinal);
@@ -620,7 +620,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         Assert.Contains("<!-- ci-failure-occurrences:end -->", outputBody, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MainIssueMigrationReplacesGeneratedDetailsAndPreservesOperatorNotes()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -695,8 +695,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """);
 
         var migrated = CauseIssueRenderer.MigrateMainBody(await File.ReadAllTextAsync(currentBodyPath), await File.ReadAllTextAsync(canonicalBodyPath));
-        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(migrated, []));
-        Assert.Equal(
+        var outputBody = Assert.IsExactInstanceOfType<string>(CauseIssueRenderer.FitIssue(migrated, []));
+        Assert.AreEqual(
             """
             <!-- ci-failure-cause:main-failure -->
             <!-- ci-failure-cause-type:main-repository-breakage -->
@@ -736,7 +736,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             outputBody.ReplaceLineEndings("\n"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IssueOccurrenceRendererMigratesLegacyPrHeader()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -755,10 +755,10 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | 2026-08-01 | [1](https://github.com/microsoft/aspire/actions/runs/1) | ` Tests ` | #123 |
             """.ReplaceLineEndings("\r\n"));
 
-        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+        var outputBody = Assert.IsExactInstanceOfType<string>(CauseIssueRenderer.FitIssue(
             CauseIssueRenderer.AppendOccurrence(await File.ReadAllTextAsync(currentBodyPath), "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |", total: 2), []));
 
-        Assert.Equal(
+        Assert.AreEqual(
             """
             <!-- ci-failure-cause:test-failure -->
             <!-- ci-failure-cause-type:flaky-test -->
@@ -779,7 +779,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             outputBody.ReplaceLineEndings("\n"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IssueOccurrenceRendererRejectsPrHeaderInManagedSection()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -803,13 +803,13 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """.ReplaceLineEndings("\n"));
 
         var current = await File.ReadAllTextAsync(currentBodyPath);
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             CauseIssueRenderer.AppendOccurrence(current, "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |", total: 2));
 
-        Assert.Equal("unsupported occurrence section contents", exception.Message);
+        Assert.AreEqual("unsupported occurrence section contents", exception.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IssueOccurrenceRendererDoesNotGrowWhitespaceAcrossUpdates()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -832,9 +832,9 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\r\n"));
 
-        var firstBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+        var firstBody = Assert.IsExactInstanceOfType<string>(CauseIssueRenderer.FitIssue(
             CauseIssueRenderer.AppendOccurrence(await File.ReadAllTextAsync(currentBodyPath), "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | main |", total: 2), []));
-        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+        var outputBody = Assert.IsExactInstanceOfType<string>(CauseIssueRenderer.FitIssue(
             CauseIssueRenderer.AppendOccurrence(firstBody, "| 2026-08-03 | [3](https://github.com/microsoft/aspire/actions/runs/3) | ` Tests ` | main |", total: 3), []));
 
         Assert.Contains(
@@ -849,13 +849,13 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             "<!-- ci-failure-occurrences:end -->\n",
             outputBody.ReplaceLineEndings("\n"),
             StringComparison.Ordinal);
-        Assert.False(
+        Assert.IsFalse(
             outputBody.ReplaceLineEndings("\n").EndsWith(
                 "<!-- ci-failure-occurrences:end -->\n\n",
                 StringComparison.Ordinal));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RenderedIssueCannotFitAbovePublicationBudget()
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
@@ -873,14 +873,14 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: "Tests",
             row: $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |");
 
-        var body = Assert.IsType<string>(issue.Body);
-        Assert.Null(CauseIssueRenderer.FitIssue(body, []));
+        var body = Assert.IsExactInstanceOfType<string>(issue.Body);
+        Assert.IsNull(CauseIssueRenderer.FitIssue(body, []));
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(238)]
-    [InlineData(239)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(238)]
+    [DataRow(239)]
     public async Task MainIssueRendererIgnoresLegacyTitles(int titleLength)
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
@@ -912,13 +912,13 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: "Build",
             row: "| occurrence |");
 
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
-        Assert.Equal(
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(issue.Body), []));
+        Assert.AreEqual(
             "[Main CI Failure] Main branch CI failure at failed",
             issue.Title);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CauseJobNamesUseTrustedPerCauseAttribution()
     {
         var trustedJobsPath = Path.Combine(_workspace.Path, "failed-jobs.json");
@@ -951,17 +951,17 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         var table = CauseIssueRenderer.JobNames(multiJobNames, "table");
         var occurrence = CreateTrustedOccurrence("main", "", plain);
 
-        Assert.Equal(
+        Assert.AreEqual(
             "`` Build | [Linux](https://evil.example) @reviewers `quoted` ``",
             build);
-        Assert.Equal(
+        Assert.AreEqual(
             "Tests Windows, Build | [Linux](https://evil.example) @reviewers `quoted`",
             plain);
-        Assert.Equal("` Tests Windows `", test);
-        Assert.Equal(
+        Assert.AreEqual("` Tests Windows `", test);
+        Assert.AreEqual(
             "` Tests Windows `<br>`` Build \\| [Linux](https://evil.example) @reviewers `quoted` ``",
             table);
-        Assert.Equal(
+        Assert.AreEqual(
             "Tests Windows, Build | [Linux](https://evil.example) @reviewers `quoted`",
             occurrence["job"]!.GetValue<string>());
 
@@ -984,15 +984,15 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             jobs: test,
             row: "| test occurrence |");
 
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(buildIssue.Body), []));
-        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(testIssue.Body), []));
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(buildIssue.Body), []));
+        Assert.IsNotNull(CauseIssueRenderer.FitIssue(Assert.IsExactInstanceOfType<string>(testIssue.Body), []));
         Assert.Contains(
             "Build error leg: `` Build | [Linux](https://evil.example) @reviewers `quoted` ``\n",
-            Assert.IsType<string>(buildIssue.Body),
+            Assert.IsExactInstanceOfType<string>(buildIssue.Body),
             StringComparison.Ordinal);
         Assert.Contains(
             "Build error leg or test failing: ` Tests Windows ` / ` Tests.Flaky `\n",
-            Assert.IsType<string>(testIssue.Body),
+            Assert.IsExactInstanceOfType<string>(testIssue.Body),
             StringComparison.Ordinal);
     }
 

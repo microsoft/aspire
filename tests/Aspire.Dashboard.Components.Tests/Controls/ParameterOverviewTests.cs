@@ -14,16 +14,16 @@ using Aspire.Tests.Shared;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 using Value = Google.Protobuf.WellKnownTypes.Value;
 using IconVariant = Microsoft.FluentUI.AspNetCore.Components.IconVariant;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ParameterOverviewTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task SetValue_OpensInReadModeWithMaskedValueAndDelete()
     {
         var executed = new List<string>();
@@ -33,21 +33,21 @@ public class ParameterOverviewTests : DashboardTestContext
             return Task.FromResult(true);
         });
 
-        Assert.Empty(cut.FindComponents<FluentTextInput>());
-        Assert.Equal(DashboardUIHelpers.GetMaskingText(8).Text, cut.Find(".parameter-value-display .grid-value.masked").TextContent.Trim());
-        Assert.Single(cut.FindAll(".parameter-value-display fluent-button[aria-label='Open in text visualizer']"));
-        Assert.Equal(["Edit value", "Delete value"], cut.FindAll(".parameter-value-actions fluent-button").Select(button => button.TextContent.Trim()));
+        Assert.IsEmpty(cut.FindComponents<FluentTextInput>());
+        Assert.AreEqual(DashboardUIHelpers.GetMaskingText(8).Text, cut.Find(".parameter-value-display .grid-value.masked").TextContent.Trim());
+        Assert.ContainsSingle(cut.FindAll(".parameter-value-display fluent-button[aria-label='Open in text visualizer']"));
+        Assert.AreSequenceEqual(["Edit value", "Delete value"], cut.FindAll(".parameter-value-actions fluent-button").Select(button => button.TextContent.Trim()));
 
         await cut.Find(".parameter-value-display .grid-value-mask-button").ClickAsync(new());
-        Assert.Equal("secret-value", cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
+        Assert.AreEqual("secret-value", cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
 
         await FindButton(cut, "Delete value").ClickAsync(new());
-        Assert.Equal([CommandViewModel.DeleteParameterCommand], executed);
+        Assert.AreSequenceEqual([CommandViewModel.DeleteParameterCommand], executed);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task EditThenSave_ReturnsToReadModeOnlyWhenSaveSucceeds(bool succeeded)
     {
         var savedValues = new List<string>();
@@ -59,17 +59,17 @@ public class ParameterOverviewTests : DashboardTestContext
 
         await FindButton(cut, "Edit value").ClickAsync(new());
         var input = cut.FindComponent<FluentTextInput>();
-        Assert.Equal("original", input.Instance.Value);
-        Assert.Equal(["Set", "Cancel"], cut.FindAll(".parameter-value-actions fluent-button").Select(button => button.TextContent.Trim()));
+        Assert.AreEqual("original", input.Instance.Value);
+        Assert.AreSequenceEqual(["Set", "Cancel"], cut.FindAll(".parameter-value-actions fluent-button").Select(button => button.TextContent.Trim()));
 
         await cut.InvokeAsync(() => input.Instance.ValueChanged.InvokeAsync("updated"));
         await FindButton(cut, "Set").ClickAsync(new());
 
-        Assert.Equal(["updated"], savedValues);
-        Assert.Equal(succeeded, cut.FindComponents<FluentTextInput>().Count == 0);
+        Assert.AreSequenceEqual(["updated"], savedValues);
+        Assert.AreEqual(succeeded, cut.FindComponents<FluentTextInput>().Count == 0);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CancelEdit_ReturnsToReadModeAndDiscardsDraft()
     {
         var cut = RenderOverview(CreateParameter("original"));
@@ -78,15 +78,15 @@ public class ParameterOverviewTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync("draft"));
         await FindButton(cut, "Cancel").ClickAsync(new());
 
-        Assert.Empty(cut.FindComponents<FluentTextInput>());
+        Assert.IsEmpty(cut.FindComponents<FluentTextInput>());
 
         await FindButton(cut, "Edit value").ClickAsync(new());
-        Assert.Equal("original", cut.FindComponent<FluentTextInput>().Instance.Value);
+        Assert.AreEqual("original", cut.FindComponent<FluentTextInput>().Instance.Value);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task EditThenSave_DefaultsSaveToUserSecretsToSavedState(bool savedToUserSecrets)
     {
         Value? saveArgument = null;
@@ -99,15 +99,15 @@ public class ParameterOverviewTests : DashboardTestContext
         await FindButton(cut, "Edit value").ClickAsync(new());
         await FindButton(cut, "Set").ClickAsync(new());
 
-        Assert.NotNull(saveArgument);
-        Assert.Equal(savedToUserSecrets, saveArgument.BoolValue);
+        Assert.IsNotNull(saveArgument);
+        Assert.AreEqual(savedToUserSecrets, saveArgument.BoolValue);
     }
 
-    [Theory]
-    [InlineData("configuration-file", "appsettings.json", "/app/config/appsettings.json", "Custom:Setting")]
-    [InlineData("configuration-file", "appsettings.Development.json", @"C:\app\config\appsettings.Development.json", "Custom:Setting")]
-    [InlineData("configuration-file", "Configuration file", null, "Custom:Setting")]
-    [InlineData("code", "Code", null, null)]
+    [TestMethod]
+    [DataRow("configuration-file", "appsettings.json", "/app/config/appsettings.json", "Custom:Setting")]
+    [DataRow("configuration-file", "appsettings.Development.json", @"C:\app\config\appsettings.Development.json", "Custom:Setting")]
+    [DataRow("configuration-file", "Configuration file", null, "Custom:Setting")]
+    [DataRow("code", "Code", null, null)]
     public async Task StatusCard_ShowsSourceDetailsInTooltipAndVisualizer(string valueSource, string expectedLabel, string? valueSourcePath, string? configurationKey)
     {
         var dialogService = new TestDialogService();
@@ -116,32 +116,32 @@ public class ParameterOverviewTests : DashboardTestContext
             valueSourcePath: valueSourcePath), dialogService: dialogService);
 
         var rows = cut.FindAll(".overview-status-grid tr");
-        Assert.Equal(["Display name", "State", "Type", "Start time", "Source"],
+        Assert.AreSequenceEqual(["Display name", "State", "Type", "Start time", "Source"],
             rows.Select(row => row.QuerySelector("td")!.TextContent.Trim()));
         var sourceCell = rows[^1].QuerySelector(".valueColumn")!;
-        Assert.Equal(expectedLabel, sourceCell.QuerySelector(".overview-status-source")!.TextContent.Trim());
-        Assert.Equal(valueSourcePath ?? expectedLabel, sourceCell.QuerySelector(".grid-value")!.GetAttribute("data-tooltip"));
+        Assert.AreEqual(expectedLabel, sourceCell.QuerySelector(".overview-status-source")!.TextContent.Trim());
+        Assert.AreEqual(valueSourcePath ?? expectedLabel, sourceCell.QuerySelector(".grid-value")!.GetAttribute("data-tooltip"));
 
         await sourceCell.QuerySelector("fluent-button[aria-label='Open in text visualizer']")!.ClickAsync(new());
-        var dialog = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
-        var content = Assert.IsType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
-        Assert.Equal(valueSourcePath ?? expectedLabel, content.Text);
-        Assert.False(content.ContainsSecret);
+        var dialog = Assert.IsInstanceOfType<IDialogInstance>(dialogService.LastInstance);
+        var content = Assert.IsExactInstanceOfType<TextVisualizerDialogViewModel>(dialog.Options.Parameters["Content"]);
+        Assert.AreEqual(valueSourcePath ?? expectedLabel, content.Text);
+        Assert.IsFalse(content.ContainsSecret);
         await dialog.CloseAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FileValue_ShowsFileNames()
     {
         var cut = RenderOverview(CreateParameter("""[{"Id":"0c7a2f1e","Name":"cert.pfx"},{"Id":"91be44d0","Name":"key.pem"}]""", inputType: InputType.File));
 
         await cut.Find(".parameter-value-display .grid-value-mask-button").ClickAsync(new());
-        Assert.Equal("cert.pfx, key.pem", cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
+        Assert.AreEqual("cert.pfx, key.pem", cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task OpenTextVisualizer_ContainsSecretOnlyWhenSensitive(bool isSensitive)
     {
         var dialogService = new TestDialogService();
@@ -149,14 +149,14 @@ public class ParameterOverviewTests : DashboardTestContext
 
         await cut.Find(".parameter-value-display fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
 
-        var instance = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
-        var dialog = Assert.IsType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
-        Assert.Equal(isSensitive, dialog.ContainsSecret);
-        Assert.Equal("value", dialog.Text);
+        var instance = Assert.IsInstanceOfType<IDialogInstance>(dialogService.LastInstance);
+        var dialog = Assert.IsExactInstanceOfType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
+        Assert.AreEqual(isSensitive, dialog.ContainsSecret);
+        Assert.AreEqual("value", dialog.Text);
         await instance.CloseAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FileValue_ReadModeAndVisualizerShowFileNames()
     {
         const string fileReferences = """[{"Id":"0c7a2f1e","Name":"cert.pfx"},{"Id":"91be44d0","Name":"key.pem"}]""";
@@ -164,17 +164,17 @@ public class ParameterOverviewTests : DashboardTestContext
         var dialogService = new TestDialogService();
         var cut = RenderOverview(CreateParameter(fileReferences, isSensitive: false, inputType: InputType.File), dialogService: dialogService);
 
-        Assert.Equal(fileNames, cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
+        Assert.AreEqual(fileNames, cut.Find(".parameter-value-display .grid-value").TextContent.Trim());
 
         await cut.Find(".parameter-value-display fluent-button[aria-label='Open in text visualizer']").ClickAsync(new());
-        var instance = Assert.IsAssignableFrom<IDialogInstance>(dialogService.LastInstance);
-        var dialog = Assert.IsType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
-        Assert.Equal(fileNames, dialog.Text);
+        var instance = Assert.IsInstanceOfType<IDialogInstance>(dialogService.LastInstance);
+        var dialog = Assert.IsExactInstanceOfType<TextVisualizerDialogViewModel>(instance.Options.Parameters["Content"]);
+        Assert.AreEqual(fileNames, dialog.Text);
         await instance.CloseAsync();
     }
 
     private static AngleSharp.Dom.IElement FindButton(IRenderedComponent<ParameterOverview> cut, string text) =>
-        Assert.Single(cut.FindAll(".parameter-value-actions fluent-button"), button => button.TextContent.Trim() == text);
+        Assert.ContainsSingle(button => button.TextContent.Trim() == text, cut.FindAll(".parameter-value-actions fluent-button"));
 
     private static ResourceViewModel CreateParameter(string value, bool? savedToUserSecrets = null, bool isSensitive = true,
         InputType inputType = InputType.Text, string? valueSource = null, DateTime? startTimeStamp = null,

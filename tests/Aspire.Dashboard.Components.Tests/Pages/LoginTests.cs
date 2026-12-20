@@ -10,21 +10,21 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class LoginTests : DashboardTestContext
 {
-    private readonly ITestOutputHelper _testOutputHelper;
+    private readonly TestContext _testOutputHelper;
 
-    public LoginTests(ITestOutputHelper testOutputHelper)
+    public LoginTests(TestContext testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
     }
 
-    [Fact]
+    [TestMethod]
     public void Initialize_LongRunningAuthStateFunc_EditContextSet()
     {
         // Arrange
@@ -55,12 +55,12 @@ public partial class LoginTests : DashboardTestContext
         cut.WaitForState(() => instance.EditContext != null);
 
         var tokenInput = cut.FindComponent<FluentTextInput>();
-        Assert.Equal(TextInputType.Password, tokenInput.Instance.TextInputType);
-        Assert.Equal("password", tokenInput.Find("#token-text-field").GetAttribute("type"));
-        Assert.False(tokenInput.Find("fluent-text-input").HasAttribute("data-aspire-secret-input"));
+        Assert.AreEqual(TextInputType.Password, tokenInput.Instance.TextInputType);
+        Assert.AreEqual("password", tokenInput.Find("#token-text-field").GetAttribute("type"));
+        Assert.IsFalse(tokenInput.Find("fluent-text-input").HasAttribute("data-aspire-secret-input"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Submit_EmptyToken_RendersSingleValidationMessage()
     {
         SetupLoginServices();
@@ -75,9 +75,9 @@ public partial class LoginTests : DashboardTestContext
 
         cut.Find("form").Submit();
 
-        var validationMessage = Assert.Single(cut.FindAll(".fluent-validation-message"));
-        Assert.Equal("Token is required", validationMessage.TextContent.Trim());
-        var tokenField = Assert.Single(cut.FindAll("#token-field"));
+        var validationMessage = Assert.ContainsSingle(cut.FindAll(".fluent-validation-message"));
+        Assert.AreEqual("Token is required", validationMessage.TextContent.Trim());
+        var tokenField = Assert.ContainsSingle(cut.FindAll("#token-field"));
         Assert.Contains("invalid", tokenField.ClassList);
     }
 

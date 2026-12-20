@@ -10,13 +10,13 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 public class DashboardDialogProviderTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void SecuredMode_UnauthenticatedUser_Throws()
     {
         var authorizationContext = this.AddAuthorization();
@@ -26,13 +26,13 @@ public class DashboardDialogProviderTests : DashboardTestContext
         options.Frontend.AuthMode = FrontendAuthMode.BrowserToken;
         Services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(options));
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Render<DashboardDialogProvider>());
-        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Render<DashboardDialogProvider>());
+        Assert.AreEqual("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
     }
 
-    [Theory]
-    [InlineData("/traces")]
-    [InlineData("/?hiddenTypes=Container")]
+    [TestMethod]
+    [DataRow("/traces")]
+    [DataRow("/?hiddenTypes=Container")]
     public async Task Navigation_CancelsDialogsAndDrawers(string destination)
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -55,22 +55,22 @@ public class DashboardDialogProviderTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindComponents<FluentDialog>());
-            Assert.True(first.IsCompletedSuccessfully);
-            Assert.True(second.IsCompletedSuccessfully);
-            Assert.Equal(["second", "first"], closed);
+            Assert.IsEmpty(cut.FindComponents<FluentDialog>());
+            Assert.IsTrue(first.IsCompletedSuccessfully);
+            Assert.IsTrue(second.IsCompletedSuccessfully);
+            Assert.AreSequenceEqual(["second", "first"], closed);
         });
-        Assert.True((await first).Cancelled);
-        Assert.True((await second).Cancelled);
+        Assert.IsTrue((await first).Cancelled);
+        Assert.IsTrue((await second).Cancelled);
 
         var reopened = await OpenAsync(cut, "reopened", drawer: false, onStateChange: null);
-        Assert.False(reopened.IsCompleted);
+        Assert.IsFalse(reopened.IsCompleted);
         await cut.InvokeAsync(() => navigation.NavigateTo("/metrics"));
-        cut.WaitForAssertion(() => Assert.True(reopened.IsCompletedSuccessfully));
-        Assert.True((await reopened).Cancelled);
+        cut.WaitForAssertion(() => Assert.IsTrue(reopened.IsCompletedSuccessfully));
+        Assert.IsTrue((await reopened).Cancelled);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Navigation_CancelsOpenAndQueuedConfirmations()
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -88,24 +88,24 @@ public class DashboardDialogProviderTests : DashboardTestContext
         });
         var dialog = cut.FindComponent<FluentDialog>().Instance;
         await RaiseOpeningAsync(cut, dialog.Id!);
-        Assert.All(confirmations, confirmation => Assert.False(confirmation.IsCompleted));
+        AssertEx.All(confirmations, confirmation => Assert.IsFalse(confirmation.IsCompleted));
 
         await cut.InvokeAsync(() => Services.GetRequiredService<NavigationManager>().NavigateTo("/traces"));
 
         // Queued confirmations can complete after the last dialog render without triggering another render.
         var results = await Task.WhenAll(confirmations).WaitAsync(DefaultWaitTimeout);
-        Assert.All(results, result => Assert.True(result.Cancelled));
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<FluentDialog>()));
+        AssertEx.All(results, result => Assert.IsTrue(result.Cancelled));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindComponents<FluentDialog>()));
 
         Task<DialogResult> newConfirmation = null!;
         await cut.InvokeAsync(() => { newConfirmation = service.ShowConfirmationAsync("Confirmation after navigation"); });
         var newDialog = cut.FindComponent<FluentDialog>().Instance;
         await RaiseOpeningAsync(cut, newDialog.Id!);
         await cut.InvokeAsync(() => newDialog.Instance!.CloseAsync(DialogResult.Ok(true)));
-        Assert.False((await newConfirmation).Cancelled);
+        Assert.IsFalse((await newConfirmation).Cancelled);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisposedProvider_UnsubscribesFromNavigation()
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -116,10 +116,10 @@ public class DashboardDialogProviderTests : DashboardTestContext
 
         await plainProvider.InvokeAsync(() => Services.GetRequiredService<NavigationManager>().NavigateTo("/traces"));
 
-        Assert.False(result.IsCompleted);
+        Assert.IsFalse(result.IsCompleted);
         var dialog = plainProvider.FindComponent<FluentDialog>().Instance.Instance!;
         await plainProvider.InvokeAsync(dialog.CloseAsync);
-        Assert.True(result.IsCompletedSuccessfully);
+        Assert.IsTrue(result.IsCompletedSuccessfully);
     }
 
     private async Task<Task<DialogResult>> OpenAsync(IRenderedComponent<IComponent> cut, string id, bool drawer, Action<DialogEventArgs>? onStateChange)

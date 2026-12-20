@@ -7,60 +7,60 @@ using Aspire.Dashboard.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 [UseCulture("en-US")]
 public class LegacyNavMenuTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("/", "/legacy")]
-    [InlineData("/?resource=api", "/legacy?resource=api")]
-    [InlineData("/traces", "/legacy/traces")]
-    [InlineData("/traces/detail/abc", "/legacy/traces/detail/abc")]
+    [TestMethod]
+    [DataRow("/", "/legacy")]
+    [DataRow("/?resource=api", "/legacy?resource=api")]
+    [DataRow("/traces", "/legacy/traces")]
+    [DataRow("/traces/detail/abc", "/legacy/traces/detail/abc")]
     public void ToLegacyUrl_PrefixesRouteBelowLegacy(string url, string expectedUrl)
     {
-        Assert.Equal(expectedUrl, LegacyNavUrls.ToLegacyUrl(url));
+        Assert.AreEqual(expectedUrl, LegacyNavUrls.ToLegacyUrl(url));
     }
 
-    [Theory]
-    [InlineData("", true)]
-    [InlineData("traces", true)]
-    [InlineData("structuredlogs?logLevel=error", true)]
-    [InlineData("legacy", false)]
-    [InlineData("legacy/traces", false)]
-    [InlineData("login?returnUrl=%2F", false)]
-    [InlineData("error/404", false)]
-    [InlineData("terminal-window/resource/api", false)]
-    [InlineData("api/set-language?language=zh-Hans&redirectUrl=%2Flegacy%2Fstructuredlogs", false)]
-    [InlineData("API/set-language?language=fr&redirectUrl=%2Flegacy", false)]
-    [InlineData("_framework/blazor.web.js", false)]
+    [TestMethod]
+    [DataRow("", true)]
+    [DataRow("traces", true)]
+    [DataRow("structuredlogs?logLevel=error", true)]
+    [DataRow("legacy", false)]
+    [DataRow("legacy/traces", false)]
+    [DataRow("login?returnUrl=%2F", false)]
+    [DataRow("error/404", false)]
+    [DataRow("terminal-window/resource/api", false)]
+    [DataRow("api/set-language?language=zh-Hans&redirectUrl=%2Flegacy%2Fstructuredlogs", false)]
+    [DataRow("API/set-language?language=fr&redirectUrl=%2Flegacy", false)]
+    [DataRow("_framework/blazor.web.js", false)]
     public void ShouldRewriteToLegacy_SkipsLegacyRoutesAndServerEndpoints(string relativePath, bool expected)
     {
-        Assert.Equal(expected, LegacyNavUrls.ShouldRewriteToLegacy(relativePath));
+        Assert.AreEqual(expected, LegacyNavUrls.ShouldRewriteToLegacy(relativePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void DesktopNavMenu_LinksToLegacyPages()
     {
         SetupServices("/legacy/traces");
 
         var cut = Render<LegacyDesktopNavMenu>();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["/legacy", "/legacy/consolelogs", "/legacy/structuredlogs", "/legacy/traces", "/legacy/metrics"],
             cut.FindAll("[href]").Select(link => link.GetAttribute("href")).Distinct());
     }
 
-    [Theory]
-    [InlineData("/legacy/traces", "Traces")]
-    [InlineData("/legacy/traces/detail/abc", "Traces")]
-    [InlineData("/legacy/consolelogs/resource/api", "Console logs")]
-    [InlineData("/legacy", "Resources")]
-    [InlineData("/legacy/", "Resources")]
-    [InlineData("/legacy?view=Graph", "Resources")]
-    [InlineData("/legacy/resources", "Resources")]
+    [TestMethod]
+    [DataRow("/legacy/traces", "Traces")]
+    [DataRow("/legacy/traces/detail/abc", "Traces")]
+    [DataRow("/legacy/consolelogs/resource/api", "Console logs")]
+    [DataRow("/legacy", "Resources")]
+    [DataRow("/legacy/", "Resources")]
+    [DataRow("/legacy?view=Graph", "Resources")]
+    [DataRow("/legacy/resources", "Resources")]
     public void MobileNavMenu_MarksCurrentLegacyPage(string currentUrl, string expectedText)
     {
         SetupServices(currentUrl);
@@ -78,9 +78,9 @@ public class LegacyNavMenuTests : DashboardTestContext
             builder.Add(p => p.LaunchSettingsAsync, () => Task.CompletedTask);
         });
 
-        var currentItem = Assert.Single(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
-        Assert.Equal(expectedText, currentItem.GetAttribute("title"));
-        Assert.True(currentItem.ClassList.Contains("mobile-nav-menu-item-active"));
+        var currentItem = Assert.ContainsSingle(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
+        Assert.AreEqual(expectedText, currentItem.GetAttribute("title"));
+        Assert.IsTrue(currentItem.ClassList.Contains("mobile-nav-menu-item-active"));
     }
 
     private void SetupServices(string currentUrl)

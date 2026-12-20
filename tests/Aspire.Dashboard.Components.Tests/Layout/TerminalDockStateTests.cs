@@ -2,13 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Layout;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 public sealed class TerminalDockStateTests
 {
-    [Fact]
+    [TestMethod]
     public void Update_TracksVisibleResourceAndRaisesOnlyForChanges()
     {
         var state = new TerminalDockState();
@@ -18,13 +18,13 @@ public sealed class TerminalDockStateTests
         state.Update(isVisible: true, resourceName: "frontend");
         state.Update(isVisible: true, resourceName: "frontend");
 
-        Assert.True(state.IsResourceOpen("frontend"));
-        Assert.False(state.IsResourceOpen("worker"));
-        Assert.Equal(1, changeCount);
+        Assert.IsTrue(state.IsResourceOpen("frontend"));
+        Assert.IsFalse(state.IsResourceOpen("worker"));
+        Assert.AreEqual(1, changeCount);
 
         state.Update(isVisible: false, resourceName: null);
 
-        Assert.False(state.IsResourceOpen("frontend"));
-        Assert.Equal(2, changeCount);
+        Assert.IsFalse(state.IsResourceOpen("frontend"));
+        Assert.AreEqual(2, changeCount);
     }
 }

@@ -8,16 +8,16 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public class DashboardRunsDialogTests : DashboardTestContext
 {
     private static readonly DashboardRunDescriptor s_currentRun = CreateRun("current", DateTimeOffset.UnixEpoch, isCurrent: true);
 
-    [Fact]
+    [TestMethod]
     public void Render_ListsLiveViewThenRecordings()
     {
         var historicalRun = CreateRun(
@@ -25,42 +25,42 @@ public class DashboardRunsDialogTests : DashboardTestContext
             new DateTimeOffset(2025, 1, 2, 12, 30, 0, TimeSpan.Zero),
             endedAtUtc: new DateTimeOffset(2025, 1, 2, 13, 30, 0, TimeSpan.Zero));
         var cut = RenderDialog([s_currentRun, historicalRun]);
-        Assert.Equal(
+        Assert.AreEqual(
             "Switch between the live view and read-only recordings of previous runs. Protect a recording from deletion to keep it when older recordings are automatically removed.",
             cut.Find(".runs-description").TextContent);
-        Assert.Equal("Past recordings", cut.Find(".runs-group-header").TextContent);
-        Assert.Collection(
+        Assert.AreEqual("Past recordings", cut.Find(".runs-group-header").TextContent);
+        AssertEx.Collection(
             cut.FindAll(".run-row"),
             row =>
             {
-                Assert.Equal("current", row.GetAttribute("data-run-id"));
+                Assert.AreEqual("current", row.GetAttribute("data-run-id"));
                 Assert.Contains("selected", row.ClassList);
                 var select = row.QuerySelector(".run-select")!;
-                Assert.Equal("radio", select.GetAttribute("role"));
-                Assert.Equal("true", select.GetAttribute("aria-checked"));
-                Assert.Equal("Live view", row.QuerySelector(".run-label")!.TextContent);
-                Assert.Single(row.QuerySelectorAll(".run-indicator-slot .dashboard-run-indicator.live"));
-                Assert.Null(row.QuerySelector(".run-description"));
-                Assert.Equal("Protect from deletion", row.QuerySelector(".run-pin")!.GetAttribute("aria-label"));
-                Assert.Equal("false", row.QuerySelector(".run-pin")!.GetAttribute("aria-pressed"));
+                Assert.AreEqual("radio", select.GetAttribute("role"));
+                Assert.AreEqual("true", select.GetAttribute("aria-checked"));
+                Assert.AreEqual("Live view", row.QuerySelector(".run-label")!.TextContent);
+                Assert.ContainsSingle(row.QuerySelectorAll(".run-indicator-slot .dashboard-run-indicator.live"));
+                Assert.IsNull(row.QuerySelector(".run-description"));
+                Assert.AreEqual("Protect from deletion", row.QuerySelector(".run-pin")!.GetAttribute("aria-label"));
+                Assert.AreEqual("false", row.QuerySelector(".run-pin")!.GetAttribute("aria-pressed"));
             },
             row =>
             {
-                Assert.Equal("historical", row.GetAttribute("data-run-id"));
+                Assert.AreEqual("historical", row.GetAttribute("data-run-id"));
                 var select = row.QuerySelector(".run-select")!;
-                Assert.Equal("false", select.GetAttribute("aria-checked"));
-                Assert.Equal("1/2/2025 1:30:00 PM", select.GetAttribute("data-tooltip"), ignoreWhiteSpaceDifferences: true);
-                Assert.Equal("352 days ago", row.QuerySelector(".run-label")!.TextContent);
-                Assert.Equal("(1h)", row.QuerySelector(".run-description")!.TextContent);
-                Assert.Null(row.QuerySelector(".dashboard-run-indicator"));
+                Assert.AreEqual("false", select.GetAttribute("aria-checked"));
+                AssertEx.AreEqual("1/2/2025 1:30:00 PM", select.GetAttribute("data-tooltip"), ignoreWhiteSpaceDifferences: true);
+                Assert.AreEqual("352 days ago", row.QuerySelector(".run-label")!.TextContent);
+                Assert.AreEqual("(1h)", row.QuerySelector(".run-description")!.TextContent);
+                Assert.IsNull(row.QuerySelector(".dashboard-run-indicator"));
             });
         var helpLink = cut.Find(".runs-help-link");
-        Assert.Equal("Learn about recordings", helpLink.TextContent.Trim());
-        Assert.Equal(DashboardRunsDialog.DashboardRunsHelpUrl, helpLink.GetAttribute("href"));
-        Assert.Equal("_blank", helpLink.GetAttribute("target"));
+        Assert.AreEqual("Learn about recordings", helpLink.TextContent.Trim());
+        Assert.AreEqual(DashboardRunsDialog.DashboardRunsHelpUrl, helpLink.GetAttribute("href"));
+        Assert.AreEqual("_blank", helpLink.GetAttribute("target"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_PrunedRecording_ShowsEmptyRecordings()
     {
         var historicalRun = CreateRun("historical", DateTimeOffset.UnixEpoch, endedAtUtc: DateTimeOffset.UnixEpoch);
@@ -68,11 +68,11 @@ public class DashboardRunsDialogTests : DashboardTestContext
 
         var cut = RenderDialog([s_currentRun, historicalRun]);
 
-        Assert.Equal(["current"], cut.FindAll(".run-row").Select(row => row.GetAttribute("data-run-id")));
-        Assert.Equal("No existing recordings", cut.Find(".runs-empty").TextContent);
+        Assert.AreSequenceEqual(["current"], cut.FindAll(".run-row").Select(row => row.GetAttribute("data-run-id")));
+        Assert.AreEqual("No existing recordings", cut.Find(".runs-empty").TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_IncompatibleRecording_IsDisabledButCanBeProtected()
     {
         var incompatibleRun = new DashboardRunDescriptor(
@@ -83,38 +83,38 @@ public class DashboardRunsDialogTests : DashboardTestContext
 
         var cut = RenderDialog([s_currentRun, unavailableRun, incompatibleRun]);
 
-        Assert.Equal(["current", "incompatible"], cut.FindAll(".run-row").Select(row => row.GetAttribute("data-run-id")));
+        Assert.AreSequenceEqual(["current", "incompatible"], cut.FindAll(".run-row").Select(row => row.GetAttribute("data-run-id")));
         var row = cut.Find(".run-row[data-run-id='incompatible']");
         Assert.Contains("disabled", row.ClassList);
         var select = row.QuerySelector(".run-select")!;
-        Assert.True(select.HasAttribute("disabled"));
-        Assert.Equal(
+        Assert.IsTrue(select.HasAttribute("disabled"));
+        Assert.AreEqual(
             "This recording can't be viewed because it was created by an incompatible version of the dashboard.",
             select.GetAttribute("data-tooltip"));
 
         cut.Find(".run-row[data-run-id='incompatible'] .run-pin").Click();
 
-        Assert.True(incompatibleRun.IsPinned);
+        Assert.IsTrue(incompatibleRun.IsPinned);
     }
 
-    [Fact]
+    [TestMethod]
     public void Select_InvokesSelectionWithRunIdOrNullForLiveView()
     {
         var historicalRun = CreateRun("historical", DateTimeOffset.UnixEpoch, endedAtUtc: DateTimeOffset.UnixEpoch);
         var selections = new List<string?>();
 
         var cut = RenderDialog([s_currentRun, historicalRun], selectedRunId: "historical", onSelect: selections.Add);
-        Assert.Equal("true", cut.Find(".run-row[data-run-id='historical'] .run-select").GetAttribute("aria-checked"));
-        Assert.Single(cut.FindAll(".run-row[data-run-id='historical'] .dashboard-run-indicator.recording"));
-        Assert.Empty(cut.FindAll(".run-row[data-run-id='current'] .dashboard-run-indicator"));
+        Assert.AreEqual("true", cut.Find(".run-row[data-run-id='historical'] .run-select").GetAttribute("aria-checked"));
+        Assert.ContainsSingle(cut.FindAll(".run-row[data-run-id='historical'] .dashboard-run-indicator.recording"));
+        Assert.IsEmpty(cut.FindAll(".run-row[data-run-id='current'] .dashboard-run-indicator"));
 
         cut.Find(".run-row[data-run-id='historical'] .run-select").Click();
         cut.Find(".run-row[data-run-id='current'] .run-select").Click();
 
-        Assert.Equal(["historical", null], selections);
+        Assert.AreSequenceEqual(["historical", null], selections);
     }
 
-    [Fact]
+    [TestMethod]
     public void Pin_ReordersRecordingsAndKeepsFocusOnThePinButton()
     {
         var historicalRuns = new[]
@@ -128,25 +128,25 @@ public class DashboardRunsDialogTests : DashboardTestContext
         runStore.SetRunPinned(historicalRuns[1], isPinned: true);
         runStore.SetRunPinned(historicalRuns[3], isPinned: true);
         var cut = RenderDialog(runStore);
-        Assert.Equal(["current", "pinned-b", "pinned-a", "unpinned-b", "unpinned-a"], GetRowIds(cut));
+        Assert.AreSequenceEqual(["current", "pinned-b", "pinned-a", "unpinned-b", "unpinned-a"], GetRowIds(cut));
 
         var pinButton = cut.Find(".run-row[data-run-id='unpinned-b'] .run-pin");
         var pinButtonId = pinButton.Id;
         pinButton.Click();
 
-        Assert.Equal(["current", "unpinned-b", "pinned-b", "pinned-a", "unpinned-a"], GetRowIds(cut));
+        Assert.AreSequenceEqual(["current", "unpinned-b", "pinned-b", "pinned-a", "unpinned-a"], GetRowIds(cut));
         var pinned = cut.Find(".run-row[data-run-id='unpinned-b'] .run-pin");
-        Assert.Equal(pinButtonId, pinned.Id);
-        Assert.Equal("true", pinned.GetAttribute("aria-pressed"));
-        Assert.Equal("Allow deletion", pinned.GetAttribute("aria-label"));
+        Assert.AreSequenceEqual(pinButtonId, pinned.Id);
+        Assert.AreEqual("true", pinned.GetAttribute("aria-pressed"));
+        Assert.AreEqual("Allow deletion", pinned.GetAttribute("aria-label"));
         Assert.Contains("pinned", pinned.ClassList);
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [pinButtonId],
             JSInterop.Invocations.Where(invocation => invocation.Identifier == "focusElement")
-                .Select(invocation => Assert.IsType<string>(Assert.Single(invocation.Arguments))));
+                .Select(invocation => Assert.IsExactInstanceOfType<string>(Assert.ContainsSingle(invocation.Arguments))));
     }
 
-    [Fact]
+    [TestMethod]
     public void Pin_Failure_LogsAndKeepsRecordingUnprotected()
     {
         var historicalRun = CreateRun("historical", DateTimeOffset.UnixEpoch, endedAtUtc: DateTimeOffset.UnixEpoch);
@@ -160,17 +160,17 @@ public class DashboardRunsDialogTests : DashboardTestContext
             }
         };
         var testSink = new TestSink();
-        Services.AddSingleton<ILogger<DashboardRunsDialog>>(new TestLogger<DashboardRunsDialog>(new TestLoggerFactory(testSink, enabled: true)));
+        Services.AddSingleton<ILogger<DashboardRunsDialog>>(new TestLogger<DashboardRunsDialog>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(testSink, enabled: true)));
         var cut = RenderDialog(runStore);
 
         cut.Find(".run-row[data-run-id='historical'] .run-pin").Click();
 
-        Assert.False(historicalRun.IsPinned);
-        Assert.Equal("false", cut.Find(".run-row[data-run-id='historical'] .run-pin").GetAttribute("aria-pressed"));
-        var errorLog = Assert.Single(testSink.Writes);
-        Assert.Equal(LogLevel.Error, errorLog.LogLevel);
-        Assert.Equal("Failed to update the pinned state of dashboard run 'historical'.", errorLog.Message);
-        Assert.Same(exception, errorLog.Exception);
+        Assert.IsFalse(historicalRun.IsPinned);
+        Assert.AreEqual("false", cut.Find(".run-row[data-run-id='historical'] .run-pin").GetAttribute("aria-pressed"));
+        var errorLog = Assert.ContainsSingle(testSink.Writes);
+        Assert.AreEqual(LogLevel.Error, errorLog.LogLevel);
+        Assert.AreEqual("Failed to update the pinned state of dashboard run 'historical'.", errorLog.Message);
+        Assert.AreSame(exception, errorLog.Exception);
     }
 
     private IRenderedComponent<DashboardRunsDialog> RenderDialog(DashboardRunDescriptor[] runs, string? selectedRunId = null, Action<string?>? onSelect = null)

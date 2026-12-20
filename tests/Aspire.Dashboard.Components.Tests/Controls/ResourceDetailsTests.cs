@@ -17,14 +17,14 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceDetailsTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task ClickMaskAllSwitch_UpdatedResource_MaskChanged()
     {
         // Arrange
@@ -47,18 +47,18 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         // Assert
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             });
 
         var actionsButton = cut.Find(".resource-details-actions");
@@ -70,20 +70,20 @@ public class ResourceDetailsTests : DashboardTestContext
 
         // HACK. Calling OnClick on the element isn't triggering the event correctly. Instead, call OnClick on the menu item model.
         var item = cut.FindComponents<AspireMenu>().SelectMany(m => m.Instance.Items).Single(s => s.Class == maskAllSwitch.Attributes["class"]!.Value);
-        Assert.NotNull(item.OnClick);
+        Assert.IsNotNull(item.OnClick);
         await cut.InvokeAsync(item.OnClick);
         cut.Render();
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             });
 
         var resource2 = ModelTestHelpers.CreateResource(
@@ -100,25 +100,25 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.Resource, resource2);
         });
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar3", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar3", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ClickMaskAllSwitch_NewResource_MaskChanged()
     {
         // Arrange
@@ -141,18 +141,18 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         // Assert
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             });
 
         var actionsButton = cut.Find(".resource-details-actions");
@@ -162,20 +162,20 @@ public class ResourceDetailsTests : DashboardTestContext
 
         // HACK. Calling OnClick on the element isn't triggering the event correctly. Instead, call OnClick on the menu item model.
         var item = cut.FindComponents<AspireMenu>().SelectMany(m => m.Instance.Items).Single(s => s.Class == maskAllSwitch.Attributes["class"]!.Value);
-        Assert.NotNull(item.OnClick);
+        Assert.IsNotNull(item.OnClick);
         await cut.InvokeAsync(item.OnClick);
         cut.Render();
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             });
 
         var resource2 = ModelTestHelpers.CreateResource(
@@ -192,25 +192,25 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.Resource, resource2);
         });
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar3", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar3", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ClickMaskEnvVarSwitch_UpdatedResource_MaskChanged()
     {
         // Arrange
@@ -233,33 +233,33 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         // Assert
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             });
 
         var maskValueButton = cut.Find(".env-var-properties .grid-value-mask-button");
         await maskValueButton.ClickAsync(new MouseEventArgs());
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             });
 
         var resource2 = ModelTestHelpers.CreateResource(
@@ -276,25 +276,25 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.Resource, resource2);
         });
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar3", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar3", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ClickMaskEnvVarSwitch_NewResource_MaskChanged()
     {
         // Arrange
@@ -317,33 +317,33 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         // Assert
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.Equal("value!", e.Value);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.AreEqual("value!", e.Value);
+                Assert.IsTrue(e.IsValueMasked);
             });
 
         var maskValueButton = cut.Find(".env-var-properties .grid-value-mask-button");
         await maskValueButton.ClickAsync(new MouseEventArgs());
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.False(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsFalse(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             });
 
         var resource2 = ModelTestHelpers.CreateResource(
@@ -360,28 +360,28 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.Resource, resource2);
         });
 
-        Assert.Collection(cut.Instance.FilteredEnvironmentVariables,
+        AssertEx.Collection(cut.Instance.FilteredEnvironmentVariables,
             e =>
             {
-                Assert.Equal("envvar1", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar1", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar2", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar2", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             },
             e =>
             {
-                Assert.Equal("envvar3", e.Name);
-                Assert.True(e.IsValueMasked);
+                Assert.AreEqual("envvar3", e.Name);
+                Assert.IsTrue(e.IsValueMasked);
             });
     }
 
-    [Theory]
-    [InlineData("/resources/app1", "/resources/api")]
-    [InlineData("/legacy", "/?resource=api")]
-    [InlineData("/legacy?view=Graph", "/?resource=api")]
+    [TestMethod]
+    [DataRow("/resources/app1", "/resources/api")]
+    [DataRow("/legacy", "/?resource=api")]
+    [DataRow("/legacy?view=Graph", "/?resource=api")]
     public async Task OnViewRelationshipAsync_NavigatesToResourceUrlOfCurrentExperience(string currentUrl, string expectedUrl)
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -407,10 +407,10 @@ public class ResourceDetailsTests : DashboardTestContext
             Types = ["Reference"]
         }));
 
-        Assert.Equal(expectedUrl, "/" + navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.AreEqual(expectedUrl, "/" + navigation.ToBaseRelativePath(navigation.Uri));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_StateDescription_ShowsAsResourceDetailEntry()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -430,7 +430,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Contains(Columns.StateColumnResourceWaiting, resourcePropertyGrid.TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_NotStartedStateDescription_ShowsDescription()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -450,7 +450,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Contains(Columns.StateColumnResourceNotStarted, resourcePropertyGrid.TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_StateDescription_ShowsWaitingForDependenciesAsResourceDetailEntry()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -487,10 +487,10 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Contains(ControlsStrings.ResourceDetailsStateDescriptionHeader, resourcePropertyGrid.TextContent);
         Assert.Contains(string.Format(CultureInfo.InvariantCulture, Columns.StateColumnResourceWaitingFor, "nginx, redis"), resourcePropertyGrid.TextContent);
 
-        Assert.Empty(resourcePropertyGrid.QuerySelectorAll("fluent-anchor"));
+        Assert.IsEmpty(resourcePropertyGrid.QuerySelectorAll("fluent-anchor"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_NullState_ShowsUnknownStateInResourceDetails()
     {
         Services.AddSingleton<IDashboardClient>(new TestDashboardClient(isEnabled: true));
@@ -523,7 +523,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Contains(Columns.UnknownStateLabel, resourcePropertyGrid.TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_HighlightedUnknownProperty_ShowsInDefaultResourceDetailsAndPreservesSensitivity()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -584,7 +584,7 @@ public class ResourceDetailsTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_ProducerSuppliedSortOrder_OrdersUnknownHighlightedProperties()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -635,14 +635,14 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
         });
 
-        Assert.Collection(cut.Instance.FilteredResourceProperties.Select(p => p.DisplayName),
-            name => Assert.Equal("Container image", name),
-            name => Assert.Equal("Container ID", name),
-            name => Assert.Equal("Container command", name),
-            name => Assert.Equal("AAA provider diagnostic", name));
+        AssertEx.Collection(cut.Instance.FilteredResourceProperties.Select(p => p.DisplayName),
+            name => Assert.AreEqual("Container image", name),
+            name => Assert.AreEqual("Container ID", name),
+            name => Assert.AreEqual("Container command", name),
+            name => Assert.AreEqual("AAA provider diagnostic", name));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_AppHostTraits_ShowInDefaultResourceDetailsWithReadableNamesAndValues()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -671,9 +671,9 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>([new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
         });
 
-        Assert.Collection(cut.Instance.FilteredResourceProperties.Select(p => (p.DisplayName, ((IPropertyGridItem)p).Value)),
-            p => Assert.Equal(("Dashboard tags", "Backend, API"), p),
-            p => Assert.Equal(("Owner", "Finance, Platform"), p));
+        AssertEx.Collection(cut.Instance.FilteredResourceProperties.Select(p => (p.DisplayName, ((IPropertyGridItem)p).Value)),
+            p => Assert.AreEqual(("Dashboard tags", "Backend, API"), p),
+            p => Assert.AreEqual(("Owner", "Finance, Platform"), p));
     }
 
     private static int ProducerDefinedDisplaySortOrder(int producerSortOrder)
@@ -681,7 +681,7 @@ public class ResourceDetailsTests : DashboardTestContext
         return KnownResourcePropertySortOrder.ConnectionString + 1 + producerSortOrder;
     }
 
-    [Fact]
+    [TestMethod]
     public void FilteredEnvironmentVariables_SortedByName()
     {
         // Arrange
@@ -708,16 +708,16 @@ public class ResourceDetailsTests : DashboardTestContext
 
         // Assert - verify environment variables are sorted alphabetically (case-insensitive)
         var envVars = cut.Instance.FilteredEnvironmentVariables.ToList();
-        Assert.Equal(5, envVars.Count);
-        Assert.Collection(envVars,
-            e => Assert.Equal("alpha", e.Name),
-            e => Assert.Equal("Beta", e.Name),
-            e => Assert.Equal("delta", e.Name),
-            e => Assert.Equal("GAMMA", e.Name),
-            e => Assert.Equal("ZEBRA", e.Name));
+        Assert.AreEqual(5, envVars.Count);
+        AssertEx.Collection(envVars,
+            e => Assert.AreEqual("alpha", e.Name),
+            e => Assert.AreEqual("Beta", e.Name),
+            e => Assert.AreEqual("delta", e.Name),
+            e => Assert.AreEqual("GAMMA", e.Name),
+            e => Assert.AreEqual("ZEBRA", e.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public void FilteredVolumes_SortedBySource()
     {
         // Arrange
@@ -744,16 +744,16 @@ public class ResourceDetailsTests : DashboardTestContext
 
         // Assert - verify volumes are sorted alphabetically by source (case-insensitive)
         var volumes = cut.Instance.FilteredVolumes.ToList();
-        Assert.Equal(5, volumes.Count);
-        Assert.Collection(volumes,
-            v => Assert.Equal("Alpha-Volume", v.Source),
-            v => Assert.Equal("beta-volume", v.Source),
-            v => Assert.Equal("delta-volume", v.Source),
-            v => Assert.Equal("GAMMA-Volume", v.Source),
-            v => Assert.Equal("zebra-volume", v.Source));
+        Assert.AreEqual(5, volumes.Count);
+        AssertEx.Collection(volumes,
+            v => Assert.AreEqual("Alpha-Volume", v.Source),
+            v => Assert.AreEqual("beta-volume", v.Source),
+            v => Assert.AreEqual("delta-volume", v.Source),
+            v => Assert.AreEqual("GAMMA-Volume", v.Source),
+            v => Assert.AreEqual("zebra-volume", v.Source));
     }
 
-    [Fact]
+    [TestMethod]
     public void FilteredHealthReports_SortedByName()
     {
         // Arrange
@@ -780,16 +780,16 @@ public class ResourceDetailsTests : DashboardTestContext
 
         // Assert - verify health reports are sorted alphabetically by name (case-insensitive)
         var healthReports = cut.Instance.FilteredHealthReports.ToList();
-        Assert.Equal(5, healthReports.Count);
-        Assert.Collection(healthReports,
-            h => Assert.Equal("Alpha-Check", h.Name),
-            h => Assert.Equal("beta-check", h.Name),
-            h => Assert.Equal("delta-check", h.Name),
-            h => Assert.Equal("GAMMA-Check", h.Name),
-            h => Assert.Equal("zebra-check", h.Name));
+        Assert.AreEqual(5, healthReports.Count);
+        AssertEx.Collection(healthReports,
+            h => Assert.AreEqual("Alpha-Check", h.Name),
+            h => Assert.AreEqual("beta-check", h.Name),
+            h => Assert.AreEqual("delta-check", h.Name),
+            h => Assert.AreEqual("GAMMA-Check", h.Name),
+            h => Assert.AreEqual("zebra-check", h.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnsetParameterResource_RendersValueNotSetButton_AndInvokesSetCommand()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -827,15 +827,15 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         var button = cut.Find("button.value-not-set-link");
-        Assert.Equal("Value not set", button.TextContent.Trim());
+        Assert.AreEqual("Value not set", button.TextContent.Trim());
 
         await button.ClickAsync(new MouseEventArgs());
 
-        Assert.NotNull(capturedCommand);
-        Assert.Equal(CommandViewModel.SetParameterCommand, capturedCommand!.Name);
+        Assert.IsNotNull(capturedCommand);
+        Assert.AreEqual(CommandViewModel.SetParameterCommand, capturedCommand!.Name);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnsetParameterResource_WhenSetCommandIsExecuting_DisablesValueNotSetButton()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -874,14 +874,14 @@ public class ResourceDetailsTests : DashboardTestContext
         });
 
         var button = cut.Find("button.value-not-set-link");
-        Assert.True(button.HasAttribute("disabled"));
+        Assert.IsTrue(button.HasAttribute("disabled"));
 
         await button.ClickAsync(new MouseEventArgs());
 
-        Assert.Null(capturedCommand);
+        Assert.IsNull(capturedCommand);
     }
 
-    [Fact]
+    [TestMethod]
     public void UnsetSecretParameterResource_RendersValueNotSetButton()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -917,11 +917,11 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.IsCommandExecuting, (_, _) => false);
         });
 
-        Assert.NotNull(cut.Find("button.value-not-set-link"));
-        Assert.Empty(cut.FindAll(".grid-value-mask-button"));
+        Assert.IsNotNull(cut.Find("button.value-not-set-link"));
+        Assert.IsEmpty(cut.FindAll(".grid-value-mask-button"));
     }
 
-    [Fact]
+    [TestMethod]
     public void ErrorParameterResource_DisplaysErrorMessage_InsteadOfValueNotSetButton()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -945,11 +945,11 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.IsCommandExecuting, (_, _) => false);
         });
 
-        Assert.Empty(cut.FindAll("button.value-not-set-link"));
+        Assert.IsEmpty(cut.FindAll("button.value-not-set-link"));
         Assert.Contains(errorMessage, cut.FindAll(".grid-value").Select(e => e.TextContent.Trim()));
     }
 
-    [Fact]
+    [TestMethod]
     public void RunningParameterResource_DoesNotRenderValueNotSetButton()
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
@@ -972,7 +972,7 @@ public class ResourceDetailsTests : DashboardTestContext
             builder.Add(p => p.IsCommandExecuting, (_, _) => false);
         });
 
-        Assert.Empty(cut.FindAll("button.value-not-set-link"));
+        Assert.IsEmpty(cut.FindAll("button.value-not-set-link"));
     }
 
     private static ResourceViewModel CreateParameterResource(

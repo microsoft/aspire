@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#if !ASPIRE_MSTEST
 using Xunit.Sdk;
+#endif
 
 namespace Microsoft.Extensions.Logging.Testing;
 
@@ -40,11 +42,15 @@ public static class LogValuesAssert
         {
             if (!actualValues.Contains(expectedPair, comparer))
             {
+#if ASPIRE_MSTEST
+                Assert.Fail($"Expected log values {GetString(expectedValues)} but found {GetString(actualValues)}.");
+#else
                 throw EqualException.ForMismatchedStrings(
                     expected: GetString(expectedValues),
                     actual: GetString(actualValues),
                     expectedIndex: 0,
                     actualIndex: 0);
+#endif
             }
         }
     }

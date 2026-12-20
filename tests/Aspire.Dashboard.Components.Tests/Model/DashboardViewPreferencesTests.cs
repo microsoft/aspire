@@ -7,15 +7,15 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Model;
 
+[TestClass]
 public class DashboardViewPreferencesTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("Cards")]
-    [InlineData("Resources")]
+    [TestMethod]
+    [DataRow("Cards")]
+    [DataRow("Resources")]
     public async Task Load_RemovedLayout_WritesSummaryOnce(string removedLayout)
     {
         object? stored = removedLayout;
@@ -35,16 +35,16 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         await preferences.EnsureLoadedAsync();
         await preferences.EnsureLoadedAsync();
 
-        Assert.Equal(GroupOverview.Summary, preferences.GroupOverview);
-        Assert.Equal([(BrowserStorageKeys.GroupOverview, (object?)"Summary")], writes);
+        Assert.AreEqual(GroupOverview.Summary, preferences.GroupOverview);
+        Assert.AreSequenceEqual([(BrowserStorageKeys.GroupOverview, (object?)"Summary")], writes);
 
         await using var reopened = new DashboardViewPreferencesTests();
         FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
         await reopened.Services.GetRequiredService<DashboardViewPreferences>().EnsureLoadedAsync();
-        Assert.Single(writes);
+        Assert.ContainsSingle(writes);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Load_RemovedSpaciousDensity_WritesComfortableOnce()
     {
         object? stored = "Spacious";
@@ -63,21 +63,21 @@ public class DashboardViewPreferencesTests : DashboardTestContext
 
         await preferences.EnsureLoadedAsync();
 
-        Assert.Equal(ResourceListDensity.Comfortable, preferences.Density);
-        Assert.Equal([(BrowserStorageKeys.ResourceListDensity, (object?)"Comfortable")], writes);
+        Assert.AreEqual(ResourceListDensity.Comfortable, preferences.Density);
+        Assert.AreSequenceEqual([(BrowserStorageKeys.ResourceListDensity, (object?)"Comfortable")], writes);
 
         await using var reopened = new DashboardViewPreferencesTests();
         FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
         var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
         await reopenedPreferences.EnsureLoadedAsync();
-        Assert.Equal(ResourceListDensity.Comfortable, reopenedPreferences.Density);
-        Assert.Single(writes);
+        Assert.AreEqual(ResourceListDensity.Comfortable, reopenedPreferences.Density);
+        Assert.ContainsSingle(writes);
     }
 
-    [Theory]
-    [InlineData(null, ResourceListDensity.Comfortable)]
-    [InlineData("invalid", ResourceListDensity.Comfortable)]
-    [InlineData("Compact", ResourceListDensity.Compact)]
+    [TestMethod]
+    [DataRow(null, ResourceListDensity.Comfortable)]
+    [DataRow("invalid", ResourceListDensity.Comfortable)]
+    [DataRow("Compact", ResourceListDensity.Compact)]
     public async Task Load_UsesComfortableUnlessCompactIsSaved(string? stored, ResourceListDensity expected)
     {
         var storage = new TestLocalStorage
@@ -90,20 +90,20 @@ public class DashboardViewPreferencesTests : DashboardTestContext
 
         await preferences.EnsureLoadedAsync();
 
-        Assert.Equal(expected, preferences.Density);
+        Assert.AreEqual(expected, preferences.Density);
     }
 
-    [Theory]
-    [InlineData(null, GroupOverview.Summary)]
-    [InlineData("", GroupOverview.Summary)]
-    [InlineData("invalid", GroupOverview.Summary)]
-    [InlineData("999", GroupOverview.Summary)]
-    [InlineData("0", GroupOverview.Summary)]
-    [InlineData("3", GroupOverview.Summary)]
-    [InlineData("1", GroupOverview.Summary)]
-    [InlineData("2", GroupOverview.Graph)]
-    [InlineData("Summary", GroupOverview.Summary)]
-    [InlineData("Graph", GroupOverview.Graph)]
+    [TestMethod]
+    [DataRow(null, GroupOverview.Summary)]
+    [DataRow("", GroupOverview.Summary)]
+    [DataRow("invalid", GroupOverview.Summary)]
+    [DataRow("999", GroupOverview.Summary)]
+    [DataRow("0", GroupOverview.Summary)]
+    [DataRow("3", GroupOverview.Summary)]
+    [DataRow("1", GroupOverview.Summary)]
+    [DataRow("2", GroupOverview.Graph)]
+    [DataRow("Summary", GroupOverview.Summary)]
+    [DataRow("Graph", GroupOverview.Graph)]
     public async Task Load_ExistingOrInvalidPreference_UsesAvailableLayout(string? stored, GroupOverview expected)
     {
         var storage = new TestLocalStorage
@@ -116,11 +116,11 @@ public class DashboardViewPreferencesTests : DashboardTestContext
 
         await preferences.EnsureLoadedAsync();
 
-        Assert.Equal(expected, preferences.GroupOverview);
-        Assert.Equal([GroupOverview.Summary, GroupOverview.Graph], Enum.GetValues<GroupOverview>());
+        Assert.AreEqual(expected, preferences.GroupOverview);
+        Assert.AreSequenceEqual([GroupOverview.Summary, GroupOverview.Graph], Enum.GetValues<GroupOverview>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Load_DisabledGraph_FallsBackToSummaryWithoutChangingExistingGraphPolicy()
     {
         var storage = new TestLocalStorage
@@ -135,13 +135,13 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         await preferences.EnsureLoadedAsync();
         await preferences.SetGroupOverviewAsync(GroupOverview.Graph);
 
-        Assert.Equal(GroupOverview.Summary, preferences.GroupOverview);
+        Assert.AreEqual(GroupOverview.Summary, preferences.GroupOverview);
     }
 
-    [Theory]
-    [InlineData(null, true)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
+    [TestMethod]
+    [DataRow(null, true)]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
     public async Task Load_HideEmptyPanels_DefaultsToHideUnlessShowAllIsSaved(bool? stored, bool expected)
     {
         var storage = new TestLocalStorage
@@ -154,10 +154,10 @@ public class DashboardViewPreferencesTests : DashboardTestContext
 
         await preferences.EnsureLoadedAsync();
 
-        Assert.Equal(expected, preferences.HideEmptyPanels);
+        Assert.AreEqual(expected, preferences.HideEmptyPanels);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SetHideEmptyPanels_SavesChoiceAndRestoresItInNewCircuit()
     {
         var storage = new TestLocalStorage();
@@ -170,16 +170,16 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         await preferences.SetHideEmptyPanelsAsync(false);
         await preferences.SetHideEmptyPanelsAsync(false);
 
-        Assert.False(preferences.HideEmptyPanels);
-        Assert.Equal(1, changes);
+        Assert.IsFalse(preferences.HideEmptyPanels);
+        Assert.AreEqual(1, changes);
         await using var reopened = new DashboardViewPreferencesTests();
         FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
         var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
         await reopenedPreferences.EnsureLoadedAsync();
-        Assert.False(reopenedPreferences.HideEmptyPanels);
+        Assert.IsFalse(reopenedPreferences.HideEmptyPanels);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Load_ReadsDensityAndGroupOverviewInSingleSnapshot()
     {
         var storage = new TestLocalStorage
@@ -196,8 +196,8 @@ public class DashboardViewPreferencesTests : DashboardTestContext
 
         await preferences.EnsureLoadedAsync().DefaultTimeout();
 
-        Assert.Equal(1, storage.SnapshotReadCount);
-        Assert.Equal(ResourceListDensity.Compact, preferences.Density);
-        Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
+        Assert.AreEqual(1, storage.SnapshotReadCount);
+        Assert.AreEqual(ResourceListDensity.Compact, preferences.Density);
+        Assert.AreEqual(GroupOverview.Graph, preferences.GroupOverview);
     }
 }

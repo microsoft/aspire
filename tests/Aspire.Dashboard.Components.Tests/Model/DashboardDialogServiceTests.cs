@@ -10,42 +10,42 @@ using Aspire.Tests.Shared;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Model;
 
+[TestClass]
 public class DashboardDialogServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task WaitForData_AlreadyAvailable_DoesNotShowDialog()
     {
         var dialogService = CreateDialogService(out var innerDialogService);
 
-        Assert.True(await WaitForDataAsync(_ => Task.FromResult(true), dialogService).DefaultTimeout());
-        Assert.Null(innerDialogService.LastInstance);
+        Assert.IsTrue(await WaitForDataAsync(_ => Task.FromResult(true), dialogService).DefaultTimeout());
+        Assert.IsNull(innerDialogService.LastInstance);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task WaitForData_Canceled_DoesNotNavigate(bool dismiss)
     {
         var dialogService = CreateDialogService(out var innerDialogService);
         var waitTask = WaitForDataAsync(_ => Task.FromResult(false), dialogService);
-        var instance = Assert.IsType<DialogInstance>(innerDialogService.LastInstance);
-        var content = Assert.IsType<InteractionsProgressDialogViewModel>(instance.Options.Parameters["Content"]);
-        Assert.Equal("Waiting for trace data", content.Message);
+        var instance = Assert.IsExactInstanceOfType<DialogInstance>(innerDialogService.LastInstance);
+        var content = Assert.IsExactInstanceOfType<InteractionsProgressDialogViewModel>(instance.Options.Parameters["Content"]);
+        Assert.AreEqual("Waiting for trace data", content.Message);
         var loc = new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>();
-        Assert.Equal(loc[nameof(Aspire.Dashboard.Resources.Dialogs.OpenSpanDialogCancelButtonText)].Value, instance.Options.Footer.PrimaryAction.Label);
-        Assert.False(instance.Options.Footer.PrimaryAction.Visible);
-        Assert.Null(instance.Options.Footer.SecondaryAction.Label);
+        Assert.AreEqual(loc[nameof(Aspire.Dashboard.Resources.Dialogs.OpenSpanDialogCancelButtonText)].Value, instance.Options.Footer.PrimaryAction.Label);
+        Assert.IsFalse(instance.Options.Footer.PrimaryAction.Visible);
+        Assert.IsNull(instance.Options.Footer.SecondaryAction.Label);
 
         await instance.CloseAsync(dismiss ? DialogResult.Cancel() : DialogResult.Ok("cancel"));
 
-        Assert.False(await waitTask.DefaultTimeout());
+        Assert.IsFalse(await waitTask.DefaultTimeout());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WaitForData_BecomesAvailable_ClosesProgressDialog()
     {
         var dialogService = CreateDialogService(out var innerDialogService);
@@ -55,13 +55,13 @@ public class DashboardDialogServiceTests
             _ => Interlocked.Increment(ref callbackCount) == 1 ? Task.FromResult(false) : dataAvailable.Task,
             dialogService);
 
-        Assert.NotNull(innerDialogService.LastInstance);
+        Assert.IsNotNull(innerDialogService.LastInstance);
         dataAvailable.SetResult(true);
 
-        Assert.True(await waitTask.DefaultTimeout());
+        Assert.IsTrue(await waitTask.DefaultTimeout());
         var result = await innerDialogService.LastInstance.Result.DefaultTimeout();
-        Assert.False(result.Cancelled);
-        Assert.Equal(true, result.Value);
+        Assert.IsFalse(result.Cancelled);
+        Assert.AreEqual(true, result.Value);
     }
 
     private static Task<bool> WaitForDataAsync(Func<CancellationToken, Task<bool>> isAvailable, DashboardDialogService dialogService)
@@ -75,9 +75,9 @@ public class DashboardDialogServiceTests
             CancellationToken.None);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task CloseAsync_WaitsForClosingAndResultCallbacks(bool withResult)
     {
         var dialogService = CreateDialogService(out _);
@@ -103,16 +103,16 @@ public class DashboardDialogServiceTests
         try
         {
             await closingStarted.Task.DefaultTimeout();
-            Assert.False(closeTask.IsCompleted);
+            Assert.IsFalse(closeTask.IsCompleted);
 
             allowClosing.SetResult();
             await resultStarted.Task.DefaultTimeout();
-            Assert.False(closeTask.IsCompleted);
+            Assert.IsFalse(closeTask.IsCompleted);
 
             allowResult.SetResult();
             await closeTask.DefaultTimeout();
-            Assert.True(reference.Result.IsCompletedSuccessfully);
-            Assert.Equal(withResult ? true : null, (await reference.Result).Value);
+            Assert.IsTrue(reference.Result.IsCompletedSuccessfully);
+            Assert.AreEqual(withResult ? true : null, (await reference.Result).Value);
         }
         finally
         {
@@ -121,9 +121,9 @@ public class DashboardDialogServiceTests
         }
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
     public async Task ShowDialog_MapsOverlayDismissBehavior(bool preventDismissOnOverlayClick, bool expectedModal)
     {
         var dialogService = CreateDialogService(out var innerDialogService);
@@ -133,13 +133,13 @@ public class DashboardDialogServiceTests
             PreventDismissOnOverlayClick = preventDismissOnOverlayClick
         });
 
-        Assert.Equal(expectedModal, innerDialogService.LastInstance!.Options.Modal);
+        Assert.AreEqual(expectedModal, innerDialogService.LastInstance!.Options.Modal);
         await reference.CloseAsync();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ShowPanel_PreservesModalBehavior(bool modal)
     {
         var dialogService = CreateDialogService(out var innerDialogService);
@@ -149,7 +149,7 @@ public class DashboardDialogServiceTests
             Modal = modal
         });
 
-        Assert.Equal(modal, innerDialogService.LastInstance!.Options.Modal);
+        Assert.AreEqual(modal, innerDialogService.LastInstance!.Options.Modal);
         await reference.CloseAsync();
     }
 

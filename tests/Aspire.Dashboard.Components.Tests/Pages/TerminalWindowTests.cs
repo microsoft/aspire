@@ -18,17 +18,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 using IconVariant = Microsoft.FluentUI.AspNetCore.Components.IconVariant;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 public class TerminalWindowTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken)]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
     public void Initialize_SecuredModeUnauthenticatedUser_Throws(FrontendAuthMode authMode)
     {
         var authorizationContext = this.AddAuthorization();
@@ -38,19 +38,19 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Render<RouteView>(builder => builder
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Render<RouteView>(builder => builder
             .Add(p => p.RouteData, new RouteData(typeof(TerminalWindow), new Dictionary<string, object?>
             {
                 [nameof(TerminalWindow.TerminalId)] = "shell"
             }))));
-        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
-        Assert.Equal(0, client.TerminalSubscriptionCount);
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.AreEqual("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+        Assert.AreEqual(0, client.TerminalSubscriptionCount);
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
     }
 
-    [Theory]
-    [InlineData("shell")]
-    [InlineData("shell-instance")]
+    [TestMethod]
+    [DataRow("shell")]
+    [DataRow("shell-instance")]
     public void InitialResources_WaitsBeforeResolvingResourceWithoutSubscription(string resourceName)
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,26 +59,26 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, resourceName));
 
-        Assert.True(client.WhenConnected.IsCompleted);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Empty(cut.FindAll(".terminal-window-ended"));
-        Assert.Equal(0, client.GetResourceCallCount);
+        Assert.IsTrue(client.WhenConnected.IsCompleted);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.IsEmpty(cut.FindAll(".terminal-window-ended"));
+        Assert.AreEqual(0, client.GetResourceCallCount);
 
         resources.Add(TerminalSetupHelpers.CreateTerminalResource("shell-instance", displayName: "shell"));
         ready.SetResult();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
+            Assert.AreEqual("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
             AssertResourceIcon(cut, "Box", IconVariant.Filled);
         });
         cut.Render();
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(resourceName == "shell" ? 1 : 0, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(resourceName == "shell" ? 1 : 0, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
         TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/terminal?resource=shell-instance");
     }
 
-    [Fact]
+    [TestMethod]
     public void InitialResources_EmptySnapshotShowsEndedOnlyAfterReadiness()
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -86,15 +86,15 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
 
-        Assert.Empty(cut.FindAll(".terminal-window-ended"));
+        Assert.IsEmpty(cut.FindAll(".terminal-window-ended"));
         ready.SetResult();
-        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalWindowEnded,
+        cut.WaitForAssertion(() => Assert.AreEqual(Resources.TerminalStrings.TerminalWindowEnded,
             cut.Find(".terminal-window-ended").TextContent));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void RerenderDuringInitialResources_ResolvesResourceOnlyOnce()
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -107,16 +107,16 @@ public class TerminalWindowTests : DashboardTestContext
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
         cut.Render();
 
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(0, client.GetResourceCallCount);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual(0, client.GetResourceCallCount);
         ready.SetResult();
-        cut.WaitForAssertion(() => Assert.Equal("shell",
+        cut.WaitForAssertion(() => Assert.AreEqual("shell",
             cut.FindComponent<TerminalView>().Instance.ResourceName));
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void AppHostInitialization_DoesNotWaitForResourceReadiness()
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -125,13 +125,13 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "dock"));
 
-        Assert.False(ready.Task.IsCompleted);
-        Assert.Equal("api/apphost-terminal?terminalId=dock", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
-        Assert.Equal(0, client.GetResourceCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.IsFalse(ready.Task.IsCompleted);
+        Assert.AreEqual("api/apphost-terminal?terminalId=dock", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
+        Assert.AreEqual(0, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisposalDuringInitialResources_DoesNotResolveOrMountViewer()
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -144,17 +144,17 @@ public class TerminalWindowTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         ready.SetResult();
         cut.WaitForState(() => cut.RenderCount > renderCount);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(0, client.GetResourceCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual(0, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData(null, IconVariant.Filled, "Box")]
-    [InlineData("Database", IconVariant.Regular, "Database")]
-    [InlineData("Database", IconVariant.Filled, "Database")]
-    [InlineData("UnknownIcon", IconVariant.Filled, "Box")]
+    [TestMethod]
+    [DataRow(null, IconVariant.Filled, "Box")]
+    [DataRow("Database", IconVariant.Regular, "Database")]
+    [DataRow("Database", IconVariant.Filled, "Database")]
+    [DataRow("UnknownIcon", IconVariant.Filled, "Box")]
     public void ResourceIcon_LoadsSelectedReplicaOnceWithoutSubscription(string? iconName, IconVariant iconVariant, string expectedIconName)
     {
         var resource = ModelTestHelpers.CreateResource("shell-second", displayName: "shell",
@@ -169,18 +169,18 @@ public class TerminalWindowTests : DashboardTestContext
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell-second"));
 
         AssertResourceIcon(cut, expectedIconName, iconVariant);
-        Assert.Equal("shell-second", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(0, client.GetResourcesCallCount);
+        Assert.AreEqual("shell-second", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.GetResourcesCallCount);
         cut.Render();
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData("shell-single")]
-    [InlineData("shell-first")]
-    [InlineData("shell-second")]
+    [TestMethod]
+    [DataRow("shell-single")]
+    [DataRow("shell-first")]
+    [DataRow("shell-second")]
     public void ResourceName_UsesInstanceIdForTerminalConnection(string resourceName)
     {
         var client = new TestDashboardClient(isEnabled: true, initialResources:
@@ -192,15 +192,15 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, resourceName));
 
-        Assert.Equal(resourceName, cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual(resourceName, cut.FindComponent<TerminalView>().Instance.ResourceName);
         TerminalSetupHelpers.AssertSingleTerminalConnection(this,
             $"ws://localhost/api/terminal?resource={resourceName}");
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(0, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void ResourceWithoutReplicaMetadata_ConnectsByInstanceName()
     {
         var resource = TerminalSetupHelpers.CreateTerminalResource("shell-instance", displayName: "shell");
@@ -212,17 +212,17 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell-instance"));
 
-        Assert.Equal("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal("shell-instance", cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual("shell-instance", cut.Find(".terminal-title").TextContent);
         TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/terminal?resource=shell-instance");
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(0, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData("shell")]
-    [InlineData("shell #1/?%+")]
+    [TestMethod]
+    [DataRow("shell")]
+    [DataRow("shell #1/?%+")]
     public void SingletonDisplayName_ResolvesCurrentInstanceOnceWithoutSubscription(string displayName)
     {
         var resource = TerminalSetupHelpers.CreateTerminalResource("shell-instance", displayName: displayName);
@@ -230,18 +230,18 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, displayName));
 
-        Assert.Equal("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal(displayName, cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual(displayName, cut.Find(".terminal-title").TextContent);
         TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/terminal?resource=shell-instance");
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(1, client.GetResourcesCallCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(1, client.GetResourcesCallCount);
         cut.Render();
-        Assert.Equal(1, client.GetResourceCallCount);
-        Assert.Equal(1, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
+        Assert.AreEqual(1, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void SingletonDisplayName_ReloadResolvesNewInstanceAfterRestart()
     {
         var resources = new List<ResourceViewModel>
@@ -253,27 +253,27 @@ public class TerminalWindowTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("terminal-window/resource/shell");
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
-        Assert.Equal("shell-before", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual("shell-before", cut.FindComponent<TerminalView>().Instance.ResourceName);
 
         resources[0] = TerminalSetupHelpers.CreateTerminalResource("shell-after", displayName: "shell");
         cut.Render();
-        Assert.Equal("shell-before", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual("shell-before", cut.FindComponent<TerminalView>().Instance.ResourceName);
         cut.Dispose();
         var reloaded = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
 
-        Assert.Equal("http://localhost/terminal-window/resource/shell", navigation.Uri);
-        Assert.Equal("shell-after", reloaded.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Collection(JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"),
+        Assert.AreEqual("http://localhost/terminal-window/resource/shell", navigation.Uri);
+        Assert.AreEqual("shell-after", reloaded.FindComponent<TerminalView>().Instance.ResourceName);
+        AssertEx.Collection(JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"),
             i => TerminalSetupHelpers.AssertBoundEndpoint("ws://localhost/api/terminal?resource=shell-before", i.Arguments[1]),
             i => TerminalSetupHelpers.AssertBoundEndpoint("ws://localhost/api/terminal?resource=shell-after", i.Arguments[1]));
-        Assert.Equal(2, client.GetResourceCallCount);
-        Assert.Equal(2, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(2, client.GetResourceCallCount);
+        Assert.AreEqual(2, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void AmbiguousDisplayName_DoesNotAttachToTerminal(bool otherHasTerminal)
     {
         var client = new TestDashboardClient(isEnabled: true, initialResources:
@@ -286,16 +286,16 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
 
-        Assert.Equal(Resources.TerminalStrings.TerminalWindowEnded, cut.Find(".terminal-window-ended").TextContent);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
-        Assert.Equal(1, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(Resources.TerminalStrings.TerminalWindowEnded, cut.Find(".terminal-window-ended").TextContent);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.AreEqual(1, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData("shell-deleted")]
-    [InlineData("shell-unavailable")]
+    [TestMethod]
+    [DataRow("shell-deleted")]
+    [DataRow("shell-unavailable")]
     public void UnavailableInstanceId_DoesNotAttachToAnotherReplica(string resourceName)
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, new TestDashboardClient(isEnabled: true,
@@ -306,14 +306,14 @@ public class TerminalWindowTests : DashboardTestContext
             ]));
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, resourceName));
 
-        Assert.Equal(Resources.TerminalStrings.TerminalWindowEnded, cut.Find(".terminal-window-ended").TextContent);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalWindowEnded, cut.Find(".terminal-window-ended").TextContent);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken)]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
     public async Task Initialize_SecuredModeAuthenticatedUser_ShowsTerminal(FrontendAuthMode authMode)
     {
         var authorizationContext = this.AddAuthorization();
@@ -335,16 +335,16 @@ public class TerminalWindowTests : DashboardTestContext
                 [nameof(TerminalWindow.TerminalId)] = "shell"
             })));
 
-        Assert.Equal("api/apphost-terminal?terminalId=shell", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
+        Assert.AreEqual("api/apphost-terminal?terminalId=shell", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
         // Subscription starts on a background task without triggering a render.
         await subscriptionStarted.Task.DefaultTimeout();
-        Assert.Equal(1, client.TerminalSubscriptionCount);
+        Assert.AreEqual(1, client.TerminalSubscriptionCount);
         TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/apphost-terminal?terminalId=shell");
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
     public void AppHostOrDisabledClient_DoesNotReadResources(bool appHost, bool isEnabled)
     {
         var terminals = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -357,20 +357,20 @@ public class TerminalWindowTests : DashboardTestContext
 
         if (appHost)
         {
-            Assert.IsType<Icons.Regular.Size20.WindowConsole>(
+            Assert.IsExactInstanceOfType<Icons.Regular.Size20.WindowConsole>(
                 cut.FindComponent<TerminalTitle>().FindComponent<FluentIcon<Icon>>().Instance.Value);
         }
         else
         {
-            Assert.Equal(Resources.TerminalStrings.TerminalWindowEnded, cut.Find(".terminal-window-ended").TextContent);
-            Assert.Empty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual(Resources.TerminalStrings.TerminalWindowEnded, cut.Find(".terminal-window-ended").TextContent);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
         }
-        Assert.Equal(0, client.GetResourceCallCount);
-        Assert.Equal(0, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(0, client.GetResourceCallCount);
+        Assert.AreEqual(0, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void ResourceIcon_RemainsSnapshotUntilReload()
     {
         var resources = new List<ResourceViewModel> { TerminalSetupHelpers.CreateTerminalResource("shell") };
@@ -378,24 +378,24 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
         AssertResourceIcon(cut, "Box", IconVariant.Filled);
-        Assert.Equal(1, client.GetResourceCallCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
 
         resources[0] = ModelTestHelpers.CreateResource("shell",
             properties: resources[0].Properties.ToDictionary(), iconName: "Database", iconVariant: IconVariant.Regular);
         cut.Render();
         AssertResourceIcon(cut, "Box", IconVariant.Filled);
-        Assert.Equal(1, client.GetResourceCallCount);
+        Assert.AreEqual(1, client.GetResourceCallCount);
 
         cut.Dispose();
         var reloaded = Render<TerminalWindow>(builder => builder.Add(p => p.ResourceName, "shell"));
         AssertResourceIcon(reloaded, "Database", IconVariant.Regular);
-        Assert.Equal(2, client.GetResourceCallCount);
+        Assert.AreEqual(2, client.GetResourceCallCount);
 
-        Assert.Equal(0, client.GetResourcesCallCount);
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(0, client.GetResourcesCallCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WorkloadMetadata_UpdatesWindowTitleAndTitlebar()
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, new TestDashboardClient(isEnabled: true,
@@ -409,20 +409,20 @@ public class TerminalWindowTests : DashboardTestContext
             Title = "build", WorkingDirectory = "/work/app", ProgressState = "indeterminate"
         };
         await cut.InvokeAsync(() => terminal.OnTerminalStateChanged(state));
-        Assert.Equal("build", head.Find("title").TextContent);
-        Assert.Equal("build", cut.Find(".terminal-window-titlebar .terminal-title").TextContent);
-        Assert.Equal("/work/app", cut.Find(".terminal-window-titlebar .terminal-directory").GetAttribute("data-text"));
-        Assert.Single(cut.FindAll(".terminal-window-titlebar [role=progressbar]"));
+        Assert.AreEqual("build", head.Find("title").TextContent);
+        Assert.AreEqual("build", cut.Find(".terminal-window-titlebar .terminal-title").TextContent);
+        Assert.AreEqual("/work/app", cut.Find(".terminal-window-titlebar .terminal-directory").GetAttribute("data-text"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-window-titlebar [role=progressbar]"));
 
         await cut.InvokeAsync(() => terminal.OnTerminalStateChanged(state with { Title = "", ProgressState = "none" }));
-        Assert.Equal("shell", head.Find("title").TextContent);
-        Assert.Equal("shell", cut.Find(".terminal-title").TextContent);
-        Assert.Empty(cut.FindAll("[role=progressbar]"));
+        Assert.AreEqual("shell", head.Find("title").TextContent);
+        Assert.AreEqual("shell", cut.Find(".terminal-title").TextContent);
+        Assert.IsEmpty(cut.FindAll("[role=progressbar]"));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task CoordinatedWindow_ChecksGenerationBeforeMountingAndDoesNotRevokeOnDisposal(bool stillDetached)
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, new TestDashboardClient());
@@ -431,47 +431,47 @@ public class TerminalWindowTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(
             "terminal-window/apphost/terminal?fontSize=23&windowOwner=owner&windowGeneration=generation");
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "terminal"));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
-        Assert.Single(registration.Invocations);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.ContainsSingle(registration.Invocations);
 
         registration.SetResult(stillDetached);
         cut.WaitForAssertion(() =>
         {
             if (stillDetached)
             {
-                Assert.Equal(23, cut.FindComponent<TerminalView>().Instance.InitialFontSize);
+                Assert.AreEqual(23, cut.FindComponent<TerminalView>().Instance.InitialFontSize);
             }
             else
             {
-                Assert.Empty(cut.FindComponents<TerminalView>());
-                Assert.Single(cut.FindAll(".terminal-window-ended"));
+                Assert.IsEmpty(cut.FindComponents<TerminalView>());
+                Assert.ContainsSingle(cut.FindAll(".terminal-window-ended"));
             }
         });
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Single(module.Invocations, i => i.Identifier ==
-            (stillDetached ? "unregisterDetachedTerminalWindow" : "releaseDetachedTerminalWindow"));
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "closeTerminalWindow"));
+        Assert.ContainsSingle(i => i.Identifier ==
+            (stillDetached ? "unregisterDetachedTerminalWindow" : "releaseDetachedTerminalWindow"), module.Invocations);
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "closeTerminalWindow"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CoordinatedWindow_RevocationRejectsStaleRegistrationAndRemovesCurrentViewer()
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, new TestDashboardClient());
         Services.GetRequiredService<NavigationManager>().NavigateTo(
             "terminal-window/apphost/terminal?windowOwner=owner&windowGeneration=generation");
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "terminal"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
-        var registration = Assert.Single(JSInterop.Invocations, i => i.Identifier == "registerDetachedTerminalWindow");
-        var id = Assert.IsType<string>(registration.Arguments[0]);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
+        var registration = Assert.ContainsSingle(i => i.Identifier == "registerDetachedTerminalWindow", JSInterop.Invocations);
+        var id = Assert.IsExactInstanceOfType<string>(registration.Arguments[0]);
         await cut.InvokeAsync(() => cut.Instance.OnDetachedTerminalWindowRevokedAsync("obsolete-registration"));
-        Assert.Single(cut.FindComponents<TerminalView>());
+        Assert.ContainsSingle(cut.FindComponents<TerminalView>());
         await cut.InvokeAsync(() => cut.Instance.OnDetachedTerminalWindowRevokedAsync(id));
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<TerminalView>()));
-        Assert.Single(JSInterop.Invocations, i => i.Identifier == "releaseDetachedTerminalWindow");
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindComponents<TerminalView>()));
+        Assert.ContainsSingle(i => i.Identifier == "releaseDetachedTerminalWindow", JSInterop.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public void CoordinatedWindow_StorageFailureDoesNotMountViewer()
     {
         TerminalSetupHelpers.SetupTerminalComponents(this, new TestDashboardClient());
@@ -480,17 +480,17 @@ public class TerminalWindowTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo(
             "terminal-window/apphost/terminal?windowOwner=owner&windowGeneration=generation");
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "terminal"));
-        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalWindowTrackingFailed,
+        cut.WaitForAssertion(() => Assert.AreEqual(Resources.TerminalStrings.TerminalWindowTrackingFailed,
             cut.Find(".terminal-window-ended").TextContent));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
     }
 
-    [Theory]
-    [InlineData("", "terminal", "terminal")]
-    [InlineData("/aspire/nested", "terminal", "terminal")]
-    [InlineData("", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
-    [InlineData("/aspire/nested", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
+    [TestMethod]
+    [DataRow("", "terminal", "terminal")]
+    [DataRow("/aspire/nested", "terminal", "terminal")]
+    [DataRow("", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
+    [DataRow("/aspire/nested", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
     public void AppHostTerminalEndpoint_UsesDashboardBaseUri(string pathBase, string terminalId, string escapedTerminalId)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -504,9 +504,9 @@ public class TerminalWindowTests : DashboardTestContext
             $"wss://dashboard.example{pathBase}/api/apphost-terminal?terminalId={escapedTerminalId}"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void OpeningWindow_AutoFitsUsingFontFromQuery(bool appHost)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -520,17 +520,17 @@ public class TerminalWindowTests : DashboardTestContext
             .Add(p => p.ResourceName, appHost ? null : "shell-second"));
 
         var terminal = cut.FindComponent<TerminalView>().Instance;
-        Assert.True(terminal.AutoFit);
-        Assert.True(terminal.Chromeless);
-        Assert.True(terminal.ShowDimensionsPicker);
-        Assert.Equal(19, terminal.InitialFontSize);
-        var options = Assert.IsType<TerminalViewOptions>(
-            Assert.Single(JSInterop.Invocations, i => i.Identifier == "initTerminal").Arguments[3]);
-        Assert.True(options.AutoFit);
-        Assert.Equal(19, options.InitialFontSize);
+        Assert.IsTrue(terminal.AutoFit);
+        Assert.IsTrue(terminal.Chromeless);
+        Assert.IsTrue(terminal.ShowDimensionsPicker);
+        Assert.AreEqual(19, terminal.InitialFontSize);
+        var options = Assert.IsExactInstanceOfType<TerminalViewOptions>(
+            Assert.ContainsSingle(i => i.Identifier == "initTerminal", JSInterop.Invocations).Arguments[3]);
+        Assert.IsTrue(options.AutoFit);
+        Assert.AreEqual(19, options.InitialFontSize);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Rerender_PreservesTitleEndedStateAndSubscription()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -539,22 +539,22 @@ public class TerminalWindowTests : DashboardTestContext
         var head = Render<HeadOutlet>();
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "terminal"));
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Retitled, "terminal", "Shell"));
-        head.WaitForAssertion(() => Assert.Equal("Shell", head.Find("title").TextContent));
+        head.WaitForAssertion(() => Assert.AreEqual("Shell", head.Find("title").TextContent));
 
         cut.Render();
-        Assert.Equal("Shell", head.Find("title").TextContent);
-        Assert.Equal(1, client.TerminalSubscriptionCount);
+        Assert.AreEqual("Shell", head.Find("title").TextContent);
+        Assert.AreEqual(1, client.TerminalSubscriptionCount);
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "terminal"));
-        cut.WaitForAssertion(() => Assert.Equal("This terminal has ended.", cut.Find(".terminal-window-ended").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("This terminal has ended.", cut.Find(".terminal-window-ended").TextContent));
         cut.Render();
-        Assert.Equal("This terminal has ended.", cut.Find(".terminal-window-ended").TextContent);
-        Assert.Equal(1, client.ActiveTerminalSubscriptionCount);
+        Assert.AreEqual("This terminal has ended.", cut.Find(".terminal-window-ended").TextContent);
+        Assert.AreEqual(1, client.ActiveTerminalSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task NewWindow_UsesOwnTerminalAndWatch(bool firstTerminalEnded)
     {
         var firstUpdates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -566,32 +566,32 @@ public class TerminalWindowTests : DashboardTestContext
         var head = Render<HeadOutlet>();
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "first"));
         await firstUpdates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Retitled, "first", "First shell"));
-        head.WaitForAssertion(() => Assert.Equal("First shell", head.Find("title").TextContent));
+        head.WaitForAssertion(() => Assert.AreEqual("First shell", head.Find("title").TextContent));
         if (firstTerminalEnded)
         {
             await firstUpdates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "first"));
-            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-window-ended")));
+            cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-window-ended")));
         }
 
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         cut.Dispose();
         cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "second"));
         await secondUpdates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Retitled, "second", "Second shell"));
-        head.WaitForAssertion(() => Assert.Equal("Second shell", head.Find("title").TextContent));
+        head.WaitForAssertion(() => Assert.AreEqual("Second shell", head.Find("title").TextContent));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, client.TerminalSubscriptionCount);
-            Assert.Equal(1, client.ActiveTerminalSubscriptionCount);
-            Assert.Equal("api/apphost-terminal?terminalId=second", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
-            Assert.Equal("Second shell", head.Find("title").TextContent);
-            Assert.Empty(cut.FindAll(".terminal-window-ended"));
+            Assert.AreEqual(2, client.TerminalSubscriptionCount);
+            Assert.AreEqual(1, client.ActiveTerminalSubscriptionCount);
+            Assert.AreEqual("api/apphost-terminal?terminalId=second", cut.FindComponent<TerminalView>().Instance.EndpointPathAndQuery);
+            Assert.AreEqual("Second shell", head.Find("title").TextContent);
+            Assert.IsEmpty(cut.FindAll(".terminal-window-ended"));
         });
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Equal(0, client.ActiveTerminalSubscriptionCount);
-        Assert.Empty(client.ClosedTerminals);
+        Assert.AreEqual(0, client.ActiveTerminalSubscriptionCount);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisposalDuringPendingUpdate_JoinsWatchWithoutApplyingUpdate()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -614,14 +614,14 @@ public class TerminalWindowTests : DashboardTestContext
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Retitled, "first", "Stale title"));
             await updateReceived.Task.DefaultTimeout();
             var disposal = cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
-            Assert.False(disposal.IsCompleted);
+            Assert.IsFalse(disposal.IsCompleted);
 
             releaseUpdate.TrySetResult();
             await disposal.DefaultTimeout();
-            Assert.Equal(0, client.ActiveTerminalSubscriptionCount);
-            Assert.Equal(1, client.TerminalSubscriptionCount);
-            Assert.Equal("first", head.Find("title").TextContent);
-            Assert.Empty(client.ClosedTerminals);
+            Assert.AreEqual(0, client.ActiveTerminalSubscriptionCount);
+            Assert.AreEqual(1, client.TerminalSubscriptionCount);
+            Assert.AreEqual("first", head.Find("title").TextContent);
+            Assert.IsEmpty(client.ClosedTerminals);
         }
         finally
         {
@@ -629,7 +629,7 @@ public class TerminalWindowTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RecoverySnapshot_RemovesMissingTerminalAndDisposalCancelsWatch()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -637,23 +637,23 @@ public class TerminalWindowTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalWindow>(builder => builder.Add(p => p.TerminalId, "terminal"));
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("terminal"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot());
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Single(cut.FindAll(".terminal-window-ended"));
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.ContainsSingle(cut.FindAll(".terminal-window-ended"));
         });
 
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Equal(0, client.ActiveTerminalSubscriptionCount);
+        Assert.AreEqual(0, client.ActiveTerminalSubscriptionCount);
     }
 
     private static void AssertResourceIcon(IRenderedComponent<TerminalWindow> component, string name, IconVariant variant)
     {
         var icon = component.FindComponent<TerminalTitle>().FindComponent<FluentIcon<Icon>>().Instance.Value;
-        Assert.Equal((name, IconSize.Size16, variant), (icon.Name, icon.Size, icon.Variant));
+        Assert.AreEqual((name, IconSize.Size16, variant), (icon.Name, icon.Size, icon.Variant));
     }
 
 }

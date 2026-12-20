@@ -4,19 +4,17 @@
 using System.Text.Json;
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
-using Aspire.TestUtilities;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises structured-result projection, copied-execution consolidation and diagnosis input generation.</summary>
-public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass, UsesVerify]
+public sealed partial class AnalyzeCiFailurePreparationTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData("job-name")]
-    [InlineData("parser-detail")]
-    [InlineData("prior-cause")]
+    [TestMethod]
+    [DataRow("job-name")]
+    [DataRow("parser-detail")]
+    [DataRow("prior-cause")]
     public async Task PreparationRedactsUntrustedValuesAtDiagnosticBoundaries(string source)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -46,12 +44,12 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
         var diagnostic = source == "prior-cause"
             ? JsonNode.Parse(await File.ReadAllTextAsync(paths.PriorCauseIndex))![0]!["read_error"]!.GetValue<string>()
             : result.Output;
-        Assert.False(diagnostic.Contains("diagnostic-secret", StringComparison.Ordinal), diagnostic);
+        Assert.IsFalse(diagnostic.Contains("diagnostic-secret", StringComparison.Ordinal), diagnostic);
         if (source == "job-name")
         {
             Assert.Contains("[REDACTED]", diagnostic, StringComparison.Ordinal);
             Assert.Contains(new string('x', count: 450), diagnostic, StringComparison.Ordinal);
-            Assert.False(diagnostic.Contains(new string('x', count: 501), StringComparison.Ordinal), diagnostic);
+            Assert.IsFalse(diagnostic.Contains(new string('x', count: 501), StringComparison.Ordinal), diagnostic);
         }
         else if (source == "parser-detail")
         {
@@ -62,22 +60,22 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
             // The enum decoder reports the JSON location rather than echoing the invalid value.
             Assert.StartsWith("Cannot summarize prior cause record: ", diagnostic);
         }
-        Assert.Equal(source == "prior-cause" ? 0 : 1, result.ExitCode);
+        Assert.AreEqual(source == "prior-cause" ? 0 : 1, result.ExitCode);
     }
 
-    [Theory]
-    [InlineData("jobs-array", "Cannot read failed-jobs.json: expected an array of failed jobs.")]
-    [InlineData("unnamed-job", "Cannot read failed-jobs.json: entry 1 must be a job object with a string 'name'.")]
-    [InlineData("artifacts-array", "Cannot read selected-test-result-artifacts.json: expected an array of selected test artifacts.")]
-    [InlineData("null-artifact", "Cannot read selected-test-result-artifacts.json: entry 1 must be a test artifact object.")]
-    [InlineData("missing-job", "Cannot read selected-test-result-artifacts.json: artifact 8 is missing its 'job' name.")]
-    [InlineData("unknown-job", "Cannot associate test artifact 8 with a failed job: expected one job named 'Missing job', but found 0.")]
-    [InlineData("duplicate-job", "Cannot associate test artifact 8 with a failed job: expected one job named 'Tests', but found 2.")]
-    [InlineData("job-id", "Cannot read failed-jobs.json: job 'Tests' must have a positive numeric 'id'.")]
-    [InlineData("artifact-id", "Cannot read selected-test-result-artifacts.json: entry 1 must have a positive numeric 'id'.")]
-    [InlineData("format", "Cannot read selected-test-result-artifacts.json: artifact 8 is missing its 'format' ('trx' or 'mocha').")]
-    [InlineData("missing-directory", "Cannot read test results for artifact 8: extracted directory 'extracted-results/8' does not exist.")]
-    [InlineData("missing-trx", "Cannot read TRX results for artifact 8: no '*.trx' files were found in 'extracted-results/8'.")]
+    [TestMethod]
+    [DataRow("jobs-array", "Cannot read failed-jobs.json: expected an array of failed jobs.")]
+    [DataRow("unnamed-job", "Cannot read failed-jobs.json: entry 1 must be a job object with a string 'name'.")]
+    [DataRow("artifacts-array", "Cannot read selected-test-result-artifacts.json: expected an array of selected test artifacts.")]
+    [DataRow("null-artifact", "Cannot read selected-test-result-artifacts.json: entry 1 must be a test artifact object.")]
+    [DataRow("missing-job", "Cannot read selected-test-result-artifacts.json: artifact 8 is missing its 'job' name.")]
+    [DataRow("unknown-job", "Cannot associate test artifact 8 with a failed job: expected one job named 'Missing job', but found 0.")]
+    [DataRow("duplicate-job", "Cannot associate test artifact 8 with a failed job: expected one job named 'Tests', but found 2.")]
+    [DataRow("job-id", "Cannot read failed-jobs.json: job 'Tests' must have a positive numeric 'id'.")]
+    [DataRow("artifact-id", "Cannot read selected-test-result-artifacts.json: entry 1 must have a positive numeric 'id'.")]
+    [DataRow("format", "Cannot read selected-test-result-artifacts.json: artifact 8 is missing its 'format' ('trx' or 'mocha').")]
+    [DataRow("missing-directory", "Cannot read test results for artifact 8: extracted directory 'extracted-results/8' does not exist.")]
+    [DataRow("missing-trx", "Cannot read TRX results for artifact 8: no '*.trx' files were found in 'extracted-results/8'.")]
     public async Task PreparationDiagnosticsIdentifyTheBrokenInputAndExpectedValue(string scenario, string diagnostic)
     {
         if (scenario is not ("unknown-job" or "duplicate-job" or "missing-directory" or "missing-trx"))
@@ -99,9 +97,9 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
                 default: throw new ArgumentOutOfRangeException(nameof(scenario));
             }
             var rejected = await RunStrictValidationAsync(document.ToJsonString(), AnalyzeCiFailure.TransientJson.Write(proposal));
-            Assert.Equal(1, rejected.ExitCode);
-            Assert.Single(GetWorkflowCommandLines(rejected.Output));
-            Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo")));
+            Assert.AreEqual(1, rejected.ExitCode);
+            Assert.ContainsSingle(GetWorkflowCommandLines(rejected.Output));
+            Assert.IsFalse(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo")));
             return;
         }
         var results = await WritePreparationFixtureAsync();
@@ -158,17 +156,17 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains(diagnostic, result.Output, StringComparison.Ordinal);
-        Assert.Equal("unavailable", JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(paths.RootDirectory, "test-evidence.json")))!["state"]!.GetValue<string>());
-        Assert.False(File.Exists(Path.Combine(paths.RootDirectory, "test-failures.json")));
+        Assert.AreEqual("unavailable", JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(paths.RootDirectory, "test-evidence.json")))!["state"]!.GetValue<string>());
+        Assert.IsFalse(File.Exists(Path.Combine(paths.RootDirectory, "test-failures.json")));
     }
 
-    [Theory]
-    [InlineData("failed-jobs.json", "[null]")]
-    [InlineData("failed-jobs.json", "[false]")]
-    [InlineData("selected-test-result-artifacts.json", "[null]")]
-    [InlineData("selected-test-result-artifacts.json", "[false]")]
+    [TestMethod]
+    [DataRow("failed-jobs.json", "[null]")]
+    [DataRow("failed-jobs.json", "[false]")]
+    [DataRow("selected-test-result-artifacts.json", "[null]")]
+    [DataRow("selected-test-result-artifacts.json", "[false]")]
     public async Task VersionedEvidenceRejectsInvalidJobAndProvenanceArrayEntries(string fileName, string json)
     {
         await WriteGroupedFixtureAsync();
@@ -183,15 +181,15 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
             document["test_evidence"]!["failures"]![0]!["sources"] = JsonNode.Parse(json);
         }
         var result = await RunStrictValidationAsync(document.ToJsonString(), AnalyzeCiFailure.TransientJson.Write(proposal));
-        Assert.Equal(1, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
-        Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo")));
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.ContainsSingle(GetWorkflowCommandLines(result.Output));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo")));
     }
 
-    [Theory]
-    [InlineData("""{"id":"stored-cause","type":"unrecognized","title":"Stored cause","custom":{"keep":true}}""")]
-    [InlineData("""{"id":"stored-cause","type":"infra-failure","occurrences":[null]}""")]
-    [InlineData("""{"id":"stored-cause","type":"flaky-test","tests":[null]}""")]
+    [TestMethod]
+    [DataRow("""{"id":"stored-cause","type":"unrecognized","title":"Stored cause","custom":{"keep":true}}""")]
+    [DataRow("""{"id":"stored-cause","type":"infra-failure","occurrences":[null]}""")]
+    [DataRow("""{"id":"stored-cause","type":"flaky-test","tests":[null]}""")]
     public async Task PriorContextReportsInvalidOwnedSchemaWithoutRewritingOriginal(string json)
     {
         var results = await WritePreparationFixtureAsync();
@@ -203,12 +201,12 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var index = JsonNode.Parse(await File.ReadAllTextAsync(paths.PriorCauseIndex))!.AsArray();
-        var entry = Assert.Single(index)!;
+        var entry = Assert.ContainsSingle(index)!;
         Assert.StartsWith("Cannot summarize prior cause record: ", entry["read_error"]?.GetValue<string>());
-        Assert.Null(entry["id"]);
-        Assert.Equal(json, await File.ReadAllTextAsync(file));
+        Assert.IsNull(entry["id"]);
+        Assert.AreEqual(json, await File.ReadAllTextAsync(file));
     }
 
     private async Task<CommandResult> RunResultPreparationAsync(
@@ -235,7 +233,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
         return result;
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PreparationPreservesHistoricalStructuralIdentityAndRedactsDescriptions()
     {
         var results = await WritePreparationFixtureAsync();
@@ -264,24 +262,24 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var index = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "history/cause-index.json")))!.AsArray();
-        Assert.Equal(ids.Order(StringComparer.Ordinal), index.Select(item => item!["id"]!.GetValue<string>()));
+        Assert.AreSequenceEqual(ids.Order(StringComparer.Ordinal), index.Select(item => item!["id"]!.GetValue<string>()));
         foreach (var item in index)
         {
             var id = item!["id"]!.GetValue<string>();
-            Assert.Equal("history/causes/" + id + ".json", item["file"]!.GetValue<string>());
+            Assert.AreEqual("history/causes/" + id + ".json", item["file"]!.GetValue<string>());
             var original = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, item["file"]!.GetValue<string>())))!;
-            Assert.Equal(id, original["id"]!.GetValue<string>());
-            Assert.Equal("Failure token=[REDACTED]", item["title"]!.GetValue<string>());
-            Assert.Equal("Request password=[REDACTED]", item["error_pattern"]!.GetValue<string>());
+            Assert.AreEqual(id, original["id"]!.GetValue<string>());
+            Assert.AreEqual("Failure token=[REDACTED]", item["title"]!.GetValue<string>());
+            Assert.AreEqual("Request password=[REDACTED]", item["error_pattern"]!.GetValue<string>());
         }
     }
 
-    [Theory]
-    [InlineData("../escape")]
-    [InlineData("Invalid_ID")]
-    [InlineData("different-valid-slug")]
+    [TestMethod]
+    [DataRow("../escape")]
+    [DataRow("Invalid_ID")]
+    [DataRow("different-valid-slug")]
     public async Task PreparationDoesNotExposeInvalidHistoricalIdAsAReusableCause(string id)
     {
         var results = await WritePreparationFixtureAsync();
@@ -294,14 +292,14 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
-        var entry = Assert.Single(JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "history/cause-index.json")))!.AsArray())!;
-        Assert.Equal("history/causes/stored-cause.json", entry["file"]!.GetValue<string>());
-        Assert.Null(entry["id"]);
-        Assert.Equal("Cannot summarize prior cause record: Prior cause ID does not match its filename", entry["read_error"]!.GetValue<string>());
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
+        var entry = Assert.ContainsSingle(JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "history/cause-index.json")))!.AsArray())!;
+        Assert.AreEqual("history/causes/stored-cause.json", entry["file"]!.GetValue<string>());
+        Assert.IsNull(entry["id"]);
+        Assert.AreEqual("Cannot summarize prior cause record: Prior cause ID does not match its filename", entry["read_error"]!.GetValue<string>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PreparationExposesLateKeylessAndOpaquePriorRecordsBeyondOldSummaryCutoff()
     {
         var results = await WritePreparationFixtureAsync();
@@ -340,29 +338,29 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var index = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "history/cause-index.json")))!.AsArray();
-        Assert.Equal(124, index.Count);
-        Assert.True(new FileInfo(Path.Combine(data, "history/cause-index.json")).Length > 65536);
-        var late = Assert.Single(index, cause => cause!["id"]!.GetValue<string>() == "z-late")!;
-        Assert.True(late["current_test_match"]!.GetValue<bool>());
-        Assert.Equal("history/causes/z-late.json", late["file"]!.GetValue<string>());
-        Assert.Equal(lateCause, await File.ReadAllTextAsync(Path.Combine(data, late["file"]!.GetValue<string>())));
-        var keyless = Assert.Single(index, cause => cause!["id"]!.GetValue<string>() == "z-keyless")!;
-        Assert.True(keyless["current_diagnostic_match"]!.GetValue<bool>());
-        Assert.Equal(
+        Assert.AreEqual(124, index.Count);
+        Assert.IsTrue(new FileInfo(Path.Combine(data, "history/cause-index.json")).Length > 65536);
+        var late = Assert.ContainsSingle(cause => cause!["id"]!.GetValue<string>() == "z-late", index)!;
+        Assert.IsTrue(late["current_test_match"]!.GetValue<bool>());
+        Assert.AreEqual("history/causes/z-late.json", late["file"]!.GetValue<string>());
+        Assert.AreEqual(lateCause, await File.ReadAllTextAsync(Path.Combine(data, late["file"]!.GetValue<string>())));
+        var keyless = Assert.ContainsSingle(cause => cause!["id"]!.GetValue<string>() == "z-keyless", index)!;
+        Assert.IsTrue(keyless["current_diagnostic_match"]!.GetValue<bool>());
+        Assert.AreEqual(
             "Tests.First / Tests.Second(value: a/b)",
-            Assert.Single(index, cause => cause!["id"]!.GetValue<string>() == "z-opaque")!["test_name"]!.GetValue<string>());
+            Assert.ContainsSingle(cause => cause!["id"]!.GetValue<string>() == "z-opaque", index)!["test_name"]!.GetValue<string>());
         var summary = await File.ReadAllTextAsync(Path.Combine(data, "analysis-summary.md"));
-        Assert.InRange(summary.IndexOf("z-late", StringComparison.Ordinal), 0, 10000);
-        Assert.InRange(summary.IndexOf("z-other-mechanism", StringComparison.Ordinal), 0, 10000);
-        Assert.InRange(summary.IndexOf("z-keyless", StringComparison.Ordinal), 0, 10000);
+        Assert.IsInRange(0, 10000, summary.IndexOf("z-late", StringComparison.Ordinal));
+        Assert.IsInRange(0, 10000, summary.IndexOf("z-other-mechanism", StringComparison.Ordinal));
+        Assert.IsInRange(0, 10000, summary.IndexOf("z-keyless", StringComparison.Ordinal));
         Assert.Contains("history/cause-index.json", summary, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow(" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"")]
     public async Task PreparationKeepsExactSelectedTrxIdentityStderrAndProvenance(string xmlNamespace)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -389,19 +387,19 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var failures = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-failures.json")))!;
         await Verifier.Verify(failures.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), "json")
             .UseDirectory("Snapshots").UseParameters(xmlNamespace.Length == 0 ? "plain" : "namespaced");
     }
 
-    [Theory]
-    [InlineData("dtd")]
-    [InlineData("external-entity")]
-    [InlineData("malformed")]
-    [InlineData("invalid-schema")]
-    [InlineData("wrong-root")]
-    [InlineData("missing")]
+    [TestMethod]
+    [DataRow("dtd")]
+    [DataRow("external-entity")]
+    [DataRow("malformed")]
+    [DataRow("invalid-schema")]
+    [DataRow("wrong-root")]
+    [DataRow("missing")]
     public async Task PreparationRejectsInvalidRequiredTrxWithoutPartialEvidence(string kind)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -430,10 +428,10 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         var data = EvidenceDirectory;
-        Assert.False(File.Exists(Path.Combine(data, "test-failures.json")));
-        Assert.Equal("unavailable", JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "test-evidence.json")))!["state"]!.GetValue<string>());
+        Assert.IsFalse(File.Exists(Path.Combine(data, "test-failures.json")));
+        Assert.AreEqual("unavailable", JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "test-evidence.json")))!["state"]!.GetValue<string>());
         Assert.Contains("Some required test evidence is unavailable", await File.ReadAllTextAsync(Path.Combine(data, "analysis-summary.md")), StringComparison.Ordinal);
         Assert.Contains(
             kind == "missing" ? "no '*.trx' files were found" : "Cannot parse test result 'extracted-results/8/00002.trx' from artifact 8:",
@@ -441,7 +439,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PreparationDeduplicatesIdenticalFailuresAcrossFilesBeforeValidation()
     {
         var directory = await WritePreparationFixtureAsync();
@@ -450,47 +448,47 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
         await File.WriteAllTextAsync(Path.Combine(directory, "00002.trx"), trx);
 
         var prepared = await RunPreparationAsync();
-        Assert.True(prepared.ExitCode == 0, prepared.Output);
+        Assert.IsTrue(prepared.ExitCode == 0, prepared.Output);
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var validated = await RunValidationAsync();
-        Assert.True(validated.ExitCode == 0, validated.Output);
+        Assert.IsTrue(validated.ExitCode == 0, validated.Output);
         var failures = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-failures.json")))!.AsArray();
-        Assert.Equal(2, failures.Count);
-        Assert.All(failures, failure => Assert.Equal("00001.trx", failure!["result_file"]!.GetValue<string>()));
+        Assert.AreEqual(2, failures.Count);
+        AssertEx.All(failures, failure => Assert.AreEqual("00001.trx", failure!["result_file"]!.GetValue<string>()));
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
+    [TestMethod]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
     [RequiresTools(["git"])]
     public async Task PreparationAndPublicationPreserveDistinctFrameworkExecutions(bool identicalDiagnostics, bool executionIds)
     {
         const string diagnosticSuffix = "\r\n\r\n\t@reviewers [details](https://example.invalid/details)\n![image](https://example.invalid/image)\n\n<div>Generic<T>\u200b\u007f</div>\r\n```markdown\n# heading\n```\nmultiline diagnostic";
         var failures = await WriteFrameworkObservationsAsync(identicalDiagnostics, executionIds, diagnosticSuffix);
-        Assert.Equal(2, failures.Count);
-        Assert.Equal(
+        Assert.AreEqual(2, failures.Count);
+        Assert.AreSequenceEqual(
             new[] { "observation-1", "observation-2" },
             failures.Select(test => test!["observation_id"]!.GetValue<string>()));
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             new[] { "00001.trx", "00002.trx" },
             failures.Select(test => test!["result_file"]!.GetValue<string>()));
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
         var tests = history["occurrences"]![0]!["tests"]!.AsArray();
-        Assert.Equal(2, tests.Count);
+        Assert.AreEqual(2, tests.Count);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")))!;
         var body = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md"));
         for (var i = 0; i < tests.Count; i++)
         {
             foreach (var field in new[] { "error", "stack_trace", "standard_output", "standard_error", "result_file", "observation_id" })
             {
-                Assert.Equal(failures[i]![field]!.GetValue<string>(), tests[i]![field]!.GetValue<string>());
-                Assert.Equal(failures[i]![field]!.GetValue<string>(), summary["failed_tests"]![i]![field]!.GetValue<string>());
+                Assert.AreEqual(failures[i]![field]!.GetValue<string>(), tests[i]![field]!.GetValue<string>());
+                Assert.AreEqual(failures[i]![field]!.GetValue<string>(), summary["failed_tests"]![i]![field]!.GetValue<string>());
                 var value = failures[i]![field]!.GetValue<string>();
                 Assert.Contains(
                     field is "error" or "stack_trace" or "standard_output" or "standard_error"
@@ -499,7 +497,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
                     body,
                     StringComparison.Ordinal);
             }
-            Assert.Equal(executionIds ? $"execution-net{10 + i}" : null, tests[i]!["execution_id"]?.GetValue<string>());
+            Assert.AreEqual(executionIds ? $"execution-net{10 + i}" : null, tests[i]!["execution_id"]?.GetValue<string>());
             if (executionIds)
             {
                 Assert.Contains($"execution-net{10 + i}", body, StringComparison.Ordinal);
@@ -515,18 +513,18 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
             .UseDirectory("Snapshots").UseParameters(identicalDiagnostics, executionIds);
     }
 
-    [Theory]
-    [InlineData("missing")]
-    [InlineData("duplicate")]
-    [InlineData("unknown")]
-    [InlineData("swapped-name")]
-    [InlineData("swapped-job")]
-    [InlineData("cause-missing")]
-    [InlineData("cause-duplicate")]
-    [InlineData("cause-unknown")]
-    [InlineData("cause-swapped-name")]
-    [InlineData("cause-swapped-job")]
-    [InlineData("legacy-cause")]
+    [TestMethod]
+    [DataRow("missing")]
+    [DataRow("duplicate")]
+    [DataRow("unknown")]
+    [DataRow("swapped-name")]
+    [DataRow("swapped-job")]
+    [DataRow("cause-missing")]
+    [DataRow("cause-duplicate")]
+    [DataRow("cause-unknown")]
+    [DataRow("cause-swapped-name")]
+    [DataRow("cause-swapped-job")]
+    [DataRow("legacy-cause")]
     public async Task FrameworkObservationsRejectInvalidReferences(string kind)
     {
         await WriteFrameworkObservationsAsync(identicalDiagnostics: true, executionIds: true, diagnosticSuffix: "");
@@ -596,16 +594,16 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
             }
         }
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), document.ToJsonString());
-        Assert.Equal(1, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
-        Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo")));
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.ContainsSingle(GetWorkflowCommandLines(result.Output));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo")));
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
     public async Task CauseReferenceCoverageIsScopedToItsClaimedJobs(bool claimAmbiguousJob, bool sharedJobName)
     {
         await WriteFrameworkObservationsAsync(identicalDiagnostics: true, executionIds: true, diagnosticSuffix: "");
@@ -645,14 +643,14 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
         var result = await RunStrictValidationAsync(
             AnalyzeCiFailure.TransientJson.Write(evidence),
             AnalyzeCiFailure.TransientJson.Write(proposal with { Causes = causes }));
-        Assert.Equal(claimAmbiguousJob ? 1 : 0, result.ExitCode);
+        Assert.AreEqual(claimAmbiguousJob ? 1 : 0, result.ExitCode);
         if (claimAmbiguousJob)
         {
             Assert.Contains("Every cause job must contain a referenced test observation", result.Output, StringComparison.Ordinal);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PreparationScopesExecutionIdentityToProducingJob()
     {
         var directory = await WritePreparationFixtureAsync();
@@ -669,21 +667,21 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var failures = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-failures.json")))!.AsArray();
-        Assert.Equal(new[] { 123, 124 }, failures.Select(test => test!["job_id"]!.GetValue<int>()).Order());
-        Assert.All(
+        Assert.AreSequenceEqual(new[] { 123, 124 }, failures.Select(test => test!["job_id"]!.GetValue<int>()).Order());
+        AssertEx.All(
             failures,
             test =>
         {
-            Assert.Equal("same-execution", test!["execution_id"]!.GetValue<string>());
-            Assert.Null(test["observation_id"]);
+            Assert.AreEqual("same-execution", test!["execution_id"]!.GetValue<string>());
+            Assert.IsNull(test["observation_id"]);
         });
     }
 
-    [Theory]
-    [InlineData("diagnostics")]
-    [InlineData("name")]
+    [TestMethod]
+    [DataRow("diagnostics")]
+    [DataRow("name")]
     public async Task PreparationRejectsConflictingCopiesOfTheSameExecution(string conflict)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -694,10 +692,10 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var result = await RunPreparationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains("Conflicting diagnostics for the same test execution", result.Output, StringComparison.Ordinal);
-        Assert.Equal("unavailable", JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-evidence.json")))!["state"]!.GetValue<string>());
-        Assert.False(File.Exists(Path.Combine(EvidenceDirectory, "test-failures.json")));
+        Assert.AreEqual("unavailable", JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-evidence.json")))!["state"]!.GetValue<string>());
+        Assert.IsFalse(File.Exists(Path.Combine(EvidenceDirectory, "test-failures.json")));
     }
 
     private static string FrameworkTrx(string? execution, string diagnostic)
@@ -719,7 +717,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
             await File.WriteAllTextAsync(Path.Combine(directory, "00003.trx"), $"<TestRun><Results>{first}{second}</Results></TestRun>");
         }
         var prepared = await RunPreparationAsync();
-        Assert.True(prepared.ExitCode == 0, prepared.Output);
+        Assert.IsTrue(prepared.ExitCode == 0, prepared.Output);
         var failures = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-failures.json")))!.AsArray();
         var analysisDirectory = Path.Combine(_workspace.Path, "ci-analysis-output");
         var summaryPath = Path.Combine(analysisDirectory, "analysis-result.json");
@@ -747,7 +745,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
         return failures;
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task DecisionReferencesPreserveRawNamesAndPublishOnlyTheirRedactedDisplay()
     {
@@ -779,19 +777,19 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
         await File.WriteAllTextAsync(causePath, cause.ToJsonString());
 
         var prepared = await RunPreparationAsync();
-        Assert.True(prepared.ExitCode == 0, prepared.Output);
+        Assert.IsTrue(prepared.ExitCode == 0, prepared.Output);
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var validated = await RunValidationAsync();
-        Assert.True(validated.ExitCode == 0, validated.Output);
+        Assert.IsTrue(validated.ExitCode == 0, validated.Output);
         summary = AnalyzeCiFailure.CiFailureJson.ToNode(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report)!;
-        Assert.Equal("Trusted assertion", summary["failed_tests"]![0]!["error"]!.GetValue<string>());
-        Assert.Equal(name, summary["failed_tests"]![0]!["name"]!.GetValue<string>());
-        Assert.Equal("Tests.Method(token:[REDACTED]", summary["failed_tests"]![0]!["display_name"]!.GetValue<string>());
+        Assert.AreEqual("Trusted assertion", summary["failed_tests"]![0]!["error"]!.GetValue<string>());
+        Assert.AreEqual(name, summary["failed_tests"]![0]!["name"]!.GetValue<string>());
+        Assert.AreEqual("Tests.Method(token:[REDACTED]", summary["failed_tests"]![0]!["display_name"]!.GetValue<string>());
         var published = await RunSuccessfulGroupedPublicationAsync();
-        Assert.True(published.ExitCode == 0, published.Output);
+        Assert.IsTrue(published.ExitCode == 0, published.Output);
         var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
-        Assert.Equal("Tests.Method(token:[REDACTED]", history["occurrences"]![0]!["tests"]![0]!["name"]!.GetValue<string>());
-        Assert.Equal(
+        Assert.AreEqual("Tests.Method(token:[REDACTED]", history["occurrences"]![0]!["tests"]![0]!["name"]!.GetValue<string>());
+        Assert.AreSequenceEqual(
             new[] { "error_pattern", "id", "issue_url", "occurrences", "title", "type" },
             history.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
     }

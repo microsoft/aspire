@@ -6,13 +6,13 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Resize;
 
+[TestClass]
 public class BrowserDimensionWatcherTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void OnAfterRender_FirstRender_InitializesDimensionsAndResizeListenerInSingleJsCall()
     {
         var dimensionManager = new DimensionManager();
@@ -24,18 +24,18 @@ public class BrowserDimensionWatcherTests : DashboardTestContext
         var cut = Render<BrowserDimensionWatcher>(builder => builder
             .Add(p => p.ViewportInformationChanged, viewport => reportedViewport = viewport));
 
-        var invocation = Assert.Single(JSInterop.Invocations["window.initializeWindowDimensions"]);
-        Assert.IsType<DotNetObjectReference<BrowserDimensionWatcher>>(Assert.Single(invocation.Arguments));
-        Assert.Empty(JSInterop.Invocations["window.getWindowDimensions"]);
-        Assert.Empty(JSInterop.Invocations["window.listenToWindowResize"]);
+        var invocation = Assert.ContainsSingle(JSInterop.Invocations["window.initializeWindowDimensions"]);
+        Assert.IsExactInstanceOfType<DotNetObjectReference<BrowserDimensionWatcher>>(Assert.ContainsSingle(invocation.Arguments));
+        Assert.IsEmpty(JSInterop.Invocations["window.getWindowDimensions"]);
+        Assert.IsEmpty(JSInterop.Invocations["window.listenToWindowResize"]);
 
-        Assert.NotNull(reportedViewport);
-        Assert.True(reportedViewport.IsDesktop);
-        Assert.Equal(reportedViewport, dimensionManager.ViewportInformation);
-        Assert.Equal(new ViewportSize(1440, 1000), dimensionManager.ViewportSize);
+        Assert.IsNotNull(reportedViewport);
+        Assert.IsTrue(reportedViewport.IsDesktop);
+        Assert.AreEqual(reportedViewport, dimensionManager.ViewportInformation);
+        Assert.AreEqual(new ViewportSize(1440, 1000), dimensionManager.ViewportSize);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OnResizeAsync_UpdatesViewportInformationAndHandlesInitialNullViewport()
     {
         var dimensionManager = new DimensionManager();
@@ -57,21 +57,21 @@ public class BrowserDimensionWatcherTests : DashboardTestContext
         // Resize arriving before initializeWindowDimensions completes must not throw on null ViewportInformation.
         await cut.InvokeAsync(() => cut.Instance.OnResizeAsync(new ViewportSize(600, 800)));
 
-        Assert.Single(reportedViewports);
-        Assert.NotNull(reportedViewports[0]);
-        Assert.False(reportedViewports[0]!.IsDesktop);
-        Assert.Equal(new ViewportSize(600, 800), dimensionManager.ViewportSize);
+        Assert.ContainsSingle(reportedViewports);
+        Assert.IsNotNull(reportedViewports[0]);
+        Assert.IsFalse(reportedViewports[0]!.IsDesktop);
+        Assert.AreEqual(new ViewportSize(600, 800), dimensionManager.ViewportSize);
 
         await cut.InvokeAsync(() => initializeHandler.SetResult(new ViewportSize(1440, 1000)));
         await secondViewportTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(2, reportedViewports.Count);
-        Assert.NotNull(reportedViewports[1]);
-        Assert.True(reportedViewports[1]!.IsDesktop);
-        Assert.Equal(new ViewportSize(1440, 1000), dimensionManager.ViewportSize);
+        Assert.AreEqual(2, reportedViewports.Count);
+        Assert.IsNotNull(reportedViewports[1]);
+        Assert.IsTrue(reportedViewports[1]!.IsDesktop);
+        Assert.AreEqual(new ViewportSize(1440, 1000), dimensionManager.ViewportSize);
     }
 
-    [Fact]
+    [TestMethod]
     public void OnAfterRender_JSDisconnected_DoesNotThrow()
     {
         Services.AddSingleton(new DimensionManager());
@@ -80,7 +80,7 @@ public class BrowserDimensionWatcherTests : DashboardTestContext
 
         var cut = Render<BrowserDimensionWatcher>();
 
-        Assert.Single(JSInterop.Invocations["window.initializeWindowDimensions"]);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
+        Assert.ContainsSingle(JSInterop.Invocations["window.initializeWindowDimensions"]);
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
     }
 }

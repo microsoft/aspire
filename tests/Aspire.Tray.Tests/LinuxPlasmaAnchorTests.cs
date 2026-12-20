@@ -3,21 +3,22 @@
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class LinuxPlasmaAnchorTests
 {
-    [Theory]
-    [InlineData("KDE", "wayland", true)]
-    [InlineData("plasma:KDE", "WAYLAND", true)]
-    [InlineData("KDE", "x11", false)]
-    [InlineData("GNOME", "wayland", false)]
-    [InlineData("sway", "wayland", false)]
-    [InlineData(null, null, false)]
+    [TestMethod]
+    [DataRow("KDE", "wayland", true)]
+    [DataRow("plasma:KDE", "WAYLAND", true)]
+    [DataRow("KDE", "x11", false)]
+    [DataRow("GNOME", "wayland", false)]
+    [DataRow("sway", "wayland", false)]
+    [DataRow(null, null, false)]
     public void OnlyPlasmaWaylandNeedsItsNativeCoordinateMapping(string? desktop, string? session, bool expected)
     {
-        Assert.Equal(expected, LinuxPlasmaAnchor.IsRequired(desktop, session));
+        Assert.AreEqual(expected, LinuxPlasmaAnchor.IsRequired(desktop, session));
     }
 
-    [Fact]
+    [TestMethod]
     public void OutputInformationPreservesNamesNegativeOriginsAndFractionalScales()
     {
         var outputs = LinuxPlasmaAnchor.ParseOutputs("""
@@ -53,26 +54,26 @@ public class LinuxPlasmaAnchorTests
             Scale: unrelated
             """);
 
-        Assert.Equal([
+        Assert.AreSequenceEqual([
             new LinuxPlasmaAnchor.Output("eDP-1", new(0, 0, 1920, 1280), 1.5),
             new LinuxPlasmaAnchor.Output("DP-5", new(-3072, -100, 3072, 1728), 1.25)
         ], outputs);
     }
 
-    [Theory]
-    [InlineData("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nScale: 1.25")]
-    [InlineData("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: 0,0,1000x800\nScale: NaN")]
-    [InlineData("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: 0,0,1000x800\nScale: 0")]
-    [InlineData("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: malformed\nScale: 1")]
-    [InlineData("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: 0,0,0x800\nScale: 1")]
-    [InlineData("Screens\nScreen 0:\nName: DP-5\nEnabled: 0")]
-    [InlineData("Unrelated information")]
+    [TestMethod]
+    [DataRow("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nScale: 1.25")]
+    [DataRow("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: 0,0,1000x800\nScale: NaN")]
+    [DataRow("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: 0,0,1000x800\nScale: 0")]
+    [DataRow("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: malformed\nScale: 1")]
+    [DataRow("Screens\nScreen 0:\nName: DP-5\nEnabled: 1\nGeometry: 0,0,0x800\nScale: 1")]
+    [DataRow("Screens\nScreen 0:\nName: DP-5\nEnabled: 0")]
+    [DataRow("Unrelated information")]
     public void InvalidOutputInformationFailsExplicitly(string information)
     {
-        Assert.Throws<InvalidOperationException>(() => LinuxPlasmaAnchor.ParseOutputs(information));
+        Assert.ThrowsExactly<InvalidOperationException>(() => LinuxPlasmaAnchor.ParseOutputs(information));
     }
 
-    [Fact]
+    [TestMethod]
     public void ExternalPrimaryIconMapsToXWaylandCoordinatesInsteadOfTheScreenMiddle()
     {
         LinuxPlasmaAnchor.Output[] outputs = [
@@ -86,12 +87,12 @@ public class LinuxPlasmaAnchorTests
 
         var anchor = LinuxPlasmaAnchor.Map(new(5735, 20, 0, 0), outputs, monitors, true, pointer: null);
 
-        Assert.Equal(new PanelRect(7458, 24, 0, 0), anchor);
+        Assert.AreEqual(new PanelRect(7458, 24, 0, 0), anchor);
         var panel = LinuxTrayPanel.Place(monitors[1].Geometry, anchor.CenterX, anchor.Bottom, 200, 1.5);
-        Assert.Equal(monitors[1].Geometry.Right - 6, panel.Right);
+        Assert.AreEqual(monitors[1].Geometry.Right - 6, panel.Right);
     }
 
-    [Fact]
+    [TestMethod]
     public void WaylandAnchorMapsNativePixelsBackToLogicalOutputCoordinates()
     {
         LinuxPlasmaAnchor.Output[] outputs = [
@@ -102,14 +103,14 @@ public class LinuxPlasmaAnchorTests
 
         var anchor = LinuxPlasmaAnchor.Map(new(5735, 20, 0, 0), outputs, monitors, true, pointer: null);
 
-        Assert.Equal(new PanelRect(4972, 16, 0, 0), anchor);
+        Assert.AreEqual(new PanelRect(4972, 16, 0, 0), anchor);
     }
 
-    [Theory]
-    [InlineData(true, 100, 300, 2976)]
-    [InlineData(false, 100, 300, 2000)]
-    [InlineData(true, 2000, 20, 2000)]
-    [InlineData(false, 2976, 24, 2976)]
+    [TestMethod]
+    [DataRow(true, (double)100, (double)300, (double)2976)]
+    [DataRow(false, (double)100, (double)300, (double)2000)]
+    [DataRow(true, (double)2000, (double)20, (double)2000)]
+    [DataRow(false, (double)2976, (double)24, (double)2976)]
     public void OverlappingNativeOutputsRespectMouseOrKeyboardActivation(bool externalPrimary,
         double pointerX, double pointerY, double expectedX)
     {
@@ -123,10 +124,10 @@ public class LinuxPlasmaAnchorTests
         ];
         var anchor = LinuxPlasmaAnchor.Map(new(2000, 20, 0, 0), outputs, monitors, true, (pointerX, pointerY));
 
-        Assert.Equal(expectedX, anchor.X);
+        Assert.AreEqual(expectedX, anchor.X);
     }
 
-    [Fact]
+    [TestMethod]
     public void NegativeOutputOriginsMapRelativeToTheCorrectMonitor()
     {
         LinuxPlasmaAnchor.Output[] outputs = [new("DP-5", new(-1920, -100, 1920, 1080), 1.25)];
@@ -134,10 +135,10 @@ public class LinuxPlasmaAnchorTests
 
         var anchor = LinuxPlasmaAnchor.Map(new(-2380, -105, 0, 0), outputs, monitors, true, pointer: null);
 
-        Assert.Equal(new PanelRect(-2856, -126, 0, 0), anchor);
+        Assert.AreEqual(new PanelRect(-2856, -126, 0, 0), anchor);
     }
 
-    [Fact]
+    [TestMethod]
     public void OutputMappingDoesNotRequireTheMouseToStayOverTheTrayIcon()
     {
         LinuxPlasmaAnchor.Output[] outputs = [
@@ -148,31 +149,31 @@ public class LinuxPlasmaAnchorTests
 
         var anchor = LinuxPlasmaAnchor.Map(new(5735, 20, 0, 0), outputs, monitors, true, pointer: (100, 100));
 
-        Assert.Equal(new PanelRect(7458, 24, 0, 0), anchor);
+        Assert.AreEqual(new PanelRect(7458, 24, 0, 0), anchor);
     }
 
-    [Theory]
-    [InlineData("[KScreen]\nXwaylandClientsScale=true", true)]
-    [InlineData("[KScreen]\nXwaylandClientsScale=false", false)]
-    [InlineData("[KScreen][$i]\nXwaylandClientsScale[$i]=false", false)]
-    [InlineData("[Unrelated]\nXwaylandClientsScale=false", null)]
-    [InlineData("[KScreen]\nOtherSetting=false", null)]
+    [TestMethod]
+    [DataRow("[KScreen]\nXwaylandClientsScale=true", true)]
+    [DataRow("[KScreen]\nXwaylandClientsScale=false", false)]
+    [DataRow("[KScreen][$i]\nXwaylandClientsScale[$i]=false", false)]
+    [DataRow("[Unrelated]\nXwaylandClientsScale=false", null)]
+    [DataRow("[KScreen]\nOtherSetting=false", null)]
     public void PlasmaScalingPreferenceSelectsItsCoordinateSystem(string configuration, bool? expected)
     {
         using var reader = new StringReader(configuration);
-        Assert.Equal(expected, LinuxPlasmaAnchor.ParseNativeCoordinates(reader));
+        Assert.AreEqual(expected, LinuxPlasmaAnchor.ParseNativeCoordinates(reader));
     }
 
-    [Fact]
+    [TestMethod]
     public void InvalidPlasmaScalingPreferenceFailsExplicitly()
     {
         using var reader = new StringReader("[KScreen]\nXwaylandClientsScale=invalid");
-        Assert.Throws<InvalidOperationException>(() => LinuxPlasmaAnchor.ParseNativeCoordinates(reader));
+        Assert.ThrowsExactly<InvalidOperationException>(() => LinuxPlasmaAnchor.ParseNativeCoordinates(reader));
     }
 
-    [Theory]
-    [InlineData(1, 4972, 16)]
-    [InlineData(1.5, 7458, 24)]
+    [TestMethod]
+    [DataRow((double)1, (double)4972, (double)16)]
+    [DataRow(1.5, (double)7458, (double)24)]
     public void UnscaledPlasmaCoordinatesMapToTheGtkOutput(double gtkScale, double expectedX, double expectedY)
     {
         LinuxPlasmaAnchor.Output[] outputs = [new("DP-5", new(1920, 0, 3072, 1728), 1.25)];
@@ -182,6 +183,6 @@ public class LinuxPlasmaAnchorTests
 
         var anchor = LinuxPlasmaAnchor.Map(new(4972, 16, 0, 0), outputs, monitors, false, pointer: null);
 
-        Assert.Equal(new PanelRect(expectedX, expectedY, 0, 0), anchor);
+        Assert.AreEqual(new PanelRect(expectedX, expectedY, 0, 0), anchor);
     }
 }

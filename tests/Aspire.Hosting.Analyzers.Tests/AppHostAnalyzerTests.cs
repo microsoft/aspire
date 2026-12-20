@@ -1,13 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Xunit;
-
 namespace Aspire.Hosting.Analyzers.Tests;
 
+[TestClass]
 public class AppHostAnalyzerTests
 {
-    [Fact]
+    [TestMethod]
     public async Task MissingAspireHostingReference_DoesNotThrow()
     {
         var test = AnalyzerTest.Create<AppHostAnalyzer>(

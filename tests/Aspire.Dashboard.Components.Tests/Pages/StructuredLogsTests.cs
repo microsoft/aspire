@@ -30,42 +30,42 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class StructuredLogsTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(AspireDataType.StructuredLogs)]
-    [InlineData(AspireDataType.Traces)]
-    [InlineData(AspireDataType.Metrics)]
+    [TestMethod]
+    [DataRow(AspireDataType.StructuredLogs)]
+    [DataRow(AspireDataType.Traces)]
+    [DataRow(AspireDataType.Metrics)]
     public async Task EmptyState_HelpDisappearsAfterAnySignalAndStaysHiddenAfterClear(AspireDataType signal)
     {
         SetupStructureLogsServices();
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
         var cut = Render<StructuredLogs>(parameters => parameters.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".telemetry-help-button")));
-        Assert.Equal(Resources.StructuredLogs.StructuredLogsNoLogsFound, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".telemetry-help-button")));
+        Assert.AreEqual(Resources.StructuredLogs.StructuredLogsNoLogsFound, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
 
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await TelemetryHelpSetupHelpers.AddSignalAsync(repository, signal);
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".telemetry-help-button")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".telemetry-help-button")));
         await repository.ClearStructuredLogsAsync();
         await repository.ClearTracesAsync();
         await repository.ClearMetricsAsync();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".telemetry-empty-content"));
-            Assert.Empty(cut.FindAll(".telemetry-help-button"));
+            Assert.ContainsSingle(cut.FindAll(".telemetry-empty-content"));
+            Assert.IsEmpty(cut.FindAll(".telemetry-help-button"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ResourceInstanceHasDashes_AppKeyResolvedCorrectly()
     {
         // Arrange
@@ -110,15 +110,15 @@ public partial class StructuredLogsTests : DashboardTestContext
         // Assert
         var viewModel = cut.Instance.ViewModel;
 
-        Assert.NotNull(viewModel.ResourceKey);
-        Assert.Equal("TestApp", viewModel.ResourceKey.Value.Name);
-        Assert.Equal("abc-def", viewModel.ResourceKey.Value.InstanceId);
+        Assert.IsNotNull(viewModel.ResourceKey);
+        Assert.AreEqual("TestApp", viewModel.ResourceKey.Value.Name);
+        Assert.AreEqual("abc-def", viewModel.ResourceKey.Value.InstanceId);
     }
 
-    [Theory]
-    [InlineData("error", LogLevel.Error, LogLevel.Critical)]
-    [InlineData("warning", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
-    [InlineData(null, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.None)]
+    [TestMethod]
+    [DataRow("error", LogLevel.Error, LogLevel.Critical)]
+    [DataRow("warning", LogLevel.Warning, LogLevel.Error, LogLevel.Critical)]
+    [DataRow(null, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.None)]
     public async Task Render_LogLevelLink_ReturnsMatchingSeverities(string? logLevel, params LogLevel[] expected)
     {
         SetupStructureLogsServices();
@@ -140,10 +140,10 @@ public partial class StructuredLogsTests : DashboardTestContext
             Count = 10
         }).AsTask());
 
-        Assert.Equal(expected, result.Items.Select(item => item.Severity).Order());
+        Assert.AreSequenceEqual(expected, result.Items.Select(item => item.Severity).Order());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LogLevelHeader_ChangeAndResetCheckboxes_UpdatesFiltersAndUrl()
     {
         SetupStructureLogsServices();
@@ -172,31 +172,31 @@ public partial class StructuredLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
-            Assert.Equal(
+            Assert.IsNull(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.AreSequenceEqual(
                 ["Debug", "Information", "Warning", "None"],
                 cut.Instance.ViewModel.Filters.Select(filter => filter.Value));
-            Assert.Equal(
+            Assert.AreEqual(
                 TelemetryFilterFormatter.SerializeFiltersToString(cut.Instance.ViewModel.Filters),
                 GetFiltersQueryValue(navigationManager));
         });
-        Assert.Equal([LogLevel.Trace, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+        Assert.AreSequenceEqual([LogLevel.Trace, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
 
         await header.WaitForElement(".filter-popover-reset").ClickAsync(new MouseEventArgs());
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
-            Assert.Empty(cut.Instance.ViewModel.Filters);
-            Assert.Null(GetFiltersQueryValue(navigationManager));
+            Assert.IsNull(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.IsEmpty(cut.Instance.ViewModel.Filters);
+            Assert.IsNull(GetFiltersQueryValue(navigationManager));
         });
-        Assert.Equal([LogLevel.Trace, LogLevel.Information, LogLevel.Error, LogLevel.Critical, LogLevel.None], await GetGridSeveritiesAsync(cut));
+        Assert.AreSequenceEqual([LogLevel.Trace, LogLevel.Information, LogLevel.Error, LogLevel.Critical, LogLevel.None], await GetGridSeveritiesAsync(cut));
 
         static string? GetFiltersQueryValue(NavigationManager navigationManager) =>
             QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query).TryGetValue("filters", out var value) ? value.ToString() : null;
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LogLevelHeader_EditedExclusion_ReflectedAndClearedByReset()
     {
         SetupStructureLogsServices();
@@ -214,22 +214,22 @@ public partial class StructuredLogsTests : DashboardTestContext
         var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
 
         var header = cut.FindComponent<LogLevelColumnHeader>();
-        Assert.Equal([LogLevel.Warning, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
-        Assert.Equal([LogLevel.Warning, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+        Assert.AreSequenceEqual([LogLevel.Warning, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
+        Assert.AreSequenceEqual([LogLevel.Warning, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
 
         await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
         await header.WaitForElement(".filter-popover-reset").ClickAsync(new MouseEventArgs());
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Null(cut.Instance.PageViewModel.SelectedLogLevel.Id);
-            Assert.Empty(cut.Instance.ViewModel.Filters);
-            Assert.Equal(StructuredLogsViewModel.SelectableLogLevels, header.Instance.SelectedLogLevels.Order());
+            Assert.IsNull(cut.Instance.PageViewModel.SelectedLogLevel.Id);
+            Assert.IsEmpty(cut.Instance.ViewModel.Filters);
+            Assert.AreSequenceEqual(StructuredLogsViewModel.SelectableLogLevels, header.Instance.SelectedLogLevels.Order());
         });
-        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+        Assert.AreSequenceEqual([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LogLevelHeader_TextPredicateAndDisabledExclusion_CountsAndSelectionStayInSync()
     {
         SetupStructureLogsServices();
@@ -249,43 +249,43 @@ public partial class StructuredLogsTests : DashboardTestContext
         var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
 
         var header = cut.FindComponent<LogLevelColumnHeader>();
-        Assert.Equal([LogLevel.Error], header.Instance.SelectedLogLevels.Order());
-        Assert.Equal([LogLevel.Error], await GetGridSeveritiesAsync(cut));
-        Assert.Equal($"{Resources.StructuredLogs.StructuredLogsLevelColumnHeader} ({Resources.Resources.ResourcesFiltered})",
+        Assert.AreSequenceEqual([LogLevel.Error], header.Instance.SelectedLogLevels.Order());
+        Assert.AreSequenceEqual([LogLevel.Error], await GetGridSeveritiesAsync(cut));
+        Assert.AreEqual($"{Resources.StructuredLogs.StructuredLogsLevelColumnHeader} ({Resources.Resources.ResourcesFiltered})",
             header.Find("fluent-button").GetAttribute("aria-label"));
 
         await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
         var warning = header.FindComponents<FluentCheckbox>()[(int)LogLevel.Warning + 1];
         var countId = warning.Find("fluent-checkbox").GetAttribute("aria-describedby");
-        Assert.NotNull(countId);
+        Assert.IsNotNull(countId);
         var count = header.Find($"#{countId}");
-        Assert.Equal("1", count.TextContent);
-        Assert.Null(count.GetAttribute("aria-hidden"));
+        Assert.AreEqual("1", count.TextContent);
+        Assert.IsNull(count.GetAttribute("aria-hidden"));
 
         await cut.InvokeAsync(() => warning.Instance.ValueChanged.InvokeAsync(true));
-        Assert.Equal([LogLevel.Warning, LogLevel.Error], header.Instance.SelectedLogLevels.Order());
-        Assert.Equal([LogLevel.Warning, LogLevel.Error], await GetGridSeveritiesAsync(cut));
+        Assert.AreSequenceEqual([LogLevel.Warning, LogLevel.Error], header.Instance.SelectedLogLevels.Order());
+        Assert.AreSequenceEqual([LogLevel.Warning, LogLevel.Error], await GetGridSeveritiesAsync(cut));
         var savedFilters = TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query)["filters"].ToString());
-        Assert.Collection(savedFilters,
+        AssertEx.Collection(savedFilters,
             filter => AssertFilter(disabled, filter),
             filter => AssertFilter(message, filter),
             filter => AssertFilter(new FieldTelemetryFilter { Field = disabled.Field, Condition = disabled.Condition, Value = disabled.Value }, filter));
 
         await header.Find(".filter-popover-reset").ClickAsync(new MouseEventArgs());
-        Assert.Collection(cut.Instance.ViewModel.Filters,
+        AssertEx.Collection(cut.Instance.ViewModel.Filters,
             filter => AssertFilter(disabled, filter),
             filter => AssertFilter(message, filter));
-        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
-        Assert.Equal(Resources.StructuredLogs.StructuredLogsLevelColumnHeader, header.Find("fluent-button").GetAttribute("aria-label"));
+        Assert.AreSequenceEqual([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+        Assert.AreEqual(Resources.StructuredLogs.StructuredLogsLevelColumnHeader, header.Find("fluent-button").GetAttribute("aria-label"));
 
         static void AssertFilter(FieldTelemetryFilter expected, FieldTelemetryFilter actual)
         {
-            Assert.True(expected.Equals(actual));
-            Assert.Equal(expected.Enabled, actual.Enabled);
+            Assert.IsTrue(expected.Equals(actual));
+            Assert.AreEqual(expected.Enabled, actual.Enabled);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LogLevelHeader_ReopeningHidesCountsUntilFreshValuesArrive()
     {
         SetupStructureLogsServices();
@@ -299,23 +299,23 @@ public partial class StructuredLogsTests : DashboardTestContext
             .Add(c => c.GetCountsAsync, _ => countsTask));
 
         var open = header.Find("fluent-button").ClickAsync(new MouseEventArgs());
-        header.WaitForAssertion(() => Assert.Single(header.FindAll("[role=status]")));
-        Assert.Empty(header.FindAll(".filter-count"));
+        header.WaitForAssertion(() => Assert.ContainsSingle(header.FindAll("[role=status]")));
+        Assert.IsEmpty(header.FindAll(".filter-count"));
         initialCounts.SetResult(new() { [LogLevel.Trace] = 12 });
         await open;
-        Assert.Equal("12", header.Find(".filter-count").TextContent);
+        Assert.AreEqual("12", header.Find(".filter-count").TextContent);
 
         await header.Find(".filter-popover-done").ClickAsync(new MouseEventArgs());
         countsTask = freshCounts.Task;
         open = header.Find("fluent-button").ClickAsync(new MouseEventArgs());
-        header.WaitForAssertion(() => Assert.Single(header.FindAll("[role=status]")));
-        Assert.Empty(header.FindAll(".filter-count"));
+        header.WaitForAssertion(() => Assert.ContainsSingle(header.FindAll("[role=status]")));
+        Assert.IsEmpty(header.FindAll(".filter-count"));
         freshCounts.SetResult(new() { [LogLevel.Trace] = 5 });
         await open;
-        Assert.Equal("5", header.Find(".filter-count").TextContent);
+        Assert.AreEqual("5", header.Find(".filter-count").TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_TraceIdAndSpanId_FilterAdded()
     {
         // Arrange
@@ -339,20 +339,20 @@ public partial class StructuredLogsTests : DashboardTestContext
         // Assert
         var viewModel = cut.Instance.ViewModel;
 
-        Assert.Collection(viewModel.Filters,
+        AssertEx.Collection(viewModel.Filters,
             f =>
             {
-                Assert.Equal(KnownStructuredLogFields.TraceIdField, f.Field);
-                Assert.Equal("123", f.Value);
+                Assert.AreEqual(KnownStructuredLogFields.TraceIdField, f.Field);
+                Assert.AreEqual("123", f.Value);
             },
             f =>
             {
-                Assert.Equal(KnownStructuredLogFields.SpanIdField, f.Field);
-                Assert.Equal("456", f.Value);
+                Assert.AreEqual(KnownStructuredLogFields.SpanIdField, f.Field);
+                Assert.AreEqual("456", f.Value);
             });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_DuplicateFilters_SingleFilterAdded()
     {
         // Arrange
@@ -379,16 +379,16 @@ public partial class StructuredLogsTests : DashboardTestContext
         // Assert
         var viewModel = cut.Instance.ViewModel;
 
-        Assert.Collection(viewModel.Filters,
+        AssertEx.Collection(viewModel.Filters,
             f =>
             {
-                Assert.Equal(filter.Field, f.Field);
-                Assert.Equal(filter.Condition, f.Condition);
-                Assert.Equal(filter.Value, f.Value);
+                Assert.AreEqual(filter.Field, f.Field);
+                Assert.AreEqual(filter.Condition, f.Condition);
+                Assert.AreEqual(filter.Value, f.Value);
             });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_FiltersWithSpecialCharacters_SuccessfullyParsed()
     {
         // Arrange
@@ -417,28 +417,28 @@ public partial class StructuredLogsTests : DashboardTestContext
         // Assert
         var viewModel = cut.Instance.ViewModel;
 
-        Assert.Collection(viewModel.Filters,
+        AssertEx.Collection(viewModel.Filters,
             f =>
             {
-                Assert.Equal(filter1.Field, f.Field);
-                Assert.Equal(filter1.Condition, f.Condition);
-                Assert.Equal(filter1.Value, f.Value);
+                Assert.AreEqual(filter1.Field, f.Field);
+                Assert.AreEqual(filter1.Condition, f.Condition);
+                Assert.AreEqual(filter1.Value, f.Value);
             },
             f =>
             {
-                Assert.Equal(filter2.Field, f.Field);
-                Assert.Equal(filter2.Condition, f.Condition);
-                Assert.Equal(filter2.Value, f.Value);
+                Assert.AreEqual(filter2.Field, f.Field);
+                Assert.AreEqual(filter2.Condition, f.Condition);
+                Assert.AreEqual(filter2.Value, f.Value);
             },
             f =>
             {
-                Assert.Equal(filter3.Field, f.Field);
-                Assert.Equal(filter3.Condition, f.Condition);
-                Assert.Equal(filter3.Value, f.Value);
+                Assert.AreEqual(filter3.Field, f.Field);
+                Assert.AreEqual(filter3.Condition, f.Condition);
+                Assert.AreEqual(filter3.Value, f.Value);
             });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_FocusesAccessibleScrollContainerOnInitialRender()
     {
         SetupStructureLogsServices();
@@ -454,28 +454,28 @@ public partial class StructuredLogsTests : DashboardTestContext
         });
 
         var scrollContainer = cut.Find("#structuredLogsScrollContainer");
-        var scrollButton = Assert.Single(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
-        Assert.True(scrollButton.HasAttribute("hidden"));
+        var scrollButton = Assert.ContainsSingle(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
+        Assert.IsTrue(scrollButton.HasAttribute("hidden"));
         var controlsLoc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.ControlsStrings>>();
-        Assert.Equal(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
+        Assert.AreEqual(controlsLoc[nameof(Dashboard.Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
         var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
         var loc = Services.GetRequiredService<IStringLocalizer<Dashboard.Resources.StructuredLogs>>();
 
-        Assert.Equal("0", scrollContainer.GetAttribute("tabindex"));
-        Assert.Equal("region", scrollContainer.GetAttribute("role"));
-        Assert.Equal(loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsHeader)].Value, scrollContainer.GetAttribute("aria-label"));
-        Assert.Equal(VirtualizeAnchorMode.End, grid.Instance.AnchorMode);
+        Assert.AreEqual("0", scrollContainer.GetAttribute("tabindex"));
+        Assert.AreEqual("region", scrollContainer.GetAttribute("role"));
+        Assert.AreEqual(loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsHeader)].Value, scrollContainer.GetAttribute("aria-label"));
+        Assert.AreEqual(VirtualizeAnchorMode.End, grid.Instance.AnchorMode);
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 2 &&
                 string.Equals(invocation.Arguments[0]?.ToString(), "structuredLogsScrollContainer", StringComparison.Ordinal) &&
-                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
+                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase), JSInterop.Invocations);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ItemsProvider_ZeroCountRefresh_ReturnsData()
     {
         SetupStructureLogsServices();
@@ -521,17 +521,17 @@ public partial class StructuredLogsTests : DashboardTestContext
             Count = 0
         }).AsTask());
 
-        Assert.Equal(6, result.TotalItemCount);
-        Assert.Equal(6, result.Items.Count);
-        var itemComparer = Assert.IsAssignableFrom<IEqualityComparer<LogSummary>>(grid.Instance.ItemComparer);
+        Assert.AreEqual(6, result.TotalItemCount);
+        Assert.AreEqual(6, result.Items.Count);
+        var itemComparer = Assert.IsInstanceOfType<IEqualityComparer<LogSummary>>(grid.Instance.ItemComparer);
         var items = result.Items.ToArray();
         var refreshedItems = refreshedResult.Items.ToArray();
-        Assert.NotSame(items[0], refreshedItems[0]);
-        Assert.True(itemComparer.Equals(items[0], refreshedItems[0]));
-        Assert.False(itemComparer.Equals(items[0], items[1]));
+        Assert.AreNotSame(items[0], refreshedItems[0]);
+        Assert.IsTrue(itemComparer.Equals(items[0], refreshedItems[0]));
+        Assert.IsFalse(itemComparer.Equals(items[0], items[1]));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_FilterDisablesBrowserAutocomplete()
     {
         SetupStructureLogsServices();
@@ -547,11 +547,11 @@ public partial class StructuredLogsTests : DashboardTestContext
         });
 
         var searches = cut.FindComponents<FluentTextInput>();
-        Assert.NotEmpty(searches);
-        Assert.All(searches, search => Assert.Equal("off", search.Instance.AutoComplete));
+        Assert.IsNotEmpty(searches);
+        AssertEx.All(searches, search => Assert.AreEqual("off", search.Instance.AutoComplete));
     }
 
-    [Fact]
+    [TestMethod]
     public void PauseIncomingData_DisplaysPauseWarningImmediately()
     {
         SetupStructureLogsServices();
@@ -572,14 +572,14 @@ public partial class StructuredLogsTests : DashboardTestContext
         // warning banner do not both land in the same render pass. Waiting avoids asserting on an interim render.
         cut.WaitForAssertion(() =>
         {
-            Assert.True(Services.GetRequiredService<PauseManager>().AreStructuredLogsPaused(out _));
-            Assert.Equal("Structured logs capture paused now", cut.Find(".pause-warning-message").TextContent.Trim());
+            Assert.IsTrue(Services.GetRequiredService<PauseManager>().AreStructuredLogsPaused(out _));
+            Assert.AreEqual("Structured logs capture paused now", cut.Find(".pause-warning-message").TextContent.Trim());
         });
     }
 
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 0)]
+    [TestMethod]
+    [DataRow(false, 1)]
+    [DataRow(true, 0)]
     public async Task Render_AtLogLimit_LimitMessageOnlyDisplayedForLiveRun(bool isReadOnly, int expectedMessageCount)
     {
         SetupStructureLogsServices();
@@ -608,10 +608,10 @@ public partial class StructuredLogsTests : DashboardTestContext
 
         var grid = cut.FindComponent<AspireFluentDataGrid<LogSummary>>();
         await grid.InvokeAsync(() => grid.Instance.RefreshDataAsync(force: true));
-        cut.WaitForAssertion(() => Assert.Equal(expectedMessageCount, cut.FindComponents<DashboardMessageBar>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(expectedMessageCount, cut.FindComponents<DashboardMessageBar>().Count));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_SelectedResourceSendsTelemetryAfterPageOpened_ShowsOnlyThatResource()
     {
         SetupStructureLogsServices();
@@ -630,7 +630,7 @@ public partial class StructuredLogsTests : DashboardTestContext
             builder.AddAttribute(1, nameof(StructuredLogs.ResourceName), "api");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         var page = cut.FindComponent<StructuredLogs>();
         var grid = page.FindComponent<AspireFluentDataGrid<LogSummary>>();
 
@@ -644,8 +644,8 @@ public partial class StructuredLogsTests : DashboardTestContext
         // callbacks that can run in either order, so also wait for the layout's telemetry key that the grid queries.
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("api", page.Instance.PageViewModel.SelectedResource.Name);
-            Assert.Equal(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
+            Assert.AreEqual("api", page.Instance.PageViewModel.SelectedResource.Name);
+            Assert.AreSequenceEqual(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
         });
 
         await AddLogAsync(repository, "worker", SeverityNumber.Error);
@@ -657,11 +657,11 @@ public partial class StructuredLogsTests : DashboardTestContext
         }).AsTask());
 
         // Another resource's logs aren't shown, and its errors aren't marked as read by viewing the selected resource.
-        Assert.Equal(["api"], result.Items.Select(item => item.Resource.ResourceName));
-        Assert.Equal(2, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
+        Assert.AreSequenceEqual(["api"], result.Items.Select(item => item.Resource.ResourceName));
+        Assert.AreEqual(2, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_AllResources_HiddenLogsFollowTheVisibilityToggle()
     {
         SetupStructureLogsServices();
@@ -681,7 +681,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         var page = cut.FindComponent<StructuredLogs>();
 
         await AssertLogSourcesAsync("api");
-        Assert.Equal(1, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
+        Assert.AreEqual(1, repository.GetResourceUnviewedErrorLogsCount().Single(entry => entry.Key.Name == "worker").Value);
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
         await AssertLogSourcesAsync("api", "worker");
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
@@ -689,14 +689,14 @@ public partial class StructuredLogsTests : DashboardTestContext
 
         async Task AssertLogSourcesAsync(params string[] expected)
         {
-            cut.WaitForAssertion(() => Assert.Equal(expected, page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order()));
+            cut.WaitForAssertion(() => Assert.AreSequenceEqual(expected, page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order()));
             var grid = page.FindComponent<AspireFluentDataGrid<LogSummary>>();
             var result = await cut.InvokeAsync(() => grid.Instance.ItemsProvider!(new GridItemsProviderRequest<LogSummary> { StartIndex = 0, Count = 100 }).AsTask());
-            Assert.Equal(expected, result.Items.Select(item => item.Resource.ResourceName).Order());
+            Assert.AreSequenceEqual(expected, result.Items.Select(item => item.Resource.ResourceName).Order());
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_MultiSelection_OnlySelectedResourcesErrorsAreMarkedViewed()
     {
         SetupStructureLogsServices();
@@ -721,8 +721,8 @@ public partial class StructuredLogsTests : DashboardTestContext
         var page = cut.FindComponent<StructuredLogs>();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsMultiSelection);
-            Assert.Equal(["api", "worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order().ToArray() ?? []);
+            Assert.IsTrue(cut.Instance.IsMultiSelection);
+            Assert.AreSequenceEqual(["api", "worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name).Order().ToArray() ?? []);
         });
 
         await AddLogAsync(repository, "cache", SeverityNumber.Error);
@@ -730,14 +730,14 @@ public partial class StructuredLogsTests : DashboardTestContext
 
         // The page shows worker's error, so it's marked as viewed when the grid refreshes. cache isn't selected, and
         // its error stays unviewed.
-        cut.WaitForAssertion(() => Assert.Equal(0, GetUnviewedErrorCount(repository, "worker")));
-        Assert.Equal(1, GetUnviewedErrorCount(repository, "cache"));
+        cut.WaitForAssertion(() => Assert.AreEqual(0, GetUnviewedErrorCount(repository, "worker")));
+        Assert.AreEqual(1, GetUnviewedErrorCount(repository, "cache"));
 
         static int GetUnviewedErrorCount(SqliteTelemetryRepository repository, string name) =>
             repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_SelectionChangesBeforePageParameters_PreviousResourceErrorsStayUnviewed()
     {
         SetupStructureLogsServices();
@@ -763,7 +763,7 @@ public partial class StructuredLogsTests : DashboardTestContext
             builder.CloseComponent();
         }));
         var page = cut.FindComponent<StructuredLogs>();
-        cut.WaitForAssertion(() => Assert.Equal(["worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["worker"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []));
 
         // Select cache, which has no telemetry. The router renders the layout again on every navigation, which is
         // when the resource list updates its selection.
@@ -771,16 +771,16 @@ public partial class StructuredLogsTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
-            Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<ResourceKey>>(page.Instance.ViewModel.ResourceKeys));
+            Assert.AreSequenceEqual(["cache"], cut.Instance.SelectedResourceNames);
+            Assert.IsEmpty(Assert.IsInstanceOfType<IReadOnlyList<ResourceKey>>(page.Instance.ViewModel.ResourceKeys));
         });
 
         // worker is no longer selected, so its new error stays unviewed.
         await AddLogAsync(repository, "worker", SeverityNumber.Error);
-        Assert.Equal(1, repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == "worker").Sum(entry => entry.Value));
+        Assert.AreEqual(1, repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == "worker").Sum(entry => entry.Value));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_TabChangesBeforePageIsReplaced_NoErrorsMarkedViewed()
     {
         SetupStructureLogsServices();
@@ -806,7 +806,7 @@ public partial class StructuredLogsTests : DashboardTestContext
             builder.CloseComponent();
         }));
         var page = cut.FindComponent<StructuredLogs>();
-        cut.WaitForAssertion(() => Assert.Equal(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []));
 
         // Open worker's metrics. The router renders the layout again on every navigation, which is when the resource
         // list updates its tab and selection.
@@ -814,17 +814,17 @@ public partial class StructuredLogsTests : DashboardTestContext
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(ResourceTab.Metrics, cut.Instance.CurrentTab);
-            Assert.Equal(["worker"], cut.Instance.SelectedResourceNames);
+            Assert.AreEqual(ResourceTab.Metrics, cut.Instance.CurrentTab);
+            Assert.AreSequenceEqual(["worker"], cut.Instance.SelectedResourceNames);
         });
 
         // The departing page shows neither resource's new errors, so both stay unviewed. It also keeps the keys it was
         // showing rather than following the destination's selection.
         await AddLogAsync(repository, "api", SeverityNumber.Error);
         await AddLogAsync(repository, "worker", SeverityNumber.Error);
-        Assert.Equal(1, GetUnviewedErrorCount(repository, "api"));
-        Assert.Equal(1, GetUnviewedErrorCount(repository, "worker"));
-        Assert.Equal(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
+        Assert.AreEqual(1, GetUnviewedErrorCount(repository, "api"));
+        Assert.AreEqual(1, GetUnviewedErrorCount(repository, "worker"));
+        Assert.AreSequenceEqual(["api"], page.Instance.ViewModel.ResourceKeys?.Select(key => key.Name) ?? []);
 
         static int GetUnviewedErrorCount(SqliteTelemetryRepository repository, string name) =>
             repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);

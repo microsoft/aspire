@@ -6,13 +6,13 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Tests.Shared;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 public class ResourceServiceConnectionProviderTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task ConnectionStateChanged_CanceledJsInterop_DoesNotThrow()
     {
         var dashboardClient = new TestDashboardClient(isEnabled: true);
@@ -23,6 +23,6 @@ public class ResourceServiceConnectionProviderTests : DashboardTestContext
 
         await cut.InvokeAsync(() => dashboardClient.SetConnectionState(DashboardConnectionState.Disconnected));
 
-        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "updateResourceServiceConnectionState"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(invocation => invocation.Identifier == "updateResourceServiceConnectionState", JSInterop.Invocations));
     }
 }

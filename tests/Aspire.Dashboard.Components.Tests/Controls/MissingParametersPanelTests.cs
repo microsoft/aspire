@@ -14,14 +14,14 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class MissingParametersPanelTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task EditingValue_DoesNotChangeSharedCommandInput()
     {
         var input = new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.Text, Value = "original" };
@@ -31,24 +31,24 @@ public class MissingParametersPanelTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync("draft"));
 
         // The input belongs to the resource, which every tab showing it shares.
-        Assert.Equal("original", input.Value);
-        Assert.Equal("draft", cut.FindComponent<FluentTextInput>().Instance.Value);
+        Assert.AreEqual("original", input.Value);
+        Assert.AreEqual("draft", cut.FindComponent<FluentTextInput>().Instance.Value);
     }
 
-    [Fact]
+    [TestMethod]
     public void Recording_DisablesEditorsAndSubmit()
     {
         var input = new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.Text, Value = "value" };
 
         var cut = RenderPanel(CreateParameter(CreateSetCommand(input)), isReadOnly: true);
 
-        Assert.True(cut.FindComponent<FluentTextInput>().Instance.Disabled);
-        Assert.All(cut.FindComponents<FluentButton>(), button => Assert.True(button.Instance.Disabled));
+        Assert.IsTrue(cut.FindComponent<FluentTextInput>().Instance.Disabled);
+        AssertEx.All(cut.FindComponents<FluentButton>(), button => Assert.IsTrue(button.Instance.Disabled));
     }
 
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 0)]
+    [TestMethod]
+    [DataRow(false, 1)]
+    [DataRow(true, 0)]
     public async Task RequestPrompt_WithMountedPanel_OnlyAcceptsIfEditable(bool isReadOnly, int expectedAcceptCount)
     {
         var input = new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.Text };
@@ -64,14 +64,14 @@ public class MissingParametersPanelTests : DashboardTestContext
                 acceptCount++;
                 return Task.CompletedTask;
             });
-            Assert.Equal(0, acceptCount);
-            Assert.True(state.TryRequestPrompt(1));
-            Assert.True(state.TryRequestPrompt(1));
-            Assert.Equal(expectedAcceptCount, acceptCount);
+            Assert.AreEqual(0, acceptCount);
+            Assert.IsTrue(state.TryRequestPrompt(1));
+            Assert.IsTrue(state.TryRequestPrompt(1));
+            Assert.AreEqual(expectedAcceptCount, acceptCount);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FileInputWithoutInteraction_RunsSetCommand()
     {
         var input = new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.File, Required = true };
@@ -85,13 +85,13 @@ public class MissingParametersPanelTests : DashboardTestContext
             return Task.CompletedTask;
         });
 
-        Assert.Empty(cut.FindComponents<FluentInputFile>());
+        Assert.IsEmpty(cut.FindComponents<FluentInputFile>());
         await cut.InvokeAsync(() => cut.FindComponents<FluentButton>().Single(b => b.Instance.IconStart is not null && b.Markup.Contains("Set", StringComparison.Ordinal) && !b.Markup.Contains("parameter values", StringComparison.Ordinal)).Instance.OnClick.InvokeAsync());
 
-        Assert.Same(command, executed);
+        Assert.AreSame(command, executed);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InteractionInputWithUpdateStateOnChange_SendsInProgressUpdate()
     {
         var commandInput = new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.Text };
@@ -105,7 +105,7 @@ public class MissingParametersPanelTests : DashboardTestContext
             InputsDialog = new InteractionInputsDialog { InputItems = { interactionInput } }
         };
 
-        await cut.InvokeAsync(() => Assert.True(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
+        await cut.InvokeAsync(() => Assert.IsTrue(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
         {
             Interaction = interaction,
             Message = string.Empty,
@@ -118,15 +118,15 @@ public class MissingParametersPanelTests : DashboardTestContext
             },
             DashboardClient = Services.GetRequiredService<IDashboardClient>()
         })));
-        cut.WaitForAssertion(() => Assert.Equal(string.Empty, cut.FindComponent<FluentTextInput>().Instance.Value ?? string.Empty));
+        cut.WaitForAssertion(() => Assert.AreEqual(string.Empty, cut.FindComponent<FluentTextInput>().Instance.Value ?? string.Empty));
 
         await cut.InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync("west"));
 
-        Assert.Equal("west", interactionInput.Value);
-        Assert.Equal([true], updates);
+        Assert.AreEqual("west", interactionInput.Value);
+        Assert.AreSequenceEqual([true], updates);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ControllingCheckboxChangedDuringFileReplacement_SendsUpdateWithReplacementId()
     {
         FluentUISetupHelpers.SetupFluentInputFile(this);
@@ -135,7 +135,7 @@ public class MissingParametersPanelTests : DashboardTestContext
         var parameters = new[] { toggle, file }.Select(input => ModelTestHelpers.CreateResource(input.Name,
             resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.ValueMissing, commands: [CreateSetCommand(input)])).ToArray();
         var cut = RenderPanel(parameters, isReadOnly: false);
-        var dashboardClient = Assert.IsType<TestDashboardClient>(Services.GetRequiredService<IDashboardClient>());
+        var dashboardClient = Assert.IsExactInstanceOfType<TestDashboardClient>(Services.GetRequiredService<IDashboardClient>());
         var replacementStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var replacement = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         dashboardClient.OnUploadFileAsync = name =>
@@ -150,7 +150,7 @@ public class MissingParametersPanelTests : DashboardTestContext
         };
         var updates = new List<(string Toggle, string File, bool UpdateState)>();
 
-        await cut.InvokeAsync(() => Assert.True(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
+        await cut.InvokeAsync(() => Assert.IsTrue(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
         {
             Interaction = new WatchInteractionsResponseUpdate
             {
@@ -172,9 +172,9 @@ public class MissingParametersPanelTests : DashboardTestContext
         try
         {
             await replacementStarted.Task.WaitAsync(DefaultWaitTimeout);
-            Assert.Equal((1, "file"), Assert.Single(dashboardClient.ClearedFileInputs));
+            Assert.AreEqual((1, "file"), Assert.ContainsSingle(dashboardClient.ClearedFileInputs));
             await cut.InvokeAsync(() => cut.FindComponent<FluentCheckbox>().Instance.ValueChanged.InvokeAsync(true));
-            Assert.Empty(updates);
+            Assert.IsEmpty(updates);
         }
         finally
         {
@@ -182,10 +182,10 @@ public class MissingParametersPanelTests : DashboardTestContext
         }
         await upload;
 
-        Assert.Equal(("true", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.Single(updates));
+        Assert.AreEqual(("true", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.ContainsSingle(updates));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InteractionInputNamedAfterResolvedParameter_EditsInputOfItsParameter()
     {
         // A dynamically loaded input keeps the name its generator chose, here the name of another parameter that
@@ -199,7 +199,7 @@ public class MissingParametersPanelTests : DashboardTestContext
         var promptInput = new InteractionInput { Name = "Value", Label = "Region", InputType = InputType.Text, Required = true, RelatedResourceName = region.Name };
         var submits = new List<bool>();
 
-        await cut.InvokeAsync(() => Assert.True(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
+        await cut.InvokeAsync(() => Assert.IsTrue(Services.GetRequiredService<ParameterInteractionState>().TrySetCurrent(new InteractionsInputsDialogViewModel
         {
             Interaction = new WatchInteractionsResponseUpdate
             {
@@ -218,8 +218,8 @@ public class MissingParametersPanelTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync("west"));
         await cut.InvokeAsync(() => cut.FindComponents<FluentButton>().Single(b => b.Instance.Appearance == ButtonAppearance.Primary).Instance.OnClick.InvokeAsync());
 
-        Assert.Equal("west", promptInput.Value);
-        Assert.Equal([false], submits);
+        Assert.AreEqual("west", promptInput.Value);
+        Assert.AreSequenceEqual([false], submits);
     }
 
     private static CommandViewModel CreateSetCommand(InteractionInput input) =>

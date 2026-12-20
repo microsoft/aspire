@@ -18,24 +18,24 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Interactions;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class InteractionsProviderTests : DashboardTestContext
 {
-    private readonly ITestOutputHelper _testOutputHelper;
+    private readonly TestContext _testOutputHelper;
     private IRenderedComponent<FluentMessageBarProvider>? _messageBarProvider;
 
-    public InteractionsProviderTests(ITestOutputHelper testOutputHelper)
+    public InteractionsProviderTests(TestContext testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken)]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
     public void Initialize_SecuredModeUnauthenticatedUser_Throws(FrontendAuthMode authMode)
     {
         var authorizationContext = this.AddAuthorization();
@@ -43,13 +43,13 @@ public partial class InteractionsProviderTests : DashboardTestContext
         SetupInteractionProviderServices(new TestDashboardClient(isEnabled: true));
         Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Frontend.AuthMode = authMode;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Render<Components.Interactions.InteractionsProvider>());
-        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Render<Components.Interactions.InteractionsProvider>());
+        Assert.AreEqual("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken)]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
     public async Task Initialize_SecuredModeAuthenticatedUser_ProviderEnabledAsync(FrontendAuthMode authMode)
     {
         var authorizationContext = this.AddAuthorization();
@@ -62,11 +62,11 @@ public partial class InteractionsProviderTests : DashboardTestContext
         var cut = Render<Components.Interactions.InteractionsProvider>(builder => builder
             .Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
-        cut.WaitForAssertion(() => Assert.True(cut.Instance._enabled));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance._enabled));
         await cut.Instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Initialize_DashboardClientNotEnabled_ProviderDisabledAsync()
     {
         // Arrange
@@ -82,13 +82,13 @@ public partial class InteractionsProviderTests : DashboardTestContext
         // Assert
         cut.WaitForAssertion(() =>
         {
-            Assert.False(instance._enabled);
+            Assert.IsFalse(instance._enabled);
         });
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Initialize_DashboardClientEnabled_ProviderEnabledAsync()
     {
         // Arrange
@@ -109,13 +109,13 @@ public partial class InteractionsProviderTests : DashboardTestContext
         // Assert
         cut.WaitForAssertion(() =>
         {
-            Assert.True(instance._enabled);
+            Assert.IsTrue(instance._enabled);
         });
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Initialize_InteractionsUseLiveDashboardClientAsync()
     {
         var liveInteractionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
@@ -152,21 +152,21 @@ public partial class InteractionsProviderTests : DashboardTestContext
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        Assert.Same(liveDashboardClient, cut.Instance.DashboardClient);
+        Assert.AreSame(liveDashboardClient, cut.Instance.DashboardClient);
         await liveSubscriptionStarted.Task.DefaultTimeout();
-        Assert.Equal(1, Volatile.Read(ref liveSubscriptionCount));
-        Assert.Equal(0, Volatile.Read(ref selectedSubscriptionCount));
+        Assert.AreEqual(1, Volatile.Read(ref liveSubscriptionCount));
+        Assert.AreEqual(0, Volatile.Read(ref selectedSubscriptionCount));
 
         var request = new WatchInteractionsRequestUpdate();
         await cut.Instance.DashboardClient.SendInteractionRequestAsync(request, CancellationToken.None);
 
-        Assert.Same(request, await liveRequestsChannel.Reader.ReadAsync().AsTask().DefaultTimeout());
-        Assert.False(selectedRequestsChannel.Reader.TryRead(out _));
+        Assert.AreSame(request, await liveRequestsChannel.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.IsFalse(selectedRequestsChannel.Reader.TryRead(out _));
 
         await cut.Instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_MessageBoxOpen_OpenDialog()
     {
         // Arrange
@@ -215,8 +215,8 @@ public partial class InteractionsProviderTests : DashboardTestContext
             return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
-        Assert.Equal("Confirm &lt;script&gt;alert(&#39;title&#39;)&lt;/script&gt;", dialogParameters!.Title);
-        Assert.Equal(MessageIntent.Confirmation, Assert.IsType<InteractionMessageBoxContent>(dialogContent).Intent);
+        Assert.AreEqual("Confirm &lt;script&gt;alert(&#39;title&#39;)&lt;/script&gt;", dialogParameters!.Title);
+        Assert.AreEqual(MessageIntent.Confirmation, Assert.IsExactInstanceOfType<InteractionMessageBoxContent>(dialogContent).Intent);
 
         // Act 2
         var dashboardDialogReference = instance._interactionDialogReference!.Dialog;
@@ -230,7 +230,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_MessageBoxOpenAndCompletion_OpenAndCloseDialog()
     {
         // Arrange
@@ -280,7 +280,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_InputDialogOpenAndCancel_OpenDialogAndSendCompletion()
     {
         // Arrange
@@ -326,19 +326,19 @@ public partial class InteractionsProviderTests : DashboardTestContext
         }, "Wait for dialog reference created.");
 
         // Act 2
-        Assert.NotNull(dialogParameters);
+        Assert.IsNotNull(dialogParameters);
 
         await cut.InvokeAsync(() => dialogParameters.OnDialogResult.InvokeAsync(DialogResult.Cancel())).DefaultTimeout();
 
         var update = await sendInteractionUpdatesChannel.Reader.ReadAsync();
 
-        Assert.Equal(1, update.InteractionId);
-        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
+        Assert.AreEqual(1, update.InteractionId);
+        Assert.AreEqual(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_InputDialogOpenAndSubmit_OpenDialogAndSendCompletion()
     {
         // Arrange
@@ -352,7 +352,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
         var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
         {
-            vm = Assert.IsType<InteractionsInputsDialogViewModel>(data);
+            vm = Assert.IsExactInstanceOfType<InteractionsInputsDialogViewModel>(data);
             dialogParameters = parameters;
             return Task.CompletedTask;
         });
@@ -387,21 +387,21 @@ public partial class InteractionsProviderTests : DashboardTestContext
         }, "Wait for dialog reference created.");
 
         // Act 2
-        Assert.NotNull(dialogParameters);
-        Assert.NotNull(vm);
-        Assert.Same(dashboardClient, vm.DashboardClient);
+        Assert.IsNotNull(dialogParameters);
+        Assert.IsNotNull(vm);
+        Assert.AreSame(dashboardClient, vm.DashboardClient);
 
         await vm.OnSubmitCallback(response, false).DefaultTimeout();
 
         var update = await sendInteractionUpdatesChannel.Reader.ReadAsync();
 
-        Assert.Equal(1, update.InteractionId);
-        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.InputsDialog, update.KindCase);
+        Assert.AreEqual(1, update.InteractionId);
+        Assert.AreEqual(WatchInteractionsRequestUpdate.KindOneofCase.InputsDialog, update.KindCase);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_ParameterInputsShownInlineAndFormRemoved_SendCompletion()
     {
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
@@ -438,22 +438,22 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => state.Current?.Interaction.InteractionId == 1,
             "Wait for the prompt to be shown in the parameter form.");
-        Assert.Null(instance._interactionDialogReference);
+        Assert.IsNull(instance._interactionDialogReference);
 
         // Navigating away removes the form. Leaving is a choice to enter the values later, so the prompt is cancelled
         // rather than moved to a dialog, and the AppHost shows its notification again.
         await cut.InvokeAsync(() => panel!.Dispose());
 
         var update = await sendInteractionUpdatesChannel.Reader.ReadAsync().AsTask().DefaultTimeout();
-        Assert.Equal(1, update.InteractionId);
-        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
-        Assert.Null(instance._interactionDialogReference);
-        Assert.Null(state.Current);
+        Assert.AreEqual(1, update.InteractionId);
+        Assert.AreEqual(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
+        Assert.IsNull(instance._interactionDialogReference);
+        Assert.IsNull(state.Current);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_ParameterFormReplacedAndPromptShownAgain_DoesNotSendCompletion()
     {
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
@@ -499,21 +499,21 @@ public partial class InteractionsProviderTests : DashboardTestContext
             panel!.Dispose();
             var replacement = state.RegisterPanel();
             replacement.SetParameterNames(["first"]);
-            Assert.True(state.TrySetCurrent(prompt));
+            Assert.IsTrue(state.TrySetCurrent(prompt));
         });
 
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => instance._releasedInteractionIds.IsEmpty,
             "Wait for the released form's cancellation to run.");
-        Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
-        Assert.Equal(1, state.Current?.Interaction.InteractionId);
+        Assert.IsFalse(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+        Assert.AreEqual(1, state.Current?.Interaction.InteractionId);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task ReceiveData_UnresolvedParametersNotification_OnlyPrimaryActionStartsPrompt(bool singleParameter)
     {
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
@@ -555,17 +555,17 @@ public partial class InteractionsProviderTests : DashboardTestContext
             {
                 panel.SetParameterNames(parameterNames);
                 await state.BeginInteractionAsync(panel);
-                Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
-                Assert.Equal(1, instance.OpenMessageBars.Single().InteractionId);
+                Assert.IsFalse(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+                Assert.AreEqual(1, instance.OpenMessageBars.Single().InteractionId);
             }
             navigationManager.NavigateTo("/");
         });
 
         _messageBarProvider!.WaitForElement(".dashboard-message-bar-action").Click();
 
-        Assert.Equal(navigationManager.ToAbsoluteUri(formUrl).AbsoluteUri, navigationManager.Uri);
-        Assert.Equal(1, instance.OpenMessageBars.Single().InteractionId);
-        Assert.False(sendInteractionUpdatesChannel.Reader.TryRead(out _));
+        Assert.AreEqual(navigationManager.ToAbsoluteUri(formUrl).AbsoluteUri, navigationManager.Uri);
+        Assert.AreEqual(1, instance.OpenMessageBars.Single().InteractionId);
+        Assert.IsFalse(sendInteractionUpdatesChannel.Reader.TryRead(out _));
 
         await cut.InvokeAsync(async () =>
         {
@@ -575,14 +575,14 @@ public partial class InteractionsProviderTests : DashboardTestContext
         });
 
         var update = await sendInteractionUpdatesChannel.Reader.ReadAsync().AsTask().DefaultTimeout();
-        Assert.Equal(1, update.InteractionId);
-        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Notification, update.KindCase);
-        Assert.True(update.Notification.Result);
+        Assert.AreEqual(1, update.InteractionId);
+        Assert.AreEqual(WatchInteractionsRequestUpdate.KindOneofCase.Notification, update.KindCase);
+        Assert.IsTrue(update.Notification.Result);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_NotificationReceivedTwice_IgnoreReplayedNotification()
     {
         // Arrange
@@ -628,7 +628,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
             return await instance.GetMessagesProcessedAsync() == 1;
         }, "Wait for message created.");
         var message = instance.OpenMessageBars.Single().Message;
-        Assert.Equal(response.Title, _messageBarProvider!.Find(".dashboard-message-bar-title").TextContent);
+        Assert.AreEqual(response.Title, _messageBarProvider!.Find(".dashboard-message-bar-title").TextContent);
 
         // Act 2
         await interactionsChannel.Writer.WriteAsync(response);
@@ -653,7 +653,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_NotificationDismissed_SendCompletionAndRemoveMessage()
     {
         var interactionsChannel = Channel.CreateUnbounded<WatchInteractionsResponseUpdate>();
@@ -684,14 +684,14 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.OpenMessageBars.Single().Message.CloseAsync();
 
         var update = await sendInteractionUpdatesChannel.Reader.ReadAsync().AsTask().DefaultTimeout();
-        Assert.Equal(1, update.InteractionId);
-        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
-        Assert.Empty(instance.OpenMessageBars);
+        Assert.AreEqual(1, update.InteractionId);
+        Assert.AreEqual(WatchInteractionsRequestUpdate.KindOneofCase.Complete, update.KindCase);
+        Assert.IsEmpty(instance.OpenMessageBars);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_MessageBoxReceivedTwice_IgnoreReplayedNotification()
     {
         // Arrange
@@ -763,12 +763,12 @@ public partial class InteractionsProviderTests : DashboardTestContext
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Theory]
-    [InlineData(true, "**Hello** _World_! <b>Bold</b>", "<strong>Hello</strong> <em>World</em>! &lt;b&gt;Bold&lt;/b&gt;")]
-    [InlineData(false, "**Hello** _World_! <b>Bold</b>", "**Hello** _World_! &lt;b&gt;Bold&lt;/b&gt;")]
-    [InlineData(true, "Para1\r\n\r\nPara2", "<p>Para1</p>\r\n<p>Para2</p>")]
-    [InlineData(true, "This is a test://www.localhost.com", "This is a test://www.localhost.com")]
-    [InlineData(true, "This is a [test](test://www.localhost.com)", "This is a <a href=\"test://www.localhost.com\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">test</a>")]
+    [TestMethod]
+    [DataRow(true, "**Hello** _World_! <b>Bold</b>", "<strong>Hello</strong> <em>World</em>! &lt;b&gt;Bold&lt;/b&gt;")]
+    [DataRow(false, "**Hello** _World_! <b>Bold</b>", "**Hello** _World_! &lt;b&gt;Bold&lt;/b&gt;")]
+    [DataRow(true, "Para1\r\n\r\nPara2", "<p>Para1</p>\r\n<p>Para2</p>")]
+    [DataRow(true, "This is a test://www.localhost.com", "This is a test://www.localhost.com")]
+    [DataRow(true, "This is a [test](test://www.localhost.com)", "This is a <a href=\"test://www.localhost.com\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">test</a>")]
     public async Task ReceiveData_InputDialogWithMarkdownMessage_ExpectedResolvedMessage(bool markdownSupported, string message, string expectedMessage)
     {
         // Arrange
@@ -782,7 +782,7 @@ public partial class InteractionsProviderTests : DashboardTestContext
             sendInteractionUpdateChannel: sendInteractionUpdatesChannel);
         var dialogService = new TestDialogService(onShowDialog: (data, parameters) =>
         {
-            vm = Assert.IsType<InteractionsInputsDialogViewModel>(data);
+            vm = Assert.IsExactInstanceOfType<InteractionsInputsDialogViewModel>(data);
             dialogParameters = parameters;
             return Task.CompletedTask;
         });
@@ -818,14 +818,14 @@ public partial class InteractionsProviderTests : DashboardTestContext
             return dialogService.LastInstance == reference.Dialog.Instance && reference.InteractionId == 1;
         }, "Wait for dialog reference created.");
 
-        Assert.NotNull(vm);
+        Assert.IsNotNull(vm);
 
-        Assert.Equal(expectedMessage, vm.Message.Trim(), ignoreLineEndingDifferences: true);
+        AssertEx.AreEqual(expectedMessage, vm.Message.Trim(), ignoreLineEndingDifferences: true);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_ProgressDialogOpenAndCancel_OpenDialogAndSendResult()
     {
         // Arrange
@@ -872,21 +872,21 @@ public partial class InteractionsProviderTests : DashboardTestContext
         }, "Wait for dialog reference created.");
 
         // Act 2 - click the cancel button
-        Assert.NotNull(dialogParameters);
+        Assert.IsNotNull(dialogParameters);
 
         await cut.InvokeAsync(() => dialogParameters.OnDialogResult.InvokeAsync(DialogResult.Ok(true))).DefaultTimeout();
 
         var update = await sendInteractionUpdatesChannel.Reader.ReadAsync();
 
         // Assert 2 - verify the server is notified with PromptProgress and Result = false
-        Assert.Equal(1, update.InteractionId);
-        Assert.Equal(WatchInteractionsRequestUpdate.KindOneofCase.PromptProgress, update.KindCase);
-        Assert.False(update.PromptProgress.Result);
+        Assert.AreEqual(1, update.InteractionId);
+        Assert.AreEqual(WatchInteractionsRequestUpdate.KindOneofCase.PromptProgress, update.KindCase);
+        Assert.IsFalse(update.PromptProgress.Result);
 
         await instance.DisposeAsync().DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReceiveData_ProgressDialogOpenAndCompletion_OpenAndCloseDialog()
     {
         // Arrange

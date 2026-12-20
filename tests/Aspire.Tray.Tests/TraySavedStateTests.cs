@@ -6,19 +6,20 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TraySavedStateTests
 {
-    [Fact]
+    [TestMethod]
     public void AppHostFixtureReturnsNormalizedPaths()
     {
         using var directory = new TestTrayStateDirectory();
         var path = directory.CreateAppHost("project/./apphost.cs");
 
-        Assert.Equal(Path.GetFullPath(path), path);
-        Assert.True(File.Exists(path));
+        Assert.AreEqual(Path.GetFullPath(path), path);
+        Assert.IsTrue(File.Exists(path));
     }
 
-    [Fact]
+    [TestMethod]
     public void StateReloadPreservesPathsRecencyAndPinFlags()
     {
         using var directory = new TestTrayStateDirectory();
@@ -29,15 +30,15 @@ public class TraySavedStateTests
 
         var reloaded = new FileTraySavedStateStore(directory.StatePath).Load();
 
-        Assert.Equal(saved.AppHosts, reloaded.AppHosts);
+        Assert.AreSequenceEqual(saved.AppHosts, reloaded.AppHosts);
         using var json = JsonDocument.Parse(File.ReadAllText(directory.StatePath));
-        Assert.Equal(["appHosts"], json.RootElement.EnumerateObject().Select(property => property.Name));
-        Assert.All(json.RootElement.GetProperty("appHosts").EnumerateArray(), host =>
-            Assert.Equal(["appHostPath", "isPinned", "isRecent"], host.EnumerateObject().Select(property => property.Name)));
-        Assert.Equal([directory.StatePath], Directory.GetFiles(Path.GetDirectoryName(directory.StatePath)!));
+        Assert.AreSequenceEqual(["appHosts"], json.RootElement.EnumerateObject().Select(property => property.Name));
+        AssertEx.All(json.RootElement.GetProperty("appHosts").EnumerateArray(), host =>
+            Assert.AreSequenceEqual(["appHostPath", "isPinned", "isRecent"], host.EnumerateObject().Select(property => property.Name)));
+        Assert.AreSequenceEqual([directory.StatePath], Directory.GetFiles(Path.GetDirectoryName(directory.StatePath)!));
     }
 
-    [Fact]
+    [TestMethod]
     public void RecentHistoryIsBoundedWithoutEvictingPins()
     {
         var paths = Enumerable.Range(0, 30).Select(index => Path.GetFullPath($"project-{index}/apphost.cs")).ToArray();
@@ -47,21 +48,21 @@ public class TraySavedStateTests
             saved = saved.Remember(path);
         }
 
-        Assert.Equal(paths.TakeLast(10).Reverse(), saved.AppHosts.Where(host => host.IsRecent).Select(host => host.AppHostPath));
-        Assert.Equal(new SavedAppHost(paths[0], true, false), saved.AppHosts.Single(host => host.IsPinned));
-        Assert.Equal(11, saved.AppHosts.Count);
+        Assert.AreSequenceEqual(paths.TakeLast(10).Reverse(), saved.AppHosts.Where(host => host.IsRecent).Select(host => host.AppHostPath));
+        Assert.AreEqual(new SavedAppHost(paths[0], true, false), saved.AppHosts.Single(host => host.IsPinned));
+        Assert.AreEqual(11, saved.AppHosts.Count);
 
         saved = saved.Remember(paths[20]);
-        Assert.Equal(paths[20], saved.AppHosts[0].AppHostPath);
-        Assert.Equal(10, saved.AppHosts.Count(host => host.IsRecent));
-        Assert.Equal(11, saved.AppHosts.Count);
+        Assert.AreEqual(paths[20], saved.AppHosts[0].AppHostPath);
+        Assert.AreEqual(10, saved.AppHosts.Count(host => host.IsRecent));
+        Assert.AreEqual(11, saved.AppHosts.Count);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(10)]
-    [InlineData(50)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(10)]
+    [DataRow(50)]
     public void ConfiguredHistoryLimitsPreservePins(int limit)
     {
         var paths = Enumerable.Range(0, 52).Select(index => Path.GetFullPath($"project-{index}/apphost.cs")).ToArray();
@@ -71,12 +72,12 @@ public class TraySavedStateTests
             state = state.Remember(path, limit);
         }
 
-        Assert.Equal(paths.TakeLast(limit).Reverse(), state.AppHosts.Where(host => host.IsRecent).Select(host => host.AppHostPath));
-        Assert.Equal(new SavedAppHost(paths[0], true, false), Assert.Single(state.AppHosts, host => host.IsPinned));
-        Assert.Equal(limit + 1, state.AppHosts.Count);
+        Assert.AreSequenceEqual(paths.TakeLast(limit).Reverse(), state.AppHosts.Where(host => host.IsRecent).Select(host => host.AppHostPath));
+        Assert.AreEqual(new SavedAppHost(paths[0], true, false), Assert.ContainsSingle(host => host.IsPinned, state.AppHosts));
+        Assert.AreEqual(limit + 1, state.AppHosts.Count);
     }
 
-    [Fact]
+    [TestMethod]
     public void RetiredStopPreferenceIsAcceptedOnReadButNeverWritten()
     {
         using var directory = new TestTrayStateDirectory();
@@ -87,14 +88,14 @@ public class TraySavedStateTests
         var loaded = new FileTraySavedStateStore(directory.StatePath).Load();
         new FileTraySavedStateStore(directory.StatePath).Save(loaded);
 
-        Assert.Equal([new SavedAppHost(path, true, true)], loaded.AppHosts);
+        Assert.AreSequenceEqual([new SavedAppHost(path, true, true)], loaded.AppHosts);
         using var json = JsonDocument.Parse(File.ReadAllText(directory.StatePath));
-        Assert.Equal(["appHosts"], json.RootElement.EnumerateObject().Select(property => property.Name));
+        Assert.AreSequenceEqual(["appHosts"], json.RootElement.EnumerateObject().Select(property => property.Name));
     }
 
-    [Theory]
-    [InlineData(20)]
-    [InlineData(50)]
+    [TestMethod]
+    [DataRow(20)]
+    [DataRow(50)]
     public void FileStoreAcceptsOldAndMaximumHistoryCounts(int count)
     {
         using var directory = new TestTrayStateDirectory();
@@ -102,10 +103,10 @@ public class TraySavedStateTests
         var state = new TraySavedState(paths.Select(path => new SavedAppHost(path, false, true)).ToArray());
         new FileTraySavedStateStore(directory.StatePath).Save(state);
 
-        Assert.Equal(state.AppHosts, new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.AreSequenceEqual(state.AppHosts, new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void FileStoreRejectsHistoryOverFiftyWithoutLosingTheExistingFile()
     {
         using var directory = new TestTrayStateDirectory();
@@ -115,11 +116,11 @@ public class TraySavedStateTests
         store.Save(TraySavedState.Empty);
         var contents = File.ReadAllText(directory.StatePath);
 
-        Assert.Throws<InvalidDataException>(() => store.Save(state));
-        Assert.Equal(contents, File.ReadAllText(directory.StatePath));
+        Assert.ThrowsExactly<InvalidDataException>(() => store.Save(state));
+        Assert.AreEqual(contents, File.ReadAllText(directory.StatePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void SavedStateUsesPlatformPathComparisonWithoutLosingPins()
     {
         using var directory = new TestTrayStateDirectory();
@@ -130,15 +131,15 @@ public class TraySavedStateTests
         SavedAppHost[] expected = OperatingSystem.IsWindows()
             ? [new(differentlyCased, true, true)]
             : [new(differentlyCased, false, true), new(original, true, true)];
-        Assert.Equal(expected, saved.AppHosts);
+        Assert.AreSequenceEqual(expected, saved.AppHosts);
 
         new FileTraySavedStateStore(directory.StatePath).Save(saved);
-        Assert.Equal(expected, new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-        Assert.Equal(expected.Select(host => host with { IsPinned = false }).ToArray(),
+        Assert.AreSequenceEqual(expected, new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.AreSequenceEqual(expected.Select(host => host with { IsPinned = false }).ToArray(),
             saved.SetPinned(original, false).AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClearAndRemoveRecentPreservePinsIncludingMissingFiles()
     {
         using var directory = new TestTrayStateDirectory();
@@ -146,17 +147,17 @@ public class TraySavedStateTests
         var recent = Path.GetFullPath("other/apphost.cs");
         var saved = TraySavedState.Empty.Remember(missing).SetPinned(missing, true).Remember(recent);
 
-        Assert.Equal([new SavedAppHost(missing, true, false)], saved.ClearRecent().AppHosts);
-        Assert.Equal([new SavedAppHost(recent, false, true), new SavedAppHost(missing, true, false)],
+        Assert.AreSequenceEqual([new SavedAppHost(missing, true, false)], saved.ClearRecent().AppHosts);
+        Assert.AreSequenceEqual([new SavedAppHost(recent, false, true), new SavedAppHost(missing, true, false)],
             saved.RemoveRecent(missing).AppHosts);
 
         var store = new FileTraySavedStateStore(directory.StatePath);
         store.Save(saved.ClearRecent());
-        Assert.Equal([new SavedAppHost(missing, true, false)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-        Assert.Empty(saved.ClearRecent().SetPinned(missing, false).AppHosts);
+        Assert.AreSequenceEqual([new SavedAppHost(missing, true, false)], new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.IsEmpty(saved.ClearRecent().SetPinned(missing, false).AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void RemovingMissingPinsForgetsTheirHistoryWithoutRemovingUnpinnedRecents()
     {
         var pinned = Path.GetFullPath("pinned/apphost.cs");
@@ -166,32 +167,32 @@ public class TraySavedStateTests
             .Remember(recent).Remember(retained).SetPinned(retained, true);
         var missing = new HashSet<string>([pinned, recent], TrayAppHostPath.Comparer);
 
-        Assert.Equal([new SavedAppHost(retained, true, true), new SavedAppHost(recent, false, true)],
+        Assert.AreSequenceEqual([new SavedAppHost(retained, true, true), new SavedAppHost(recent, false, true)],
             state.RemoveMissingPins(missing).AppHosts);
     }
 
-    [Theory]
-    [InlineData("{broken")]
-    [InlineData("null")]
-    [InlineData("{}")]
-    [InlineData("{\"appHosts\":null}")]
-    [InlineData("{\"appHosts\":[null]}")]
-    [InlineData("{\"appHosts\":[],\"confirmStop\":\"false\"}")]
-    [InlineData("{\"appHosts\":[{\"appHostPath\":\"relative/apphost.cs\",\"isPinned\":true,\"isRecent\":false}]}")]
-    [InlineData("{\"appHosts\":[],\"dashboardUrl\":\"https://localhost/?token=private\"}")]
+    [TestMethod]
+    [DataRow("{broken")]
+    [DataRow("null")]
+    [DataRow("{}")]
+    [DataRow("{\"appHosts\":null}")]
+    [DataRow("{\"appHosts\":[null]}")]
+    [DataRow("{\"appHosts\":[],\"confirmStop\":\"false\"}")]
+    [DataRow("{\"appHosts\":[{\"appHostPath\":\"relative/apphost.cs\",\"isPinned\":true,\"isRecent\":false}]}")]
+    [DataRow("{\"appHosts\":[],\"dashboardUrl\":\"https://localhost/?token=private\"}")]
     public void CorruptStateIsNeverOverwritten(string contents)
     {
         using var directory = new TestTrayStateDirectory();
         directory.WriteState(contents);
         var store = new FileTraySavedStateStore(directory.StatePath);
 
-        var exception = Record.Exception(store.Load);
-        Assert.True(exception is JsonException or InvalidDataException);
-        Assert.Throws<InvalidDataException>(() => store.Save(TraySavedState.Empty.Remember(Path.GetFullPath("apphost.cs"))));
-        Assert.Equal(contents, File.ReadAllText(directory.StatePath));
+        var exception = AssertEx.RecordException(store.Load);
+        Assert.IsTrue(exception is JsonException or InvalidDataException);
+        Assert.ThrowsExactly<InvalidDataException>(() => store.Save(TraySavedState.Empty.Remember(Path.GetFullPath("apphost.cs"))));
+        Assert.AreEqual(contents, File.ReadAllText(directory.StatePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void SaveDetectsExternalChangesInsteadOfReplacingThem()
     {
         using var directory = new TestTrayStateDirectory();
@@ -199,11 +200,11 @@ public class TraySavedStateTests
         store.Save(TraySavedState.Empty);
         directory.WriteState("externally edited, incomplete state");
 
-        Assert.Throws<IOException>(() => store.Save(TraySavedState.Empty.Remember(Path.GetFullPath("apphost.cs"))));
-        Assert.Equal("externally edited, incomplete state", File.ReadAllText(directory.StatePath));
+        Assert.ThrowsExactly<IOException>(() => store.Save(TraySavedState.Empty.Remember(Path.GetFullPath("apphost.cs"))));
+        Assert.AreEqual("externally edited, incomplete state", File.ReadAllText(directory.StatePath));
     }
 
-    [Fact]
+    [TestMethod]
     public void RepeatedWritesReplaceCompleteStateAndLeaveNoTemporaryFiles()
     {
         using var directory = new TestTrayStateDirectory();
@@ -213,11 +214,11 @@ public class TraySavedStateTests
         store.Save(TraySavedState.Empty.Remember(path).SetPinned(path, true));
         store.Save(TraySavedState.Empty);
 
-        Assert.Empty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
-        Assert.Equal([directory.StatePath], Directory.GetFiles(Path.GetDirectoryName(directory.StatePath)!));
+        Assert.IsEmpty(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts);
+        Assert.AreSequenceEqual([directory.StatePath], Directory.GetFiles(Path.GetDirectoryName(directory.StatePath)!));
     }
 
-    [Fact]
+    [TestMethod]
     public void StateFileAndDirectoryArePrivateOnUnix()
     {
         if (OperatingSystem.IsWindows())
@@ -227,19 +228,19 @@ public class TraySavedStateTests
         using var directory = new TestTrayStateDirectory();
         new FileTraySavedStateStore(directory.StatePath).Save(TraySavedState.Empty);
 
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(directory.StatePath));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(directory.StatePath));
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
             File.GetUnixFileMode(Path.GetDirectoryName(directory.StatePath)!));
     }
 
-    [Fact]
+    [TestMethod]
     public void StatePathMustBeAbsolute()
     {
-        Assert.Throws<ArgumentException>(() => new FileTraySavedStateStore("history.json"));
-        Assert.Throws<ArgumentException>(() => TrayAppHostPath.Normalize("relative/apphost.cs"));
+        Assert.ThrowsExactly<ArgumentException>(() => new FileTraySavedStateStore("history.json"));
+        Assert.ThrowsExactly<ArgumentException>(() => TrayAppHostPath.Normalize("relative/apphost.cs"));
     }
 
-    [Fact]
+    [TestMethod]
     public void SourceProbesDistinguishExistingAndDanglingSymbolicLinks()
     {
         if (OperatingSystem.IsWindows())
@@ -251,10 +252,10 @@ public class TraySavedStateTests
         var link = Path.Combine(Path.GetDirectoryName(target)!, "linked.cs");
         File.CreateSymbolicLink(link, target);
 
-        Assert.False(TrayAppHostPath.IsMissing(link));
-        Assert.Equal(link, TrayAppHostPath.RequireExistingFile(link));
+        Assert.IsFalse(TrayAppHostPath.IsMissing(link));
+        Assert.AreEqual(link, TrayAppHostPath.RequireExistingFile(link));
         File.Delete(target);
-        Assert.True(TrayAppHostPath.IsMissing(link));
-        Assert.Throws<FileNotFoundException>(() => TrayAppHostPath.RequireExistingFile(link));
+        Assert.IsTrue(TrayAppHostPath.IsMissing(link));
+        Assert.ThrowsExactly<FileNotFoundException>(() => TrayAppHostPath.RequireExistingFile(link));
     }
 }

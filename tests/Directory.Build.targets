@@ -20,7 +20,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="$(XunitRunnerJson)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(XunitRunnerJson)" CopyToOutputDirectory="PreserveNewest" Condition="'$(UseMSTest)' != 'true'" />
     <None Include="$(MSBuildProjectDirectory)\Snapshots\**\*"
           CopyToOutputDirectory="PreserveNewest"
           Link="Snapshots\%(RecursiveDir)%(FileName)%(Extension)"

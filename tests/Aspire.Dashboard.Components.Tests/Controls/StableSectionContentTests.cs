@@ -7,13 +7,13 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Sections;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class StableSectionContentTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Render_OwnerRerenders_KeepsContentInstancesAndShowsLatestContent()
     {
         var instances = new List<Probe>();
@@ -22,15 +22,15 @@ public class StableSectionContentTests : DashboardTestContext
             .Add(p => p.Instances, instances)
             .Add(p => p.Label, "first"));
 
-        Assert.Single(instances);
-        Assert.Equal("first", cut.Find(".probe").TextContent);
+        Assert.ContainsSingle(instances);
+        Assert.AreEqual("first", cut.Find(".probe").TextContent);
 
         cut.Render(parameters => parameters.Add(p => p.Label, "second"));
         cut.Render(parameters => parameters.Add(p => p.Label, "third"));
 
         // A plain SectionContent would have created a new probe for each render of the owner.
-        Assert.Single(instances);
-        Assert.Equal("third", cut.Find(".probe").TextContent);
+        Assert.ContainsSingle(instances);
+        Assert.AreEqual("third", cut.Find(".probe").TextContent);
     }
 
     private sealed class Owner : ComponentBase

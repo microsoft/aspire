@@ -3,14 +3,13 @@
 
 using System.Text.Json;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks retained captures, immutable inputs and scratch-only cleanup after failures.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
-    [Fact]
+    [TestMethod]
     public async Task CollectorCannotBeInvokedAgainAfterCancellation()
     {
         using var scratch = new AnalysisScratchWorkspace();
@@ -25,54 +24,54 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var firstProgress = new AnalysisProgress();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
             collector.CollectAsync(new("microsoft/aspire", RunId: 123, Attempt: 1), firstProgress, cancellation.Token));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             collector.CollectAsync(new("microsoft/aspire", RunId: 456, Attempt: 1), new AnalysisProgress(), cancellation.Token));
 
-        Assert.Null(firstProgress.RunId);
-        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+        Assert.IsNull(firstProgress.RunId);
+        Assert.IsEmpty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FailedCollectionRetainsPartialCapturesOutsidePublicationEvidence()
     {
         var result = await RunCollectionAsync("history-transport");
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         var recovery = RecoveryDirectory("collection");
         var capturedRun = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(recovery, "diagnostics", "run.json")));
-        Assert.Equal(123, capturedRun.RootElement.GetProperty("id").GetInt64());
+        Assert.AreEqual(123, capturedRun.RootElement.GetProperty("id").GetInt64());
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(Path.Combine(recovery, "collection-outcome.json")));
-        Assert.Equal("failed", outcome.Status);
-        Assert.Equal("history", Assert.Single(outcome.Problems).Stage);
-        Assert.False(File.Exists(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.AreEqual("failed", outcome.Status);
+        Assert.AreEqual("history", Assert.ContainsSingle(outcome.Problems).Stage);
+        Assert.IsFalse(File.Exists(Path.Combine(EvidenceDirectory, "evidence.json")));
         using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(recovery, "manifest.json")));
-        Assert.Equal("AnalyzeCiFailure.ValidationException", manifest.RootElement.GetProperty("exception").GetProperty("type").GetString());
+        Assert.AreEqual("AnalyzeCiFailure.ValidationException", manifest.RootElement.GetProperty("exception").GetProperty("type").GetString());
         Assert.Contains(
             "CopyPriorCauseHistoryAsync",
-            manifest.RootElement.GetProperty("exception").GetProperty("stack_trace").GetString(),
+            manifest.RootElement.GetProperty("exception").GetProperty("stack_trace").GetString()!,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RejectedEvidenceCannotReplaceTheOriginalFailureWithARecoverySerializationError()
     {
         var result = await RunCollectionAsync("nonpositive-step");
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("Evidence jobs must be a nonempty array", result.Output, StringComparison.Ordinal);
         var recovery = RecoveryDirectory("collection");
         using var rejected = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(recovery, "rejected-or-degraded-evidence.json")));
-        Assert.Equal(0, rejected.RootElement.GetProperty("jobs")[0].GetProperty("steps")[0].GetProperty("number").GetInt32());
-        Assert.True(File.Exists(Path.Combine(recovery, "manifest.json")));
+        Assert.AreEqual(0, rejected.RootElement.GetProperty("jobs")[0].GetProperty("steps")[0].GetProperty("number").GetInt32());
+        Assert.IsTrue(File.Exists(Path.Combine(recovery, "manifest.json")));
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(new EvidencePaths(EvidenceDirectory).Outcome));
-        Assert.Equal("failed", outcome.Status);
-        Assert.False(File.Exists(new EvidencePaths(EvidenceDirectory).Bundle));
+        Assert.AreEqual("failed", outcome.Status);
+        Assert.IsFalse(File.Exists(new EvidencePaths(EvidenceDirectory).Bundle));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RecoveryManifestBoundsItsInventory()
     {
         using var scratch = new AnalysisScratchWorkspace();
@@ -86,52 +85,52 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         await RecoveryCaptureWriter.WriteAsync(directory, new AnalysisProgress { Stage = "parsing" }, "failed", new InvocationCapture(), scratch);
 
         using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "manifest.json")));
-        Assert.Equal(1024, manifest.RootElement.GetProperty("files").GetArrayLength());
-        Assert.True(manifest.RootElement.GetProperty("inventory_limited").GetBoolean());
-        Assert.Equal(1024, Directory.GetFiles(Path.Combine(directory, "extracted-results")).Length);
+        Assert.AreEqual(1024, manifest.RootElement.GetProperty("files").GetArrayLength());
+        Assert.IsTrue(manifest.RootElement.GetProperty("inventory_limited").GetBoolean());
+        Assert.AreEqual(1024, Directory.GetFiles(Path.Combine(directory, "extracted-results")).Length);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DegradedCollectionRetainsSanitizedReportForDiagnosis()
     {
         var result = await RunCollectionAsync("malformed-trx");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         var recovery = RecoveryDirectory("collection");
-        var report = Assert.Single(Directory.GetFiles(Path.Combine(recovery, "extracted-results"), "*.trx", SearchOption.AllDirectories));
-        Assert.Equal("malformed", await File.ReadAllTextAsync(report));
+        var report = Assert.ContainsSingle(Directory.GetFiles(Path.Combine(recovery, "extracted-results"), "*.trx", SearchOption.AllDirectories));
+        Assert.AreEqual("malformed", await File.ReadAllTextAsync(report));
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(Path.Combine(recovery, "collection-outcome.json")));
-        Assert.Equal("degraded", outcome.Status);
-        Assert.True(File.Exists(Path.Combine(recovery, "diagnostics", "selected-test-result-artifacts.json")));
+        Assert.AreEqual("degraded", outcome.Status);
+        Assert.IsTrue(File.Exists(Path.Combine(recovery, "diagnostics", "selected-test-result-artifacts.json")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OptionalAcquisitionFailureRetainsRecoveryWithoutBlockingUsableEvidence()
     {
         var result = await RunCollectionAsync("missing-pr-metadata");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         var recovery = RecoveryDirectory("collection");
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(Path.Combine(recovery, "collection-outcome.json")));
-        Assert.Equal("ready", outcome.Status);
-        Assert.Contains(outcome.Problems, problem => problem.Stage == "pr-metadata");
-        Assert.True(File.Exists(Path.Combine(recovery, "diagnostics", "all-jobs.json")));
-        Assert.True(File.Exists(new EvidencePaths(EvidenceDirectory).Bundle));
+        Assert.AreEqual("ready", outcome.Status);
+        Assert.Contains(problem => problem.Stage == "pr-metadata", outcome.Problems);
+        Assert.IsTrue(File.Exists(Path.Combine(recovery, "diagnostics", "all-jobs.json")));
+        Assert.IsTrue(File.Exists(new EvidencePaths(EvidenceDirectory).Bundle));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RejectedRunIdentityRetainsReturnedMetadataOnlyAsRecovery()
     {
         var result = await RunCollectionAsync("wrong-run");
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         var recovery = RecoveryDirectory("collection");
         using var run = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(recovery, "diagnostics", "run.json")));
-        Assert.Equal(999, run.RootElement.GetProperty("id").GetInt64());
-        Assert.False(File.Exists(new EvidencePaths(EvidenceDirectory).Bundle));
+        Assert.AreEqual(999, run.RootElement.GetProperty("id").GetInt64());
+        Assert.IsFalse(File.Exists(new EvidencePaths(EvidenceDirectory).Bundle));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RecoveryRedactsAndBoundsIntermediatesWithoutMutatingTheirInputs()
     {
         using var scratch = new AnalysisScratchWorkspace();
@@ -148,45 +147,45 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 
         await RecoveryCaptureWriter.WriteAsync(directory, new AnalysisProgress { Stage = "parsing" }, "failed", capture, scratch);
 
-        Assert.All(
+        AssertEx.All(
             Directory.GetFiles(directory, "*", SearchOption.AllDirectories),
-            file => Assert.DoesNotMatch("private-value", File.ReadAllText(file)));
-        Assert.True(Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+            file => Assert.DoesNotMatchRegex("private-value", File.ReadAllText(file)));
+        Assert.IsTrue(Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
             .Where(file => Path.GetFileName(file) is not ("manifest.json" or "collection-outcome.json"))
             .Sum(file => new FileInfo(file).Length) <= RecoveryCaptureWriter.MaximumTotalBytes);
         using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "manifest.json")));
         Assert.Contains(
-            manifest.RootElement.GetProperty("files").EnumerateArray(),
-            entry => entry.GetProperty("file").GetString() == "extracted-results/oversized.trx" && entry.GetProperty("state").GetString() == "omitted");
-        Assert.Equal("<error>token=private-value</error>", await File.ReadAllTextAsync(Path.Combine(scratch.Results, "failed.trx")));
+            entry => entry.GetProperty("file").GetString() == "extracted-results/oversized.trx" && entry.GetProperty("state").GetString() == "omitted",
+            manifest.RootElement.GetProperty("files").EnumerateArray());
+        Assert.AreEqual("<error>token=private-value</error>", await File.ReadAllTextAsync(Path.Combine(scratch.Results, "failed.trx")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReplayUsesRelocatedDiagnosticsAndHistoryWithoutReadingNeighboringFiles()
     {
         var collected = await RunCollectionAsync("stored-history");
-        Assert.True(collected.ExitCode == 0, collected.Output);
+        Assert.IsTrue(collected.ExitCode == 0, collected.Output);
         var paths = new EvidencePaths(EvidenceDirectory);
         var summary = await File.ReadAllTextAsync(paths.Summary);
         await File.WriteAllTextAsync(Path.Combine(paths.RootDirectory, "unexpected.json"), "not JSON");
 
         var replay = await RunCommandAsync(["replay", "--evidence-dir", EvidenceDirectory]);
 
-        Assert.True(replay.ExitCode == 0, replay.Output);
+        Assert.IsTrue(replay.ExitCode == 0, replay.Output);
         var output = new EvidencePaths(ReplayDirectory);
-        Assert.Equal(summary, await File.ReadAllTextAsync(output.Summary));
+        Assert.AreEqual(summary, await File.ReadAllTextAsync(output.Summary));
         using var index = JsonDocument.Parse(await File.ReadAllTextAsync(output.PriorCauseIndex));
-        Assert.All(
+        AssertEx.All(
             index.RootElement.EnumerateArray(),
-            entry => Assert.True(File.Exists(Path.Combine(output.RootDirectory, entry.GetProperty("file").GetString()!))));
-        Assert.False(File.Exists(Path.Combine(output.RootDirectory, "unexpected.json")));
+            entry => Assert.IsTrue(File.Exists(Path.Combine(output.RootDirectory, entry.GetProperty("file").GetString()!))));
+        Assert.IsFalse(File.Exists(Path.Combine(output.RootDirectory, "unexpected.json")));
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [SkipOnPlatform(TestPlatforms.Windows, "Creating directory symlinks requires elevated privileges on Windows.")]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows, IgnoreMessage = "Creating directory symlinks requires elevated privileges on Windows.")]
     public async Task PreviousOutputSymlinkNeverChangesItsTarget(bool collection, bool recovery)
     {
         var paths = new EvidencePaths(EvidenceDirectory);
@@ -209,7 +208,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         {
             using var invocation = new AnalysisInvocation();
             _invocationDirectories.Add(invocation.RootDirectory);
-            await Assert.ThrowsAsync<ValidationException>(() => AnalyzeCiFailure.EvidencePreparation.CollectEvidenceAndPrepareAnalysisAsync(
+            await Assert.ThrowsExactlyAsync<ValidationException>(() => AnalyzeCiFailure.EvidencePreparation.CollectEvidenceAndPrepareAnalysisAsync(
                 _workspace.Path,
                 "microsoft/aspire",
                 invocation,
@@ -221,19 +220,19 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         else
         {
             var result = await RunCommandAsync(["replay", "--evidence-dir", EvidenceDirectory]);
-            Assert.True(result.ExitCode == 0, result.Output);
+            Assert.IsTrue(result.ExitCode == 0, result.Output);
         }
 
-        Assert.All(before, pair => Assert.Equal(pair.Value, File.ReadAllText(Path.Combine(target, pair.Key))));
-        Assert.Equal(
+        AssertEx.All(before, pair => Assert.AreEqual(pair.Value, File.ReadAllText(Path.Combine(target, pair.Key))));
+        Assert.AreSequenceEqual(
             before.Keys.Order(),
             Directory.GetFiles(target, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(target, file)).Order());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ReplayNeverModifiesCapturedInputs(bool invalid)
     {
         var paths = new EvidencePaths(EvidenceDirectory);
@@ -245,9 +244,9 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 
         var result = await RunCommandAsync(["replay", "--evidence-dir", EvidenceDirectory]);
 
-        Assert.Equal(invalid ? 1 : 0, result.ExitCode);
-        Assert.All(before, pair => Assert.Equal(pair.Value, File.ReadAllText(Path.Combine(paths.RootDirectory, pair.Key!))));
-        Assert.Equal(before.Keys.Order(), Directory.GetFiles(paths.RootDirectory).Select(Path.GetFileName).Order());
-        Assert.True(File.Exists(Path.Combine(ReplayDirectory, "collection-outcome.json")));
+        Assert.AreEqual(invalid ? 1 : 0, result.ExitCode);
+        AssertEx.All(before, pair => Assert.AreEqual(pair.Value, File.ReadAllText(Path.Combine(paths.RootDirectory, pair.Key!))));
+        Assert.AreSequenceEqual(before.Keys.Order(), Directory.GetFiles(paths.RootDirectory).Select(Path.GetFileName).Order());
+        Assert.IsTrue(File.Exists(Path.Combine(ReplayDirectory, "collection-outcome.json")));
     }
 }

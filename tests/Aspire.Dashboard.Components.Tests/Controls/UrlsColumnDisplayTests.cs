@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Tests.Shared;
@@ -6,15 +6,15 @@ using Aspire.Dashboard.Model;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class UrlsColumnDisplayTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false, ButtonAppearance.Primary)]
-    [InlineData(true, ButtonAppearance.Default)]
+    [TestMethod]
+    [DataRow(false, ButtonAppearance.Primary)]
+    [DataRow(true, ButtonAppearance.Default)]
     public void Render_MoreThanMaxRenderedItems_RendersBoundedPayload(bool neutralOverflowButton, ButtonAppearance expectedAppearance)
     {
         // Arrange
@@ -39,19 +39,19 @@ public class UrlsColumnDisplayTests : DashboardTestContext
         // Assert
         var overflow = cut.Find("fluent-overflow");
         var overflowItems = cut.FindAll("fluent-overflow > div:not(.fluent-overflow-more)");
-        Assert.Equal("10", overflow.GetAttribute("pre-overflow-count"));
-        Assert.Equal("0", overflow.GetAttribute("threshold"));
-        Assert.Equal("ellipsis", overflowItems[0].GetAttribute("behavior"));
-        Assert.All(overflowItems.Skip(1), item => Assert.Null(item.GetAttribute("behavior")));
-        Assert.Equal(20, overflowItems.Count);
-        Assert.Equal("+10", cut.Find(".fluent-overflow-more fluent-button").TextContent.Trim());
-        Assert.Equal(expectedAppearance, cut.FindComponent<FluentButton>().Instance.Appearance);
+        Assert.AreEqual("10", overflow.GetAttribute("pre-overflow-count"));
+        Assert.AreEqual("0", overflow.GetAttribute("threshold"));
+        Assert.AreEqual("ellipsis", overflowItems[0].GetAttribute("behavior"));
+        AssertEx.All(overflowItems.Skip(1), item => Assert.IsNull(item.GetAttribute("behavior")));
+        Assert.AreEqual(20, overflowItems.Count);
+        Assert.AreEqual("+10", cut.Find(".fluent-overflow-more fluent-button").TextContent.Trim());
+        Assert.AreEqual(expectedAppearance, cut.FindComponent<FluentButton>().Instance.Appearance);
 
         var popupItems = cut.FindAll(".url-overflow-popover .url-link");
-        Assert.Equal(displayedUrls.Skip(20).Select(url => url.Text), popupItems.Select(item => item.TextContent.Trim()));
+        Assert.AreSequenceEqual(displayedUrls.Skip(20).Select(url => url.Text), popupItems.Select(item => item.TextContent.Trim()));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_ExactlyMaxUrls_RendersAllItems()
     {
         // Arrange
@@ -74,10 +74,10 @@ public class UrlsColumnDisplayTests : DashboardTestContext
 
         // Assert
         var overflowItems = cut.FindAll("fluent-overflow > div:not(.fluent-overflow-more)");
-        Assert.Equal(totalUrls, overflowItems.Count);
+        Assert.AreEqual(totalUrls, overflowItems.Count);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_AllUrlsEligibleForWidthAwareOverflow()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -96,12 +96,12 @@ public class UrlsColumnDisplayTests : DashboardTestContext
             builder.Add(p => p.MaxRenderedItems, displayedUrls.Count);
         });
 
-        Assert.Equal(displayedUrls.Select(url => url.Text),
+        Assert.AreSequenceEqual(displayedUrls.Select(url => url.Text),
             cut.FindAll("fluent-overflow > div:not(.fluent-overflow-more)").Select(item => item.TextContent.Trim()));
-        Assert.Equal("0", cut.Find("fluent-overflow").GetAttribute("pre-overflow-count"));
+        Assert.AreEqual("0", cut.Find("fluent-overflow").GetAttribute("pre-overflow-count"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_MultipleCopiesOfResource_UseDistinctOverflowAnchors()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -115,9 +115,9 @@ public class UrlsColumnDisplayTests : DashboardTestContext
 
         var firstAnchor = first.Find(".url-overflow-popover").GetAttribute("anchor-id");
         var secondAnchor = second.Find(".url-overflow-popover").GetAttribute("anchor-id");
-        Assert.False(string.IsNullOrEmpty(firstAnchor));
-        Assert.False(string.IsNullOrEmpty(secondAnchor));
-        Assert.NotEqual(firstAnchor, secondAnchor);
+        Assert.IsFalse(string.IsNullOrEmpty(firstAnchor));
+        Assert.IsFalse(string.IsNullOrEmpty(secondAnchor));
+        Assert.AreNotEqual(firstAnchor, secondAnchor);
 
         IRenderedComponent<UrlsColumnDisplay> RenderCopy() => Render<UrlsColumnDisplay>(builder =>
         {
@@ -128,7 +128,7 @@ public class UrlsColumnDisplayTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_MasksAddressesButLinksToThemAndLetsTextAddressesTakeFocus()
     {
         const string link = "https://localhost:5000/login?token=synthetic-secret";
@@ -154,15 +154,15 @@ public class UrlsColumnDisplayTests : DashboardTestContext
 
         // A query value can be a secret, so the text and tooltip mask it, but the link opens the full address.
         var anchor = cut.FindAll("fluent-overflow > div a").First(a => a.GetAttribute("href") == link);
-        Assert.Equal("https://localhost:5000/login?token=●●●●●●●●", anchor.TextContent);
-        Assert.Equal("https://localhost:5000/login?token=●●●●●●●●", anchor.GetAttribute("data-tooltip"));
+        Assert.AreEqual("https://localhost:5000/login?token=●●●●●●●●", anchor.TextContent);
+        Assert.AreEqual("https://localhost:5000/login?token=●●●●●●●●", anchor.GetAttribute("data-tooltip"));
 
         // An address that isn't a link takes focus so its full value can be read in the tooltip.
         var text = cut.Find("fluent-overflow > div span[tabindex]");
-        Assert.Equal("tcp://localhost:5432?password=●●●●●●●●", text.TextContent);
-        Assert.Equal("tcp://localhost:5432?password=●●●●●●●●", text.GetAttribute("data-tooltip"));
-        Assert.Equal("tcp://localhost:5432?password=●●●●●●●●", text.GetAttribute("aria-label"));
-        Assert.Equal("0", text.GetAttribute("tabindex"));
+        Assert.AreEqual("tcp://localhost:5432?password=●●●●●●●●", text.TextContent);
+        Assert.AreEqual("tcp://localhost:5432?password=●●●●●●●●", text.GetAttribute("data-tooltip"));
+        Assert.AreEqual("tcp://localhost:5432?password=●●●●●●●●", text.GetAttribute("aria-label"));
+        Assert.AreEqual("0", text.GetAttribute("tabindex"));
     }
 
     private static List<DisplayedUrl> CreateDisplayedUrls(int count)

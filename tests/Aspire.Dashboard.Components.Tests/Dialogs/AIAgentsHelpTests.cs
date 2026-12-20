@@ -10,16 +10,16 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("es-ES")]
 public partial class AIAgentsHelpTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void Help_ShowsRunnableCommandWithSpanishUICulture(bool isAppHost)
     {
         AssertSpanishHelp<AIAgentsHelp>(isAppHost);
@@ -37,7 +37,7 @@ public partial class AIAgentsHelpTests : DashboardTestContext
             options.Frontend.AuthMode = FrontendAuthMode.BrowserToken;
             options.Frontend.BrowserToken = "test-token";
             options.Api.AuthMode = ApiAuthMode.ApiKey;
-            Assert.True(options.Frontend.TryParseOptions(out _));
+            Assert.IsTrue(options.Frontend.TryParseOptions(out _));
         });
         // Keep the command assertions independent of changes to the shipped Spanish translations.
         const string introduction = "Introducción de prueba para agentes de IA.";
@@ -54,10 +54,10 @@ public partial class AIAgentsHelpTests : DashboardTestContext
 
         var markdown = cut.Find(".markdown-container");
         Assert.Contains(introduction, markdown.TextContent);
-        var command = Assert.Single(markdown.QuerySelectorAll("pre code"));
+        var command = Assert.ContainsSingle(markdown.QuerySelectorAll("pre code"));
         var expectedCommand = isAppHost
             ? "aspire agent init"
             : "aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token";
-        Assert.Equal(expectedCommand, command.TextContent.TrimEnd('\r', '\n'));
+        Assert.AreEqual(expectedCommand, command.TextContent.TrimEnd('\r', '\n'));
     }
 }

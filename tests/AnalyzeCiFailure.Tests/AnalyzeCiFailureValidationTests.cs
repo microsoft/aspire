@@ -4,17 +4,17 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
-public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass]
+public sealed class AnalyzeCiFailureValidationTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData("run-context.json", """{"run_scope":"main","run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""")]
-    [InlineData("run.json", """{"id":999,"id":123,"html_url":"https://github.com/microsoft/aspire/actions/runs/123"}""")]
-    [InlineData("test-evidence.json", """{"state":"unavailable","state":"complete"}""")]
-    [InlineData("history/causes/flaky.json", """{"test_name":"Tests.Flaky","type":"infra-failure","type":"flaky-test"}""")]
+    [TestMethod]
+    [DataRow("run-context.json", """{"run_scope":"main","run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""")]
+    [DataRow("run.json", """{"id":999,"id":123,"html_url":"https://github.com/microsoft/aspire/actions/runs/123"}""")]
+    [DataRow("test-evidence.json", """{"state":"unavailable","state":"complete"}""")]
+    [DataRow("history/causes/flaky.json", """{"test_name":"Tests.Flaky","type":"infra-failure","type":"flaky-test"}""")]
     public async Task AnalysisValidatorRejectsDuplicateVersionedFactsButRetainsDurableReaderTolerance(string file, string json)
     {
         await WriteValidationFixtureAsync(
@@ -29,7 +29,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, json.Replace("{", """{"id":"flaky",""", StringComparison.Ordinal));
             AnalyzeCiFailureFixtures.Write(_workspace.Path);
-            Assert.Equal(0, (await RunValidationAsync()).ExitCode);
+            Assert.AreEqual(0, (await RunValidationAsync()).ExitCode);
             return;
         }
         var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
@@ -37,16 +37,16 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         var field = file == "test-evidence.json" ? "\"state\": \"complete\"" : "\"schema_version\": 1";
         text = text.Replace(field, field + "," + field, StringComparison.Ordinal);
         var result = await RunStrictValidationAsync(text, AnalyzeCiFailure.TransientJson.Write(proposal));
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("duplicate decoded property", result.Output, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("verdict", "flaky-test\0")]
-    [InlineData("verdict", "flaky\0-test")]
-    [InlineData("verdict", "flaky-test\n")]
-    [InlineData("analysis-scope", "main\0\n")]
-    [InlineData("context-scope", "main\0\n")]
+    [TestMethod]
+    [DataRow("verdict", "flaky-test\0")]
+    [DataRow("verdict", "flaky\0-test")]
+    [DataRow("verdict", "flaky-test\n")]
+    [DataRow("analysis-scope", "main\0\n")]
+    [DataRow("context-scope", "main\0\n")]
     public async Task AnalysisValidatorRejectsShellCoercedScopeAndRemovedVerdict(string target, string value)
     {
         await WriteValidationFixtureAsync(
@@ -67,11 +67,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             decision[target == "verdict" ? "verdict" : "run_scope"] = value;
         }
         var result = await RunStrictValidationAsync(trusted.ToJsonString(), decision.ToJsonString());
-        Assert.Equal(1, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.ContainsSingle(GetWorkflowCommandLines(result.Output));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AgentCauseDirectoriesCannotAddPublicationAuthority()
     {
         await WriteValidationFixtureAsync(
@@ -83,15 +83,15 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.True(Directory.Exists(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "ghost.json")));
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.IsTrue(Directory.Exists(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "ghost.json")));
     }
 
-    [Theory]
-    [InlineData("\"null\"")]
-    [InlineData("\"null\\n\\n\"")]
-    [InlineData("\"n\\u0000ull\"")]
-    [InlineData("\"null\\n\\u0000\"")]
+    [TestMethod]
+    [DataRow("\"null\"")]
+    [DataRow("\"null\\n\\n\"")]
+    [DataRow("\"n\\u0000ull\"")]
+    [DataRow("\"null\\n\\u0000\"")]
     public async Task DecisionOnlyProposalRejectsRepeatedPrMetadata(string pr)
     {
         await WriteValidationFixtureAsync(
@@ -105,17 +105,17 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         var text = AnalyzeCiFailure.TransientJson.Write(proposal).TrimEnd();
         text = text[..^1] + ",\"pr\":" + pr + "}";
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), text);
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("Cannot decode", result.Output, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("123.0")]
-    [InlineData("123.000000000000000001")]
-    [InlineData("123.00000000000001")]
-    [InlineData("123.5")]
-    [InlineData("1e-400")]
-    [InlineData("1e400")]
+    [TestMethod]
+    [DataRow("123.0")]
+    [DataRow("123.000000000000000001")]
+    [DataRow("123.00000000000001")]
+    [DataRow("123.5")]
+    [DataRow("1e-400")]
+    [DataRow("1e400")]
     public async Task AnalysisValidatorRejectsRoundedOrNoncanonicalIdentifiers(string id)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
@@ -125,15 +125,15 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
 
         var result = await RunStrictValidationAsync(TransientJson.Write(evidence), input.ToJsonString());
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal(
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.AreEqual(
             "::error::Cannot decode the versioned analysis contract: Identifiers must be JSON strings containing canonical decimal digits.",
-            Assert.Single(GetWorkflowCommandLines(result.Output)));
+            Assert.ContainsSingle(GetWorkflowCommandLines(result.Output)));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task AnalysisValidatorRejectsMalformedTrustedUnicodeWithoutStackTrace(bool malformedPropertyName)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
@@ -145,14 +145,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
 
         var result = await RunStrictValidationAsync(input, TransientJson.Write(proposal));
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.StartsWith("::error::Cannot decode the versioned analysis contract:", Assert.Single(GetWorkflowCommandLines(result.Output)), StringComparison.Ordinal);
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.StartsWith("::error::Cannot decode the versioned analysis contract:", Assert.ContainsSingle(GetWorkflowCommandLines(result.Output)), StringComparison.Ordinal);
         Assert.DoesNotContain(" at ", result.Output, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("\"123\"", "false", "false", "123.0")]
-    [InlineData("123", "null", "\"reason\"", "1.23e2")]
+    [TestMethod]
+    [DataRow("\"123\"", "false", "false", "123.0")]
+    [DataRow("123", "null", "\"reason\"", "1.23e2")]
     public async Task DecisionProposalRejectsLooseScalarAndUnknownFields(
         string runId,
         string subjectPr,
@@ -169,20 +169,20 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         node["unknown"] = new System.Text.Json.Nodes.JsonObject { ["keep"] = true };
         var text = node.ToJsonString();
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), text);
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("Cannot decode", result.Output, StringComparison.Ordinal);
-        Assert.Equal(text, await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "proposal.json")));
+        Assert.AreEqual(text, await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "proposal.json")));
     }
 
-    [Fact]
+    [TestMethod]
     public void AcquisitionRejectsFractionalJobIds()
     {
         var jobs = JsonNode.Parse("""[{"id":123.5,"name":"Build"}]""")!.AsArray();
-        var exception = Assert.Throws<ValidationException>(() => CollectionProjection.ProjectJobs(jobs));
-        Assert.Equal("GitHub metadata must contain a positive 64-bit integer ID.", exception.Message);
+        var exception = Assert.ThrowsExactly<ValidationException>(() => CollectionProjection.ProjectJobs(jobs));
+        Assert.AreEqual("GitHub metadata must contain a positive 64-bit integer ID.", exception.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorKeepsDistinctLargeJobIds()
     {
         await WriteValidationFixtureAsync(
@@ -193,10 +193,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsSubstitutedLargeJobId()
     {
         await WriteValidationFixtureAsync(
@@ -207,11 +207,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal("::error::Analysis failed-job IDs do not match the trusted failed jobs; classify every collected job exactly once without unknown or duplicate IDs.\n", result.Output.ReplaceLineEndings("\n"));
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.AreEqual("::error::Analysis failed-job IDs do not match the trusted failed jobs; classify every collected job exactly once without unknown or duplicate IDs.\n", result.Output.ReplaceLineEndings("\n"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAllowsMultipleCausesForSameTestAndJob()
     {
         await WriteValidationFixtureAsync(
@@ -227,10 +227,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsMismatchedTrustedScope()
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
@@ -238,14 +238,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         evidence = evidence with { Run = evidence.Run with { Scope = AnalyzeCiFailure.RunScope.Main } };
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), AnalyzeCiFailure.TransientJson.Write(proposal));
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::The evidence scope, event, branch, PR, and main context do not agree.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorSkipsPrCommentBudgetWithoutTrustedSubjectPr()
     {
         var failedJobs = Enumerable.Range(start: 1, count: 150)
@@ -274,10 +274,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorKeepsRejectedVerdictOnOneWorkflowCommandLine()
     {
         await WriteValidationFixtureAsync(
@@ -290,14 +290,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         node["verdict"] = "invalid\n::add-mask::injected";
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), node.ToJsonString());
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.ContainsSingle(GetWorkflowCommandLines(result.Output));
     }
 
-    [Theory]
-    [InlineData("invalid-json")]
-    [InlineData("missing-title")]
-    [InlineData("unknown-property")]
+    [TestMethod]
+    [DataRow("invalid-json")]
+    [DataRow("missing-title")]
+    [DataRow("unknown-property")]
     public async Task RejectedCausePayloadsEmitOnlyTheValidatorError(string failure)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
@@ -314,12 +314,12 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
 
         var result = await RunStrictValidationAsync(TransientJson.Write(evidence), proposalText);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.StartsWith("::error::Cannot decode the versioned analysis contract:", Assert.Single(GetWorkflowCommandLines(result.Output)), StringComparison.Ordinal);
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.StartsWith("::error::Cannot decode the versioned analysis contract:", Assert.ContainsSingle(GetWorkflowCommandLines(result.Output)), StringComparison.Ordinal);
 
         string RemoveTitle()
         {
-            Assert.True(cause["definition"]!.AsObject().Remove("title"));
+            Assert.IsTrue(cause["definition"]!.AsObject().Remove("title"));
             return input.ToJsonString();
         }
 
@@ -330,7 +330,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorKeepsRejectedCauseTypeOnOneWorkflowCommandLine()
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
@@ -340,13 +340,13 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
 
         var result = await RunStrictValidationAsync(TransientJson.Write(evidence), input.ToJsonString());
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal(
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.AreEqual(
             "::error::Cannot decode the versioned analysis contract: Unrecognized CauseType; use its documented string value.",
-            Assert.Single(GetWorkflowCommandLines(result.Output)));
+            Assert.ContainsSingle(GetWorkflowCommandLines(result.Output)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorKeepsRejectedPriorCauseTypeOnOneWorkflowCommandLine()
     {
         await WriteValidationFixtureAsync(
@@ -369,11 +369,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         };
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), AnalyzeCiFailure.TransientJson.Write(proposal));
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.ContainsSingle(GetWorkflowCommandLines(result.Output));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExistingCauseCanBindAnotherCurrentTestWithoutChangingItsLegacyLabel()
     {
         await WriteValidationFixtureAsync(
@@ -391,13 +391,13 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal(
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual(
             """{"id":"flaky-failure","type":"flaky-test","title":"Stored failure","test_name":"Tests.Original","error_pattern":"old"}""",
             await File.ReadAllTextAsync(Path.Combine(priorCausesDirectory, "flaky-failure.json")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFailedTestWithoutTrustedEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -411,14 +411,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Analysis failed_tests do not match trusted test failure evidence",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFlakyCausesWithSwappedJobs()
     {
         await WriteValidationFixtureAsync(
@@ -443,14 +443,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Every cause job must contain a referenced test observation",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFlakyTestWithoutMatchingCause()
     {
         await WriteValidationFixtureAsync(
@@ -470,14 +470,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Every flaky test and job observation must be covered by a matching cause",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsCompleteFlakyCoverageWithDuplicateJobNames()
     {
         await WriteValidationFixtureAsync(
@@ -505,10 +505,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRedactsCredentialsWhenRebuildingDiagnosticsFromTrustedArtifacts()
     {
         await WriteValidationFixtureAsync(
@@ -524,20 +524,20 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         using var analysis = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report));
         var failedTest = analysis.RootElement.GetProperty("failed_tests")[0];
-        Assert.Equal("Trusted\nerror", failedTest.GetProperty("error").GetString());
-        Assert.Equal("trusted\nframe", failedTest.GetProperty("stack_trace").GetString());
-        Assert.Equal(
+        Assert.AreEqual("Trusted\nerror", failedTest.GetProperty("error").GetString());
+        Assert.AreEqual("trusted\nframe", failedTest.GetProperty("stack_trace").GetString());
+        Assert.AreEqual(
             "Authorization: Bearer [REDACTED]\nassertion context",
             failedTest.GetProperty("standard_output").GetString());
-        Assert.Equal(
+        Assert.AreEqual(
             "Server=db;Password='[REDACTED]';Timeout=30",
             failedTest.GetProperty("standard_error").GetString());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFailedTestAttributedToAnotherJob()
     {
         await WriteValidationFixtureAsync(
@@ -556,14 +556,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Analysis failed_tests do not match trusted test failure evidence",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorBindsSameTestNameIndependentlyByJob()
     {
         await WriteValidationFixtureAsync(
@@ -591,23 +591,23 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         using var analysis = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report));
-        Assert.Collection(
+        AssertEx.Collection(
             analysis.RootElement.GetProperty("failed_tests").EnumerateArray(),
             failedTest =>
             {
-                Assert.Equal("Linux tests", failedTest.GetProperty("job").GetString());
-                Assert.Equal("linux failure", failedTest.GetProperty("error").GetString());
+                Assert.AreEqual("Linux tests", failedTest.GetProperty("job").GetString());
+                Assert.AreEqual("linux failure", failedTest.GetProperty("error").GetString());
             },
             failedTest =>
             {
-                Assert.Equal("Windows tests", failedTest.GetProperty("job").GetString());
-                Assert.Equal("windows failure", failedTest.GetProperty("error").GetString());
+                Assert.AreEqual("Windows tests", failedTest.GetProperty("job").GetString());
+                Assert.AreEqual("windows failure", failedTest.GetProperty("error").GetString());
             });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFailedTestForUnknownJob()
     {
         await WriteValidationFixtureAsync(
@@ -618,14 +618,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Each test failure needs an opaque reference, a collected job, all diagnostic strings, and at least one valid result source.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsUnavailableTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -639,14 +639,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Test evidence is unavailable; diagnosis may continue, but publication and reruns are not authorized.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsNotApplicableTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -660,10 +660,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsOmittedTrustedTestFailure()
     {
         await WriteValidationFixtureAsync(
@@ -679,14 +679,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Analysis failed_tests do not match trusted test failure evidence",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFlakyCauseForDifferentTest()
     {
         await WriteValidationFixtureAsync(
@@ -699,14 +699,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Every cause job must contain a referenced test observation",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsEmptyFailedTestName()
     {
         await WriteGroupedFixtureAsync();
@@ -719,14 +719,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
 
         var result = await RunStrictValidationAsync(TransientJson.Write(evidence), TransientJson.Write(proposal));
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains(
             "::error::Each test failure needs an opaque reference, a collected job, all diagnostic strings, and at least one valid result source.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsIdenticalTrustedTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -742,10 +742,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsConflictingTrustedTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -761,14 +761,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Analysis failed_tests do not match trusted test failure evidence",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsDuplicateReportedAndTrustedTestPairs()
     {
         await WriteValidationFixtureAsync(
@@ -784,14 +784,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Analysis failed_tests do not match trusted test failure evidence",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsMoreThanTenFullyCoveredCauses()
     {
         var causeIds = Enumerable.Range(start: 1, count: 11).Select(index => $"cause-{index}").ToArray();
@@ -816,10 +816,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExtraPerCauseFilesCannotChangeTheTenInlineCauseProposal()
     {
         var causeIds = Enumerable.Range(start: 1, count: 10).Select(index => $"cause-{index}").ToArray();
@@ -843,10 +843,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "unreferenced.json"), "not-json");
         var result = await RunValidationAsync();
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsPrCommentThatOmitsJobsToFitTheBudget()
     {
         var failedJobs = Enumerable.Range(start: 1, count: 150)
@@ -876,10 +876,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         var result = await RunValidationAsync();
 
         // 150 jobs with 500-character reasons exceed the budget, so the report lists the leading jobs that fit.
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRequiresTrustedRunMetadataForPrComment()
     {
         await WriteValidationFixtureAsync(
@@ -891,14 +891,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
 
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "evidence.json",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsUnsafeTrustedRunUrl()
     {
         await WriteValidationFixtureAsync(
@@ -912,40 +912,40 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "GitHub run URL is invalid",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(
+    [TestMethod]
+    [DataRow(
         """{"run_id":123,"run_scope":"main","verdict":"main-repository-breakage","pr":42,"failed_jobs":[],"failed_tests":[],"causes":[]}""",
         """{"run_id":123,"run_scope":"main"}""",
         "[]",
         "::error::The evidence scope, event, branch, PR, and main context do not agree.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":{"number":42},"failed_jobs":[{"id":456,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         """[{"id":123,"name":"Tests"}]""",
         "::error::Analysis failed-job IDs do not match the trusted failed jobs")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":[]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         """[{"id":123,"name":"Tests"}]""",
         "::error::Failed-job classifications and persisted cause types do not match")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":{"number":999},"failed_jobs":[{"id":123,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         """[{"id":123,"name":"Tests"}]""",
         "::error::Cannot decode")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":{},"failed_jobs":[{"id":123,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":""}""",
         """[{"id":123,"name":"Tests"}]""",
         "::error::Cannot decode")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42,43"}""",
         """[{"id":123,"name":"Tests"}]""",
@@ -976,36 +976,36 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         }
         var result = await RunStrictValidationAsync(facts.ToJsonString(), decisions.ToJsonString());
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(expectedError, result.Output, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(
+    [TestMethod]
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"causes":["nuget-timeout"]}""",
         "'failed_tests' must be an array.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":{},"causes":["nuget-timeout"]}""",
         "'failed_tests' must be an array.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":["not-an-object"],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 must be a JSON object.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","stack_trace":123,"classification":"flaky","reason":"Intermittent"}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 'stack_trace' must be a string of at most 2000 characters when provided.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","stack_trace":"","classification":"maybe","reason":"Intermittent"}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 'classification' must be 'flaky' or 'code-issue'.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":123,"job":"Tests","error":"boom","stack_trace":"","classification":"flaky","reason":"Intermittent"}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 must have a nonempty string 'name'.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":"Tests.Flaky","job":{},"error":"boom","stack_trace":"","classification":"flaky","reason":"Intermittent"}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 must have a nonempty string 'job' of at most 500 characters.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":[],"stack_trace":"","classification":"flaky","reason":"Intermittent"}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 'error' must be a string of at most 1000 characters.")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","stack_trace":"","classification":"flaky","reason":false}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 'reason' must be displayable text of at most 500 characters.")]
     public async Task AnalysisValidatorRejectsMalformedFailedTests(string analysis, string diagnostic)
@@ -1052,11 +1052,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             }
         }
         var result = await RunStrictValidationAsync(facts.ToJsonString(), decisions.ToJsonString());
-        Assert.True(result.ExitCode == 1, diagnostic + "\n" + result.Output);
+        Assert.IsTrue(result.ExitCode == 1, diagnostic + "\n" + result.Output);
         Assert.Contains("Cannot decode", result.Output, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorSanitizesAndBoundsPublishedDiagnosticText()
     {
         var analysis = JsonSerializer.Serialize(new
@@ -1096,23 +1096,23 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         using var sanitized = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report));
         var failedJob = sanitized.RootElement.GetProperty("failed_jobs")[0];
-        Assert.Equal(500, failedJob.GetProperty("reason").GetString()!.Length);
+        Assert.AreEqual(500, failedJob.GetProperty("reason").GetString()!.Length);
         Assert.StartsWith("Job [link](https://evil.example)", failedJob.GetProperty("reason").GetString(), StringComparison.Ordinal);
         var failedTest = sanitized.RootElement.GetProperty("failed_tests")[0];
-        Assert.Equal(500, failedTest.GetProperty("display_name").GetString()!.Length);
+        Assert.AreEqual(500, failedTest.GetProperty("display_name").GetString()!.Length);
         Assert.StartsWith("Tests.Flaky ![image](https://evil.example/image.png)", failedTest.GetProperty("display_name").GetString(), StringComparison.Ordinal);
-        Assert.Equal(1000, failedTest.GetProperty("error").GetString()!.Length);
+        Assert.AreEqual(1000, failedTest.GetProperty("error").GetString()!.Length);
         Assert.StartsWith("Failure\n# heading\n```", failedTest.GetProperty("error").GetString(), StringComparison.Ordinal);
-        Assert.Equal(2000, failedTest.GetProperty("stack_trace").GetString()!.Length);
+        Assert.AreEqual(2000, failedTest.GetProperty("stack_trace").GetString()!.Length);
         Assert.StartsWith("frame\n@reviewers", failedTest.GetProperty("stack_trace").GetString(), StringComparison.Ordinal);
-        Assert.Equal(500, failedTest.GetProperty("reason").GetString()!.Length);
+        Assert.AreEqual(500, failedTest.GetProperty("reason").GetString()!.Length);
         Assert.StartsWith("Deterministic [details](https://evil.example)", failedTest.GetProperty("reason").GetString(), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InfrastructureOnlyCausesCannotCoverFlakyTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -1125,14 +1125,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Failed-job classifications and persisted cause types do not match",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FlakyCauseWithoutFlakyObservationsCannotCoverItsJob()
     {
         await WriteValidationFixtureAsync(
@@ -1145,45 +1145,45 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Every cause job must contain a referenced test observation",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(
+    [TestMethod]
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         "nuget-timeout.json",
         """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"Request timed out","job_ids":[123]}""")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":null,"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         "nuget-timeout.json",
         """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"Request timed out","job_ids":[123]}""")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":null,"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":""}""",
         "nuget-timeout.json",
         """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"Request timed out","job_ids":[123]}""")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"main","verdict":"main-repository-breakage","pr":null,"failed_jobs":[{"id":123,"classification":"main-repository-breakage"}],"failed_tests":[],"causes":["main-build-break"]}""",
         """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
         "main-build-break.json",
         """{"id":"main-build-break","type":"main-repository-breakage","title":"Main build break","error_pattern":"Compilation failed","job_ids":[123]}""")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"flaky-test","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","stack_trace":"","classification":"flaky","reason":"Intermittent"}],"causes":["flaky-failure"]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         "flaky-failure.json",
         """{"id":"flaky-failure","type":"flaky-test","title":"Flaky test","test_name":"Tests.Flaky","error_pattern":"Tests.Flaky","job_ids":[123]}""")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"flaky-test","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","stack_trace":null,"classification":"flaky","reason":"Intermittent"}],"causes":["flaky-failure"]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         "flaky-failure.json",
         """{"id":"flaky-failure","type":"flaky-test","title":"Flaky test","test_name":"Tests.Flaky","error_pattern":"Tests.Flaky","job_ids":[123]}""")]
-    [InlineData(
+    [DataRow(
         """{"run_id":123,"run_scope":"pull-request","verdict":"flaky-test","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","classification":"flaky","reason":"Intermittent"}],"causes":["flaky-failure"]}""",
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         "flaky-failure.json",
@@ -1204,10 +1204,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsCauseWithoutJobIds()
     {
         await WriteValidationFixtureAsync(
@@ -1220,17 +1220,17 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "Each cause must reference unique collected job IDs and test references, with at least one job.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("title", "   ")]
-    [InlineData("error_pattern", "  ")]
-    [InlineData("test_name", "Tests.Infrastructure")]
+    [TestMethod]
+    [DataRow("title", "   ")]
+    [DataRow("error_pattern", "  ")]
+    [DataRow("test_name", "Tests.Infrastructure")]
     public async Task AnalysisValidatorRejectsInvalidInfrastructureCauseFields(string field, string value)
     {
         await WriteValidationFixtureAsync(
@@ -1254,16 +1254,16 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             result = await RunValidationAsync();
         }
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             field == "test_name" ? "Cannot decode" : "A new cause needs a visible title",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("title", 239)]
-    [InlineData("error_pattern", 501)]
+    [TestMethod]
+    [DataRow("title", 239)]
+    [DataRow("error_pattern", 501)]
     public async Task AnalysisValidatorRejectsOversizedCauseText(string field, int length)
     {
         var cause = new Dictionary<string, object?>
@@ -1285,18 +1285,18 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "A new cause needs a visible title of at most 238 characters and an error pattern of at most 500 characters.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("title", "Line one\nLine two", "Line one Line two")]
-    [InlineData("error_pattern", "Failure\u001b[31m", "Failure")]
-    [InlineData("title", "Visual\u202Espoof", "Visualspoof")]
-    [InlineData("title", "Soft\u00ADhyphen", "Softhyphen")]
+    [TestMethod]
+    [DataRow("title", "Line one\nLine two", "Line one Line two")]
+    [DataRow("error_pattern", "Failure\u001b[31m", "Failure")]
+    [DataRow("title", "Visual\u202Espoof", "Visualspoof")]
+    [DataRow("title", "Soft\u00ADhyphen", "Softhyphen")]
     public async Task AnalysisValidatorSanitizesUnsafeCauseText(string field, string value, string expected)
     {
         var analysisTestName = field == "test_name" ? expected : "Tests.Flaky";
@@ -1320,13 +1320,13 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         using var sanitizedCause = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(
-            Assert.Single(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Causes).Definition));
-        Assert.Equal(expected, sanitizedCause.RootElement.GetProperty(field).GetString());
+            Assert.ContainsSingle(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Causes).Definition));
+        Assert.AreEqual(expected, sanitizedCause.RootElement.GetProperty(field).GetString());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NewCauseDefinitionsRejectLegacyScalarTestNames()
     {
         await WriteValidationFixtureAsync(
@@ -1348,11 +1348,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         var node = System.Text.Json.Nodes.JsonNode.Parse(AnalyzeCiFailure.TransientJson.Write(proposal))!;
         node["causes"]![0]!["definition"]!["test_name"] = new string('x', count: 501);
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), node.ToJsonString());
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("Cannot decode", result.Output, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsBoundedFieldsWhenPriorPatternExceedsCurrentLimit()
     {
         await WriteValidationFixtureAsync(
@@ -1378,13 +1378,13 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         using var cause = JsonDocument.Parse(await File.ReadAllTextAsync(causePath));
-        Assert.Equal("Injected title", cause.RootElement.GetProperty("title").GetString());
-        Assert.Equal("Injected pattern", cause.RootElement.GetProperty("error_pattern").GetString());
+        Assert.AreEqual("Injected title", cause.RootElement.GetProperty("title").GetString());
+        Assert.AreEqual("Injected pattern", cause.RootElement.GetProperty("error_pattern").GetString());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsUnknownCauseJobId()
     {
         await WriteValidationFixtureAsync(
@@ -1397,14 +1397,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Each cause must reference unique collected job IDs and test references, with at least one job.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsEmptyFailedTestJobThatCouldMaskUnknownCauseJobId()
     {
         await WriteValidationFixtureAsync(
@@ -1417,19 +1417,19 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Each test failure needs an opaque reference, a collected job, all diagnostic strings, and at least one valid result source.",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("[]")]
-    [InlineData("[\"00123\"]")]
-    [InlineData("[\"123\",\"123\"]")]
-    [InlineData("[0]")]
-    [InlineData("[1.5]")]
+    [TestMethod]
+    [DataRow("[]")]
+    [DataRow("[\"00123\"]")]
+    [DataRow("[\"123\",\"123\"]")]
+    [DataRow("[0]")]
+    [DataRow("[1.5]")]
     public async Task AnalysisValidatorRejectsMalformedCauseJobIds(string jobIds)
     {
         await WriteValidationFixtureAsync(
@@ -1443,11 +1443,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         node["causes"]![0]!["job_ids"] = System.Text.Json.Nodes.JsonNode.Parse(jobIds);
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), node.ToJsonString());
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
+        Assert.AreNotEqual(0, result.ExitCode);
+        Assert.ContainsSingle(GetWorkflowCommandLines(result.Output));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFlakyVerdictWithoutInfraCause()
     {
         await WriteValidationFixtureAsync(
@@ -1467,7 +1467,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         await AssertValidationRejectsMismatchedCausePresenceAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsCauseWithoutMatchingJob()
     {
         await WriteValidationFixtureAsync(
@@ -1488,7 +1488,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         await AssertValidationRejectsIncompatibleCauseJobAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsMainMixedVerdictMissingTransientCauseType()
     {
         await WriteValidationFixtureAsync(
@@ -1512,7 +1512,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         await AssertValidationRejectsMismatchedCausePresenceAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsPullRequestMixedVerdictWithWrongTransientCauseType()
     {
         await WriteValidationFixtureAsync(
@@ -1532,7 +1532,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         await AssertValidationRejectsIncompatibleCauseJobAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorRejectsFlakyCauseForTransientInfraJobWithMatchingTestName()
     {
         // A flaky-test verdict permits a transient-infra job alongside the flaky-test job (both
@@ -1556,10 +1556,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         await AssertValidationRejectsIncompatibleCauseJobAsync();
     }
 
-    [Theory]
-    [InlineData("pull-request", "transient-infra", "infra-failure")]
-    [InlineData("pull-request", "flaky-test", "flaky-test")]
-    [InlineData("main", "main-repository-breakage", "main-repository-breakage")]
+    [TestMethod]
+    [DataRow("pull-request", "transient-infra", "infra-failure")]
+    [DataRow("pull-request", "flaky-test", "flaky-test")]
+    [DataRow("main", "main-repository-breakage", "main-repository-breakage")]
     public async Task AnalysisValidatorRejectsFailedJobWithoutMatchingCause(
         string runScope,
         string classification,
@@ -1585,16 +1585,16 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Every transient, flaky, and main-breakage failed job must be covered by a matching cause",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("main")]
-    [InlineData("pull-request")]
+    [TestMethod]
+    [DataRow("main")]
+    [DataRow("pull-request")]
     public async Task AnalysisValidatorAcceptsMixedVerdictWithMatchingCauseTypes(string runScope)
     {
         var isMain = runScope == "main";
@@ -1636,10 +1636,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsPullRequestMixedVerdictWithinOneJob()
     {
         await WriteValidationFixtureAsync(
@@ -1659,10 +1659,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PullRequestDeterministicJobWithFlakyEvidenceNeedsAFlakyCause()
     {
         await WriteValidationFixtureAsync(
@@ -1678,14 +1678,14 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Failed-job classifications and persisted cause types do not match",
             result.Output,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisValidatorAcceptsMainMixedVerdictWithinOneJob()
     {
         await WriteValidationFixtureAsync(
@@ -1706,10 +1706,10 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MainBreakageWithFlakyEvidenceNeedsBothCauseTypes()
     {
         await WriteValidationFixtureAsync(
@@ -1727,7 +1727,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             "::error::Failed-job classifications and persisted cause types do not match",
             result.Output,

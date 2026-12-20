@@ -13,10 +13,10 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests;
 
+[TestClass]
 [UseCulture("en-US")]
 public class RoutesTests : DashboardTestContext
 {
@@ -29,13 +29,13 @@ public class RoutesTests : DashboardTestContext
         JSInterop.Setup<ViewportSize>("window.initializeWindowDimensions", _ => true).SetResult(new ViewportSize(1440, 1000));
     }
 
-    [Theory]
-    [InlineData("/")]
-    [InlineData("/error/404")]
-    [InlineData("/terminal-window/apphost/shell")]
-    [InlineData("/owned-missing")]
-    [InlineData("/legacy")]
-    [InlineData("/legacy/owned-missing")]
+    [TestMethod]
+    [DataRow("/")]
+    [DataRow("/error/404")]
+    [DataRow("/terminal-window/apphost/shell")]
+    [DataRow("/owned-missing")]
+    [DataRow("/legacy")]
+    [DataRow("/legacy/owned-missing")]
     public void UnauthenticatedBrowserToken_RedirectsWithoutProtectedLayout(string route)
     {
         this.AddAuthorization().SetNotAuthorized();
@@ -48,19 +48,19 @@ public class RoutesTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var uri = new Uri(navigation.Uri);
-            Assert.Equal("/login", uri.AbsolutePath);
-            Assert.Equal(route, QueryHelpers.ParseQuery(uri.Query)["returnUrl"]);
-            Assert.Single(cut.FindComponents<Login>());
-            Assert.Empty(cut.FindComponents<MainLayout>());
-            Assert.Empty(cut.FindComponents<WindowLayout>());
-            Assert.Empty(cut.FindComponents<DashboardDialogProvider>());
+            Assert.AreEqual("/login", uri.AbsolutePath);
+            Assert.AreEqual(route, (string?)QueryHelpers.ParseQuery(uri.Query)["returnUrl"]);
+            Assert.ContainsSingle(cut.FindComponents<Login>());
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
+            Assert.IsEmpty(cut.FindComponents<WindowLayout>());
+            Assert.IsEmpty(cut.FindComponents<DashboardDialogProvider>());
         });
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
-    [InlineData(FrontendAuthMode.Unsecured)]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
+    [DataRow(FrontendAuthMode.Unsecured)]
+    [DataRow(null)]
     public void UnauthenticatedNonBrowserToken_UsesEmptyLayoutAndLocalizedMessage(FrontendAuthMode? authMode)
     {
         this.AddAuthorization().SetNotAuthorized();
@@ -70,17 +70,17 @@ public class RoutesTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindComponents<EmptyLayout>());
-            Assert.Empty(cut.FindComponents<MainLayout>());
-            Assert.Single(cut.FindComponents<DashboardNotAuthorized>());
-            Assert.Equal("Not authorized", string.Concat(cut.FindComponent<EmptyLayout>().Nodes.Select(node => node.TextContent)).Trim());
+            Assert.ContainsSingle(cut.FindComponents<EmptyLayout>());
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
+            Assert.ContainsSingle(cut.FindComponents<DashboardNotAuthorized>());
+            Assert.AreEqual("Not authorized", string.Concat(cut.FindComponent<EmptyLayout>().Nodes.Select(node => node.TextContent)).Trim());
         });
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
-    [InlineData(FrontendAuthMode.Unsecured)]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
+    [DataRow(FrontendAuthMode.Unsecured)]
+    [DataRow(null)]
     public void UnauthenticatedNonBrowserToken_MissingRouteShowsLocalizedMessageWithoutProtectedLayout(FrontendAuthMode? authMode)
     {
         this.AddAuthorization().SetNotAuthorized();
@@ -91,13 +91,13 @@ public class RoutesTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Not authorized", cut.FindComponent<DashboardNotAuthorized>().Markup);
-            Assert.Empty(cut.FindComponents<MainLayout>());
-            Assert.Empty(cut.FindComponents<DashboardDialogProvider>());
+            Assert.AreEqual("Not authorized", cut.FindComponent<DashboardNotAuthorized>().Markup);
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
+            Assert.IsEmpty(cut.FindComponents<DashboardDialogProvider>());
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void AuthenticatedUserWithoutFrontendPolicy_DoesNotUseMainLayout()
     {
         this.AddAuthorization().SetAuthorized("test-user");
@@ -107,16 +107,16 @@ public class RoutesTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(typeof(EmptyLayout), cut.FindComponent<AuthorizeRouteView>().Instance.DefaultLayout);
-            Assert.Single(cut.FindComponents<EmptyLayout>());
-            Assert.Empty(cut.FindComponents<MainLayout>());
-            Assert.Empty(cut.FindComponents<DashboardDialogProvider>());
+            Assert.AreEqual(typeof(EmptyLayout), cut.FindComponent<AuthorizeRouteView>().Instance.DefaultLayout);
+            Assert.ContainsSingle(cut.FindComponents<EmptyLayout>());
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
+            Assert.IsEmpty(cut.FindComponents<DashboardDialogProvider>());
         });
     }
 
-    [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken)]
-    [InlineData(FrontendAuthMode.OpenIdConnect)]
+    [TestMethod]
+    [DataRow(FrontendAuthMode.BrowserToken)]
+    [DataRow(FrontendAuthMode.OpenIdConnect)]
     public void PendingAuthorization_DoesNotRenderPageOrProtectedLayout(FrontendAuthMode authMode)
     {
         this.AddAuthorization().SetAuthorizing();
@@ -126,14 +126,14 @@ public class RoutesTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindComponents<AuthorizeView>());
-            Assert.Empty(cut.FindComponents<AuthorizeRouteView>());
-            Assert.Empty(cut.FindComponents<MainLayout>());
-            Assert.Empty(cut.FindComponents<WindowLayout>());
+            Assert.ContainsSingle(cut.FindComponents<AuthorizeView>());
+            Assert.IsEmpty(cut.FindComponents<AuthorizeRouteView>());
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
+            Assert.IsEmpty(cut.FindComponents<WindowLayout>());
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void UnauthenticatedErrorPage_UsesEmptyLayout()
     {
         this.AddAuthorization().SetNotAuthorized();
@@ -144,14 +144,14 @@ public class RoutesTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindComponents<Error>());
-            Assert.Single(cut.FindComponents<EmptyLayout>());
-            Assert.Empty(cut.FindComponents<MainLayout>());
-            Assert.Empty(cut.FindComponents<DashboardNotAuthorized>());
+            Assert.ContainsSingle(cut.FindComponents<Error>());
+            Assert.ContainsSingle(cut.FindComponents<EmptyLayout>());
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
+            Assert.IsEmpty(cut.FindComponents<DashboardNotAuthorized>());
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void AuthenticatedUser_UsesMainLayoutByDefaultAndPreservesAnonymousPageLayout()
     {
         var authorization = this.AddAuthorization();
@@ -164,10 +164,10 @@ public class RoutesTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(typeof(MainLayout), cut.FindComponent<AuthorizeRouteView>().Instance.DefaultLayout);
-            Assert.Single(cut.FindComponents<Error>());
-            Assert.Single(cut.FindComponents<EmptyLayout>());
-            Assert.Empty(cut.FindComponents<MainLayout>());
+            Assert.AreEqual(typeof(MainLayout), cut.FindComponent<AuthorizeRouteView>().Instance.DefaultLayout);
+            Assert.ContainsSingle(cut.FindComponents<Error>());
+            Assert.ContainsSingle(cut.FindComponents<EmptyLayout>());
+            Assert.IsEmpty(cut.FindComponents<MainLayout>());
         });
     }
 }

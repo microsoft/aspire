@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.JSInterop;
-using Assert = Xunit.Assert;
+using Assert = Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
@@ -127,25 +127,25 @@ internal static class TerminalSetupHelpers
     public static TerminalWindowLauncher GetWindowLauncher(BunitContext context, IRenderedComponent<IComponent> component)
     {
         // A terminal-watch update can render a child before that child's OnAfterRenderAsync registers its listener.
-        component.WaitForAssertion(() => Assert.Single(context.JSInterop.Invocations, i => i.Identifier == "registerTerminalWindowButton"));
-        var registration = Assert.Single(context.JSInterop.Invocations, i => i.Identifier == "registerTerminalWindowButton");
-        return Assert.IsType<DotNetObjectReference<TerminalWindowLauncher>>(registration.Arguments[2]).Value;
+        component.WaitForAssertion(() => Assert.ContainsSingle(i => i.Identifier == "registerTerminalWindowButton", context.JSInterop.Invocations));
+        var registration = Assert.ContainsSingle(i => i.Identifier == "registerTerminalWindowButton", context.JSInterop.Invocations);
+        return Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalWindowLauncher>>(registration.Arguments[2]).Value;
     }
 
     public static void AssertSingleTerminalConnection(BunitContext context, string expectedWebSocketUrl)
     {
-        var invocation = Assert.Single(context.JSInterop.Invocations, invocation => invocation.Identifier == "initTerminal");
+        var invocation = Assert.ContainsSingle(invocation => invocation.Identifier == "initTerminal", context.JSInterop.Invocations);
         var viewId = GetTerminalViewId(invocation.Arguments[1]);
         AssertBoundEndpoint(expectedWebSocketUrl, invocation.Arguments[1]);
-        Assert.True(context.Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
+        Assert.IsTrue(context.Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
             viewId, new Uri(expectedWebSocketUrl).PathAndQuery, out _));
     }
 
     public static string GetTerminalViewId(object? webSocketUrl)
     {
-        var uri = new Uri(Assert.IsType<string>(webSocketUrl));
+        var uri = new Uri(Assert.IsExactInstanceOfType<string>(webSocketUrl));
         var viewId = QueryHelpers.ParseQuery(uri.Query)["viewId"].ToString();
-        Assert.True(Guid.TryParseExact(viewId, "N", out _));
+        Assert.IsTrue(Guid.TryParseExact(viewId, "N", out _));
 
         return viewId;
     }
@@ -153,7 +153,7 @@ internal static class TerminalSetupHelpers
     public static void AssertBoundEndpoint(string expectedWebSocketUrl, object? actualWebSocketUrl)
     {
         var viewId = GetTerminalViewId(actualWebSocketUrl);
-        Assert.Equal($"{expectedWebSocketUrl}&viewId={viewId}", Assert.IsType<string>(actualWebSocketUrl));
+        Assert.AreEqual($"{expectedWebSocketUrl}&viewId={viewId}", Assert.IsExactInstanceOfType<string>(actualWebSocketUrl));
     }
 
     public static WatchTerminalsUpdate Snapshot(params string[] terminalIds) => new()
