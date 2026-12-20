@@ -143,11 +143,11 @@ public class Hex1bAspireTerminalTests
         // automator history race, which needed a step to complete while another failed; that race is ruled out
         // structurally because input no longer goes through a shared Hex1bTerminalAutomator.
         var blockingInput = terminal.SendKeyAsync(AspireTerminalKey.Alt(AspireTerminalKey.E));
-        await gated.WriteStarted.DefaultTimeout();
         Task canceled;
         Task successful;
         try
         {
+            await gated.WriteStarted.DefaultTimeout();
             canceled = inputKind == "key"
                 ? terminal.SendKeyAsync(AspireTerminalKey.Enter, cts.Token)
                 : terminal.SendTextAsync("canceled", cts.Token);
