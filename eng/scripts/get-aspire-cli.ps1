@@ -1394,9 +1394,13 @@ function Get-AspireCliUrl {
 # `setup` shipped with the self-extracting CLI bundle in 13.2.0
 # (https://github.com/microsoft/aspire/pull/14398); older CLIs reject it with
 # "Unrecognized command or argument 'setup'" and have no embedded bundle to extract.
-# Only major.minor is compared, so prerelease suffixes (13.1.0-preview.1) and an
-# optional "v" prefix (v13.1.0) are handled. Versions that cannot be parsed are assumed
-# to support setup so a malformed value never silently skips it.
+# The whole value must be a version: an optional "v" prefix, major.minor with an
+# optional patch, then optional SemVer prerelease and build suffixes
+# (https://semver.org/#backusnaur-form-grammar-for-valid-semver-versions), e.g.
+#   13.1   v13.1.3   13.1.0-preview.1.25073.4   13.1.0+build.5
+# Only major.minor is compared. Anything else, including values that merely start with
+# a version such as "13.1.0 --bad", is treated as unparseable and assumed to support
+# setup, so a malformed value never silently skips it.
 function Test-CliVersionSupportsBundleSetup {
     [CmdletBinding()]
     [OutputType([bool])]
@@ -1405,7 +1409,9 @@ function Test-CliVersionSupportsBundleSetup {
         [string]$Version
     )
 
-    if ($Version -notmatch '^[vV]?(\d+)\.(\d+)(\.|$)') {
+    # [0-9] rather than \d, which also matches non-ASCII digits, and \z rather than $,
+    # which also matches before a trailing newline.
+    if ($Version -notmatch '^[vV]?([0-9]+)\.([0-9]+)(\.[0-9]+)?(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?\z') {
         return $true
     }
 

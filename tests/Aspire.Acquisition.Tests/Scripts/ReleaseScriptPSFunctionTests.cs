@@ -528,6 +528,9 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
     [InlineData("v13.5.0")]
     [InlineData("14.0.0")]
     [InlineData("not-a-version")]    // unparseable versions must not silently skip setup
+    [InlineData("13.1.0 --bad")]     // a 13.1 prefix followed by junk is still unparseable
+    [InlineData(@"13.1.0-pre\cX")]
+    [InlineData("13.1.x")]
     public async Task InvokeAspireCliBundleSetup_InvokesSetupAndPropagatesFailure(string version)
     {
         using var env = new TestEnvironment();
@@ -554,6 +557,8 @@ public class ReleaseScriptPSFunctionTests(ITestOutputHelper testOutput)
     [InlineData("13.0.2")]
     [InlineData("13.1.0-preview.1")]
     [InlineData("9.5.2")]
+    [InlineData("13.1")]
+    [InlineData("13.1.0-preview.1.25073.4+sha.abc123")]
     public async Task InvokeAspireCliBundleSetup_VersionWithoutSetupCommand_SkipsSetup(string version)
     {
         using var env = new TestEnvironment();
