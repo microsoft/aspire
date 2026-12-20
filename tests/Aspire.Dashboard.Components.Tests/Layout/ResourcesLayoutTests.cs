@@ -3811,7 +3811,9 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Single(cut.FindAll(".resource-row"));
             var message = Assert.Single(cut.FindAll(".resource-pane-list > .aspire-pane-message"));
             Assert.Equal(appHostEnabled ? "No resources found" : "No telemetry sources", message.TextContent.Trim());
-            Assert.Equal(cut.Find(".resource-row-all"), message.PreviousElementSibling);
+            var divider = message.PreviousElementSibling;
+            Assert.Equal(cut.Find(".resource-row-all-divider"), divider);
+            Assert.Equal(cut.Find(".resource-row-all"), divider?.PreviousElementSibling);
         });
     }
 

@@ -814,35 +814,42 @@
     background: transparent;
 }
 
-/* The "All resources" row clears the selection, so it's separated from the resources it stands for. It stays pinned to
-   the top of the list while the resources below it scroll, so the selection can be cleared from any scroll position.
-   Sticky positioning keeps the row inside the list's scroll container, so its tab order, the list's landmark and the
-   pane's sizing are unchanged. The rows scroll beneath it, so it paints an opaque background at rest (other rows are
-   transparent) and is stacked above their expand toggles (z-index: 1). */
+/* The "All resources" row stays pinned to the top of the list while the resources below it scroll, so the selection can
+   be cleared from any scroll position. Sticky positioning keeps the row inside the list's scroll container, so its tab
+   order, the list's landmark and the pane's sizing are unchanged. The rows scroll beneath it, so it paints an opaque
+   background at rest (other rows are transparent) and is stacked above their expand toggles (z-index: 1). */
 .resource-row-all {
     position: sticky;
     top: 0;
     z-index: 2;
-    margin-bottom: var(--resource-row-all-gap);
+    margin-bottom: 0;
     background: var(--aspire-page-background);
+}
+
+/* "All resources" clears the selection, so a divider separates it from the resources it stands for. The divider is
+   pinned directly under the row and fills the gap with the pane's background, so rows scrolling beneath don't show
+   through. Its line is a border, which forced-colors mode keeps (as CanvasText), unlike a background. */
+.resource-row-all-divider {
+    position: sticky;
+    top: var(--resource-row-height);
+    z-index: 2;
+    box-sizing: border-box;
+    height: var(--resource-row-all-gap);
+    background: var(--aspire-page-background);
+}
+
+.resource-row-all-divider::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc((var(--resource-row-all-gap) - 1px) / 2);
+    border-top: 1px solid var(--colorNeutralStroke2);
 }
 
 /* These rows have no actions, so their links span the actions rail other rows reserve, including on hover. */
 .resource-row:is(.resource-row-all, .resource-row-kind-telemetry) > .resource-row-link {
     grid-column: 1 / -1;
-}
-
-/* The divider spans the row's full width, the same as the row's selected highlight above it. It fills the whole gap
-   under the row with the pane's background, with the 1px line centered in it, so rows scrolling beneath the pinned row
-   don't show through the gap. */
-.resource-row-all::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(-1 * var(--resource-row-all-gap));
-    height: var(--resource-row-all-gap);
-    background: linear-gradient(var(--colorNeutralStroke2), var(--colorNeutralStroke2)) center / 100% 1px no-repeat, var(--aspire-page-background);
 }
 
 /* Give "All resources" a brand-tinted icon at rest (not just when selected) so it reads as the

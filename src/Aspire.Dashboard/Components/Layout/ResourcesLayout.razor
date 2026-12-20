@@ -118,6 +118,10 @@
                             </span>
                         </a>
                     </div>
+                    @* The divider is its own element rather than the row's ::after: it's pinned under the row and hides the
+                       rows scrolling beneath it, and as part of the row it would show the row's hover and pressed states,
+                       and inherit the selected row's forced-colors opt-out, without the link under the pointer. *@
+                    <div class="resource-row-all-divider" aria-hidden="true"></div>
                 }
 
                 @if (_isLoaded && paneItemCount == 0 && !showNoTags)
