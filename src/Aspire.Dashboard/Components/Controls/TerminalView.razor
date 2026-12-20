@@ -46,7 +46,7 @@
                             <span role="alert">@Loc[nameof(Resources.TerminalStrings.TerminalGraphicsUnavailable)]</span>
                             @if (!string.IsNullOrEmpty(ResourceName))
                             {
-                                <a href="@DashboardUrls.ConsoleLogsUrl(WindowResourceName ?? ResourceName).TrimStart('/')">@ResourcesLoc[nameof(Resources.Resources.ResourceDetailsViewConsoleLogs)]</a>
+                                <a href="@GetConsoleLogsHref(WindowResourceName ?? ResourceName)">@ResourcesLoc[nameof(Resources.Resources.ResourceDetailsViewConsoleLogs)]</a>
                             }
                         </div>
                     }

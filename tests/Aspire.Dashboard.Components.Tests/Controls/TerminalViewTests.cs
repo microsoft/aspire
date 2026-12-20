@@ -678,6 +678,24 @@ public class TerminalViewTests : DashboardTestContext
         Assert.Equal(Resources.TerminalStrings.TerminalDismissError, Assert.Single(cut.FindAll(".terminal-error fluent-button")).TextContent.Trim());
     }
 
+    [Theory]
+    [InlineData("legacy/terminal-window/resource/shell", "legacy/consolelogs/resource/shell")]
+    [InlineData("terminal-window/resource/shell", "consolelogs/resource/shell")]
+    public async Task GraphicsUnavailable_DetachedTerminalLinksToCurrentExperience(string location, string expectedHref)
+    {
+        TerminalSetupHelpers.SetupTerminalView(this);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(location);
+        var cut = Render<TerminalView>(builder => builder
+            .Add(p => p.ResourceName, "shell")
+            .Add(p => p.Chromeless, true));
+        await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
+        {
+            TerminalId = 1, Generation = 1, Error = "graphics-unavailable"
+        }));
+
+        Assert.Equal(expectedHref, cut.Find(".terminal-error a").GetAttribute("href"));
+    }
+
     [Fact]
     public async Task GraphicsUnavailable_EndpointWithoutResourceOmitsConsoleLogsLink()
     {

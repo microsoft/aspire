@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Dashboard.Components.Legacy.Layout;
 using Aspire.Dashboard.Terminal;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
@@ -449,6 +450,12 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         var scheme = endpoint.Scheme == "https" ? "wss" : "ws";
         var boundPathAndQuery = QueryHelpers.AddQueryString(endpoint.PathAndQuery, "viewId", _viewSession!.Id);
         return $"{scheme}://{endpoint.Authority}{boundPathAndQuery}";
+    }
+
+    private string GetConsoleLogsHref(string resourceName)
+    {
+        var url = DashboardUrls.ConsoleLogsUrl(resourceName);
+        return (DashboardExperienceComponents.IsLegacyLocation(NavigationManager) ? LegacyNavUrls.ToLegacyUrl(url) : url).TrimStart('/');
     }
 
     // A failed mount may follow a transport close before any frame was received.
