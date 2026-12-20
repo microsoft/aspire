@@ -1,0 +1,80 @@
+{
+  "run_id": 50554443451,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50554443451",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-20T00:32:24Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23279,
+    "title": "Remove the unused DefaultDotnetIconFullPath property",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "cleanup/remove-default-dotnet-icon-path",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23279",
+    "merged_at": "2026-12-19T23:34:43Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "b52af3b2d3ee3c1ec59d68d19972b745aaf961c4",
+    "failed_sha": "c506a59cd063a14900096454b8620423bb8b3b6a",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "7850d03c59a392b5b50ef12afd04df00814651b6",
+        "message": "Stop removing XLIFF locale folders after native CLI publish (#23278) ## Description Removes the step in `eng/clipack/Common.projitems` that deleted every `$(XlfLanguages)` directory from the native CLI publish output. It worked around dotnet/runtime#116758, where `PublishAot` emitted localized satellite folders for projects using Microsoft.DotNet.XliffTasks. That issue was closed on 2026-06-24 as validated fixed in .NET 11, and the CLI archive now publishes `net11.0` with SDK 11.0.101. `XlfLangu",
+        "html_url": "https://github.com/microsoft/aspire/commit/7850d03c59a392b5b50ef12afd04df00814651b6",
+        "pull_request": {
+          "number": 23278,
+          "title": "Stop removing XLIFF locale folders after native CLI publish",
+          "url": "https://github.com/microsoft/aspire/pull/23278",
+          "merged_at": "2026-12-19T23:33:18Z"
+        }
+      },
+      {
+        "sha": "c506a59cd063a14900096454b8620423bb8b3b6a",
+        "message": "Remove the unused DefaultDotnetIconFullPath property (#23279) ## Description Removes `DefaultDotnetIconFullPath` from the root `Directory.Build.props`. Its comment says it was only needed for the Service Discovery packages and could be removed when they moved (#170). That issue is closed: Service Discovery now lives in dotnet/extensions and Aspire consumes it as NuGet packages. No project, target or script in the repository reads the property (`git grep DefaultDotnetIconFullPath` finds only the ",
+        "html_url": "https://github.com/microsoft/aspire/commit/c506a59cd063a14900096454b8620423bb8b3b6a",
+        "pull_request": {
+          "number": 23279,
+          "title": "Remove the unused DefaultDotnetIconFullPath property",
+          "url": "https://github.com/microsoft/aspire/pull/23279",
+          "merged_at": "2026-12-19T23:34:43Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (windows-latest)",
+      "id": 155998877721,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50554443451/job/155998877721",
+      "classification": "flaky-test",
+      "reason": "Single Windows file-sharing race in a test helper reading a result file; no deterministic evidence",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Shared.Tests.ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant(readAsData: True, characterLimit: null)",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (windows-latest)",
+      "error": "System.IO.IOException : The process cannot access the file 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aspire-process-tests-3zs3tyob.brf\\3f2808f94e35452b9ce7fbaf9dae8c7a\\write-result' because it is being used by another process.",
+      "stack_trace": "   at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)\n   at System.IO.Strategies.OSFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)\n   at System.IO.Strategies.AsyncWindowsFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)\n   at System.IO.Strategies.FileStreamHelpers.ChooseStrategyCore(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)\n   at System.IO.FileStream..ctor(String path, FileMode mode, FileAccess access, FileShare share, Int32 bufferSize, FileOptions options, Int64 preallocationSize)\n   at System.IO.File.AsyncStreamReader(String path, Encoding encoding)\n   at System.IO.File.InternalReadAllTextAsync(String path, Encoding encoding, CancellationToken cancellationToken)\n   at Aspire.Shared.Tests.ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant(Boolean readAsData, Nullable`1 characterLimit) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 1105\n   at Aspire.Shared.Tests.ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant(Boolean readAsData, Nullable`1 characterLimit) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 1115\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Intermittent Windows file-in-use IOException while the descendant process may still hold the file",
+      "job_id": 155998877721,
+      "execution_id": "dad590cb-a449-4a87-85ce-8b3d27e8c5cd",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "childprocesstests-descendant-write-result-file-in-use"
+  ]
+}

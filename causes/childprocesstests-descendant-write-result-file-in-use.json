@@ -1,0 +1,29 @@
+{
+  "id": "childprocesstests-descendant-write-result-file-in-use",
+  "type": "flaky-test",
+  "title": "ChildProcessTests DisposeAsync_StopsReadingOutputHeldOpenByDescendant fails on Windows reading write-result file in use",
+  "error_pattern": "System.IO.IOException : The process cannot access the file 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aspire-process-tests-3zs3tyob.brf\\3f2808f94e35452b9ce7fbaf9dae8c7a\\write-result' because it is being used by another process.",
+  "occurrences": [
+    {
+      "run_id": 50554443451,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/50554443451",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (windows-latest)",
+      "observed_at": "2026-12-20T00:32:24Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Shared.Tests.ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant(readAsData: True, characterLimit: null)",
+          "job_id": 155998877721,
+          "job": "Tests / No-package tests (regular, Aspire.Hosting.RemoteHost.Tests, Hosting.RemoteHost, Hosting.RemoteHos... / Hosting.RemoteHost (windows-latest)",
+          "error": "System.IO.IOException : The process cannot access the file 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aspire-process-tests-3zs3tyob.brf\\3f2808f94e35452b9ce7fbaf9dae8c7a\\write-result' because it is being used by another process.",
+          "stack_trace": "   at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)\n   at System.IO.Strategies.OSFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)\n   at System.IO.Strategies.AsyncWindowsFileStreamStrategy..ctor(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)\n   at System.IO.Strategies.FileStreamHelpers.ChooseStrategyCore(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)\n   at System.IO.FileStream..ctor(String path, FileMode mode, FileAccess access, FileShare share, Int32 bufferSize, FileOptions options, Int64 preallocationSize)\n   at System.IO.File.AsyncStreamReader(String path, Encoding encoding)\n   at System.IO.File.InternalReadAllTextAsync(String path, Encoding encoding, CancellationToken cancellationToken)\n   at Aspire.Shared.Tests.ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant(Boolean readAsData, Nullable`1 characterLimit) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 1105\n   at Aspire.Shared.Tests.ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant(Boolean readAsData, Nullable`1 characterLimit) in D:\\a\\aspire\\aspire\\tests\\Shared\\Processes\\ChildProcessTests.cs:line 1115\n--- End of stack trace from previous location ---",
+          "standard_output": "",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "dad590cb-a449-4a87-85ce-8b3d27e8c5cd"
+        }
+      ]
+    }
+  ]
+}
