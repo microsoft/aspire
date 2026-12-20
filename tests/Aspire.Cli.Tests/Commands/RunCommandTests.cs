@@ -3284,13 +3284,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, 137, CliExitCodes.Success, false)]
-    [InlineData(false, 137, CliExitCodes.Success, false)]
-    [InlineData(false, 42, 42, false)]
-    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, false)]
-    [InlineData(true, 0, CliExitCodes.Success, true)]
-    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, true)]
-    public async Task RunCommand_WithCaptureProfile_ObservesAppHostExitAfterStop(bool acknowledged, int? processExitCode, int expectedExitCode, bool extensionLaunch)
+    [InlineData(true, 137, CliExitCodes.Success, false, false)]
+    [InlineData(false, 137, CliExitCodes.Success, false, false)]
+    [InlineData(false, 42, 42, false, false)]
+    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, false, false)]
+    [InlineData(true, 0, CliExitCodes.Success, true, false)]
+    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, true, false)]
+    [InlineData(false, null, CliExitCodes.Success, false, true)]
+    public async Task RunCommand_WithCaptureProfile_ObservesAppHostExitAfterStop(bool acknowledged, int? processExitCode, int expectedExitCode, bool extensionLaunch, bool cancel)
     {
         var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var disconnected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -3308,7 +3309,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
                 backchannelCompletionSource!.SetResult(backchannel);
 
-                return await (extensionLaunch ? disconnected.Task : appHostExitCode.Task).WaitAsync(ct);
+                var processExit = extensionLaunch ? disconnected.Task : appHostExitCode.Task;
+                return await (cancel ? processExit : processExit.WaitAsync(ct));
             };
 
             return runner;
@@ -3339,7 +3341,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("run --capture-profile --capture-profile-delay 0");
 
-        var invocation = result.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var invocation = result.InvokeAsync(cancellationToken: caller.Token);
         try
         {
             await requestStopCalled.Task.DefaultTimeout();
@@ -3348,7 +3351,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 await clock.TimerCreated.Task.DefaultTimeout();
             }
 
-            if (processExitCode is { } code)
+            if (cancel)
+            {
+                // Keep the process pending until the command starts its cancellation drain.
+                clock.TimerCreatedCallback = () => appHostExitCode.TrySetResult(0);
+                await caller.CancelAsync();
+            }
+            else if (processExitCode is { } code)
             {
                 appHostExitCode.SetResult(code);
             }
@@ -3358,7 +3367,11 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             }
 
             Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
-            if (processExitCode is null)
+            if (cancel)
+            {
+                Assert.Empty(interaction.DisplayedErrors);
+            }
+            else if (processExitCode is null)
             {
                 Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, interaction.DisplayedErrors);
             }

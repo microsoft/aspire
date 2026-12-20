@@ -35,6 +35,10 @@ internal static class BackchannelDisconnectHelpers
         {
             return await pendingRun.WaitAsync(linked.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException ex) when (ex.CancellationToken == linked.Token && cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ex.Message, ex, cancellationToken);
+        }
         catch (OperationCanceledException ex) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             if (pendingRun.IsCompleted)
