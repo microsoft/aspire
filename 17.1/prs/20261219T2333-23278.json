@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Build-script cleanup, no user-facing impact",
+  "mergedAt": "2026-12-19T23:33:18Z",
+  "number": 23278,
+  "runDate": "2026-12-20T00:10:00Z",
+  "status": "excluded",
+  "title": "Stop removing XLIFF locale folders after native CLI publish"
+}

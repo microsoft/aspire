@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Unused build property removal",
+  "mergedAt": "2026-12-19T23:34:43Z",
+  "number": 23279,
+  "runDate": "2026-12-20T00:10:00Z",
+  "status": "excluded",
+  "title": "Remove the unused DefaultDotnetIconFullPath property"
+}
