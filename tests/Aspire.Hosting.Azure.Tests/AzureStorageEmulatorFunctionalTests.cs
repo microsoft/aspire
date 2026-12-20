@@ -17,13 +17,16 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 {
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
-    public Task AzureStorageEmulator_WithExplicitStart_HealthyWhenReusingRunningContainer()
+    public async Task AzureStorageEmulator_WithExplicitStart_HealthyWhenReusingRunningContainer()
     {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var firstRun = true;
-        return PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(
+        await PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(
             testOutputHelper,
             builder =>
             {
+                builder.Configuration["AppHost:Directory"] = workspace.Path;
+
                 var storage = builder.AddAzureStorage("storage")
                     .RunAsEmulator(emulator => emulator.WithPersistentLifetime());
 
@@ -310,12 +313,15 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
     }
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
-    public Task AzureStorageEmulator_WithPersistentLifetime_ReusesContainersAndPorts()
+    public async Task AzureStorageEmulator_WithPersistentLifetime_ReusesContainersAndPorts()
     {
-        return PersistentContainerTestHelpers.AssertResourcesReuseContainersAsync(
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        await PersistentContainerTestHelpers.AssertResourcesReuseContainersAsync(
             testOutputHelper,
             builder =>
             {
+                builder.Configuration["AppHost:Directory"] = workspace.Path;
+
                 builder.AddAzureStorage("storage1").RunAsEmulator(container => container.WithPersistentLifetime());
                 builder.AddAzureStorage("storage2").RunAsEmulator(container => container.WithPersistentLifetime());
             },
