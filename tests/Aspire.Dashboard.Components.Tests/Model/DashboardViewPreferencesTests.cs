@@ -180,6 +180,29 @@ public class DashboardViewPreferencesTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task SetShowAllResourceUrls_SavesChoiceAndRestoresItInNewCircuit()
+    {
+        var storage = new TestLocalStorage();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        await preferences.EnsureLoadedAsync();
+        Assert.False(preferences.ShowAllResourceUrls);
+        var changes = 0;
+        preferences.Changed += () => changes++;
+
+        await preferences.SetShowAllResourceUrlsAsync(true);
+        await preferences.SetShowAllResourceUrlsAsync(true);
+
+        Assert.True(preferences.ShowAllResourceUrls);
+        Assert.Equal(1, changes);
+        await using var reopened = new DashboardViewPreferencesTests();
+        FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
+        var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
+        await reopenedPreferences.EnsureLoadedAsync();
+        Assert.True(reopenedPreferences.ShowAllResourceUrls);
+    }
+
+    [Fact]
     public async Task Load_ReadsDensityAndGroupOverviewInSingleSnapshot()
     {
         var storage = new TestLocalStorage

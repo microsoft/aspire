@@ -2475,3 +2475,47 @@
         width: var(--resource-row-actions-width);
     }
 }
+
+
+/* Keep the resource identity and controls beside the first URL as the list grows. The tree toggle
+   and stem use the normal row height so they stay connected to the identity. */
+@container resource-pane (min-width: 540px) {
+    .resource-row.resource-row-table.resource-row-expanded-urls {
+        height: auto;
+        max-height: none;
+        align-items: start;
+    }
+
+    .resource-row-expanded-urls .resource-row-endpoints {
+        height: auto;
+        grid-template-rows: auto;
+        align-items: start;
+        min-width: 0;
+        box-sizing: border-box;
+        padding-block-start: calc((var(--resource-row-height) - var(--resource-metadata-line-height)) / 2);
+    }
+
+    .resource-row-expanded-urls :is(.resource-row-health, .resource-row-source, .resource-row-actions),
+    .resource-row-expanded-urls ::deep .resource-row-insights {
+        height: var(--resource-row-height);
+        align-self: start;
+    }
+
+    .resource-row-expanded-urls ::deep .resource-row-toggle-leading {
+        top: calc(var(--resource-row-height) / 2);
+    }
+
+    .resource-row-expanded-urls .resource-tree-stem {
+        top: calc((var(--resource-row-height) + var(--resource-row-icon-size)) / 2);
+    }
+
+    .resource-row-expanded-urls .resource-tree-guide.branch:not(.continuing) {
+        bottom: auto;
+        height: calc(var(--resource-row-height) / 2 + var(--aspire-density-resource-row-gap, 1px));
+    }
+
+    .resource-row-expanded-urls .resource-row-error-link {
+        align-self: start;
+        margin-block-start: calc((var(--resource-row-height) - var(--resource-row-icon-size)) / 2);
+    }
+}

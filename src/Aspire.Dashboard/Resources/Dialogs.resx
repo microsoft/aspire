@@ -692,6 +692,18 @@
   <data name="SettingsDialogGroupOverviewSummary" xml:space="preserve">
     <value>Summary</value>
   </data>
+  <data name="SettingsDialogResourceUrls" xml:space="preserve">
+    <value>Resource URLs</value>
+    <comment>Label for the setting controlling how resource URL links are displayed in the resource list.</comment>
+  </data>
+  <data name="SettingsDialogResourceUrlsFit" xml:space="preserve">
+    <value>Fit to width</value>
+    <comment>Resource URL display option. Links that do not fit in the column are available in an overflow menu.</comment>
+  </data>
+  <data name="SettingsDialogResourceUrlsAll" xml:space="preserve">
+    <value>Show all</value>
+    <comment>Resource URL display option. All links are shown directly in the resource list.</comment>
+  </data>
   <data name="SettingsDialogResourceListDensity" xml:space="preserve">
     <value>Resource list density</value>
   </data>

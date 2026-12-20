@@ -47,6 +47,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private Dictionary<ResourceKey, int>? _resourceUnviewedErrorCounts;
 
     [Inject]
+    public required DashboardViewPreferences ViewPreferences { get; init; }
+
+    [Inject]
     public required IDashboardClient DashboardClient { get; init; }
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
@@ -191,6 +194,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             throw new InvalidOperationException("Unable to display the resources page because the dashboard client is not enabled.");
         }
 
+        ViewPreferences.Changed += OnViewPreferencesChanged;
+        await ViewPreferences.EnsureLoadedAsync();
         TelemetryContextProvider.Initialize(TelemetryContext);
 
         _gridColumns = [
@@ -1049,8 +1054,11 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         };
     }
 
+    private void OnViewPreferencesChanged() => _ = InvokeAsync(StateHasChanged);
+
     public async ValueTask DisposeAsync()
     {
+        ViewPreferences.Changed -= OnViewPreferencesChanged;
         _isDisposing = true;
 
         _resourcesInteropReference?.Dispose();

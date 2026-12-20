@@ -40,6 +40,9 @@ public partial class LegacySettingsDialog : IDisposable
     public required ILocalStorage LocalStorage { get; init; }
 
     [Inject]
+    public required DashboardViewPreferences ViewPreferences { get; init; }
+
+    [Inject]
     public required IJSRuntime JS { get; init; }
 
     protected override void OnInitialized()

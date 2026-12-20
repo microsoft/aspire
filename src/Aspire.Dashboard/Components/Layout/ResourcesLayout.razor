@@ -905,7 +905,7 @@
     private void RenderTableRow(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         var resource = item.Resource;
-        <div class="@GetRowClass(item, "resource-row-table")"
+        <div class="@GetRowClass(item, "resource-row-table") @(ViewPreferences.ShowAllResourceUrls && item.Urls.Count > 1 ? "resource-row-expanded-urls" : null)"
              data-selection-all="@(IsAllSelected ? "true" : null)"
              data-resource-name="@resource.Name"
              data-resource-parent="@GetReorderParentName(resource)"
@@ -987,7 +987,7 @@
                     {
                         @* The resources grid's URLs column shows as many URLs as fit. Links and buttons don't select the row
                            (see ResourcesLayout.razor.js). *@
-                        <UrlsColumnDisplay Resource="@resource" HasMultipleReplicas="@HasMultipleReplicas(resource)" DisplayedUrls="@item.Urls" UseNeutralOverflowButton="true" MaxRenderedItems="@item.Urls.Count" />
+                        <UrlsColumnDisplay Resource="@resource" HasMultipleReplicas="@HasMultipleReplicas(resource)" DisplayedUrls="@item.Urls" ShowAllUrls="@ViewPreferences.ShowAllResourceUrls" UseNeutralOverflowButton="true" MaxRenderedItems="@item.Urls.Count" />
                     }
                     else
                     {

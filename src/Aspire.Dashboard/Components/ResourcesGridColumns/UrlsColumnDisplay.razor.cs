@@ -35,6 +35,9 @@ public partial class UrlsColumnDisplay
     public required IList<DisplayedUrl> DisplayedUrls { get; set; }
 
     [Parameter]
+    public bool ShowAllUrls { get; set; }
+
+    [Parameter]
     public bool UseNeutralOverflowButton { get; set; }
 
     [Parameter]

@@ -30,6 +30,17 @@
                                  ShowOptionText="true" />
             </div>
 
+            <div class="input-container setting-row">
+                <span class="setting-title aspire-field-label">@Loc[nameof(Dialogs.SettingsDialogResourceUrls)]</span>
+                <IconToggleGroup TValue="bool"
+                                 Label="@Loc[nameof(Dialogs.SettingsDialogResourceUrls)]"
+                                 Options="@_resourceUrlOptions"
+                                 Value="@ViewPreferences.ShowAllResourceUrls"
+                                 ValueChanged="@ViewPreferences.SetShowAllResourceUrlsAsync"
+                                 ShowCurrentLabel="false"
+                                 ShowOptionText="true" />
+            </div>
+
             @* The standalone dashboard always shows the telemetry summary because the graph needs resources from a resource service. *@
             @if (DashboardClient.IsEnabled)
             {

@@ -102,6 +102,25 @@ public class UrlsColumnDisplayTests : DashboardTestContext
     }
 
     [Fact]
+    public void Render_ShowAllUrls_DisplaysEveryUrlWithoutOverflow()
+    {
+        var displayedUrls = CreateDisplayedUrls(30);
+        var resource = ModelTestHelpers.CreateResource(resourceName: "test-resource", resourceType: "Project", state: KnownResourceState.Running);
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+
+        var cut = Render<UrlsColumnDisplay>(builder =>
+        {
+            builder.Add(p => p.Resource, resource);
+            builder.Add(p => p.HasMultipleReplicas, false);
+            builder.Add(p => p.DisplayedUrls, displayedUrls);
+            builder.Add(p => p.ShowAllUrls, true);
+        });
+
+        Assert.Empty(cut.FindAll("fluent-overflow"));
+        Assert.Equal(displayedUrls.Select(url => url.Url), cut.FindAll(".expanded-url a").Select(link => link.GetAttribute("href")));
+    }
+
+    [Fact]
     public void Render_MultipleCopiesOfResource_UseDistinctOverflowAnchors()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;

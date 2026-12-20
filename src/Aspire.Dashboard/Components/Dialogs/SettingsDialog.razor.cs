@@ -27,6 +27,7 @@ public partial class SettingsDialog : IDisposable
     private IReadOnlyList<IconToggleOption<TimeFormat>> _timeFormatOptions = [];
     private IReadOnlyList<IconToggleOption<ResourceListDensity>> _densityOptions = [];
     private IReadOnlyList<IconToggleOption<GroupOverview>> _groupOverviewOptions = [];
+    private IReadOnlyList<IconToggleOption<bool>> _resourceUrlOptions = [];
     private IReadOnlyList<IconToggleOption<string>> _dashboardExperienceOptions = [];
 
     private IDisposable? _themeChangedSubscription;
@@ -90,6 +91,11 @@ public partial class SettingsDialog : IDisposable
         [
             new(ResourceListDensity.Comfortable, new Icons.Regular.Size20.AppsListDetail(), Loc[nameof(Dashboard.Resources.Dialogs.SettingsDialogResourceListDensityComfortable)]),
             new(ResourceListDensity.Compact, new Icons.Regular.Size20.AppsList(), Loc[nameof(Dashboard.Resources.Dialogs.SettingsDialogResourceListDensityCompact)]),
+        ];
+        _resourceUrlOptions =
+        [
+            new(false, new Icons.Regular.Size20.MoreHorizontal(), Loc[nameof(Dashboard.Resources.Dialogs.SettingsDialogResourceUrlsFit)]),
+            new(true, new Icons.Regular.Size20.TextBulletListLtr(), Loc[nameof(Dashboard.Resources.Dialogs.SettingsDialogResourceUrlsAll)]),
         ];
         _groupOverviewOptions = new IconToggleOption<GroupOverview>[]
         {

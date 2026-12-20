@@ -77,6 +77,11 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     public bool HideEmptyPanels { get; private set; } = true;
 
     /// <summary>
+    /// Gets whether all resource URLs are displayed directly in the resource list.
+    /// </summary>
+    public bool ShowAllResourceUrls { get; private set; }
+
+    /// <summary>
     /// Gets a value indicating whether the overview can show the resource graph, which Dashboard:UI:DisableResourceGraph turns off.
     /// </summary>
     public bool IsGraphEnabled => options.CurrentValue.UI.DisableResourceGraph != true;
@@ -128,6 +133,18 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, hideEmptyPanels).ConfigureAwait(false);
     }
 
+    public async Task SetShowAllResourceUrlsAsync(bool showAllResourceUrls)
+    {
+        if (ShowAllResourceUrls == showAllResourceUrls)
+        {
+            return;
+        }
+
+        ShowAllResourceUrls = showAllResourceUrls;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ShowAllResourceUrls, showAllResourceUrls).ConfigureAwait(false);
+    }
+
     private async Task LoadAsync()
     {
         try
@@ -135,7 +152,8 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
             var snapshot = await localStorage.ReadSnapshotAsync([
                 BrowserStorageKeys.ResourceListDensity,
                 BrowserStorageKeys.GroupOverview,
-                BrowserStorageKeys.HideEmptyPanels
+                BrowserStorageKeys.HideEmptyPanels,
+                BrowserStorageKeys.ShowAllResourceUrls
             ]).ConfigureAwait(false);
 
             var densityTask = ReadDensityAsync(snapshot);
@@ -146,11 +164,14 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
             var groupOverview = await groupOverviewTask.ConfigureAwait(false);
             var hideEmptyPanelsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.HideEmptyPanels);
             var hideEmptyPanels = !hideEmptyPanelsResult.Success || hideEmptyPanelsResult.Value;
-            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels)
+            var showAllUrlsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.ShowAllResourceUrls);
+            var showAllUrls = showAllUrlsResult.Success && showAllUrlsResult.Value;
+            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels || showAllUrls != ShowAllResourceUrls)
             {
                 Density = density;
                 GroupOverview = groupOverview;
                 HideEmptyPanels = hideEmptyPanels;
+                ShowAllResourceUrls = showAllUrls;
                 Changed?.Invoke();
             }
         }
