@@ -5736,6 +5736,40 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             });
     }
 
+    [Fact]
+    public async Task ContainerLabelReferencingExecutableEndpointDoesNotBlockCreation()
+    {
+        const string labelKey = "com.example.endpoint";
+        var builder = DistributedApplication.CreateBuilder();
+        var executable = builder.AddExecutable("web", "web", builder.AppHostDirectory)
+            .WithHttpEndpoint(targetPort: 8080);
+        // The label callback is the only link between the container and the executable, so
+        // container creation must not wait on anything beyond the executable's own allocation.
+        var endpoint = executable.GetEndpoint("http");
+        builder.AddContainer("Labeled", "container")
+            .WithLabel(async context =>
+            {
+                context.Labels[labelKey] = await endpoint.GetValueAsync(context.CancellationToken)
+                    ?? throw new InvalidOperationException("The executable endpoint did not resolve to a URL.");
+            });
+
+        var kubernetesService = new TestKubernetesService();
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var appExecutor = CreateAppExecutor(distributedAppModel, kubernetesService: kubernetesService);
+
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await appExecutor.RunApplicationAsync(timeout.Token);
+
+        var service = Assert.Single(kubernetesService.CreatedResources.OfType<Service>(), s => s.Name() == "web");
+        var allocatedPort = Assert.IsType<int>(service.Status?.EffectivePort);
+        var container = Assert.Single(kubernetesService.CreatedResources.OfType<Container>(), c => c.AppModelResourceName == "Labeled");
+        Assert.NotNull(container.Spec.Labels);
+        var label = Assert.Single(container.Spec.Labels, l => l.Key == labelKey);
+        Assert.Equal($"http://localhost:{allocatedPort}", label.Value);
+    }
+
     [Theory]
     [InlineData("127.0.0.1", "127.0.0.1")]
     [InlineData("[::1]", "[::1]")]
