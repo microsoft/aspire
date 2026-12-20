@@ -10,6 +10,7 @@ using Aspire.Cli.Processes;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Shared;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -401,34 +402,42 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
     [Fact]
     public async Task StopAppHostAsync_LauncherCliExitsOnItsOwnAfterAppHostStops()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "The shell processes and SIGTERM-based AppHost stop path are Unix-specific.");
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The shell processes are Unix-specific.");
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
         File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
-        var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory());
+        var pollInterval = TimeSpan.FromMilliseconds(250);
+        var timeProvider = new SignalingFakeTimeProvider(pollInterval);
+        var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory(), timeProvider: timeProvider);
 
-        using var appHostProcess = StartShellProcess("exec sleep 0.1");
-        // The launcher deliberately outlives the AppHost: it needs to observe the AppHost exit,
-        // finish its own cleanup, and exit on its own well inside the shutdown-handle grace window.
-        using var cliProcess = StartShellProcess("exec sleep 2");
+        using var appHostProcess = StartShellProcess("read -r release", redirectStandardInput: true);
+        using var cliProcess = StartShellProcess("read -r release", redirectStandardInput: true);
         try
         {
-            var result = await signaler.StopAppHostAsync(
-                new AppHostInformation
-                {
-                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
-                    ProcessId = appHostProcess.Id,
-                    StartedAt = GetRuntimeProcessStartTime(appHostProcess),
-                    CliProcessId = cliProcess.Id,
-                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
-                },
-                requestRpcStopAsync: null,
-                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+            var appHostInfo = new AppHostInformation
+            {
+                AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                ProcessId = appHostProcess.Id,
+                StartedAt = GetRuntimeProcessStartTime(appHostProcess),
+                CliProcessId = cliProcess.Id,
+                CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+            };
+            appHostProcess.StandardInput.WriteLine("exit");
+            await appHostProcess.WaitForExitAsync().DefaultTimeout();
 
-            Assert.True(result);
-            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            var stopTask = signaler.StopAppHostAsync(appHostInfo, requestRpcStopAsync: null, CancellationToken.None);
+            // With the AppHost gone, the first poll means the service observed the launcher alive.
+            var firstPoll = timeProvider.TimerCreated.Task;
+            Assert.Same(firstPoll, await Task.WhenAny(firstPoll, stopTask).DefaultTimeout());
+            Assert.False(cliProcess.HasExited);
+
+            cliProcess.StandardInput.WriteLine("exit");
+            await cliProcess.WaitForExitAsync().DefaultTimeout();
             Assert.Equal(0, cliProcess.ExitCode);
+
+            timeProvider.Advance(pollInterval);
+            Assert.True(await stopTask.DefaultTimeout());
         }
         finally
         {
@@ -492,16 +501,11 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         using var cliProcess = StartSignalIgnoringShellProcess();
         try
         {
-            var signaler = CreateService(
-                workspace,
-                dcpDirectory.FullName,
-                new TestChildProcessFactory(),
-                // Leave fake time frozen so only cancellation can end the shutdown-handle wait.
-                timeProvider: new FakeTimeProvider());
+            var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromMilliseconds(250));
+            var signaler = CreateService(workspace, dcpDirectory.FullName, new TestChildProcessFactory(), timeProvider: timeProvider);
             using var cancellationTokenSource = new CancellationTokenSource();
-            cancellationTokenSource.Cancel();
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => signaler.StopAppHostAsync(
+            var stopTask = signaler.StopAppHostAsync(
                 new AppHostInformation
                 {
                     AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
@@ -512,10 +516,15 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                     CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
                 },
                 requestRpcStopAsync: null,
-                cancellationTokenSource.Token)).WaitAsync(TimeSpan.FromSeconds(5));
+                cancellationTokenSource.Token);
+
+            // Leave fake time frozen: only cancellation can end the pending poll.
+            await timeProvider.TimerCreated.Task.DefaultTimeout();
+            cancellationTokenSource.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopTask).DefaultTimeout();
 
             // Cancellation must not leak the launcher: cleanup still runs before the exception surfaces.
-            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            await cliProcess.WaitForExitAsync().DefaultTimeout();
             Assert.NotEqual(0, cliProcess.ExitCode);
         }
         finally
@@ -597,10 +606,11 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
 
     private static Process StartTerminatingShellProcess() => StartShellProcess("exec sleep 60");
 
-    private static Process StartShellProcess(string command)
+    private static Process StartShellProcess(string command, bool redirectStandardInput = false)
     {
         var startInfo = new ProcessStartInfo("/bin/sh")
         {
+            RedirectStandardInput = redirectStandardInput,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false
