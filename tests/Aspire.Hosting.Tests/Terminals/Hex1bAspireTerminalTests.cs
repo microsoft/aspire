@@ -168,10 +168,12 @@ public class Hex1bAspireTerminalTests
         }
 
         await successful.DefaultTimeout();
+        await input.Writer.CompleteAsync();
         var expected = Encoding.UTF8.GetBytes("\x1b" + "e" + (inputKind == "key" ? "\t" : "sent"));
         var bytes = new byte[expected.Length];
         await inputReader.ReadExactlyAsync(bytes).AsTask().DefaultTimeout();
         Assert.Equal(expected, bytes);
+        Assert.Equal(0, await inputReader.ReadAsync(bytes.AsMemory(0, 1)).AsTask().DefaultTimeout());
         Assert.True(canceled.IsCanceled);
     }
 
