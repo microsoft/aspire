@@ -122,6 +122,37 @@ public class UrlsColumnDisplayTests : DashboardTestContext
         Assert.Equal(displayedUrls.Select(url => url.Url), cut.FindAll(".expanded-url a").Select(link => link.GetAttribute("href")));
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    public void Render_NonLinkUrl_ExcludesUrlContentFromResourceRowActivation(bool showAllUrls, int additionalUrls)
+    {
+        const string address = "tcp://localhost:5432";
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        FluentUISetupHelpers.SetupFluentOverflow(this);
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        var displayedUrls = CreateDisplayedUrls(additionalUrls);
+        displayedUrls.Add(new() { Index = additionalUrls, Name = "tcp", Text = address, OriginalUrlString = address });
+        var resource = ModelTestHelpers.CreateResource(resourceName: "test-resource", resourceType: "Project", state: KnownResourceState.Running);
+
+        var cut = Render<UrlsColumnDisplay>(builder =>
+        {
+            builder.Add(p => p.Resource, resource);
+            builder.Add(p => p.HasMultipleReplicas, false);
+            builder.Add(p => p.DisplayedUrls, displayedUrls);
+            builder.Add(p => p.ShowAllUrls, showAllUrls);
+        });
+
+        var text = cut.Find("span[tabindex='0']");
+        Assert.Equal(address, text.TextContent);
+        Assert.NotNull(text.Closest("[data-resource-row-control]"));
+        if (showAllUrls)
+        {
+            Assert.True(cut.Find(".expanded-urls").HasAttribute("data-resource-row-control"));
+        }
+    }
+
     [Fact]
     public void Render_ShowAllUrls_KeepsDistinctKeysForDuplicateUrlsAfterRefresh()
     {
