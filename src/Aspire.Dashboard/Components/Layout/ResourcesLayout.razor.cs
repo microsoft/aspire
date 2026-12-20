@@ -39,8 +39,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string GroupingButtonId = "resourcePaneGroupingButton";
     private const string ResourcePickerButtonId = "resourcePanePickerButton";
     // The list has layouts down to this width (see the resource-pane container queries in ResourcesLayout.razor.css):
-    // the type column narrows and the lowest-priority row actions give way first. It opens wider, at the default.
-    internal const int MinimumPaneWidthPx = 300;
+    // the type column goes, the lowest-priority row actions give way and names truncate with an ellipsis, while the
+    // icon, the start of the name and the state stay visible. Below 240px (the max-width: 239px query) more row
+    // actions give way and names shrink to a few characters, so the list stops being useful. It opens wider, at the default.
+    internal const int MinimumPaneWidthPx = 240;
     internal const int MaximumPaneWidthPx = 560;
     internal const int DefaultPaneWidthPx = 420;
     private const string ResourcesSectionKey = "section:resources";

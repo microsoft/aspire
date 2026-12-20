@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
@@ -1069,6 +1070,45 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Render();
         Assert.Equal(ResourceTab.Traces, cut.Instance.CurrentTab);
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+    }
+
+    [Theory]
+    [InlineData(100, ResourcesLayout.MinimumPaneWidthPx)]
+    [InlineData(ResourcesLayout.MinimumPaneWidthPx, ResourcesLayout.MinimumPaneWidthPx)]
+    [InlineData(250, 250)]
+    [InlineData(10_000, ResourcesLayout.MaximumPaneWidthPx)]
+    public async Task PaneWidth_ClampsRestoredAndSavedWidths(int storedWidth, int expectedWidth)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneWidth ? (true, storedWidth) : (false, null);
+        var savedWidths = new List<int>();
+        storage.OnSetUnprotectedAsync = (key, value) =>
+        {
+            if (key == BrowserStorageKeys.ResourcePaneWidth)
+            {
+                savedWidths.Add(Assert.IsType<int>(value));
+            }
+        };
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/consolelogs/resource/api");
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        var resizer = cut.Find(".resource-pane-resizer");
+        Assert.Equal(ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemin"));
+        Assert.Equal(ResourcesLayout.MaximumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemax"));
+        Assert.Equal(expectedWidth.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuenow"));
+        Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {expectedWidth}px"), cut.Find(".resources-layout").GetAttribute("style"));
+
+        // The resizer clamps on the client too, but the server is the last line of defense for what's persisted.
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(storedWidth));
+
+        Assert.Equal([expectedWidth], savedWidths);
+        Assert.Equal(expectedWidth.ToString(CultureInfo.InvariantCulture), cut.Find(".resource-pane-resizer").GetAttribute("aria-valuenow"));
     }
 
     [Theory]
