@@ -349,6 +349,33 @@ public class AgentConfigurationTests(ITestOutputHelper output) : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Publication_RefusesExistingAndDanglingSymbolicLinkLockSidecars(bool dangling)
+    {
+        var path = Path.Combine(_context.Project.FullName, "settings.json");
+        var target = Path.Combine(_context.Project.FullName, "lock-target.json");
+        if (!dangling)
+        {
+            await File.WriteAllTextAsync(target, "{}");
+        }
+        var lockPath = Path.Combine(_context.Project.FullName, $".{Path.GetFileName(path)}.aspire.lock");
+        TestSymlinkHelper.TryCreateSymlink(lockPath, target, isDirectory: false);
+        var edit = new AgentConfiguration();
+        await edit.ReadBytesForEditAsync(path, CancellationToken.None);
+
+        await Assert.ThrowsAsync<IOException>(() => edit.PublishAsync(
+            path, new JsonObject(), CancellationToken.None)).DefaultTimeout();
+
+        Assert.Equal(target, new FileInfo(lockPath).LinkTarget);
+        Assert.Equal(!dangling, File.Exists(target));
+        if (!dangling)
+        {
+            Assert.Equal("{}", await File.ReadAllTextAsync(target));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task WindowsPublication_PreservesPrivateAclUnderAnInheritablePublicParent(bool publicationFails)
     {
         if (!OperatingSystem.IsWindows())
