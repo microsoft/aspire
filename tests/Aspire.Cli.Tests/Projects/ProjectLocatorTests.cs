@@ -1478,12 +1478,17 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(cancelAfter, displayedMessages.Count);
     }
 
-    [Fact]
-    public async Task UseOrFindAppHostProjectFileTreatsSettingsAppHostWithoutProjectHandlerAsUnsupported()
+    [Theory]
+    [InlineData("apphost.custom", false, false, false)]
+    [InlineData("apphost.py", false, false, true)]
+    [InlineData("apphost.py", false, true, false)]
+    [InlineData("apphost.py", true, false, false)]
+    public async Task UseOrFindAppHostProjectFileTreatsSettingsAppHostWithoutProjectHandlerAsUnsupported(
+        string configuredFileName, bool languageAvailable, bool includeUnsupportedSdkCandidate, bool causedByDisabledConfiguredAppHost)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var settingsAppHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.custom"));
+        var settingsAppHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, configuredFileName));
         await File.WriteAllTextAsync(settingsAppHostFile.FullName, "Not a supported apphost type");
 
         var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
@@ -1491,13 +1496,23 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         {
             appHost = new
             {
-                path = "apphost.custom"
+                path = configuredFileName
             }
         }));
 
+        if (includeUnsupportedSdkCandidate)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"), "<Project />");
+        }
+
+        var languageDiscovery = languageAvailable
+            ? new TestLanguageDiscovery(DefaultLanguageDiscovery.AllLanguages.Single(language => language.MatchesFile(configuredFileName)))
+            : new TestLanguageDiscovery();
+        var sdkInstaller = new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var interactionService = new TestInteractionService();
-        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService);
+        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService,
+            languageDiscovery: languageDiscovery, sdkInstaller: sdkInstaller);
 
         var exception = await Assert.ThrowsAsync<ProjectLocatorException>(() =>
             projectLocator.UseOrFindAppHostProjectFileAsync(
@@ -1507,9 +1522,16 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
                 CancellationToken.None)).DefaultTimeout();
 
         Assert.Equal(ProjectLocatorFailureReason.UnsupportedProjects, exception.FailureReason);
-        var warning = Assert.Single(interactionService.DisplayedMessages);
-        Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
-        Assert.Contains("apphost.custom", warning.Message);
+        Assert.Equal(causedByDisabledConfiguredAppHost, exception.IsCausedByDisabledConfiguredAppHost);
+        Assert.Equal((CliExitCodes.SdkNotInstalled, InteractionServiceStrings.NoSupportedAppHostsFound),
+            ProjectLocatorErrorHelper.GetExitCodeAndMessage(exception));
+        Assert.Contains(interactionService.DisplayedMessages, warning => warning.Emoji.Name == KnownEmojis.PoliceCarLight.Name &&
+            warning.Message == string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, configuredFileName));
+        if (includeUnsupportedSdkCandidate)
+        {
+            Assert.Contains(interactionService.DisplayedMessages, warning => warning.Emoji.Name == KnownEmojis.PoliceCarLight.Name &&
+                warning.Message == string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, "AppHost.csproj"));
+        }
     }
 
     [Fact]

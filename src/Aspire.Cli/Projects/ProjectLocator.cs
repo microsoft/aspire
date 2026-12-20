@@ -304,7 +304,7 @@ internal sealed class ProjectLocator(
         return await FindAppHostProjectFilesAsync(new DirectoryInfo(searchDirectory), AppHostDiscoveryScope.AllFiles, cancellationToken, skipValidation);
     }
 
-    private async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects)> FindAppHostProjectFilesAsync(
+    private async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects, bool HasDisabledConfiguredAppHost)> FindAppHostProjectFilesAsync(
         DirectoryInfo searchDirectory,
         bool stopAfterMultipleBuildableAppHosts,
         bool displayProgress,
@@ -326,11 +326,12 @@ internal sealed class ProjectLocator(
                  candidate.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
                  DotNetAppHostProject.IsLikelyAppHost(candidate)));
 
-        async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects)> FindAppHostsAsync()
+        async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects, bool HasDisabledConfiguredAppHost)> FindAppHostsAsync()
         {
             var appHostProjects = new List<AppHostProjectCandidate>();
             var unbuildableSuspectedAppHostProjects = new List<AppHostProjectCandidate>();
             var unsupportedProjects = new List<FileInfo>();
+            var hasDisabledConfiguredAppHost = false;
             var lockObject = new object();
             logger.LogDebug("Searching for project files in {SearchDirectory}", searchDirectory.FullName);
 
@@ -491,7 +492,7 @@ internal sealed class ProjectLocator(
             // host information in parallel and the order may vary.
             appHostProjects.Sort((x, y) => string.Compare(x.AppHostFile.FullName, y.AppHostFile.FullName, StringComparison.Ordinal));
 
-            return (appHostProjects, unbuildableSuspectedAppHostProjects, unsupportedProjects);
+            return (appHostProjects, unbuildableSuspectedAppHostProjects, unsupportedProjects, hasDisabledConfiguredAppHost);
 
             async Task AddSettingsAppHostCandidateAsync()
             {
@@ -538,6 +539,9 @@ internal sealed class ProjectLocator(
                 if (handler is null)
                 {
                     logger.LogDebug("Skipping configured AppHost project {SettingsAppHost} because no project handler was found.", settingsAppHost.FullName);
+                    hasDisabledConfiguredAppHost = DefaultLanguageDiscovery.AllLanguages.Any(language =>
+                        language.IsExperimental && language.MatchesFile(settingsAppHost.Name)) &&
+                        languageDiscovery.GetLanguageByFile(settingsAppHost) is null;
                     unsupportedProjects.Add(settingsAppHost);
                     return;
                 }
@@ -1205,7 +1209,10 @@ internal sealed class ProjectLocator(
             }
             else if (results.UnsupportedProjects.Count > 0)
             {
-                throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.UnsupportedProjects);
+                throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.UnsupportedProjects)
+                {
+                    IsCausedByDisabledConfiguredAppHost = results.HasDisabledConfiguredAppHost && results.UnsupportedProjects.Count == 1
+                };
             }
             else
             {
@@ -1513,6 +1520,8 @@ internal sealed class ProjectLocator(
 internal class ProjectLocatorException(string message, ProjectLocatorFailureReason failureReason) : System.Exception(message)
 {
     public ProjectLocatorFailureReason FailureReason { get; } = failureReason;
+
+    internal bool IsCausedByDisabledConfiguredAppHost { get; init; }
 
     // Project-specific MSBuild output is for display. Exception.Message is also sent to telemetry.
     public string? EvaluationDiagnostic { get; init; }

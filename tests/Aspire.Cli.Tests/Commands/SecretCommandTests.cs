@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
@@ -942,6 +943,50 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         var store = new SecretsStore(path);
         Assert.Equal(expectedValue, store.Get(key));
         Assert.Equal(expectedValue is not null, store.ContainsKey(key));
+    }
+
+    [Theory]
+    [InlineData("get key", false)]
+    [InlineData("set key value", false)]
+    [InlineData("delete key", false)]
+    [InlineData("list", false)]
+    [InlineData("list --all", false)]
+    [InlineData("path", false)]
+    [InlineData("path", true)]
+    public async Task SecretCommands_ClassifyDisabledConfiguredAppHost(string arguments, bool includeUnsupportedSdkCandidate)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.py"), "");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"apphost.py"}}""");
+        if (includeUnsupportedSdkCandidate)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"), "<Project />");
+        }
+
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DisabledFeatures = [KnownFeatures.ExperimentalPolyglotPython];
+            options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller { CheckAsyncCallback = cancellationToken => (false, null, "10.0.100") };
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => new TestServices.TestAppHostProjectFactory();
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
+
+        if (includeUnsupportedSdkCandidate)
+        {
+            Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
+            Assert.Equal(InteractionServiceStrings.NoSupportedAppHostsFound, interaction.DisplayedErrors.Last());
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+            Assert.Equal([SecretCommandStrings.CouldNotFindAppHost], interaction.DisplayedErrors);
+        }
     }
 
     [Theory]
