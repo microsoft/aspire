@@ -146,6 +146,12 @@
     outline-offset: -2px;
 }
 
+.terminal-dock-tab-select ::deep .terminal-dock-resource-preview {
+    align-self: center;
+    flex: 0 0 auto;
+    margin-inline-start: var(--aspire-space-2);
+}
+
 .terminal-dock-tab-title {
     overflow: hidden;
     text-overflow: ellipsis;

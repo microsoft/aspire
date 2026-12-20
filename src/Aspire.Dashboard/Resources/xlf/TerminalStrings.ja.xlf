@@ -122,6 +122,11 @@
         <target state="translated">上または下方向キーでサイズを変更します。Shift キーを押すと、より大きな単位で変更できます。Home キーで高さを最小にし、End キーで最大にします。</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="translated">パネルに戻る</target>

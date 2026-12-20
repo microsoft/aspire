@@ -315,6 +315,10 @@
   <data name="TerminalDockReturnToDock" xml:space="preserve">
     <value>Return to panel</value>
   </data>
+  <data name="TerminalDockResourcePreview" xml:space="preserve">
+    <value>Preview</value>
+    <comment>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</comment>
+  </data>
   <data name="TerminalWindowEnded" xml:space="preserve">
     <value>This terminal has ended.</value>
   </data>

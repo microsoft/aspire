@@ -122,6 +122,11 @@
         <target state="translated">Verwenden Sie die Pfeiltaste nach oben oder unten, um die Größe zu ändern, die Umschalttaste für größere Schritte, die Pos1-Taste für die minimale Höhe und die Ende-Taste für die maximale Höhe.</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="translated">Zum Bereich zurückkehren</target>

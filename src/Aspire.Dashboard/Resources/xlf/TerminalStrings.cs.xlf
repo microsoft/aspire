@@ -122,6 +122,11 @@
         <target state="translated">Velikost změníte šipkou nahoru nebo dolů, větší změny provedete s klávesou Shift, minimální výšku nastavíte klávesou Home a maximální klávesou End.</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="translated">Vrátit do panelu</target>

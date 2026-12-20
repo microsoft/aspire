@@ -122,6 +122,11 @@
         <target state="translated">Usa Su o Giù per ridimensionare, MAIUSC per incrementi più grandi, Home per l'altezza minima e Fine per l'altezza massima.</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="translated">Torna al pannello</target>

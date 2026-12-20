@@ -122,6 +122,11 @@
         <target state="translated">使用向上或向下來重設大小、針對較多步驟使用 Shift、針對最小高度使用 Home，以及針對最大高度使用 End。</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="translated">返回面板</target>
