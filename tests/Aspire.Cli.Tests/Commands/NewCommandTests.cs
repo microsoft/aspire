@@ -6,6 +6,7 @@ using System.Xml.Linq;
 using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Agents.ClaudeCode;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Commands;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
@@ -1750,7 +1751,40 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWaitsForBundleExtractionAfterCreatingAppHost()
+    public async Task NewCommandCanRetryAfterBundleExtractionFails()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var interaction = new TestInteractionService();
+        var failure = new BundleExtractionException(BundleExtractionPhase.Promote, new UnauthorizedAccessException());
+        var bundleService = new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = _ => Task.FromException(failure)
+        };
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        });
+        const string args = "new aspire-empty --name TestApp --output ./output --localhost-tld false --suppress-agent-init";
+        using (var provider = services.BuildServiceProvider())
+        {
+            var exitCode = await provider.GetRequiredService<RootCommand>().Parse(args).InvokeAsync().DefaultTimeout();
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            Assert.Equal(failure.Message, Assert.Single(interaction.DisplayedErrors));
+            Assert.Empty(output.EnumerateFileSystemInfos());
+        }
+
+        bundleService.EnsureExtractedAsyncCallback = null;
+        using var retryProvider = services.BuildServiceProvider();
+        var retryExitCode = await retryProvider.GetRequiredService<RootCommand>().Parse(args).InvokeAsync().DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, retryExitCode);
+        Assert.True(File.Exists(Path.Combine(output.FullName, "apphost.cs")));
+    }
+
+    [Fact]
+    public async Task NewCommandWaitsForBundleExtractionBeforeCreatingAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var extractionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1782,9 +1816,10 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         allowExtraction.SetResult();
         var exitCode = await invocationTask.DefaultTimeout();
 
-        Assert.True(appHostCreated);
+        Assert.False(appHostCreated);
         Assert.False(commandCompletedBeforeExtraction);
         Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output", "apphost.cs")));
     }
 
     [Theory]

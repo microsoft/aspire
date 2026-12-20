@@ -649,7 +649,7 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task LocalTemplate_WaitsForBundleExtractionOnlyAfterSuccessfulCreation(bool succeeds)
+    public async Task LocalTemplate_WaitsForBundleExtractionAfterValidationBeforeWritingFiles(bool succeeds)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await CreateTemplateAsync(workspace, "template", requiredGreeting: !succeeds);
@@ -688,9 +688,34 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         var exitCode = await invocationTask.DefaultTimeout();
 
         Assert.Equal(succeeds ? CliExitCodes.Success : CliExitCodes.FailedToCreateNewProject, exitCode);
-        Assert.Equal(succeeds, outputCreated);
+        Assert.False(outputCreated);
         Assert.Equal(succeeds, extractionStarted.Task.IsCompletedSuccessfully);
         Assert.Equal(succeeds, waitsForExtraction);
+        Assert.Equal(succeeds, File.Exists(Path.Combine(workspace.Path, "out", "Demo.cs")));
+    }
+
+    [Fact]
+    public async Task LocalTemplate_PreservesFilesAddedDuringBundleExtraction()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "Demo.cs");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton<IBundleService>(new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = token => File.WriteAllTextAsync(existingFile, "Concurrent user content", token)
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(existingFile, Assert.Single(Directory.GetFileSystemEntries(output.FullName)));
+        Assert.Equal("Concurrent user content", await File.ReadAllTextAsync(existingFile));
     }
 
     [Theory]
