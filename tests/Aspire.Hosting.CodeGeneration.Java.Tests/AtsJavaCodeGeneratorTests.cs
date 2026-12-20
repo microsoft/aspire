@@ -2899,7 +2899,7 @@ public class AtsJavaCodeGeneratorTests
 
         Assert.Contains($"private String {expectedField};", generated);
         Assert.Contains($"public String get{expectedAccessorSuffix}() {{ return {expectedField}; }}", generated);
-        Assert.Contains($"public void set{expectedAccessorSuffix}(String value) {{ this.{expectedField} = value; }}", generated);
+        Assert.Contains($"public void set{expectedAccessorSuffix}(String value) {{ this.{expectedField} = value; __aspirePresentFields.add(\"{JsonNamingPolicy.CamelCase.ConvertName(propertyName)}\"); }}", generated);
 
         // Java keyword escaping must not leak into the host's camel-case JSON property names.
         var wireName = JsonNamingPolicy.CamelCase.ConvertName(propertyName);
@@ -3999,6 +3999,78 @@ public class AtsJavaCodeGeneratorTests
             DtoTypes = [],
             EnumTypes = []
         };
+    }
+
+    [Fact]
+    public async Task GeneratedDtoToMap_SerializesOnlyAssignedProperties()
+    {
+        // The host keeps a C# property initializer when a DTO key is missing and overwrites it when the key
+        // is present, even with null. So toMap must send explicitly assigned nulls and primitives (false)
+        // and omit only properties that were never assigned, and fromMap must keep the host's key set.
+        var stringType = new AtsTypeRef { TypeId = AtsConstants.String, Category = AtsTypeCategory.Primitive };
+        var booleanType = new AtsTypeRef { TypeId = AtsConstants.Boolean, Category = AtsTypeCategory.Primitive };
+        var numberType = new AtsTypeRef { TypeId = AtsConstants.Number, Category = AtsTypeCategory.Primitive };
+        var context = new AtsContext
+        {
+            Capabilities = [],
+            HandleTypes = [],
+            DtoTypes =
+            [
+                new AtsDtoTypeInfo
+                {
+                    Name = "PresenceProbeOptions",
+                    TypeId = "Tests/Tests.PresenceProbeOptions",
+                    Properties =
+                    [
+                        new AtsDtoPropertyInfo { Name = "VmSize", Type = stringType, IsOptional = true },
+                        new AtsDtoPropertyInfo { Name = "Enabled", Type = booleanType },
+                        new AtsDtoPropertyInfo { Name = "Count", Type = numberType }
+                    ]
+                }
+            ],
+            EnumTypes = []
+        };
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/PresenceProbeOptions.java");
+        workspace.WriteSource(
+            "aspire/DtoPresenceProbe.java",
+            """
+            package aspire;
+
+            import java.util.HashMap;
+            import java.util.TreeMap;
+
+            public class DtoPresenceProbe {
+                public static void main(String[] args) {
+                    System.out.println("FRESH:" + new TreeMap<>(new PresenceProbeOptions().toMap()));
+
+                    var explicit = new PresenceProbeOptions();
+                    explicit.setVmSize(null);
+                    explicit.setEnabled(false);
+                    System.out.println("EXPLICIT:" + new TreeMap<>(explicit.toMap()));
+
+                    var fromHost = new HashMap<String, Object>();
+                    fromHost.put("vmSize", "Standard_D4s_v5");
+                    fromHost.put("enabled", true);
+                    System.out.println("ROUNDTRIP:" + new TreeMap<>(PresenceProbeOptions.fromMap(fromHost).toMap()));
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var run = await workspace.RunClassAsync("aspire.DtoPresenceProbe", TimeSpan.FromSeconds(6));
+
+        Assert.True(run.TimedOut is false, $"Probe timed out. stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.True(
+            run.ExitCode == 0,
+            $"Probe failed with exit code {run.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.Equal(
+            [
+                "FRESH:{}",
+                "EXPLICIT:{enabled=false, vmSize=null}",
+                "ROUNDTRIP:{enabled=true, vmSize=Standard_D4s_v5}"
+            ],
+            run.StdOut.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static AtsCapabilityInfo CreateProbeCapability(AtsTypeRef resourceType, string methodName, AtsTypeRef returnType)
