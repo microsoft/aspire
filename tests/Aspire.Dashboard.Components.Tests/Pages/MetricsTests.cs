@@ -26,6 +26,7 @@ using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
@@ -830,6 +831,110 @@ public partial class MetricsTests : DashboardTestContext
 
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<MetricPinButton>()));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task StatusFilter_MetricsIncludesTelemetryOnlyInstrument(bool restoreSelection, bool clearFilter)
+    {
+        const string telemetryRow = ".resource-pane .resource-row-kind-telemetry";
+        const string statusButton = "button[aria-label='Filter resources by status, 2 Running']";
+        const string clearButton = "button[aria-label='Clear status filter, Running']";
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api-1", displayName: "api", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("worker-1", displayName: "worker", state: KnownResourceState.Running)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddMetricsAsync(new AddContext(),
+        [
+            CreateMetrics("api"),
+            CreateMetrics("browser"),
+            CreateMetrics("worker")
+        ]);
+
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/resources");
+        var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
+        var cut = Render<ResourcesLayout>(builder => builder
+            .AddCascadingValue(viewport)
+            .Add(layout => layout.Body, body =>
+            {
+                body.OpenComponent<Overview>(0);
+                body.CloseComponent();
+            }));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(telemetryRow));
+            Assert.Single(cut.FindAll(statusButton));
+        });
+        await cut.InvokeAsync(() => cut.Find(statusButton).Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(clearButton));
+            Assert.Empty(cut.FindAll(telemetryRow));
+        });
+
+        var metricsUrl = DashboardUrls.MetricsUrl();
+        string[] selectedResources = restoreSelection ? ["api-1", "browser"] : [];
+        if (restoreSelection)
+        {
+            metricsUrl = DashboardUrls.AddResourceSelection(metricsUrl, selectedResources);
+            navigation.NavigateTo(metricsUrl);
+        }
+        else
+        {
+            await header.InvokeAsync(() => header.Find("#tab-Metrics").Click());
+        }
+        Assert.Equal(metricsUrl, new Uri(navigation.Uri).PathAndQuery);
+
+        // The test renderer has no router to replace the body on navigation.
+        cut.Render(builder => builder.Add(layout => layout.Body, body =>
+        {
+            body.OpenComponent<Metrics>(0);
+            body.CloseComponent();
+        }));
+        var page = cut.FindComponent<Metrics>();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(selectedResources, cut.Instance.SelectedResourceNames);
+            Assert.Single(cut.FindAll(clearButton));
+            Assert.Empty(cut.FindAll(telemetryRow));
+            Assert.Contains("api-requests", GetCardNames(page));
+        });
+
+        if (clearFilter)
+        {
+            await cut.InvokeAsync(() => cut.Find(clearButton).Click());
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Empty(cut.FindAll(clearButton));
+                Assert.Single(cut.FindAll(telemetryRow));
+            });
+        }
+
+        string[] expectedCards = restoreSelection ? ["api-requests", "browser-requests"] : ["api-requests", "browser-requests", "worker-requests"];
+        page.WaitForAssertion(() => Assert.Equal(expectedCards, GetCardNames(page).Order()));
+
+        static ResourceMetrics CreateMetrics(string name) => new()
+        {
+            Resource = CreateResource(name: name, instanceId: "1"),
+            ScopeMetrics =
+            {
+                new ScopeMetrics
+                {
+                    Scope = CreateScope(name: "test-meter"),
+                    Metrics = { CreateSumMetric(metricName: $"{name}-requests", startTime: s_testTime.AddMinutes(1)) }
+                }
+            }
+        };
     }
 
     [Fact]

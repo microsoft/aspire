@@ -148,8 +148,8 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Find("button[aria-label='Filter resources by status, 2 Running']").ClickAsync());
         Assert.Equal(["api-1", "worker-1"], ResourceRows());
         Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
-        Assert.Equal(["api", "worker"], TelemetryNames());
-        Assert.Equal(["api", "worker"], cut.Instance.GetSelectionPinResourceNames(null).Order());
+        Assert.Equal(["api", "browser", "worker"], TelemetryNames());
+        Assert.Equal(["api", "browser", "worker"], cut.Instance.GetSelectionPinResourceNames(null).Order());
 
         await cut.InvokeAsync(() => cut.Find(".resource-pane [data-resource-name='api-1'] .resource-row-link")
             .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand }));

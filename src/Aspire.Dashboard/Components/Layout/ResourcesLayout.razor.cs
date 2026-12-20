@@ -2512,8 +2512,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _selectedItems is [{ TelemetryOnly: { } telemetryOnly }] ? telemetryOnly : null;
 
     /// <summary>
-    /// Gets the telemetry keys for the selected resources, or all sources in the current pane when there is
-    /// no selection.
+    /// Gets the telemetry keys for the selected resources, or all sources allowed by the visibility preferences
+    /// when there is no selection.
     /// </summary>
     internal IReadOnlyList<ResourceKey>? GetSelectionTelemetryKeys(IReadOnlyCollection<string>? resourceNames)
     {
@@ -2566,11 +2566,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
         else
         {
-            // All resources: the app's resources, parameters with telemetry, and the telemetry sources while the pane
-            // lists them. A parameter only has telemetry when a source reports under its name.
+            // All resources: the app's resources, parameters with telemetry, and telemetry-only sources according
+            // to the visibility preferences. A parameter only has telemetry when a source reports under its name.
             names = GetOrderableResources().Select(GetPinResourceName)
                 .Concat(_resourceByName.Values.Where(r => r.IsParameter).Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey.Name));
-            if (StatusFilterAllowsTelemetryOnlyResources && (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources))
+            if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
             {
                 names = names.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey.Name));
             }
@@ -2584,12 +2584,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal IReadOnlyList<ResourceKey> GetPaneTelemetryKeys(bool includeHiddenResources)
     {
-        // "All resources" covers the app's resources, and the telemetry sources while the pane lists them. A parameter
-        // only has telemetry when a source reports under its name.
+        // "All resources" respects visibility preferences, not the pane's status filter. A parameter only has
+        // telemetry when a source reports under its name.
         var keys = _resourceByName.Values
             .Where(r => !r.IsResourceHidden(includeHiddenResources))
             .Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey);
-        if (StatusFilterAllowsTelemetryOnlyResources && (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources))
+        if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
         {
             keys = keys.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey));
         }
@@ -2968,8 +2968,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return _selectedItems.Select(item => item.Name).ToList();
         }
 
-        // "Select all" covers telemetry sources only while the pane lists them, as its telemetry scope does (see
-        // GetPaneTelemetryKeys). Deselecting one resource must not add sources the filter hides.
+        // From "Select all", deselecting a resource must not add telemetry sources hidden by the status filter
+        // or the telemetry source visibility preference.
         var names = GetAllResourceNames();
         if (StatusFilterAllowsTelemetryOnlyResources && DashboardClient.IsEnabled && ShowTelemetryOnlyResources)
         {
