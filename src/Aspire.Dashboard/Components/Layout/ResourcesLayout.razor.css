@@ -355,10 +355,14 @@
     --resource-insight-width: 0px;
     --resource-group-boundary-gap: var(--spacingVerticalXS);
     --resource-group-header-gap: var(--spacingVerticalXS);
+    /* The space between the pinned "All resources" row and the rows below it, which holds its divider. */
+    --resource-row-all-gap: 9px;
     flex: 1 1 auto;
     min-height: 0;
     padding-inline: 6px;
     overflow: auto;
+    /* Keyboard focus and scrollIntoView reveal a row below the pinned "All resources" row rather than under it. */
+    scroll-padding-top: calc(var(--resource-row-height) + var(--resource-row-all-gap));
 }
 
 /* Size the shared track for the row with the most insights so the columns stay aligned. */
@@ -810,9 +814,17 @@
     background: transparent;
 }
 
-/* The "All resources" row clears the selection, so it's separated from the resources it stands for. */
+/* The "All resources" row clears the selection, so it's separated from the resources it stands for. It stays pinned to
+   the top of the list while the resources below it scroll, so the selection can be cleared from any scroll position.
+   Sticky positioning keeps the row inside the list's scroll container, so its tab order, the list's landmark and the
+   pane's sizing are unchanged. The rows scroll beneath it, so it paints an opaque background at rest (other rows are
+   transparent) and is stacked above their expand toggles (z-index: 1). */
 .resource-row-all {
-    margin-bottom: 9px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-bottom: var(--resource-row-all-gap);
+    background: var(--aspire-page-background);
 }
 
 /* These rows have no actions, so their links span the actions rail other rows reserve, including on hover. */
@@ -820,15 +832,17 @@
     grid-column: 1 / -1;
 }
 
-/* The divider spans the row's full width, the same as the row's selected highlight above it. */
+/* The divider spans the row's full width, the same as the row's selected highlight above it. It fills the whole gap
+   under the row with the pane's background, with the 1px line centered in it, so rows scrolling beneath the pinned row
+   don't show through the gap. */
 .resource-row-all::after {
     content: "";
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -5px;
-    height: 1px;
-    background: var(--colorNeutralStroke2);
+    bottom: calc(-1 * var(--resource-row-all-gap));
+    height: var(--resource-row-all-gap);
+    background: linear-gradient(var(--colorNeutralStroke2), var(--colorNeutralStroke2)) center / 100% 1px no-repeat, var(--aspire-page-background);
 }
 
 /* Give "All resources" a brand-tinted icon at rest (not just when selected) so it reads as the
