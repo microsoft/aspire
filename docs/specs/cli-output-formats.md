@@ -300,6 +300,8 @@ Every outcome other than `stopped` has a nonzero exit code. Without
 For scripts that query a running AppHost, use `--apphost <path>` to select it explicitly.
 If selection is required and the CLI cannot show a picker, `describe` exits with code 21 (`MissingRequiredArgument`)
 and writes guidance to stderr instead of emitting a JSON snapshot.
+If the connection drops before a one-shot snapshot is ready, `describe` exits with code 1 and writes
+a diagnostic to stderr instead of emitting a partial snapshot.
 
 The standard table's **Type** column shows the resource's type display name, such as
 `Redis` or `PostgreSQL Server`. Integrations supply defaults from their resource classes;
@@ -499,10 +501,16 @@ example a name that was not found, the `State` column shows the error instead.
 
 The exit code is `0` when every waited resource is done, `18` when any resource fails or is `unknown`, and `17`
 when none failed or is `unknown` but at least one timed out.
+If the connection drops during the wait or while loading the inventory for `--all`, `wait` exits with
+code `18` and writes a diagnostic to stderr. JSON output reports `"outcome": "failure"` with an empty
+`resources` array because no resource-level outcome is reported for the interrupted wait.
 
 ## Logs
 
 ### `aspire logs`
+
+Text output displays resource names and log messages literally. For example,
+`[warning]` and `:rocket:` in a log message are not interpreted as console markup.
 
 `aspire logs --format json` emits a snapshot wrapper:
 
@@ -520,6 +528,9 @@ when none failed or is `unknown` but at least one timed out.
 ```
 
 `timestamp` is present when `--timestamps` is specified and the log line has a timestamp.
+
+If the connection drops before a one-shot snapshot is ready, `logs` exits with code 1 and writes
+a diagnostic to stderr instead of emitting a partial snapshot.
 
 `aspire logs --format json --follow` emits NDJSON. Each line is one log entry:
 

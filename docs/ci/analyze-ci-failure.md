@@ -30,9 +30,9 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   directory.
 - `Infrastructure/` contains the analyzer's GitHub metadata/error adapter,
   exact upstream ID decoding in `GitHubJson`, Git commands,
-  and `AnalyzerCommandExecutor`, which binds command context, checks cancellation
-  at command boundaries, and reports sanitized analyzer errors. Process execution
-  itself is reused from `Aspire.TestTools.ProcessRunner` for Git.
+  and `AnalyzerCommandExecutor`, which binds command context and reports
+  sanitized analyzer errors. Git commands use `Aspire.TestTools.ProcessRunner`,
+  which terminates a running Git process tree and waits for Git to exit on cancellation.
   GitHub API requests use the source-linked `Aspire.TestTools.GitHubApiClient`.
   Cause-issue discovery, PR
   actionability, and analysis-comment matching remain analysis policy in
@@ -67,9 +67,11 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   acquisition; full historical attachments retain their original bytes.
 - `AnalysisValidator.Validate(evidence, proposal, expectedRepository)` binds
   decisions to immutable evidence and derives the uniquely permitted verdict.
-- `AnalysisPublisher` checks fresh history and destinations, records
-  occurrences, publishes issues, records issue links, and then decides the retry
-  for main runs. PR runs only retry or comment through `PullRequestEffects`,
+- `AnalysisPublisher` first decides the retry for main runs. A main run that is
+  not retried has its history and destinations checked, occurrences recorded,
+  issues published and issue links recorded; a retried run, or an attempt
+  superseded by a newer attempt, leaves that to the next attempt. PR runs only
+  retry or comment through `PullRequestEffects`,
   using accepted facts and fresh PR state; they never write history or issues.
 - `PublicationEvidenceProjection` maps collected tests to publication-compatible
   evidence for validation. `MarkdownFormatting` handles code spans and
@@ -105,9 +107,12 @@ response bodies as well as headers. Transient GET responses have at most three
 attempts; a server-requested wait over five seconds fails instead of retrying
 earlier than GitHub permits.
 
-Log acquisition retains at most 10 MiB per job and records bounded partial
-content on stream failure or truncation. HTTP errors expose the method, API
-path and status, not response bodies, authorization headers or signed queries.
+Log acquisition reads at most 10 MiB per job, then stores sanitized focused
+excerpts rather than complete logs. Acquisition errors and truncation are
+recorded; an excerpt that omits a diagnostic or final summary is a collection
+limitation, not evidence that the full log contains no diagnostic. HTTP errors
+expose the method, API path and status, not response bodies, authorization
+headers or signed queries.
 Artifact limits apply to actual received bytes, including partial files from
 failed downloads, in addition to metadata and extraction checks.
 
@@ -486,6 +491,18 @@ PR-directed effects check fresh open/unlocked state. Rendering retains the
 65,000-byte comment budget, issue-body budgets, Markdown inertness, Unicode
 handling and secret redaction.
 
+A new cause's `error_pattern` is a verbatim excerpt of one observed diagnostic,
+without added ellipses, placeholders or commentary. Prior-cause retrieval uses a
+case-sensitive literal substring match against collected diagnostics for its
+diagnostic-match hint. This hint neither establishes a match nor rules one out.
+Explanations belong in the title or reason.
+
+Cause matching compares the diagnostic and failing phase, not just a shared
+test, job or timeout message. For readiness timeouts, inspect earlier diagnostics
+and captured last state before treating canceled launch, failed resource startup
+and incomplete AppHost startup as one mechanism. Collection and replay project
+evidence; they do not rerun the workflow agent's classification.
+
 Structured fixture failures caused by runner infrastructure remain in the exact
 test inventory with classification `transient-infra`; they are not omitted or
 mislabelled flaky. Each must belong to an infrastructure-classified job covered
@@ -529,13 +546,39 @@ to the cause history and issues that track it.
 | Trigger | `workflow_dispatch` with `scope: pull-request`, sent by `auto-rerun-transient-ci-failures.yml` | `workflow_run` for completed `CI` push runs on `main` |
 | Verdicts retried | `transient-infra` and `flaky-test` | `transient-infra` only. Flaky tests are tracked by cause issues instead. |
 | Never retried | `code-issue`, `mixed`, `main-repository-breakage` | `flaky-test`, `code-issue`, `mixed`, `main-repository-breakage` |
-| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 1 (`CiRetryPolicy.MaxMainRetries`) |
-| Order of effects | Retry or report, with no shared state written | History and cause issues are published first, then the retry |
+| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 2 (`CiRetryPolicy.MaxMainRetries`) |
+| Order of effects | Retry or report, with no shared state written | Retry first. History and cause issues are published only when the run is not retried. |
 | Freshness checks | The run is the current, completed, failed attempt of `ci.yml`; the PR is open and unlocked and its head still matches the run; no earlier attempt of the run passed | The run is the current, completed, failed attempt of a `ci.yml` push to `main`, and `main` still points at the run's commit |
 | No published analysis | `require-publication` retries within the same budget and records that analysis was unavailable | Not retried |
 | Concurrency | One group per run, so analyses run in parallel | One shared group, so analyses and retries are serialized |
 | Mode switch | `CI_PR_ANALYSIS_MODE`: `enforce` (default), `shadow` or off | None |
-| Output | One edited PR comment per run, and "Retry Passed" when a retry passes | Cause issues, run history and the publish job's step summary |
+| Output | One edited PR comment per run, "Retry Passed" when a retry passes, and a check run (not in shadow mode) | Cause issues, run history, the publish job's step summary, and a check run |
+
+Every published decision is also recorded as a completed `Analyze CI failure`
+check run on the analyzed commit, so the verdict, attempt, and retry decision
+are visible from the commit and its PR rather than only from the analyzer's
+workflow run. The check run's conclusion is always `success`, because it reports
+that the analysis completed rather than whether CI passed. The analyzed CI run
+keeps its own failed checks, so this check never makes a failing commit look
+green, and the publish job only warns when it can't be created. Its
+summary links the analyzed CI run and the analyzer run. For PRs it also links
+the PR comment, and for `main` it links each cause issue created or updated.
+An analysis whose run attempt was superseded by a newer attempt creates no
+check run, so it can't hide the newer attempt's decision. This also applies
+when the subject PR is unknown, closed, or locked.
+
+Never make `Analyze CI failure` a required check. It's only created when CI
+fails, so a required check would leave passing PRs waiting for it.
+
+The publish job creates the check run with an `aspire-repo-bot` installation
+token, minted for that job with only `checks: write`. GitHub groups a check run
+under a check suite owned by the app that created it, so the check run appears
+in its own `aspire-repo-bot` group and its Details link opens the analyzer run.
+Every other effect still uses `GITHUB_TOKEN`. When no app token can be minted,
+such as on a fork, the check run is created with `GITHUB_TOKEN` instead. GitHub
+then attaches it to an unrelated GitHub Actions workflow on the commit and may
+ignore its `details_url`, which is why the summary also includes the run links
+([community discussion](https://github.com/orgs/community/discussions/24616)).
 
 Because `transient-infra` requires every failed job and test observation to be
 an infrastructure failure, a `main` retry needs every failure to be
@@ -543,10 +586,21 @@ infrastructure, and one deterministic failure prevents it. GitHub's
 `rerun-failed-jobs` endpoint reruns the whole failed set of an attempt, which is
 why a partial match is never enough.
 
+A retried `main` run writes no history or cause issues, so a failure that a
+retry fixes is never recorded. The next attempt is analyzed again, and once the
+retries are exhausted, or the verdict is not retryable, that attempt's causes
+are recorded. The `collect-data` job analyzes `main` attempts up to
+`CiRetryPolicy.MaxMainRetries` + 1 so the final automatic attempt can be recorded.
+
 When `main` has moved past the failed commit, the newer push already runs CI, so
-the retry is skipped. If history or issue publication fails, the run is not
-retried. A failed rerun request fails the publish job after history and issues
-are published, so the failure stays visible.
+the retry is skipped and the run's causes are recorded immediately. When a newer
+attempt of the same run has started, for example a manual rerun, the retry is
+skipped and nothing is recorded, not even a check run, because that attempt's
+own analysis records the outcome. This check also applies when the verdict
+isn't retryable or the retry budget is exhausted. If the staleness checks or
+the rerun request fail, the rerun may not have started, so the run's history
+and issues are recorded, the check run reports that the retry didn't complete,
+and the publish job fails so the failure stays visible.
 
 [`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
 transient failure patterns. It is included in the evidence for the agent to
@@ -583,6 +637,26 @@ shows the agent's summary, and a final report gives the summary when the
 failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
 
+A `flaky-test` verdict is published under the neutral **Test Failures** heading.
+The report says whether all suspected causes of failed test observations match
+tracked causes or at least one did not match. An infrastructure cause counts
+when it covers a job with infrastructure-classified failed tests, but not
+when it covers only jobs without failed test observations. The catalogue
+tracks causes, not individual tests, so a
+match does not establish that a particular test is flaky. Tracked causes still
+appear in the details. A retry without an agent summary uses the same cause
+wording. If validated causes have tracking issues, a **Cause:** line appears
+below the summary or fallback text with links to up to 10 distinct issues.
+For a test-failure report or retry with at least one unmatched test-failure
+cause, the line is labeled **Partial cause:** instead.
+The links in this line and in **Tracked causes** show the current GitHub issue
+title and number, or just the number if the title couldn't be fetched within
+the shared two-second lookup budget. The analyzer checks that the PR and run
+attempt are still current immediately before requesting a retry or, for a
+final report, after title lookup and before posting. Issue titles use the same
+redaction rules as PR titles: connection-string descriptions are preserved,
+but assigned values are redacted.
+
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry
 or report. Its last line links each failed attempt, followed by the retry
@@ -609,7 +683,7 @@ job's log in the failed attempt:
   error message is listed with "no error message" when it has a stack trace or
   output to show.
 - **Failed jobs**: each job and its failed step, listed under its
-  classification (for example "Flaky" or "Caused by this PR") and reason.
+  classification (for example "Test failure" or "Caused by this PR") and reason.
 - **Failed tests**: each test and its job, listed under its classification and
   reason. The job is matched by ID because job names are not unique.
 - **Tracked causes**: for each previously tracked cause, a link to its issue
@@ -618,9 +692,10 @@ job's log in the failed attempt:
 
 Jobs or tests that share a classification and reason are listed together under
 one reason line, because a single cause often fails many jobs or tests. The
-agent's summary and reasons are rendered as escaped plain text: Markdown
-punctuation is backslash-escaped, paired backticks stay code, and a zero-width
-space breaks `@` mentions, `#` references and autolinks.
+agent's summary can use inline code for identifiers such as
+`TestClass.TestMethod`. In summaries and reasons, paired backticks stay code,
+other Markdown punctuation is escaped, and `@` mentions, `#` references and
+autolinks are neutralized.
 
 Each section lists at most 10 entries, followed by a "Showing 10 of N …" line,
 because a broken build can fail every test job with the same error. A comment
@@ -631,7 +706,9 @@ then jobs. The budget is checked during validation with the longest possible
 issue link for each cause, and reserves room for the comment's markers and
 attempt links, so a large failure still gets its comment.
 
-The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
+The agent's `summary` is sanitized and bounded. It appears in PR comments and
+in the `Analyze CI failure` check run and step summary for both PR and `main`
+runs, but never in cause issues. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;
 otherwise it is dropped with a warning. Each comment starts with two hidden
 markers:
@@ -783,6 +860,22 @@ dotnet test --project tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj
 ```
 
 Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
+Workflow scenario classes run in parallel, and xUnit runs the tests within a class
+serially, so keep Git-heavy scenario classes small enough that no single class
+dominates the run. Process startup makes each Git command noticeably slower on
+Windows than on Linux, so a publication fixture seeds a fresh `remote.git` with
+one `git fast-import` instead of a clone, commit and push. Replays that reuse an
+earlier publication's checkout still commit and push from that checkout. Most tests call the production command
+entry point in-process with isolated output, working-directory, and environment
+overrides and explicit evidence and proposal paths. Validation tests write
+versioned inputs before making assertions about the command's diagnostics.
+Tests for rendering, artifact selection, and completion policy call the
+production helpers directly. A few tests still launch the analyzer as a
+subprocess to cover argument parsing and completion-policy environment binding.
+GitHub API fixtures serve responses in-process, including
+pagination, partial downloads, and publication failures. Local history
+scenarios use Git. Two Git command-boundary tests still use Bash to simulate
+command failures and cancellation.
 Generated Markdown snapshots preserve issue/comment layout and arbitrary
 operator notes, so documentation lint excludes those verified outputs.
 Generic process/report-reader and selector tests remain in `Infrastructure.Tests`.

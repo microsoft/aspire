@@ -205,6 +205,24 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to n.
+        /// </summary>
+        internal static string ConfirmationNoKey {
+            get {
+                return ResourceManager.GetString("ConfirmationNoKey", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to y.
+        /// </summary>
+        internal static string ConfirmationYesKey {
+            get {
+                return ResourceManager.GetString("ConfirmationYesKey", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Other (specify next).
         /// </summary>
         internal static string CustomChoiceLabel {

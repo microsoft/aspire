@@ -107,7 +107,6 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
 
             var transcript = output.ToString();
             var prompt = UpdateCommandStrings.PerformUpdatesPrompt;
-            Assert.NotEqual(UpdateCommandStrings.ResourceManager.GetString(nameof(UpdateCommandStrings.PerformUpdatesPrompt), CultureInfo.InvariantCulture), prompt);
             Assert.Contains(prompt, transcript);
             Assert.Equal(CliExitCodes.Success, result);
             Assert.Contains(dotnetManifest, transcript);

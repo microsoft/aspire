@@ -54,10 +54,10 @@ public class DevCertsCheckTests
         return X509CertificateLoader.LoadCertificate(certificate.Export(X509ContentType.Cert));
     }
 
-    private static DevCertsCheck CreateCheck(TestCertificateToolRunner toolRunner, IEnvironment environment, TestProcessExecutionFactory? processExecutionFactory = null) =>
-        new(NullLogger<DevCertsCheck>.Instance, toolRunner, environment, processExecutionFactory ?? CreateOpenSslProcessExecutionFactory());
+    private static DevCertsCheck CreateCheck(TestCertificateToolRunner toolRunner, IEnvironment environment, TestChildProcessFactory? childProcessFactory = null) =>
+        new(NullLogger<DevCertsCheck>.Instance, toolRunner, environment, childProcessFactory ?? CreateOpenSslChildProcessFactory());
 
-    private static TestProcessExecutionFactory CreateOpenSslProcessExecutionFactory(string hash = "12345678") =>
+    private static TestChildProcessFactory CreateOpenSslChildProcessFactory(string hash = "12345678") =>
         new()
         {
             AsyncAttemptCallback = (_, _, _) => Task.FromResult((0, (string?)hash))
@@ -488,11 +488,11 @@ public class DevCertsCheckTests
                 ["PATH"] = tempDirectory.FullName,
                 [CertificateHelpers.DevCertsOpenSslCertDirEnvVar] = trustDirectory.FullName
             });
-            var processExecutionFactory = new TestProcessExecutionFactory
+            var childProcessFactory = new TestChildProcessFactory
             {
                 AsyncAttemptCallback = (_, _, _) => Task.FromResult((1, (string?)null))
             };
-            var check = CreateCheck(toolRunner, environment, processExecutionFactory);
+            var check = CreateCheck(toolRunner, environment, childProcessFactory);
 
             var results = await check.CheckAsync();
 
@@ -539,15 +539,15 @@ public class DevCertsCheckTests
                 ["PATH"] = tempDirectory.FullName,
                 [CertificateHelpers.DevCertsOpenSslCertDirEnvVar] = trustDirectory.FullName
             });
-            var processExecutionFactory = new TestProcessExecutionFactory
+            var childProcessFactory = new TestChildProcessFactory
             {
                 CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, options) =>
-                    new TestProcessExecution(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)"12345678")), () => 1)
+                    new TestChildProcess(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)"12345678")), () => 1)
                     {
                         StartException = new InvalidOperationException("openssl failed to start")
                     }
             };
-            var check = CreateCheck(toolRunner, environment, processExecutionFactory);
+            var check = CreateCheck(toolRunner, environment, childProcessFactory);
 
             var results = await check.CheckAsync();
 
@@ -644,10 +644,10 @@ public class DevCertsCheckTests
                 ["PATH"] = tempDirectory.FullName,
                 [CertificateHelpers.DevCertsOpenSslCertDirEnvVar] = trustDirectory.FullName
             });
-            var processExecutionFactory = new TestProcessExecutionFactory
+            var childProcessFactory = new TestChildProcessFactory
             {
                 CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, options) =>
-                    new TestProcessExecution(fileName, args, env, options, async (_, _, cancellationToken) =>
+                    new TestChildProcess(fileName, args, env, options, async (_, _, cancellationToken) =>
                     {
                         await cancellationTokenSource.CancelAsync();
                         await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
@@ -657,11 +657,11 @@ public class DevCertsCheckTests
                         KillCallback = _ => throw new NotSupportedException("Process tree termination is unavailable.")
                     }
             };
-            var check = CreateCheck(toolRunner, environment, processExecutionFactory);
+            var check = CreateCheck(toolRunner, environment, childProcessFactory);
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => check.CheckAsync(cancellationTokenSource.Token));
 
-            var processExecution = Assert.IsType<TestProcessExecution>(Assert.Single(processExecutionFactory.CreatedExecutions));
+            var processExecution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
             Assert.Equal(1, processExecution.KillCount);
             Assert.True(processExecution.KilledEntireProcessTree);
         }
@@ -703,15 +703,15 @@ public class DevCertsCheckTests
                 ["PATH"] = tempDirectory.FullName,
                 [CertificateHelpers.DevCertsOpenSslCertDirEnvVar] = trustDirectory.FullName
             });
-            var processExecutionFactory = new TestProcessExecutionFactory
+            var childProcessFactory = new TestChildProcessFactory
             {
                 CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, options) =>
-                    new TestProcessExecution(fileName, args, env, options, (_, _, _) => throw new IOException("openssl pipe failed"), () => 1)
+                    new TestChildProcess(fileName, args, env, options, (_, _, _) => throw new IOException("openssl pipe failed"), () => 1)
                     {
                         KillCallback = _ => throw new NotSupportedException("Process tree termination is unavailable.")
                     }
             };
-            var check = CreateCheck(toolRunner, environment, processExecutionFactory);
+            var check = CreateCheck(toolRunner, environment, childProcessFactory);
 
             var results = await check.CheckAsync();
 
@@ -720,7 +720,7 @@ public class DevCertsCheckTests
             Assert.Contains(certificate.Thumbprint, cacheResult.Details);
             Assert.Contains("subject-hash", cacheResult.Details);
 
-            var processExecution = Assert.IsType<TestProcessExecution>(Assert.Single(processExecutionFactory.CreatedExecutions));
+            var processExecution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
             Assert.Equal(1, processExecution.KillCount);
             Assert.True(processExecution.KilledEntireProcessTree);
         }

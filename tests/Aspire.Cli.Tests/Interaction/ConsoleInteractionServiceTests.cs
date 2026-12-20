@@ -269,6 +269,31 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         await Verify(rendered, "txt").UseParameters(ansi).ScrubLinesWithReplace(line => line.TrimEnd());
     }
 
+    [Fact]
+    public async Task DisplayMarkupLine_WithoutEmojiExpansion_PreservesStylesAndLinks()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.Standard,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = 160;
+        console.Profile.Capabilities.Links = true;
+        var interaction = CreateInteractionService(console, workspace.CreateExecutionContext());
+        const string url = "https://example.test/docs";
+
+        interaction.DisplayMarkupLine($"[red]resource[/] [dim]timestamp[/] [link={url}]docs[/] :rocket:", expandEmoji: false);
+
+        var rendered = output.ToString();
+        TerminalLinkAssert.ContainsLink(rendered, url, "docs");
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -2202,6 +2227,32 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         // Assert - pressing Enter should accept the default value
         Assert.Equal(defaultValue, result);
+    }
+
+    [Theory]
+    [InlineData("de", "j", "n", "J", true, true, "[J/n]", "J")]
+    [InlineData("fr", "o", "n", "y", false, true, "[o/N]", "y")]
+    [InlineData("fr", "o", "x", "N", true, false, "[O/x]", "N")]
+    [InlineData("tr", "i", "h", "İ", false, true, "[i/H]", "İ")]
+    [InlineData("tr", "i", "h", "\r", true, true, "[İ/h]", "İ")]
+    [InlineData("ja", "y", "n", "N", false, false, "[y/N]", "N")]
+    [InlineData("de", "n", "j", "Y", true, true, "[Y/n]", "Y")]
+    [InlineData("de", "j", "J", "n", true, false, "[Y/n]", "n")]
+    [InlineData("de", "ja", "n", "\r", false, false, "[y/N]", "N")]
+    public async Task ConfirmAsync_MatchesDisplayedKeysAndEnglishAliases(string cultureName, string yesKey, string noKey,
+        string input, bool defaultValue, bool expected, string hint, string echo)
+    {
+        var output = new StringBuilder();
+        var key = new ConsoleKeyInfo(input[0], input == "\r" ? ConsoleKey.Enter : default,
+            shift: char.IsUpper(input[0]), alt: false, control: false);
+        var console = new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), [key]);
+        var interactionService = CreateInteractionService(console);
+
+        var result = await interactionService.PromptConfirmWithSingleKeyAsync("Proceed?", yesKey, noKey,
+            CultureInfo.GetCultureInfo(cultureName), defaultValue, CancellationToken.None);
+
+        Assert.Equal(expected, result);
+        Assert.Equal($"Proceed? {hint}: {echo}\n", output.ToString().ReplaceLineEndings("\n"));
     }
 
     [Theory]

@@ -1071,7 +1071,7 @@ limit. W27 is recurring maintenance outside the seven PRs.
 - **Upstream engagement starts first.** File the section 6 items marked "to file" before PR 2 starts, with
   a named assignee, so fixes can ship while the PRs land. U19 is held and is not filed with them.
 - **Rebase onto current `main`.** Known hazards: `aspire test` ([#21527][aspire-21527]) added
-  `AppHostProjectContext.IsTestRun`, a `ProcessInvocationOptions.DisableExtensionLaunch` with a different
+  `AppHostProjectContext.IsTestRun`, a `ProcessInvocationOptions.DisableExtensionLaunch` (now `DotNetCliOptions`) with a different
   meaning than the spike's property of the same name, and backchannel members and capabilities at the same
   places the spike edits; CLI temporary storage moved to a private helper ([#22688][aspire-22688]); and
   code-generation snapshots must be regenerated, not cherry-picked. After the plan's baseline, `main` also
@@ -1953,11 +1953,16 @@ semantics are established; do not silently fall back after handoff.
 
 - **Blazor gateway and other custom launch tools** stay unwatched until the watcher can hot reload clients
   of a host that it did not launch (U20).
-- **Azure Functions** keeps `AzureFunctionsProjectResource : ProjectResource` and `func host start`; a
-  V2-backed Functions resource needs its own launch and watch design. .NET Functions projects already start
-  through `dotnet run` (the Functions SDK's run command starts `func host start`), so launching is not what
-  blocks watching them: the watcher crashes on net10.0 Functions projects
-  ([dotnet/sdk#54764][sdk-54764]).
+- **Azure Functions** stays unwatched. `AddDotnetAzureFunction` (`AzureFunctionsResource : DotnetProjectResource`)
+  provides non-watch execution, coordinated initial builds, and capability-negotiated IDE debugging, and still
+  starts Core Tools (`func host start`), which launches the isolated worker. The obsolete `AddAzureFunctionsProject`
+  (`AzureFunctionsProjectResource : ProjectResource`) keeps its legacy path. Launching is not what blocks watching
+  Functions: `dotnet run` starts .NET Functions projects through the Functions SDK's run command
+  (`func host start`), but the watcher crashes on net10.0 Functions projects ([dotnet/sdk#54764][sdk-54764]).
+  Watching also needs its own Functions-host and isolated-worker design; it must not replace that launch chain
+  with ordinary .NET worker execution. Launch-contract and capability-precedence tests run on every supported OS
+  without Core Tools or containers; the Linux `Hosting.Azure` lane also provisions Core Tools 4.17.0 for the real
+  process, HTTP, and queue scenario and runs the SDK-image coverage.
 - **Persistent lifetimes, `WaitForCompletion` targets, and `WithTesting` resources under `aspire test`**
   stay unwatched until upstream reports complete process exits (U4) and Aspire defines adoption semantics.
 - **Watch under a debugger** stays IDE-owned (D8).

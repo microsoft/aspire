@@ -106,6 +106,8 @@ jobs:
             workflow check-completion
   collect-data:
     runs-on: ubuntu-latest
+    # The run_attempt limit is CiRetryPolicy.MaxMainRetries + 1, so the final main attempt, which
+    # isn't retried, is still analyzed and records its causes.
     if: >-
       github.repository == 'microsoft/aspire'
       && (
@@ -246,10 +248,12 @@ safe-outputs:
     publish-data:
       name: "Publish analysis data and retry or report the run"
       description: |
-        For main-branch runs, publishes the CI failure analysis to the memory branch, updates cause
-        issues, and then retries the failed jobs once when every failure is transient infrastructure.
+        For main-branch runs, first retries the failed jobs (up to twice) when every failure is transient
+        infrastructure. When the run is not retried, publishes the CI failure analysis to the memory
+        branch and updates cause issues.
         For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
+        Records the outcome as a successful "Analyze CI failure" check run on the analyzed commit.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest
@@ -257,6 +261,7 @@ safe-outputs:
       if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
       permissions:
         actions: write
+        checks: write
         contents: write
         issues: write
         pull-requests: write
@@ -300,11 +305,26 @@ safe-outputs:
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
+        # GitHub files a check run created with GITHUB_TOKEN under an arbitrary GitHub Actions workflow on the commit
+        # and ignores its details_url. An app token gives the check run aspire-repo-bot's own check suite and keeps the
+        # link to this run. The analyzer falls back to GITHUB_TOKEN when no token is minted, such as on forks.
+        # https://github.com/orgs/community/discussions/24616
+        - name: Mint check run token
+          id: checks-token
+          continue-on-error: true
+          uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+          with:
+            client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+            private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
+            owner: microsoft
+            repositories: aspire
+            permission-checks: write
         - name: Publish analysis history and issues, retry the run, or comment on the PR
           id: publish
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
             EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
+            CI_ANALYSIS_CHECKS_TOKEN: ${{ steps.checks-token.outputs.token }}
           # Shared validation runs in this process before any publication.
           run: |
             dotnet run \
@@ -364,6 +384,10 @@ Read the bundle jobs, including failed and skipped steps. Classify the current f
 
 Missing logs are a collection problem, not evidence of a known test failure. Use fetch diagnostics, annotations, and structured results; never substitute a prior cause's diagnostic for missing current evidence. Do not infer failed tests from logs.
 
+Job-log attachments contain sanitized focused excerpts, not complete logs. Inspect the available excerpt and other collected diagnostics. If the diagnostic or final test summary is absent, report the limitation of the prepared evidence; absence from an excerpt does not show that the full log lacks a diagnostic or that no failure occurred.
+
+Follow prerequisite failures upstream instead of using a downstream missing-artifact or packaging symptom as the cause. Log-only failures remain job diagnostics, not structured test observations.
+
 A job's `runner_failure` records a confirmed hosted-runner-loss annotation. Missing results from that interrupted job do not invalidate the other jobs' observations. Classify a confirmed runner-loss job with no observed test failures as `transient-infra` and cover it with an infrastructure cause. If results were captured, retain and classify those observations using their actual diagnostics.
 
 The summary groups exact diagnostic records and lists every member ref to make shared fixture failures visible. A large group is not automatically infrastructure: establish its mechanism, retain every observation, and do not invent independent flaky causes for a shared environment failure.
@@ -387,6 +411,12 @@ For tracked failures (`flaky-test`, `infra-failure`, `main-repository-breakage`)
 
 Reuse an existing cause ID only when category, failing phase, and current diagnostic agree. A shared method, job, or shard name does not establish a shared mechanism. One mechanism can cover several tests; one method can have different causes. A skipped test cannot match an earlier test assertion.
 
+Cause IDs describe the failure mechanism, not a platform, shard, job, or test label. A shared timeout symptom across platforms does not establish a common mechanism, and a platform difference alone does not establish distinct causes.
+
+For hook or resource-readiness timeouts, inspect the captured last state and earlier launch, build, resource, and transport diagnostics. A canceled launch, a resource reporting `FailedToStart`, and an AppHost whose startup never completed are different observations behind the same timeout wrapper. Do not merge them without evidence of a shared mechanism.
+
+Differences only in timestamps, IDs, ports, or elapsed times do not establish different mechanisms.
+
 When a mechanism matches a stored cause, use the `existing` cause variant with its `id`. Its type and stored descriptive fields are publisher-owned. Scalar `test_name` in history is opaque legacy descriptive metadata. Do not track PR code issues as recurring causes.
 
 ## Write the decision-only proposal
@@ -397,7 +427,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 {
   "schema_version": 1,
   "run": {"repository": "microsoft/aspire", "id": "12345", "attempt": 1},
-  "summary": "DebuggerTests.AttachesToProcess timed out waiting for the debug adapter",
+  "summary": "`DebuggerTests.AttachesToProcess` timed out waiting for the debug adapter",
   "jobs": [
     {
       "job_id": "67890",
@@ -429,7 +459,7 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 - Include every trusted job and structured test ref exactly once, with no omissions, additions or duplicates. Multiple executions stay separate even when names and diagnostics agree.
 - Test classifications are `flaky`, `code-issue` or `transient-infra`; job classifications follow the rules above. Preserve infrastructure-caused fixture failures as test observations rather than omitting them or labelling them flaky. Each infrastructure test must belong to an infrastructure job covered by an infrastructure cause; that job-level cause covers its observations without test refs. Reasons are single-line, at most 500 characters.
 - Do not repeat names, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
-- Optionally set `summary` to one plain-text line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments; do not include mentions, links or markup.
+- Optionally set `summary` to one line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments, and in the analysis check run and step summary for both pull-request and main runs. Use inline backticks for types, members, test names, and other code identifiers when useful. Do not use any other Markdown, HTML, links, or mentions. In PR summaries, describe the observed failure without calling the test flaky or assuming the failure is unrelated to the PR.
 - Optionally set a job's `error_excerpt` to the key error lines for that job, at most 500 characters, copied verbatim from that job's log or annotations. Excerpts whose lines do not appear in the collected evidence are dropped, so never paraphrase or combine text from different sources.
 - Include every distinct supported mechanism in `causes`, even above ten. For main runs the publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten; pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 
@@ -456,7 +486,7 @@ Use this alternative inline in the proposal `causes` array (not a separate file)
 - `type` is `flaky-test`, `infra-failure`, or `main-repository-breakage`. Never create a PR code-issue cause.
 - `title` is a single-line description of at most 238 characters.
 - Flaky causes reference the exact bundle-local `test_refs` classified flaky, sharing the same mechanism. Each referenced test belongs to a claimed job, and every claimed job contains a referenced observation. Infrastructure/main causes use an empty `test_refs` array.
-- `error_pattern` is the actual diagnostic, up to 500 characters, optionally LF-delimited. Do not include styling/unsafe controls.
+- `error_pattern` is a verbatim, contiguous excerpt of the most specific observed diagnostic from one current evidence field or log for the claimed jobs or tests, up to 500 characters, optionally LF-delimited. Prefer the underlying error or failing operation over a generic timeout or exit-code wrapper. Preserve wording and line breaks; do not add ellipses, placeholders, paraphrases, commentary, diagnosis, or attribution. Choose a shorter excerpt to omit volatile values. Put explanations in `title` or `reason`. Do not include styling/unsafe controls.
 - `job_ids` is a nonempty array of unique trusted string IDs, never names. Infrastructure/main causes require compatible classifications.
 - Do not include `occurrences`, issue links or other publisher-owned fields. No transient refs, all-source lists or artifact IDs enter durable history.
 
@@ -464,6 +494,6 @@ Do not merge distinct mechanisms or omit observations to reduce issue count. A s
 
 ## Request effects
 
-Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments, and the application retries a main run once only for a `transient-infra` verdict. Main issue titles and public diagnostics derive from trusted context, not agent attribution. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
+Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments, and the application retries a main run up to twice only for a `transient-infra` verdict, recording history and cause issues only once the run is not retried. Main cause issue titles and bodies derive from trusted context, not agent attribution; only `summary` also appears in the main check run and step summary. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
 
 Do not call GitHub MCP/API tools, post comments, or request reruns directly. All needed evidence is already prepared; deterministic validation, history, issue updates, retries, and PR comments belong to the application.

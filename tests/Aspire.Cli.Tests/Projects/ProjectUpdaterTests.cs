@@ -630,7 +630,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
                         var document = JsonDocument.Parse(json);
                         return (0, document);
                     },
-                    // FileInfo, string, string, string?, ProcessInvocationOptions, CancellationToken, int
+                    // FileInfo, string, string, string?, DotNetCliOptions, CancellationToken, int
                     AddPackageAsyncCallback = (projectFile, packageId, packageVersion, source, noRestore, _, _) =>
                     {
                         packagesAddsExecuted.Add((projectFile, packageId, packageVersion, source!, noRestore));
@@ -912,7 +912,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
                         var document = JsonDocument.Parse(json);
                         return (0, document);
                     },
-                    // FileInfo, string, string, string?, ProcessInvocationOptions, CancellationToken, int
+                    // FileInfo, string, string, string?, DotNetCliOptions, CancellationToken, int
                     AddPackageAsyncCallback = (projectFile, packageId, packageVersion, source, noRestore, _, _) =>
                     {
                         packagesAddsExecuted.Add((projectFile, packageId, packageVersion, source!, noRestore));
@@ -2126,7 +2126,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         string targetVersion,
         string source,
         Action<DirectoryInfo, string, FileInfo?>? verifySearch,
-        Func<DirectoryInfo, ProcessInvocationOptions, CancellationToken, (int, string[])>? getNuGetConfigPathsCallback = null)
+        Func<DirectoryInfo, DotNetCliOptions, CancellationToken, (int, string[])>? getNuGetConfigPathsCallback = null)
     {
         return CliTestHelper.CreateServiceCollection(workspace, outputHelper, config =>
         {

@@ -1,6 +1,6 @@
 ﻿🔁 **CI Failure Analysis: Retrying Failed Jobs (retry 1 of 2)**
 
-**Summary**: Network timeout while restoring packages\.
+**Summary**: Network timeout while running ` dotnet restore `\.
 
 <details>
 <summary><b>Failure details</b></summary>

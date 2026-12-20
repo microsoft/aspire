@@ -3,40 +3,48 @@ const { createRequire } = require('node:module');
 // Use the same XML parser as the pinned XLIFF importer.
 const { Builder, parseStringPromise } = createRequire(require.resolve('@vscode/l10n-dev/package.json'))('xml2js');
 
+// A catalog has one <file> section per source: "package" for package.nls.json and "bundle" for the
+// vscode.l10n.t strings in l10n/bundle.l10n.json. Unit IDs are only unique within a section.
+//   <xliff version="1.2">
+//     <file original="package" ...><body><trans-unit id="command.title">...</trans-unit></body></file>
+//     <file original="bundle" ...><body><trans-unit id="++CODE++<sha256>">...</trans-unit></body></file>
+//   </xliff>
 async function readCatalog(xml, name) {
     const { xliff } = await parseStringPromise(xml.replace(/\r\n/g, '\n'));
-    const [file] = xliff?.file ?? [];
-    const [parsedBody] = file?.body ?? [];
-    if (xliff?.$?.version !== '1.2' || xliff.file?.length !== 1 ||
-        file?.$?.original !== 'package' || file.body?.length !== 1 || parsedBody?.group ||
-        (typeof parsedBody !== 'object' && parsedBody !== '')) {
-        throw new Error(`Expected a single XLIFF 1.2 package catalog in ${name}.`);
+    if (xliff?.$?.version !== '1.2' || !Array.isArray(xliff.file) || xliff.file.length === 0) {
+        throw new Error(`Expected an XLIFF 1.2 catalog in ${name}.`);
     }
 
-    const body = parsedBody === '' ? (file.body[0] = {}) : parsedBody;
-    const units = new Map();
-    for (const unit of body['trans-unit'] ?? []) {
-        const id = unit.$?.id;
-        if (!id || units.has(id) || unit.source?.length !== 1) {
-            throw new Error(`Missing or duplicate translation unit ID or source in ${name}: ${id}.`);
+    const files = new Map();
+    for (const file of xliff.file) {
+        const original = file?.$?.original;
+        const [parsedBody] = file?.body ?? [];
+        if (!original || files.has(original) || file.body?.length !== 1 || parsedBody?.group ||
+            (typeof parsedBody !== 'object' && parsedBody !== '')) {
+            throw new Error(`Missing, duplicate, or malformed <file original="${original}"> section in ${name}.`);
         }
-        units.set(id, unit);
+
+        const body = parsedBody === '' ? (file.body[0] = {}) : parsedBody;
+        const units = new Map();
+        for (const unit of body['trans-unit'] ?? []) {
+            const id = unit.$?.id;
+            if (!id || units.has(id) || unit.source?.length !== 1) {
+                throw new Error(`Missing or duplicate translation unit ID or source in ${name} (${original}): ${id}.`);
+            }
+            units.set(id, unit);
+        }
+        files.set(original, { file, body, units });
     }
 
-    return { xliff, body, units };
+    return { xliff, files };
 }
 
 function text(element) {
     return typeof element === 'string' ? element : element?._ ?? '';
 }
 
-async function syncLocaleXlf(reference, locale, localeName) {
-    const { units: sources } = await readCatalog(reference, 'the English reference');
-    const { xliff, body, units } = await readCatalog(locale, localeName);
-    if (sources.size === 0) {
-        throw new Error('The English reference must not be empty.');
-    }
-
+// Returns true when the locale units changed.
+function syncUnits(sources, units) {
     let changed = false;
     for (const [id, unit] of units) {
         const source = sources.get(id);
@@ -81,11 +89,58 @@ async function syncLocaleXlf(reference, locale, localeName) {
         }
     }
 
+    return changed;
+}
+
+async function syncLocaleXlf(reference, locale, localeName) {
+    const { files: referenceFiles } = await readCatalog(reference, 'the English reference');
+    const { xliff, files } = await readCatalog(locale, localeName);
+    if ([...referenceFiles.values()].every(({ units }) => units.size === 0)) {
+        throw new Error('The English reference must not be empty.');
+    }
+
+    // The importer names its output files after target-language, so every section needs it.
+    const targetLanguage = [...files.values()][0].file.$['target-language'];
+    if (!targetLanguage || [...files.values()].some(({ file }) => file.$['target-language'] !== targetLanguage)) {
+        throw new Error(`Every <file> section in ${localeName} needs the same target-language.`);
+    }
+
+    // Sections follow the reference: missing ones are added and removed ones dropped. Order alone
+    // isn't a change, so a handback that returns the same sections in another order stays as-is.
+    const sameSections = files.size === referenceFiles.size && [...referenceFiles.keys()].every(original => files.has(original));
+    let changed = !sameSections;
+    const synced = [];
+    for (const [original, { file: referenceFile, units: sources }] of referenceFiles) {
+        let section = files.get(original);
+        if (!section) {
+            section = {
+                file: {
+                    $: { ...referenceFile.$, 'target-language': targetLanguage },
+                    body: [{}],
+                },
+                units: new Map(),
+            };
+            section.body = section.file.body[0];
+            changed = true;
+        }
+
+        if (syncUnits(sources, section.units)) {
+            changed = true;
+        }
+
+        if (section.units.size > 0) {
+            section.body['trans-unit'] = [...section.units.values()];
+        } else {
+            delete section.body['trans-unit'];
+        }
+        synced.push(section.file);
+    }
+
     if (!changed) {
         return locale;
     }
 
-    body['trans-unit'] = [...units.values()];
+    xliff.file = synced;
     const bom = locale.startsWith('\uFEFF') ? '\uFEFF' : '';
     const newline = locale.includes('\r\n') ? '\r\n' : '\n';
     const builder = new Builder({ xmldec: { version: '1.0', encoding: 'utf-8' } });

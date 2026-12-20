@@ -21,19 +21,19 @@ namespace AnalyzeCiFailure;
 internal static class PullRequestRetryPassed
 {
     internal static Task<int> RunAsync(string repository, GitHubApiClient api, CancellationToken ct)
-        => RunAsync(repository, api, Environment.GetEnvironmentVariable, ct);
+        => RunAsync(repository, api, AnalysisCommandContext.GetEnvironmentVariable, ct);
 
     internal static async Task<int> RunAsync(string repository, GitHubApiClient api, Func<string, string?> environment, CancellationToken ct)
     {
         if (!PullRequestAnalysisMode.IsEnforced(environment(PullRequestAnalysisMode.EnvironmentVariable)))
         {
-            Console.WriteLine("::notice::Shadow mode: the analysis does not comment on pull requests.");
+            AnalysisCommandContext.Output.WriteLine("::notice::Shadow mode: the analysis does not comment on pull requests.");
             return 0;
         }
         if (!long.TryParse(environment("RUN_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out var runId) || runId <= 0 ||
             !int.TryParse(environment("RUN_ATTEMPT"), NumberStyles.None, CultureInfo.InvariantCulture, out var attempt) || attempt <= 1)
         {
-            Console.WriteLine("::notice::The run is unknown or was not retried; nothing to update.");
+            AnalysisCommandContext.Output.WriteLine("::notice::The run is unknown or was not retried; nothing to update.");
             return 0;
         }
 
@@ -57,13 +57,13 @@ internal static class PullRequestRetryPassed
         if (Text(run["event"]) is not ("pull_request" or "pull_request_target") || currentAttempt != attempt ||
             Text(run["status"]) != "completed" || Text(run["conclusion"]) != "success")
         {
-            Console.WriteLine($"::notice::Run {runUrl} attempt={attempt.ToString(CultureInfo.InvariantCulture)} is no longer the passing attempt of a pull-request run; nothing to update.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Run {runUrl} attempt={attempt.ToString(CultureInfo.InvariantCulture)} is no longer the passing attempt of a pull-request run; nothing to update.");
             return 0;
         }
         var association = await PullRequestAssociation.FindAsync(gitHub, repository, run);
         if (association.Number is not { } number)
         {
-            Console.WriteLine($"::notice::Unable to resolve the subject PR for {runUrl} ({association.Outcome}); nothing to update.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Unable to resolve the subject PR for {runUrl} ({association.Outcome}); nothing to update.");
             return 0;
         }
         var prNumber = number.ToString(CultureInfo.InvariantCulture);
@@ -73,16 +73,16 @@ internal static class PullRequestRetryPassed
         // A newer push doesn't matter here: the comment describes this run, and this run passed.
         if ((await effects.GetPullRequestStateAsync(repository, prNumber)).ClosedReason is { } closed)
         {
-            Console.WriteLine($"::notice::{closed}; nothing to update.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::{closed}; nothing to update.");
             return 0;
         }
         if (await effects.MarkRetryPassedAsync(repository, prNumber, runId, runUrl, attempt))
         {
-            Console.WriteLine($"::notice::Marked the analysis comment for {runUrl} on PR #{prNumber} as passed at attempt {attempt.ToString(CultureInfo.InvariantCulture)}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Marked the analysis comment for {runUrl} on PR #{prNumber} as passed at attempt {attempt.ToString(CultureInfo.InvariantCulture)}.");
         }
         else
         {
-            Console.WriteLine($"::notice::PR #{prNumber} has no analysis comment for {runUrl} that predates attempt {attempt.ToString(CultureInfo.InvariantCulture)}; nothing to update.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::PR #{prNumber} has no analysis comment for {runUrl} that predates attempt {attempt.ToString(CultureInfo.InvariantCulture)}; nothing to update.");
         }
         return 0;
     }
