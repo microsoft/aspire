@@ -783,38 +783,38 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             $"Resource '{target.DisplayName}' failed to become healthy before the operation was cancelled.",
             cancellationToken).ConfigureAwait(false);
 
-        if (resourceEvent.Snapshot.HealthStatus != HealthStatus.Healthy)
+        var wasHealthy = resourceEvent.Snapshot.HealthStatus == HealthStatus.Healthy;
+        if (wasHealthy)
         {
-            // Return the snapshot that stopped the wait instead of only an error. Callers read the snapshots on a
-            // separate stream, so the state and exit code here are the only reliable way for them to tell a
-            // resource that ran to completion (for example, a migration that exited with 0) from one that crashed.
-            return new WaitForResourceResponse
+            var (readyEvent, isReady) = await notificationService.WaitForResourceReadyAsync(
+                resourceEvent, target.DisplayName, WaitBehavior.StopOnResourceUnavailable, loggedWait: false, cancellationToken).ConfigureAwait(false);
+            resourceEvent = readyEvent;
+            if (isReady)
             {
-                Success = false,
-                State = resourceEvent.Snapshot.State?.Text,
-                HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
-                ExitCode = resourceEvent.Snapshot.ExitCode,
-                // A resource that ran and then exited did start, so name the state and exit code instead.
-                ErrorMessage = resourceEvent.Snapshot.ExitCode is int exitCode
-                    ? $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it stopped in state '{resourceEvent.Snapshot.State?.Text}' with exit code {exitCode}."
-                    : $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it failed to start."
-            };
+                return new WaitForResourceResponse
+                {
+                    Success = true,
+                    State = resourceEvent.Snapshot.State?.Text,
+                    HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
+                };
+            }
         }
 
-        resourceEvent = await WaitForResourceEventAsync(
-            notificationService,
-            new WaitResourceTarget(target.DisplayName, resourceEvent.ResourceId, null),
-            re => re.Snapshot.ResourceReadyEvent is not null,
-            $"Resource '{target.DisplayName}' failed to execute the resource ready event before the operation was cancelled.",
-            cancellationToken).ConfigureAwait(false);
-
-        await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Callers read snapshots on a separate stream, so return the state and exit code that stopped this wait.
+        var snapshot = resourceEvent.Snapshot;
+        var reason = snapshot.ExitCode is int exitCode
+            ? $"it stopped in state '{snapshot.State?.Text}' with exit code {exitCode}"
+            : wasHealthy
+                ? $"it became unavailable in state '{snapshot.State?.Text}'"
+                : "it failed to start";
 
         return new WaitForResourceResponse
         {
-            Success = true,
-            State = resourceEvent.Snapshot.State?.Text,
-            HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
+            Success = false,
+            State = snapshot.State?.Text,
+            HealthStatus = snapshot.HealthStatus?.ToString(),
+            ExitCode = snapshot.ExitCode,
+            ErrorMessage = $"Stopped waiting for resource '{target.DisplayName}' to become healthy because {reason}."
         };
     }
 

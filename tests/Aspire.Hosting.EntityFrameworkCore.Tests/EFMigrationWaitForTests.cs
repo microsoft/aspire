@@ -227,7 +227,7 @@ public class EFMigrationWaitForTests
     }
 
     [Fact(Timeout = 30_000)]
-    public async Task MigrationReadinessPublicationFailureDoesNotStopHealthWatch()
+    public async Task CommandStateCallbackFailureDoesNotStopMigrationReadinessOrHealthWatch()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var project = builder.AddProject<Projects.ServiceA>("api");
@@ -250,10 +250,66 @@ public class EFMigrationWaitForTests
         var startup = notifications.WaitForDependenciesAsync(project.Resource, token);
         using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
         await health.StartAsync(token);
-        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => startup.WaitAsync(token)));
+        await startup.WaitAsync(token);
 
         await notifications.PublishUpdateAsync(other.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
         await notifications.WaitForResourceHealthyAsync(other.Resource.Name, token);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ThrowingCommandStateCallbackDoesNotBlockMigrationReadinessAcrossRetries()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        migrations.WithCommand("throwing", "Throwing", _ => Task.FromResult(CommandResults.Success()),
+            new CommandOptions
+            {
+                UpdateState = context => context.ResourceSnapshot.ResourceReadyEvent is not null ||
+                    context.ResourceSnapshot.StartupTaskState == KnownResourceStates.Waiting
+                    ? throw new InvalidOperationException("Command state update failed.")
+                    : ResourceCommandState.Enabled
+            });
+        migrations.WithCommand("observe-readiness", "Observe readiness", _ => Task.FromResult(CommandResults.Success()),
+            new CommandOptions
+            {
+                UpdateState = context => context.ResourceSnapshot.ResourceReadyEvent is null
+                    ? ResourceCommandState.Disabled
+                    : ResourceCommandState.Enabled
+            });
+        migrations.Resource.ToolResource = new TestEfTool().Resource;
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var commands = app.Services.GetRequiredService<ResourceCommandService>();
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await health.StartAsync(token);
+        var firstReady = await notifications.WaitForResourceAsync(
+            migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token);
+        var firstReadyTask = firstReady.Snapshot.ResourceReadyEvent!.EventTask;
+        await firstReadyTask.WaitAsync(token);
+        Assert.Equal(ResourceCommandState.Enabled, Assert.Single(firstReady.Snapshot.Commands, command => command.Name == "observe-readiness").State);
+
+        var dropStarted = notifications.WaitForResourceAsync(
+            migrations.Resource.Name, e => e.Snapshot.StartupTaskState == KnownResourceStates.Waiting, token);
+        var drop = await commands.ExecuteCommandAsync(migrations.Resource, "ef-database-drop", token);
+        Assert.True(drop.Success, drop.Message);
+        var dropping = await dropStarted.WaitAsync(token);
+        Assert.Null(dropping.Snapshot.ResourceReadyEvent);
+        Assert.Equal(ResourceCommandState.Disabled, Assert.Single(dropping.Snapshot.Commands, command => command.Name == "observe-readiness").State);
+        Assert.True(notifications.TryGetCurrentState(migrations.Resource.Name, out var droppedState));
+        Assert.Null(droppedState.Snapshot.ResourceReadyEvent);
+
+        var update = await commands.ExecuteCommandAsync(migrations.Resource, "ef-database-update", token);
+        Assert.True(update.Success, update.Message);
+        var retried = await notifications.WaitForResourceAsync(
+            migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token);
+        var retriedReadyTask = retried.Snapshot.ResourceReadyEvent!.EventTask;
+        Assert.NotSame(firstReadyTask, retriedReadyTask);
+        await retriedReadyTask.WaitAsync(token);
     }
 
     [Fact(Timeout = 30_000)]

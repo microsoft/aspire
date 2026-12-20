@@ -1358,6 +1358,67 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitForResourceAsync_FailsWhenMigrationReadinessBecomesUnavailable(bool dropDatabase)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var migrations = builder.AddResource(new CustomResource("migrations"))
+            .WithAnnotation(new WaitForCompletionByDefaultAnnotation());
+        using var app = builder.Build();
+        var target = CreateRpcTarget(app);
+        var notificationService = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await notificationService.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = KnownResourceStates.Running,
+            StartupTaskState = KnownResourceStates.Running
+        }).DefaultTimeout();
+
+        var wait = target.WaitForResourceAsync(new WaitForResourceRequest
+        {
+            ResourceName = migrations.Resource.Name,
+            Status = "healthy",
+            TimeoutSeconds = 30
+        }, token);
+        Assert.False(wait.IsCompleted);
+
+        if (dropDatabase)
+        {
+            await notificationService.PublishUpdateAsync(migrations.Resource, s => s with
+            {
+                State = KnownResourceStates.Finished,
+                StartupTaskState = KnownResourceStates.Finished,
+                ExitCode = 0,
+                ResourceReadyEvent = new EventSnapshot(ready.Task)
+            }).DefaultTimeout();
+        }
+
+        var finalState = dropDatabase ? KnownResourceStates.Finished : KnownResourceStates.FailedToStart;
+        await notificationService.PublishUpdateAsync(migrations.Resource, s => s with
+        {
+            State = finalState,
+            StartupTaskState = KnownResourceStates.FailedToStart,
+            ExitCode = dropDatabase ? 0 : null
+        }).DefaultTimeout();
+        ready.SetResult();
+
+        var response = await wait.DefaultTimeout();
+        Assert.False(response.Success);
+        Assert.False(response.TimedOut);
+        Assert.Equal(finalState, response.State);
+        Assert.Null(response.HealthStatus);
+        Assert.Equal<int?>(dropDatabase ? 0 : null, response.ExitCode);
+        Assert.Equal(
+            dropDatabase
+                ? "Stopped waiting for resource 'migrations' to become healthy because it stopped in state 'Finished' with exit code 0."
+                : "Stopped waiting for resource 'migrations' to become healthy because it became unavailable in state 'FailedToStart'.",
+            response.ErrorMessage);
+    }
+
     [Fact]
     public async Task WaitForResourceAsync_ReturnsFailureWhenResourceHasErrorStateStyle()
     {

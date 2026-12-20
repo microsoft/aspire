@@ -105,7 +105,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // This was expected as the token was canceled
         }

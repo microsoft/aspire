@@ -294,7 +294,20 @@ public class ResourceNotificationService : IDisposable
             throw new DistributedApplicationException($"Stopped waiting for resource '{resourceName}' to become healthy because it failed to start.");
         }
 
-        // Now wait for the resource ready event to be executed (matching behavior of WaitUntilHealthyAsync).
+        var (readyEvent, isReady) = await WaitForResourceReadyAsync(resourceEvent, resourceName, waitBehavior, loggedWait, cancellationToken).ConfigureAwait(false);
+        if (!isReady)
+        {
+            _logger.LogError("Stopped waiting for resource '{ResourceName}' to become ready because it became unavailable.", resourceName);
+            throw new DistributedApplicationException($"Stopped waiting for resource '{resourceName}' to become ready because it became unavailable.");
+        }
+
+        return readyEvent;
+    }
+
+    internal async Task<(ResourceEvent Event, bool IsReady)> WaitForResourceReadyAsync(
+        ResourceEvent resourceEvent, string displayName, WaitBehavior waitBehavior, bool loggedWait, CancellationToken cancellationToken)
+    {
+        var resourceName = resourceEvent.Resource.Name;
         var resourceId = resourceEvent.ResourceId;
         var readyOnCompletion = resourceEvent.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>();
         while (true)
@@ -304,25 +317,24 @@ public class ResourceNotificationService : IDisposable
                 re => re.ResourceId == resourceId && (re.Snapshot.ResourceReadyEvent is not null ||
                     (waitBehavior == WaitBehavior.StopOnResourceUnavailable && IsUnavailableForHealth(re.Snapshot) &&
                     !(readyOnCompletion && HasSuccessfulStartupTask(re.Snapshot)))),
-                $"Resource '{resourceName}' failed to execute the resource ready event before the operation was cancelled.",
+                $"Resource '{displayName}' failed to execute the resource ready event before the operation was cancelled.",
                 waitCondition: "resource_ready",
                 cancellationToken: cancellationToken);
             if (!loggedWait && !readyTask.IsCompletedSuccessfully)
             {
-                _logger.LogDebug("Waiting for resource ready to execute for '{ResourceName}'.", resourceName);
+                _logger.LogDebug("Waiting for resource ready to execute for '{ResourceName}'.", displayName);
                 loggedWait = true;
             }
 
             resourceEvent = await readyTask.ConfigureAwait(false);
             if (resourceEvent.Snapshot.ResourceReadyEvent is not { EventTask: var eventTask })
             {
-                _logger.LogError("Stopped waiting for resource '{ResourceName}' to become ready because it became unavailable.", resourceName);
-                throw new DistributedApplicationException($"Stopped waiting for resource '{resourceName}' to become ready because it became unavailable.");
+                return (resourceEvent, false);
             }
 
             if (!eventTask.IsCompletedSuccessfully && !loggedWait)
             {
-                _logger.LogDebug("Waiting for resource ready to execute for '{ResourceName}'.", resourceName);
+                _logger.LogDebug("Waiting for resource ready to execute for '{ResourceName}'.", displayName);
                 loggedWait = true;
             }
 
@@ -341,10 +353,10 @@ public class ResourceNotificationService : IDisposable
 
         if (loggedWait)
         {
-            _logger.LogDebug("Finished waiting for resource '{ResourceName}'.", resourceName);
+            _logger.LogDebug("Finished waiting for resource '{ResourceName}'.", displayName);
         }
 
-        return resourceEvent;
+        return (resourceEvent, true);
     }
 
     internal static bool ShouldYieldHealthyWait(WaitBehavior waitBehavior, CustomResourceSnapshot snapshot) =>
@@ -1051,12 +1063,12 @@ public class ResourceNotificationService : IDisposable
 
             claimed = true;
             return snapshot with { ResourceReadyEvent = new(completion.Task) };
-        }, completion).ConfigureAwait(false);
+        }, skipIfSameSnapshot: true).ConfigureAwait(false);
 
-        return claimed && !completion.Task.IsCompleted;
+        return claimed;
     }
 
-    private Task PublishUpdateCoreAsync(IResource resource, string resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory, TaskCompletionSource? readinessCompletion = null)
+    private Task PublishUpdateCoreAsync(IResource resource, string resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory, bool skipIfSameSnapshot = false)
     {
         var notificationState = GetResourceNotificationState(resourceId, resource);
 
@@ -1065,7 +1077,7 @@ public class ResourceNotificationService : IDisposable
             var previousState = GetCurrentSnapshot(resource, notificationState);
 
             var requestedState = stateFactory(previousState);
-            if (readinessCompletion is not null && ReferenceEquals(requestedState, previousState))
+            if (skipIfSameSnapshot && ReferenceEquals(requestedState, previousState))
             {
                 return Task.CompletedTask;
             }
@@ -1081,18 +1093,15 @@ public class ResourceNotificationService : IDisposable
                 };
             }
 
-            try
+            var readyOnCompletion = resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>();
+            if (readyOnCompletion && previousState.ResourceReadyEvent is not null &&
+                HasSuccessfulStartupTask(previousState) && !HasSuccessfulStartupTask(newState))
             {
-                newState = UpdateCommands(resource, newState);
-            }
-            catch (Exception ex) when (readinessCompletion is not null)
-            {
-                // Preserve the last command states and publish the readiness failure so waiters can observe it.
-                _logger.LogError(ex, "Failed to update command states while publishing readiness for resource '{ResourceName}'.", resource.Name);
-                readinessCompletion.SetException(ex);
-                _ = readinessCompletion.Task.Exception;
+                // Command-state callbacks must see readiness for the current attempt only.
+                newState = newState with { ResourceReadyEvent = null };
             }
 
+            newState = UpdateCommands(resource, newState, isolateCallbackFailures: readyOnCompletion);
             newState = UpdateIcons(resource, newState);
 
             if (resource.TryGetLastAnnotation<ResourceTypeDisplayNameAnnotation>(out var resourceTypeDisplayNameAnnotation))
@@ -1114,14 +1123,6 @@ public class ResourceNotificationService : IDisposable
                 {
                     Properties = newState.Properties.SetResourceProperty(KnownProperties.Resource.ExcludeFromMcp, true)
                 };
-            }
-
-            if (previousState.ResourceReadyEvent is not null &&
-                resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>() &&
-                HasSuccessfulStartupTask(previousState) && !HasSuccessfulStartupTask(newState))
-            {
-                // A new attempt must not reuse the previous attempt's callback result.
-                newState = newState with { ResourceReadyEvent = null };
             }
 
             // Command-state callbacks can throw. Commit restoration metadata and discard empty wait
@@ -1512,45 +1513,37 @@ public class ResourceNotificationService : IDisposable
     /// <summary>
     /// Use command annotations to update resource snapshot.
     /// </summary>
-    private CustomResourceSnapshot UpdateCommands(IResource resource, CustomResourceSnapshot previousState)
+    private CustomResourceSnapshot UpdateCommands(IResource resource, CustomResourceSnapshot previousState, bool isolateCallbackFailures)
     {
         ImmutableArray<ResourceCommandSnapshot>.Builder? builder = null;
 
         foreach (var annotation in resource.Annotations.OfType<ResourceCommandAnnotation>())
         {
-            var existingCommand = FindByName(previousState.Commands, annotation.Name);
-
-            if (existingCommand == null)
+            ResourceCommandState state;
+            try
             {
-                if (builder == null)
-                {
-                    builder = ImmutableArray.CreateBuilder<ResourceCommandSnapshot>(previousState.Commands.Length);
-                    builder.AddRange(previousState.Commands);
-                }
+                state = annotation.UpdateState(new UpdateCommandStateContext { ResourceSnapshot = previousState, Services = _serviceProvider });
+            }
+            catch (Exception ex) when (isolateCallbackFailures && ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Failed to update state for command '{CommandName}' on resource '{ResourceName}'.", annotation.Name, resource.Name);
+                continue;
+            }
 
-                // Command doesn't exist in snapshot. Create from annotation.
-                builder.Add(CreateCommandFromAnnotation(annotation, previousState, _serviceProvider));
+            var existingCommand = FindByName(previousState.Commands, annotation.Name);
+            if (existingCommand?.State == state)
+            {
+                continue;
+            }
+
+            builder ??= previousState.Commands.ToBuilder();
+            if (existingCommand is null)
+            {
+                builder.Add(CreateCommandFromAnnotation(annotation, state));
             }
             else
             {
-                // Command already exists in snapshot. Update its state based on annotation callback.
-                var newState = annotation.UpdateState(new UpdateCommandStateContext { ResourceSnapshot = previousState, Services = _serviceProvider });
-
-                if (existingCommand.State != newState)
-                {
-                    if (builder == null)
-                    {
-                        builder = ImmutableArray.CreateBuilder<ResourceCommandSnapshot>(previousState.Commands.Length);
-                        builder.AddRange(previousState.Commands);
-                    }
-
-                    var newCommand = existingCommand with
-                    {
-                        State = newState
-                    };
-
-                    builder.Replace(existingCommand, newCommand);
-                }
+                builder.Replace(existingCommand, existingCommand with { State = state });
             }
         }
 
@@ -1575,10 +1568,8 @@ public class ResourceNotificationService : IDisposable
             return null;
         }
 
-        static ResourceCommandSnapshot CreateCommandFromAnnotation(ResourceCommandAnnotation annotation, CustomResourceSnapshot previousState, IServiceProvider serviceProvider)
+        static ResourceCommandSnapshot CreateCommandFromAnnotation(ResourceCommandAnnotation annotation, ResourceCommandState state)
         {
-            var state = annotation.UpdateState(new UpdateCommandStateContext { ResourceSnapshot = previousState, Services = serviceProvider });
-
 #pragma warning disable CS0618 // Parameter is obsolete but still flowed for compatibility.
             return new ResourceCommandSnapshot(annotation.Name, state, annotation.DisplayName, annotation.DisplayDescription, annotation.Parameter, annotation.ConfirmationMessage, annotation.IconName, annotation.IconVariant, annotation.IsHighlighted)
             {
