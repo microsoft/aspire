@@ -18,6 +18,11 @@ internal interface ICliHostEnvironment
     bool SupportsInteractiveInput { get; }
 
     /// <summary>
+    /// Gets whether child processes can prompt for terminal input without the extension backchannel.
+    /// </summary>
+    bool SupportsInteractiveTerminalInput => SupportsInteractiveInput;
+
+    /// <summary>
     /// Gets whether the host supports interactive output (e.g., spinners, progress bars).
     /// </summary>
     bool SupportsInteractiveOutput { get; }
@@ -58,6 +63,11 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
     public bool SupportsInteractiveInput { get; }
 
     /// <summary>
+    /// Gets whether child processes can prompt for terminal input without the extension backchannel.
+    /// </summary>
+    public bool SupportsInteractiveTerminalInput { get; }
+
+    /// <summary>
     /// Gets whether the host supports interactive output (e.g., spinners, progress bars).
     /// </summary>
     public bool SupportsInteractiveOutput { get; }
@@ -74,6 +84,10 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
 
     internal CliHostEnvironment(IConfiguration configuration, bool nonInteractive, bool isOutputRedirected)
     {
+        SupportsInteractiveTerminalInput = !nonInteractive &&
+            !IsNonInteractiveConfigured(configuration) &&
+            (IsPlaygroundMode(configuration) || !IsCI(configuration));
+
         // If --non-interactive is explicitly set, disable interactive input and output.
         // ANSI support is still determined from the host configuration so explicit
         // output settings such as NO_COLOR or ASPIRE_ANSI_PASS_THRU continue to apply.
@@ -125,10 +139,7 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         }
 
         // Check if explicitly disabled via configuration.
-        var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
-        if (!string.IsNullOrEmpty(nonInteractive) &&
-            (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-             nonInteractive.Equals("1", StringComparison.Ordinal)))
+        if (IsNonInteractiveConfigured(configuration))
         {
             return false;
         }
@@ -142,13 +153,18 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         return true;
     }
 
+    private static bool IsNonInteractiveConfigured(IConfiguration configuration)
+    {
+        var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
+        return !string.IsNullOrEmpty(nonInteractive) &&
+               (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                nonInteractive.Equals("1", StringComparison.Ordinal));
+    }
+
     private static bool DetectInteractiveOutput(IConfiguration configuration, bool isOutputRedirected)
     {
         // Check if explicitly disabled via configuration
-        var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
-        if (!string.IsNullOrEmpty(nonInteractive) &&
-            (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-             nonInteractive.Equals("1", StringComparison.Ordinal)))
+        if (IsNonInteractiveConfigured(configuration))
         {
             return false;
         }
