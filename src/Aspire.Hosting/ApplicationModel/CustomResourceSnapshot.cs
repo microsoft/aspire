@@ -168,18 +168,11 @@ public sealed record CustomResourceSnapshot
     /// <summary>
     /// Gets the custom resource icon as SVG markup. When set, the dashboard shows it instead of <see cref="IconName"/>.
     /// </summary>
-    public string? IconSvg { get; init; }
-
-    /// <summary>
-    /// Gets a value indicating whether <see cref="IconSvg"/> was copied from the resource's
-    /// <see cref="ResourceIconAnnotation"/> rather than set on the snapshot.
-    /// </summary>
     /// <remarks>
-    /// The annotation's image is only a default, so it has to give way when the snapshot later asks for a named
-    /// icon. An image the snapshot set itself must be kept in that case, even if it is the same image, so the
-    /// origin is recorded instead of being inferred by comparing the two.
+    /// When not set, the dashboard shows the SVG from the resource's <see cref="ResourceIconAnnotation"/>, unless
+    /// <see cref="IconName"/> names a different icon than the annotation.
     /// </remarks>
-    internal bool IconSvgFromAnnotation { get; init; }
+    public string? IconSvg { get; init; }
 
     /// <summary>
     /// The custom icon variant for the resource.
@@ -232,10 +225,6 @@ public sealed record CustomResourceSnapshot
             IsHidden != other.IsHidden ||
             SupportsDetailedTelemetry != other.SupportsDetailedTelemetry ||
             IconSvg != other.IconSvg ||
-            // Not visible to consumers, but it must be stored: if an update that only changes the image's
-            // origin were dropped as a no-op, a later update would treat the snapshot's own image as the
-            // annotation's and discard it.
-            IconSvgFromAnnotation != other.IconSvgFromAnnotation ||
             IconName != other.IconName ||
             IconVariant != other.IconVariant)
         {

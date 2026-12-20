@@ -5222,9 +5222,9 @@ public static class ResourceBuilderExtensions
 
         // Bound the allocation and transport payload: the markup is included in resource updates.
         var length = new FileInfo(path).Length;
-        if (length is 0 or > ResourceIconAnnotation.MaxIconSvgBytes)
+        if (length is 0 or > ResourceIconLimits.MaxSvgBytes)
         {
-            throw new ArgumentException($"Resource icons must be non-empty and no larger than {ResourceIconAnnotation.MaxIconSvgBytes / 1024} KiB.", nameof(iconPath));
+            throw new ArgumentException($"Resource icons must be non-empty and no larger than {ResourceIconLimits.MaxSvgBytes / 1024} KiB.", nameof(iconPath));
         }
 
         // Detects a byte order mark and otherwise decodes as UTF-8, the XML default encoding.

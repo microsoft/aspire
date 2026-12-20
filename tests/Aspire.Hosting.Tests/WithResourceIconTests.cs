@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Utils;
 
 namespace Aspire.Hosting.Tests;
@@ -34,28 +35,25 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
     [Fact]
     public void WithResourceIcon_DecodesUtf8WithByteOrderMark()
     {
+        const string svg = """<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg"><title>Café</title></svg>""";
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create();
-        var path = Path.Combine(workspace.Path, "app.svg");
-        const string svg = """<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg"><title>Café</title></svg>""";
-        File.WriteAllText(path, svg, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", svg, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-        var resource = builder.AddContainer("app", "image").WithResourceIcon(path);
+        resource.WithResourceIcon(path);
 
         Assert.Equal(svg, Assert.Single(resource.Resource.Annotations.OfType<ResourceIconAnnotation>()).IconSvg);
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(64 * 1024 + 1)]
+    [InlineData(ResourceIconLimits.MaxSvgBytes + 1)]
     public void WithResourceIcon_RejectsInvalidSize(int length)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create();
-        var path = Path.Combine(workspace.Path, "app.svg");
         // Pad a valid document so only the size is wrong.
-        File.WriteAllText(path, length == 0 ? string.Empty : Svg + new string(' ', length - Svg.Length));
-        var resource = builder.AddContainer("app", "image");
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", length == 0 ? string.Empty : Svg + new string(' ', length - Svg.Length));
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
         Assert.Equal("Resource icons must be non-empty and no larger than 64 KiB. (Parameter 'iconPath')", exception.Message);
@@ -71,9 +69,7 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create();
-        var path = Path.Combine(workspace.Path, fileName);
-        File.WriteAllText(path, Svg);
-        var resource = builder.AddContainer("app", "image");
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, fileName, Svg);
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
         Assert.Equal("Resource icons must be SVG files. (Parameter 'iconPath')", exception.Message);
@@ -89,9 +85,7 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create();
-        var path = Path.Combine(workspace.Path, "app.svg");
-        File.WriteAllText(path, content);
-        var resource = builder.AddContainer("app", "image");
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", content);
 
         Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
         Assert.Empty(resource.Resource.Annotations.OfType<ResourceIconAnnotation>());
@@ -105,5 +99,14 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         Assert.Throws<ArgumentNullException>(() => resource.WithResourceIcon(null!));
         Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(" "));
         Assert.Throws<FileNotFoundException>(() => resource.WithResourceIcon("missing-icon.svg"));
+    }
+
+    private static (IResourceBuilder<ContainerResource> Resource, string Path) AddResourceWithIconFile(
+        TemporaryWorkspace workspace, IDistributedApplicationBuilder builder, string fileName, string content, Encoding? encoding = null)
+    {
+        var path = Path.Combine(workspace.Path, fileName);
+        File.WriteAllText(path, content, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        return (builder.AddContainer("app", "image"), path);
     }
 }

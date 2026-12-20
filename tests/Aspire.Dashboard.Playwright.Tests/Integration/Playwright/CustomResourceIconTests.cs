@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
-using System.Text;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -20,7 +19,7 @@ public class CustomResourceIconTests(CustomResourceIconTests.CustomIconDashboard
 {
     // The script and event handler would set a global if the markup were ever inserted into the page.
     private const string IconSvg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" onload="window.iconScriptRan = true"><script>window.iconScriptRan = true</script><circle cx="8" cy="8" r="7" fill="red"/></svg>""";
-    private static readonly string s_iconDataUri = ToDataUri(IconSvg);
+    private static readonly string s_iconDataUri = ResourceIconHelpers.CreateSvgDataUri(IconSvg)!;
 
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
@@ -44,10 +43,10 @@ public class CustomResourceIconTests(CustomResourceIconTests.CustomIconDashboard
             Assert.True(await page.EvaluateAsync<bool>("() => window.iconScriptRan === undefined"));
 
             const string secondSvg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="blue"/></svg>""";
-            await ((CustomIconDashboardServerFixture)DashboardServerFixture).PublishAsync(ModelTestHelpers.CreateResource("app", state: KnownResourceState.Running, iconSvg: secondSvg));
-            await Assertions.Expect(icon.Locator("image")).ToHaveAttributeAsync("href", ToDataUri(secondSvg));
+            await fixture.PublishAsync(ModelTestHelpers.CreateResource("app", state: KnownResourceState.Running, iconSvg: secondSvg));
+            await Assertions.Expect(icon.Locator("image")).ToHaveAttributeAsync("href", ResourceIconHelpers.CreateSvgDataUri(secondSvg)!);
 
-            await ((CustomIconDashboardServerFixture)DashboardServerFixture).PublishAsync(ModelTestHelpers.CreateResource("app", state: KnownResourceState.Running, iconName: "Database"));
+            await fixture.PublishAsync(ModelTestHelpers.CreateResource("app", state: KnownResourceState.Running, iconName: "Database"));
             await Assertions.Expect(icon.Locator("image")).ToHaveCountAsync(0);
             await Assertions.Expect(icon.Locator("path")).ToHaveCountAsync(1);
             await Assertions.Expect(page.Locator("#blazor-error-ui")).ToBeHiddenAsync();
@@ -77,6 +76,4 @@ public class CustomResourceIconTests(CustomResourceIconTests.CustomIconDashboard
         public Task PublishAsync(ResourceViewModel resource) => Task.WhenAll(_updates.Select(channel =>
             channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, resource)]).AsTask()));
     }
-
-    private static string ToDataUri(string svg) => "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
 }

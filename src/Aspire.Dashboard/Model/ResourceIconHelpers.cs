@@ -11,12 +11,6 @@ using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 internal static class ResourceIconHelpers
 {
     /// <summary>
-    /// The largest custom SVG icon, in characters, that the dashboard renders. The AppHost rejects larger files, so
-    /// this only drops markup set directly on resource snapshots, which would otherwise bloat every render.
-    /// </summary>
-    internal const int MaxCustomIconSvgLength = 64 * 1024;
-
-    /// <summary>
     /// Maps a resource to an icon, checking for custom icons first, then falling back to default icons.
     /// </summary>
     public static Icon GetIconForResource(IconResolver iconResolver, ResourceViewModel resource, IconSize desiredSize, IconVariant desiredVariant = IconVariant.Filled)
@@ -89,7 +83,9 @@ internal static class ResourceIconHelpers
     /// </remarks>
     public static string? CreateSvgDataUri(string? svg)
     {
-        if (string.IsNullOrWhiteSpace(svg) || svg.Length > MaxCustomIconSvgLength)
+        // The AppHost already drops icons over the limit. This guards against other resource servers, and compares
+        // UTF-16 chars, which are never more than UTF-8 bytes, so it never drops an icon the AppHost accepted.
+        if (string.IsNullOrWhiteSpace(svg) || svg.Length > ResourceIconLimits.MaxSvgBytes)
         {
             return null;
         }

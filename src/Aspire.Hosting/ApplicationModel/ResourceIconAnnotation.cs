@@ -28,15 +28,6 @@ public sealed class ResourceIconAnnotation(string iconName, IconVariant iconVari
     public IconVariant IconVariant { get; } = iconVariant;
 
     /// <summary>
-    /// The largest custom SVG icon file that <see cref="ResourceBuilderExtensions.WithResourceIcon{T}(IResourceBuilder{T}, string)"/> accepts, in bytes.
-    /// </summary>
-    /// <remarks>
-    /// Icons are displayed at 16 to 48 pixels, where typical icon SVGs are a few KB. The markup of every distinct
-    /// icon is sent to each dashboard connection, so a small limit keeps resource updates small.
-    /// </remarks>
-    internal const int MaxIconSvgBytes = 64 * 1024;
-
-    /// <summary>
     /// Gets the custom icon as SVG markup, for example <c>&lt;svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"&gt;...&lt;/svg&gt;</c>.
     /// When set, it takes precedence over <see cref="IconName"/>.
     /// </summary>

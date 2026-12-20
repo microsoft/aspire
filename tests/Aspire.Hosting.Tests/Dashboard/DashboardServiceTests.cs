@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Text;
 using System.Threading.Channels;
+using Aspire.Dashboard.Model;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Tests.Helpers;
@@ -282,19 +283,19 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         var resourceNotificationService = CreateResourceNotificationService(resourceLoggerService);
         using var dashboardServiceData = CreateDashboardServiceData(resourceLoggerService: resourceLoggerService, resourceNotificationService: resourceNotificationService);
         var dashboardService = CreateDashboardService(dashboardServiceData);
+        // One resource gets the icon from its annotation and the other from its snapshot.
         var first = new TestResource("first");
+        first.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconSvg = iconSvg });
         var second = new TestResource("second");
 
+        await resourceNotificationService.PublishUpdateAsync(first, s => s with { State = new ResourceStateSnapshot("Starting", null) }).DefaultTimeout();
+        await resourceNotificationService.PublishUpdateAsync(second, s => s with { State = new ResourceStateSnapshot("Starting", null), IconSvg = iconSvg }).DefaultTimeout();
         foreach (var resource in new[] { first, second })
         {
-            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconSvg = iconSvg }).DefaultTimeout();
             await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg == iconSvg).DefaultTimeout();
         }
 
-        var cts1 = new CancellationTokenSource();
-        var context1 = TestServerCallContext.Create(cancellationToken: cts1.Token);
-        var writer1 = new TestServerStreamWriter<WatchResourcesUpdate>(context1);
-        var task1 = dashboardService.WatchResources(new WatchResourcesRequest(), writer1, context1);
+        var (cts1, writer1, task1) = StartWatch(dashboardService);
 
         var initial1 = (await writer1.ReadNextAsync().DefaultTimeout()).InitialData;
         var key = Assert.Single(initial1.Icons).Key;
@@ -308,10 +309,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(key, Assert.Single(changes.Value).Upsert.IconKey);
 
         // A new stream must not depend on images sent on another stream.
-        var cts2 = new CancellationTokenSource();
-        var context2 = TestServerCallContext.Create(cancellationToken: cts2.Token);
-        var writer2 = new TestServerStreamWriter<WatchResourcesUpdate>(context2);
-        var task2 = dashboardService.WatchResources(new WatchResourcesRequest(), writer2, context2);
+        var (cts2, writer2, task2) = StartWatch(dashboardService);
 
         var initial2 = (await writer2.ReadNextAsync().DefaultTimeout()).InitialData;
         var key2 = Assert.Single(initial2.Icons).Key;
@@ -338,16 +336,13 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         for (var i = 0; i < resourceCount; i++)
         {
             var resource = new TestResource($"resource{i}");
-            var iconSvg = $"{i:D4}{new string('A', ResourceIconAnnotation.MaxIconSvgBytes - 4)}";
+            var iconSvg = $"{i:D4}{new string('A', ResourceIconLimits.MaxSvgBytes - 4)}";
             iconsByResourceName.Add(resource.Name, iconSvg);
             await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconSvg = iconSvg }).DefaultTimeout();
             await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg == iconSvg).DefaultTimeout();
         }
 
-        var cts = new CancellationTokenSource();
-        var context = TestServerCallContext.Create(cancellationToken: cts.Token);
-        var writer = new TestServerStreamWriter<WatchResourcesUpdate>(context);
-        var task = dashboardService.WatchResources(new WatchResourcesRequest(), writer, context);
+        var (cts, writer, task) = StartWatch(dashboardService);
 
         // Images that don't fit arrive first, in messages without changes, so every key is known by the time
         // the initial data references it.
@@ -383,6 +378,69 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
                 iconsByKey.Add(key, data);
             }
         }
+    }
+
+    private static (CancellationTokenSource Cts, TestServerStreamWriter<WatchResourcesUpdate> Writer, Task Task) StartWatch(DashboardServiceImpl dashboardService)
+    {
+        var cts = new CancellationTokenSource();
+        var context = TestServerCallContext.Create(cancellationToken: cts.Token);
+        var writer = new TestServerStreamWriter<WatchResourcesUpdate>(context);
+        return (cts, writer, dashboardService.WatchResources(new WatchResourcesRequest(), writer, context));
+    }
+
+    [Theory]
+    // The snapshot hasn't chosen an icon, so the annotation's SVG applies, also when the annotation's name was
+    // copied into the snapshot.
+    [InlineData("annotation", "", null, null, "annotation")]
+    [InlineData("annotation", "", "", null, "annotation")]
+    [InlineData("annotation", "Box", "Box", null, "annotation")]
+    // The snapshot asked for a different named icon, which the annotation's SVG would otherwise hide.
+    [InlineData("annotation", "", "Database", null, null)]
+    // An SVG set on the snapshot always wins, even alongside a name or when it equals the annotation's.
+    [InlineData("annotation", "", "Database", "snapshot", "snapshot")]
+    [InlineData("annotation", "", "Database", "annotation", "annotation")]
+    [InlineData(null, "Box", null, "snapshot", "snapshot")]
+    [InlineData(null, "Box", "Box", null, null)]
+    public void GetIconSvg_PrefersSnapshotThenAnnotation(string? annotationSvg, string annotationName, string? snapshotName, string? snapshotSvg, string? expected)
+    {
+        var resource = new TestResource("app");
+        resource.Annotations.Add(new ResourceIconAnnotation(annotationName) { IconSvg = annotationSvg });
+        var snapshot = new CustomResourceSnapshot { ResourceType = "Container", Properties = [], IconName = snapshotName, IconSvg = snapshotSvg };
+
+        Assert.Equal(expected, DashboardServiceData.GetIconSvg(resource, snapshot));
+    }
+
+    [Fact]
+    public async Task ResourceSnapshot_IconSvgFollowsSnapshotIconUpdates()
+    {
+        const string annotationSvg = """<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>""";
+        const string snapshotSvg = """<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>""";
+        var resourceLoggerService = new ResourceLoggerService();
+        var resourceNotificationService = CreateResourceNotificationService(resourceLoggerService);
+        using var dashboardServiceData = CreateDashboardServiceData(resourceLoggerService: resourceLoggerService, resourceNotificationService: resourceNotificationService);
+        var resource = new TestResource("app");
+        resource.Annotations.Add(new ResourceIconAnnotation(string.Empty) { IconSvg = annotationSvg });
+
+        await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null) }).DefaultTimeout();
+        await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg == annotationSvg).DefaultTimeout();
+
+        // A named icon chosen by the snapshot replaces the annotation's SVG, which the dashboard would show instead.
+        await resourceNotificationService.PublishUpdateAsync(resource, s => s with { IconName = "Database" }).DefaultTimeout();
+        await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg is null && r.IconName == "Database").DefaultTimeout();
+
+        // Updates that only change the snapshot's SVG are published rather than dropped as unchanged.
+        await resourceNotificationService.PublishUpdateAsync(resource, s => s with { IconSvg = snapshotSvg }).DefaultTimeout();
+        await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg == snapshotSvg).DefaultTimeout();
+        await resourceNotificationService.PublishUpdateAsync(resource, s => s with { IconSvg = null }).DefaultTimeout();
+        await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconSvg is null && r.IconName == "Database").DefaultTimeout();
+    }
+
+    [Fact]
+    public void GetIconSvg_WithoutAnnotationUsesSnapshot()
+    {
+        var snapshot = new CustomResourceSnapshot { ResourceType = "Container", Properties = [] };
+        Assert.Null(DashboardServiceData.GetIconSvg(new TestResource("app"), snapshot));
+        Assert.Equal("snapshot", DashboardServiceData.GetIconSvg(new TestResource("app"), snapshot with { IconSvg = "snapshot" }));
     }
 
     [Fact]

@@ -87,7 +87,7 @@ internal sealed class DashboardServiceData : IDisposable
                     Commands = snapshot.Commands,
                     IsHidden = snapshot.IsHidden,
                     SupportsDetailedTelemetry = snapshot.SupportsDetailedTelemetry,
-                    IconSvg = snapshot.IconSvg,
+                    IconSvg = GetIconSvg(resource, snapshot),
                     IconName = snapshot.IconName,
                     IconVariant = snapshot.IconVariant
                 };
@@ -116,6 +116,28 @@ internal sealed class DashboardServiceData : IDisposable
             }
         },
         cancellationToken);
+    }
+
+    /// <summary>
+    /// Gets the SVG icon the dashboard shows for a resource: the snapshot's own, otherwise the annotation's.
+    /// </summary>
+    /// <remarks>
+    /// The annotation's SVG is applied here rather than copied into the stored snapshot, because the dashboard
+    /// prefers an SVG over a named icon. A copy would be indistinguishable from an SVG the snapshot set itself, and
+    /// would keep hiding a named icon the snapshot later asks for. The annotation's name is copied into the snapshot
+    /// when it has none (see ResourceNotificationService.UpdateIcons), so a different name means the snapshot chose it.
+    /// </remarks>
+    internal static string? GetIconSvg(IResource resource, CustomResourceSnapshot snapshot)
+    {
+        if (snapshot.IconSvg is not null)
+        {
+            return snapshot.IconSvg;
+        }
+
+        return resource.TryGetLastAnnotation<ResourceIconAnnotation>(out var annotation)
+            && (string.IsNullOrEmpty(snapshot.IconName) || string.Equals(snapshot.IconName, annotation.IconName, StringComparison.Ordinal))
+            ? annotation.IconSvg
+            : null;
     }
 
     public void Dispose()

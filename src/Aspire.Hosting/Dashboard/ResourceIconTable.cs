@@ -3,8 +3,8 @@
 
 using System.Globalization;
 using System.Text;
+using Aspire.Dashboard.Model;
 using Aspire.DashboardService.Proto.V1;
-using Aspire.Hosting.ApplicationModel;
 using Google.Protobuf.Collections;
 using Microsoft.Extensions.Logging;
 
@@ -38,7 +38,7 @@ internal sealed class ResourceIconTable(ILogger logger)
     internal const int MaxIconBytesPerMessage = 4 * 1024 * 1024;
 
     private readonly Dictionary<string, IconEntry> _entriesByData = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _dataByResourceName = new(StringComparers.ResourceName);
+    private readonly Dictionary<string, IconEntry> _entriesByResourceName = new(StringComparers.ResourceName);
     private readonly List<(string Key, string Data, int ByteCount)> _pendingIcons = [];
     private readonly HashSet<string> _oversizedResourceNames = new(StringComparers.ResourceName);
     private long _nextKey;
@@ -49,32 +49,44 @@ internal sealed class ResourceIconTable(ILogger logger)
     internal int Count => _entriesByData.Count;
 
     /// <summary>
-    /// Records that <paramref name="resourceName"/> now uses the image <paramref name="data"/> and gets its key.
-    /// An image that no resource on the stream is using yet is queued until <see cref="TakePendingIcons"/>
-    /// assigns it to a message.
+    /// Records that <paramref name="resourceName"/> now uses the image <paramref name="data"/>, or no image when it
+    /// is <see langword="null"/>, and gets its key. An image that no resource on the stream is using yet is queued
+    /// until <see cref="TakePendingIcons"/> assigns it to a message.
     /// </summary>
     /// <returns>
-    /// The key, or <see langword="null"/> when the image is too large to send. The resource is then sent without
-    /// an image and the dashboard shows its default icon.
+    /// The key, or <see langword="null"/> when there is no image or it is too large to send. The resource is then
+    /// sent without an image and the dashboard shows its default icon.
     /// </returns>
-    public string? GetKey(string resourceName, string data)
+    public string? GetKey(string resourceName, string? data)
     {
-        // WithResourceIcon limits SVG files to MaxIconSvgBytes, but IconSvg can also be set directly on the
+        // Resources are republished on every state change, almost always with the same image. Check for that first:
+        // the image already passed the size check, and comparing the same string instance is cheap.
+        if (_entriesByResourceName.TryGetValue(resourceName, out var current) && string.Equals(current.Data, data, StringComparison.Ordinal))
+        {
+            return current.Key;
+        }
+
+        ReleaseImage(resourceName);
+        if (data is null)
+        {
+            _oversizedResourceNames.Remove(resourceName);
+            return null;
+        }
+
+        // WithResourceIcon limits SVG files to MaxSvgBytes, but IconSvg can also be set directly on the
         // annotation or the snapshot. Apply the same limit here: the dashboard doesn't render larger icons, and one
         // large enough would exceed its 16 MiB receive limit and fail the whole resource subscription on every retry.
         // UTF-8 never has fewer bytes than UTF-16 chars, so a long string is rejected without counting its bytes.
-        var byteCount = data.Length > ResourceIconAnnotation.MaxIconSvgBytes ? data.Length : Encoding.UTF8.GetByteCount(data);
-        if (byteCount > ResourceIconAnnotation.MaxIconSvgBytes)
+        var byteCount = data.Length > ResourceIconLimits.MaxSvgBytes ? data.Length : Encoding.UTF8.GetByteCount(data);
+        if (byteCount > ResourceIconLimits.MaxSvgBytes)
         {
-            ReleaseImage(resourceName);
-
             // Resources are republished often. Warn once per resource rather than on every update.
             if (_oversizedResourceNames.Add(resourceName))
             {
                 logger.LogWarning(
                     "The SVG icon of resource '{ResourceName}' is over the {MaxLength} byte limit. The resource is shown with its default icon.",
                     resourceName,
-                    ResourceIconAnnotation.MaxIconSvgBytes);
+                    ResourceIconLimits.MaxSvgBytes);
             }
 
             return null;
@@ -82,27 +94,17 @@ internal sealed class ResourceIconTable(ILogger logger)
 
         _oversizedResourceNames.Remove(resourceName);
 
-        if (_dataByResourceName.TryGetValue(resourceName, out var previousData))
-        {
-            if (string.Equals(previousData, data, StringComparison.Ordinal))
-            {
-                return _entriesByData[data].Key;
-            }
-
-            ReleaseImage(resourceName);
-        }
-
         if (!_entriesByData.TryGetValue(data, out var entry))
         {
             // Never reuse a key: the dashboard may still hold a released key's image until it has processed the
             // message that stops using it.
-            entry = new IconEntry((_nextKey++).ToString(CultureInfo.InvariantCulture));
+            entry = new IconEntry((_nextKey++).ToString(CultureInfo.InvariantCulture), data);
             _entriesByData.Add(data, entry);
             _pendingIcons.Add((entry.Key, data, byteCount));
         }
 
         entry.ResourceCount++;
-        _dataByResourceName[resourceName] = data;
+        _entriesByResourceName[resourceName] = entry;
 
         return entry.Key;
     }
@@ -119,17 +121,11 @@ internal sealed class ResourceIconTable(ILogger logger)
 
     private void ReleaseImage(string resourceName)
     {
-        if (!_dataByResourceName.Remove(resourceName, out var data))
-        {
-            return;
-        }
-
-        var entry = _entriesByData[data];
-        if (--entry.ResourceCount == 0)
+        if (_entriesByResourceName.Remove(resourceName, out var entry) && --entry.ResourceCount == 0)
         {
             // If the image is still pending it stays queued: an earlier change in the message being built
             // references its key, so it must still be sent.
-            _entriesByData.Remove(data);
+            _entriesByData.Remove(entry.Data);
         }
     }
 
@@ -143,6 +139,11 @@ internal sealed class ResourceIconTable(ILogger logger)
     /// </returns>
     public IReadOnlyList<WatchResourcesChanges> TakePendingIcons(MapField<string, string> messageIcons)
     {
+        if (_pendingIcons.Count == 0)
+        {
+            return [];
+        }
+
         List<WatchResourcesChanges>? precedingMessages = null;
         var batch = new WatchResourcesChanges();
         var batchBytes = 0;
@@ -169,9 +170,11 @@ internal sealed class ResourceIconTable(ILogger logger)
         return precedingMessages ?? [];
     }
 
-    private sealed class IconEntry(string key)
+    private sealed class IconEntry(string key, string data)
     {
         public string Key { get; } = key;
+
+        public string Data { get; } = data;
 
         public int ResourceCount { get; set; }
     }
