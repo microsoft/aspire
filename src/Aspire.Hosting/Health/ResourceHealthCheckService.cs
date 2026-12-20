@@ -39,16 +39,20 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     }
                 }
 
-                if (resourceEvent.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>() &&
+                var needsCompletionReadiness = resourceEvent.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>() &&
                     resourceEvent.Snapshot.ResourceReadyEvent is null &&
-                    ResourceNotificationService.HasSuccessfulStartupTask(resourceEvent.Snapshot))
+                    ResourceNotificationService.HasSuccessfulStartupTask(resourceEvent.Snapshot);
+                var claim = needsCompletionReadiness
+                    ? resourceNotificationService.TryClaimCompletedResourceReadyEvent(resourceEvent, stoppingToken)
+                    : null;
+                if (claim is not null)
                 {
-                    // A one-shot resource may already be finished on replay, and its Running monitor
-                    // may be canceled at any time. Its ready callbacks use the service lifetime instead.
-                    await FireCompletedResourceReadyEventAsync(resourceEvent, stoppingToken).ConfigureAwait(false);
+                    FireResourceReadyEvent(resourceEvent, claim.CancellationToken, claim);
                 }
 
-                if (resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running)
+                // A completed resource can still be waiting for its registered checks to pass, including on replay.
+                if (resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running ||
+                    (needsCompletionReadiness && claim is null && resourceEvent.Resource.HasAnnotationIncludingAncestorsOfType<HealthCheckAnnotation>()))
                 {
                     if (state == null)
                     {
@@ -137,7 +141,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             logger.LogDebug("Resource '{ResourceName}' has no health checks to monitor.", resource.Name);
             if (!readyOnCompletion)
             {
-                FireResourceReadyEvent(resource, cancellationToken);
+                FireResourceReadyEvent(state.LatestEvent, cancellationToken);
             }
 
             return;
@@ -190,7 +194,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                     if (!readyOnCompletion && !resourceReadyEventFired)
                     {
                         resourceReadyEventFired = true;
-                        FireResourceReadyEvent(resource, cancellationToken);
+                        FireResourceReadyEvent(state.LatestEvent, cancellationToken);
                     }
                     nonHealthyReportCount = 0;
                 }
@@ -265,18 +269,9 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         return false;
     }
 
-    private async Task FireCompletedResourceReadyEventAsync(ResourceEvent resourceEvent, CancellationToken stoppingToken)
+    private void FireResourceReadyEvent(ResourceEvent resourceEvent, CancellationToken cancellationToken, ResourceNotificationService.CompletedResourceReadyClaim? claim = null)
     {
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (await resourceNotificationService.PublishCompletedResourceReadyEventAsync(
-            resourceEvent.Resource, resourceEvent.ResourceId, completion).ConfigureAwait(false))
-        {
-            FireResourceReadyEvent(resourceEvent.Resource, stoppingToken, completion);
-        }
-    }
-
-    private void FireResourceReadyEvent(IResource resource, CancellationToken cancellationToken, TaskCompletionSource? completion = null)
-    {
+        var resource = resourceEvent.Resource;
         logger.LogDebug("Resource '{ResourceName}' is ready.", resource.Name);
 
         // We don't want to block the monitoring loop while we fire the event.
@@ -304,9 +299,9 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                 logger.LogError(failure, "ResourceReadyEvent subscriber for '{ResourceName}' failed.", resource.Name);
             }
 
-            if (completion is not null)
+            if (claim is not null)
             {
-                completion.SetFromTask(task);
+                resourceNotificationService.FinishCompletedResourceReadyEvent(resourceEvent, claim, task);
                 return;
             }
 
@@ -320,15 +315,20 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
             async Task PublishReadyEventAsync()
             {
-                if (completion is not null)
+                if (claim is not null)
                 {
+                    if (!resourceNotificationService.IsCurrentCompletedResourceReadyClaim(resourceEvent.ResourceId, claim))
+                    {
+                        throw new OperationCanceledException(cancellationToken);
+                    }
+
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
                 await eventing.PublishAsync(resourceReadyEvent, cancellationToken).ConfigureAwait(false);
             }
         },
-        completion is null ? cancellationToken : CancellationToken.None);
+        claim is null ? cancellationToken : CancellationToken.None);
     }
 
     internal static ImmutableArray<HealthReportSnapshot> MergeHealthReports(ImmutableArray<HealthReportSnapshot> healthReports, HealthReport report, DateTime runAt)

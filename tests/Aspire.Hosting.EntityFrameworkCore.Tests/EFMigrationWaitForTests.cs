@@ -190,11 +190,19 @@ public class EFMigrationWaitForTests
         var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
         var retry = builder.AddContainer("retry", "image").WaitFor(migrations, WaitBehavior.WaitOnResourceUnavailable);
         var stop = builder.AddContainer("stop", "image").WaitFor(migrations, WaitBehavior.StopOnResourceUnavailable);
-        var firstCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCallbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var callbackCount = 0;
         builder.Eventing.Subscribe<ResourceReadyEvent>(migrations.Resource, (_, ct) =>
-            (Interlocked.Increment(ref callbackCount) == 1 ? firstCallback.Task : secondCallback.Task).WaitAsync(ct));
+        {
+            if (Interlocked.Increment(ref callbackCount) == 1)
+            {
+                firstCallbackStarted.SetResult();
+                return Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+
+            return secondCallback.Task.WaitAsync(ct);
+        });
         migrations.Resource.ToolResource = new TestEfTool().Resource;
         using var app = builder.Build();
         var notifications = app.ResourceNotifications;
@@ -206,6 +214,7 @@ public class EFMigrationWaitForTests
         using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
         await health.StartAsync(token);
         var first = await notifications.WaitForResourceAsync(migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token);
+        await firstCallbackStarted.Task.WaitAsync(token);
         var retryWait = notifications.WaitForDependenciesAsync(retry.Resource, token);
         var stopWait = notifications.WaitForDependenciesAsync(stop.Resource, token);
         Assert.False(stopWait.IsCompleted);
@@ -214,8 +223,7 @@ public class EFMigrationWaitForTests
         Assert.True(drop.Success, drop.Message);
         await Assert.ThrowsAsync<DistributedApplicationException>(() => stopWait.WaitAsync(token));
 
-        firstCallback.SetResult();
-        await first.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(token));
         Assert.False(retryWait.IsCompleted);
 
         var update = await commands.ExecuteCommandAsync(migrations.Resource, "ef-database-update", token);

@@ -15,7 +15,6 @@ using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
@@ -779,17 +778,19 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var resourceEvent = await WaitForResourceEventAsync(
             notificationService,
             target,
-            re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re.Snapshot),
+            re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re) ||
+                (WaitsForCompletion(re) && ResourceNotificationService.HasSuccessfulStartupTask(re.Snapshot)),
             $"Resource '{target.DisplayName}' failed to become healthy before the operation was cancelled.",
             cancellationToken).ConfigureAwait(false);
 
-        var wasHealthy = resourceEvent.Snapshot.HealthStatus == HealthStatus.Healthy;
-        if (wasHealthy)
+        var waitsForCompletion = WaitsForCompletion(resourceEvent);
+        var wasHealthy = ResourceNotificationService.IsHealthyForWait(resourceEvent);
+        if (wasHealthy || (waitsForCompletion && ResourceNotificationService.HasSuccessfulStartupTask(resourceEvent.Snapshot)))
         {
             var (readyEvent, isReady) = await notificationService.WaitForResourceReadyAsync(
-                resourceEvent, target.DisplayName, WaitBehavior.StopOnResourceUnavailable, loggedWait: false, cancellationToken).ConfigureAwait(false);
+                resourceEvent, target.DisplayName, WaitBehavior.StopOnResourceUnavailable, loggedHealthWait: false, cancellationToken).ConfigureAwait(false);
             resourceEvent = readyEvent;
-            if (isReady)
+            if (isReady && wasHealthy)
             {
                 return new WaitForResourceResponse
                 {
@@ -800,22 +801,34 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             }
         }
 
-        // Callers read snapshots on a separate stream, so return the state and exit code that stopped this wait.
+        // Report one-shot startup completion separately from health. A later command can finish with exit code 0
+        // without leaving the resource ready (for example, dropping a migrated database).
         var snapshot = resourceEvent.Snapshot;
-        var reason = snapshot.ExitCode is int exitCode
-            ? $"it stopped in state '{snapshot.State?.Text}' with exit code {exitCode}"
-            : wasHealthy
-                ? $"it became unavailable in state '{snapshot.State?.Text}'"
+        var state = snapshot.State?.Text;
+        var exitCode = snapshot.ExitCode;
+        if (waitsForCompletion && snapshot.StartupTaskState is { } startupState)
+        {
+            state = startupState;
+            exitCode = startupState == KnownResourceStates.Finished ? 0 : null;
+        }
+
+        var reason = exitCode is int code
+            ? $"it stopped in state '{state}' with exit code {code}"
+            : wasHealthy || waitsForCompletion
+                ? $"it became unavailable in state '{state}'"
                 : "it failed to start";
 
         return new WaitForResourceResponse
         {
             Success = false,
-            State = snapshot.State?.Text,
-            HealthStatus = snapshot.HealthStatus?.ToString(),
-            ExitCode = snapshot.ExitCode,
+            State = state,
+            HealthStatus = waitsForCompletion ? null : snapshot.HealthStatus?.ToString(),
+            ExitCode = exitCode,
             ErrorMessage = $"Stopped waiting for resource '{target.DisplayName}' to become healthy because {reason}."
         };
+
+        static bool WaitsForCompletion(ResourceEvent resourceEvent) =>
+            resourceEvent.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>();
     }
 
     private static async Task<WaitForResourceResponse> WaitForRunningAsync(ResourceNotificationService notificationService, WaitResourceTarget target, CancellationToken cancellationToken)
