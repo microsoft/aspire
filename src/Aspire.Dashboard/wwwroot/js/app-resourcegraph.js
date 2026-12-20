@@ -862,9 +862,17 @@ class ResourceGraph {
         newNodesContainer.append("g").attr("data-resource-icon", "");
         // Update existing nodes too: resource snapshots can replace an icon after
         // the graph has already created the node (including after a restart).
+        // Only re-render icons that changed. This runs on every resource update, and
+        // re-rendering re-sets image data URIs and measures each path with getBBox.
+        const graph = this;
         var iconTransform = newNodes.merge(this.nodeElements)
             .select("[data-resource-icon]")
-            .attr("transform", n => `translate(${-halfIconSize},${-halfIconSize - (n.endpointText ? iconLiftForEndpoint : 0)})`);
+            .attr("transform", n => `translate(${-halfIconSize},${-halfIconSize - (n.endpointText ? iconLiftForEndpoint : 0)})`)
+            .filter(function (n) {
+                const changed = !this.renderedIcon || !graph.iconEqual(this.renderedIcon, n.resourceIcon);
+                this.renderedIcon = n.resourceIcon;
+                return changed;
+            });
         // Custom icons are AppHost-provided SVG markup, which is untrusted. Render it through an
         // <image> data URI rather than inserting it into the graph DOM: browsers load SVG images in
         // secure static mode, where scripts, animations and external resources are disabled.

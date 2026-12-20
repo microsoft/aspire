@@ -40,7 +40,7 @@ public sealed class ResourceIconHelpersTests
     [Fact]
     public void GetIconForResource_OversizedSvgFallsBack()
     {
-        var withinLimit = "<svg>" + new string(' ', ResourceIconHelpers.MaxCustomIconSvgLength - 11) + "</svg>";
+        var withinLimit = "<svg>" + new string(' ', ResourceIconLimits.MaxSvgBytes - 11) + "</svg>";
         Assert.NotNull(ModelTestHelpers.CreateResource(iconSvg: withinLimit).IconSvgDataUri);
 
         var resource = ModelTestHelpers.CreateResource(iconName: "Database", iconSvg: withinLimit + " ");
