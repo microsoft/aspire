@@ -178,6 +178,8 @@ internal sealed class AspireSecretsStoreResolver(
                 projectFile,
                 MultipleAppHostProjectsFoundBehavior.Prompt,
                 createSettingsFile: false,
+                displayProgress: true,
+                checkSdkForConfiguredAppHost: true,
                 cancellationToken);
             return searchResult.SelectedProjectFile;
         }

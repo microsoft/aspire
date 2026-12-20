@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
+using System.Xml;
+using System.Xml.Linq;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
@@ -101,6 +103,9 @@ internal interface IProjectLocator
     Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, CancellationToken cancellationToken = default)
         => UseOrFindAppHostProjectFileAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, cancellationToken);
 
+    Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, bool checkSdkForConfiguredAppHost, CancellationToken cancellationToken)
+        => UseOrFindAppHostProjectFileAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, cancellationToken);
+
     Task<FileInfo?> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, bool createSettingsFile, CancellationToken cancellationToken);
 
     /// <summary>
@@ -184,7 +189,7 @@ internal sealed class ProjectLocator(
     {
         var allCandidates = await FindAppHostProjectFilesAsync(
             searchDirectory, stopAfterMultipleBuildableAppHosts: false, displayProgress: false, scope, maxDepth,
-            candidateWriter: null, onDirectoryEnumerated: null, skipValidation: false, cancellationToken);
+            candidateWriter: null, onDirectoryEnumerated: null, skipValidation: false, checkSdkForConfiguredAppHost: false, cancellationToken);
         var candidates = allCandidates.BuildableAppHost.Concat(allCandidates.UnbuildableSuspectedAppHostProjects).ToList();
         candidates.Sort((x, y) => string.Compare(x.AppHostFile.FullName, y.AppHostFile.FullName, StringComparison.Ordinal));
         return candidates;
@@ -243,7 +248,7 @@ internal sealed class ProjectLocator(
         {
             await FindAppHostProjectFilesAsync(
                 searchDirectory, stopAfterMultipleBuildableAppHosts: false, displayProgress: false,
-                scope, maxDepth: null, candidateWriter, onDirectoryEnumerated, skipValidation: false, cancellationToken).ConfigureAwait(false);
+                scope, maxDepth: null, candidateWriter, onDirectoryEnumerated, skipValidation: false, checkSdkForConfiguredAppHost: false, cancellationToken).ConfigureAwait(false);
             candidateWriter.TryComplete();
         }
         catch (Exception ex)
@@ -280,7 +285,7 @@ internal sealed class ProjectLocator(
         {
             var results = await FindAppHostProjectFilesAsync(
                 searchDirectory, stopAfterMultipleBuildableAppHosts: false, displayProgress: false,
-                scope, maxDepth, candidateWriter: null, onDirectoryEnumerated: null, skipValidation: true, cancellationToken);
+                scope, maxDepth, candidateWriter: null, onDirectoryEnumerated: null, skipValidation: true, checkSdkForConfiguredAppHost: false, cancellationToken);
             return results.BuildableAppHost.Select(candidate => candidate.AppHostFile).ToList();
         }
 
@@ -313,6 +318,7 @@ internal sealed class ProjectLocator(
         ChannelWriter<AppHostProjectCandidate>? candidateWriter,
         Action<int>? onDirectoryEnumerated,
         bool skipValidation,
+        bool checkSdkForConfiguredAppHost,
         CancellationToken cancellationToken)
     {
         using var activity = telemetry.StartDiagnosticActivity();
@@ -320,7 +326,7 @@ internal sealed class ProjectLocator(
         static bool IsDotNetHandler(IAppHostProject handler)
             => handler.LanguageId.Equals(KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase);
 
-        // Use the same SDK-independent checks for filesystem and settings-derived candidates.
+        // Static-only discovery needs affirmative AppHost evidence, unlike the SDK check.
         static bool IsLikelyAppHost(FileInfo file, IAppHostProject handler)
             => AppHostCandidateValidation.IsExistingAppHost(file, candidate =>
                 handler.CanHandle(candidate) &&
@@ -328,9 +334,15 @@ internal sealed class ProjectLocator(
                  candidate.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
                  DotNetAppHostProject.IsLikelyAppHost(candidate)));
 
+        bool CouldBeDotNetAppHost(FileInfo file, IAppHostProject handler)
+            => AppHostCandidateValidation.IsExistingAppHost(file, candidate =>
+                handler.CanHandle(candidate) &&
+                (candidate.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
+                 !IsDefinitelyNotDotNetAppHostProject(candidate)));
+
         // The .NET handler reports a missing SDK before it checks whether the file is an AppHost.
-        static bool IsUnsupportedAppHost(FileInfo file, IAppHostProject handler, AppHostValidationResult result)
-            => result.IsUnsupported && (!IsDotNetHandler(handler) || IsLikelyAppHost(file, handler));
+        bool IsUnsupportedAppHost(FileInfo file, IAppHostProject handler, AppHostValidationResult result)
+            => result.IsUnsupported && (!IsDotNetHandler(handler) || CouldBeDotNetAppHost(file, handler));
 
         async Task<(List<AppHostProjectCandidate> BuildableAppHost, List<AppHostProjectCandidate> UnbuildableSuspectedAppHostProjects, List<FileInfo> UnsupportedProjects, bool HasDisabledConfiguredAppHost)> FindAppHostsAsync()
         {
@@ -486,7 +498,7 @@ internal sealed class ProjectLocator(
 
             async ValueTask CheckDotNetSdkForCandidateAsync(FileInfo file, IAppHostProject handler)
             {
-                if (skipValidation || dotNetSdkChecked || !IsDotNetHandler(handler) || !IsLikelyAppHost(file, handler))
+                if (skipValidation || dotNetSdkChecked || !IsDotNetHandler(handler) || !CouldBeDotNetAppHost(file, handler))
                 {
                     return;
                 }
@@ -556,7 +568,13 @@ internal sealed class ProjectLocator(
                     return;
                 }
 
-                await CheckDotNetSdkForCandidateAsync(settingsAppHost, handler).ConfigureAwait(false);
+                // Listing validates the configured path directly; a single-file AppHost can be
+                // recognized without the SDK when it wasn't part of the filesystem walk.
+                if (checkSdkForConfiguredAppHost)
+                {
+                    await CheckDotNetSdkForCandidateAsync(settingsAppHost, handler).ConfigureAwait(false);
+                }
+
                 var validationResult = skipValidation
                     ? new AppHostValidationResult(IsValid: IsLikelyAppHost(settingsAppHost, handler))
                     : await handler.ValidateExistingAppHostAsync(settingsAppHost, logger, cancellationToken).ConfigureAwait(false);
@@ -623,6 +641,59 @@ internal sealed class ProjectLocator(
         }
 
         return results;
+    }
+
+    private bool IsDefinitelyNotDotNetAppHostProject(FileInfo projectFile)
+    {
+        try
+        {
+            using var stream = projectFile.OpenRead();
+            var root = XDocument.Load(stream).Root;
+
+            // A negative heuristic match is not proof: imports, custom SDKs and build properties
+            // can supply AppHost markers. Only rule out simple projects with no such inputs.
+            if (root is null || root.Name != "Project" ||
+                root.Attribute("Sdk")?.Value is not (null or "Microsoft.NET.Sdk" or "Microsoft.NET.Sdk.Web" or "Microsoft.NET.Sdk.Worker") ||
+                root.Attributes().Any(attribute => attribute.Name != "Sdk") ||
+                !root.Nodes().All(IsSimplePropertyGroup))
+            {
+                return false;
+            }
+
+            for (var directory = projectFile.Directory; directory is not null; directory = directory.Parent)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "Directory.Build.props")) ||
+                    File.Exists(Path.Combine(directory.FullName, "Directory.Build.targets")) ||
+                    File.Exists(Path.Combine(directory.FullName, "Directory.Build.rsp")) ||
+                    File.Exists(Path.Combine(directory.FullName, "Directory.Packages.props")) ||
+                    File.Exists(Path.Combine(directory.FullName, "Directory.Packages.targets")))
+                {
+                    return false;
+                }
+            }
+
+            var extensionsDirectory = Path.Combine(projectFile.DirectoryName!, "obj");
+            if (Directory.Exists(extensionsDirectory) &&
+                Directory.EnumerateFiles(extensionsDirectory, $"{projectFile.Name}.*").Any(path =>
+                    path.EndsWith(".props", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            return !DotNetAppHostProject.IsLikelyAppHost(projectFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+        {
+            logger.LogDebug(ex, "Could not rule out {ProjectFile} as an AppHost without evaluating it.", projectFile.FullName);
+            return false;
+        }
+
+        static bool IsSimplePropertyGroup(XNode node)
+            => node is XComment || (node is XElement group && group.Name == "PropertyGroup" && !group.HasAttributes &&
+                group.Nodes().All(child => child is XComment || (child is XElement property &&
+                    !property.HasAttributes && property.Nodes().All(value => value is XText or XComment) &&
+                    property.Name.Namespace == XNamespace.None &&
+                    property.Name.LocalName is "TargetFramework" or "TargetFrameworks" or "OutputType" or "ImplicitUsings" or "Nullable")));
     }
 
     /// <inheritdoc />
@@ -950,21 +1021,34 @@ internal sealed class ProjectLocator(
         return UseOrFindAppHostProjectFileAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress: true, cancellationToken);
     }
 
-    public async Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, CancellationToken cancellationToken = default)
+    public Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, CancellationToken cancellationToken = default)
     {
+        return UseOrFindAppHostProjectFileAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, checkSdkForConfiguredAppHost: false, cancellationToken);
+    }
+
+    public async Task<AppHostProjectSearchResult> UseOrFindAppHostProjectFileAsync(FileInfo? projectFile, MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior, bool createSettingsFile, bool displayProgress, bool checkSdkForConfiguredAppHost, CancellationToken cancellationToken)
+    {
+        // A directory search may revalidate an individual file or fall back to another directory.
+        // Neither changes the kind of path supplied by the caller.
+        var projectOptionSpecifiedAsDirectory = projectFile is not null && Directory.Exists(projectFile.FullName);
         AppHostProjectSearchResult result;
         try
         {
-            result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, isAppHostFileFallback: false, cancellationToken);
+            result = await UseOrFindAppHostProjectFileCoreAsync(projectFile, multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress,
+                checkSdkForConfiguredAppHost, searchExplicitDirectory: projectOptionSpecifiedAsDirectory, cancellationToken);
         }
         catch (DirectoryNotFoundException ex) when (projectFile is not null && !Path.Exists(projectFile.FullName))
         {
             // The explicit path can disappear after the file/directory check but before enumeration.
             logger.LogDebug(ex, "Specified AppHost path {AppHostPath} disappeared during discovery.", projectFile.FullName);
-            throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist);
+            throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.ProjectFileDoesntExist)
+            {
+                WasProjectOptionSpecifiedAsDirectory = projectOptionSpecifiedAsDirectory
+            };
         }
         catch (ProjectLocatorException ex)
         {
+            ex.WasProjectOptionSpecifiedAsDirectory = projectOptionSpecifiedAsDirectory;
             // Callers turn discovery failures into user-facing messages that omit the searched location,
             // and some callers (stop, agent mcp, backchannel connection) don't log the failure at all.
             // Record the location here so every caller keeps it in the local CLI log.
@@ -992,7 +1076,8 @@ internal sealed class ProjectLocator(
         MultipleAppHostProjectsFoundBehavior multipleAppHostProjectsFoundBehavior,
         bool createSettingsFile,
         bool displayProgress,
-        bool isAppHostFileFallback,
+        bool checkSdkForConfiguredAppHost,
+        bool searchExplicitDirectory,
         CancellationToken cancellationToken)
     {
         logger.LogDebug("Finding project file in {CurrentDirectory}", executionContext.WorkingDirectory);
@@ -1000,8 +1085,7 @@ internal sealed class ProjectLocator(
 
         if (projectFile is not null)
         {
-            // Check if the provided path is actually a directory
-            if (Directory.Exists(projectFile.FullName))
+            if (searchExplicitDirectory)
             {
                 logger.LogDebug("Provided path {Path} is a directory, searching for project files recursively", projectFile.FullName);
                 var directory = new DirectoryInfo(projectFile.FullName);
@@ -1018,6 +1102,7 @@ internal sealed class ProjectLocator(
                     candidateWriter: null,
                     onDirectoryEnumerated: null,
                     skipValidation: false,
+                    checkSdkForConfiguredAppHost: false,
                     cancellationToken: cancellationToken);
                 // Keep the requested directory as the selection boundary even if additional
                 // explicit-discovery candidate sources are introduced later.
@@ -1063,10 +1148,7 @@ internal sealed class ProjectLocator(
                         throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.UnsupportedProjects);
                     }
 
-                    throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.NoProjectFileFoundInDirectory)
-                    {
-                        WasProjectOptionSpecifiedAsDirectory = !isAppHostFileFallback
-                    };
+                    throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, ProjectLocatorFailureReason.NoProjectFileFoundInDirectory);
                 }
                 else if (appHostProjects.Count == 1)
                 {
@@ -1170,15 +1252,12 @@ internal sealed class ProjectLocator(
                     isUnsupported = DefaultLanguageDiscovery.AllLanguages.Any(language => language.MatchesFile(projectFile.Name));
                 }
 
-                // If no handler matched, for .cs files check if we should search the parent directory
                 if (projectFile.Name.Equals("apphost.cs", StringComparison.OrdinalIgnoreCase) && projectFile.Directory is { } parentDirectory)
                 {
-                    // File exists but is not a valid single-file apphost. Search in the parent directory.
-                    // Propagate displayProgress so callers that opted out of progress UI (e.g. the hidden
-                    // `extension get-apphosts` flow) do not start emitting progress on this fallback path.
-                    // Recurse into the core method so the public wrapper logs a discovery failure once.
+                    // A project-based AppHost may still live beside this apphost.cs.
                     return await UseOrFindAppHostProjectFileCoreAsync(
-                        new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress, isAppHostFileFallback: true, cancellationToken);
+                        new FileInfo(parentDirectory.FullName), multipleAppHostProjectsFoundBehavior, createSettingsFile, displayProgress,
+                        checkSdkForConfiguredAppHost, searchExplicitDirectory: Directory.Exists(parentDirectory.FullName), cancellationToken);
                 }
 
                 throw new ProjectLocatorException(ErrorStrings.ProjectFileDoesntExist, isUnsupported
@@ -1216,6 +1295,7 @@ internal sealed class ProjectLocator(
             candidateWriter: null,
             onDirectoryEnumerated: null,
             skipValidation: false,
+            checkSdkForConfiguredAppHost,
             cancellationToken: cancellationToken);
 
         logger.LogDebug("Found {ProjectFileCount} project files.", results.BuildableAppHost.Count);
@@ -1542,7 +1622,7 @@ internal class ProjectLocatorException(string message, ProjectLocatorFailureReas
 {
     public ProjectLocatorFailureReason FailureReason { get; } = failureReason;
 
-    internal bool WasProjectOptionSpecifiedAsDirectory { get; init; }
+    internal bool WasProjectOptionSpecifiedAsDirectory { get; set; }
 
     internal bool IsCausedByDisabledConfiguredAppHost { get; init; }
 
@@ -1568,7 +1648,8 @@ internal static class ProjectLocatorErrorHelper
         {
             ProjectLocatorFailureReason.MultipleProjectFilesFound when projectOptionSpecifiedAsDirectory
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts),
-            ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory when projectOptionSpecifiedAsDirectory
+            ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.ProjectFileNotAppHostProject
+                or ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory when projectOptionSpecifiedAsDirectory
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
             ProjectLocatorFailureReason.UnsupportedProjects
                 => (CliExitCodes.SdkNotInstalled, InteractionServiceStrings.NoSupportedAppHostsFound),

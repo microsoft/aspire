@@ -49,9 +49,9 @@ internal sealed class SecretCommand : ParentCommand
 
     internal static CommandResult? GetExplicitDirectoryFailure(ProjectLocatorException ex)
     {
-        // An explicitly named apphost.cs can also produce this reason after searching its parent.
-        if (ex.FailureReason != ProjectLocatorFailureReason.NoProjectFileFoundInDirectory ||
-            !ex.WasProjectOptionSpecifiedAsDirectory)
+        if (!ex.WasProjectOptionSpecifiedAsDirectory ||
+            ex.FailureReason is not (ProjectLocatorFailureReason.NoProjectFileFoundInDirectory or
+                ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.ProjectFileNotAppHostProject))
         {
             return null;
         }

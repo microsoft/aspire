@@ -1558,6 +1558,8 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
                 projectFile: null,
                 multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
                 createSettingsFile: false,
+                displayProgress: true,
+                checkSdkForConfiguredAppHost: true,
                 CancellationToken.None)).DefaultTimeout();
 
         Assert.Equal(ProjectLocatorFailureReason.UnsupportedProjects, exception.FailureReason);
@@ -3277,6 +3279,44 @@ builder.Build().Run();");
         var warning = Assert.Single(interactionService.DisplayedRawText);
         Assert.Equal(ErrorStrings.DotNetSdkUnavailableAppHostDiscoveryWarning, warning.Text);
         Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FindAppHostProjectsAsync_IncludesParentConfiguredSingleFileAppHostOutsideDiscoveryWhenSdkIsMissing(bool stream)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("src");
+        var configuredDirectory = workspace.WorkspaceRoot.CreateSubdirectory("host");
+        var configuredAppHost = await CreateSingleFileAppHostAsync(configuredDirectory);
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"host/apphost.cs"}}""");
+
+        var sdkInstaller = new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(directory), sdkInstaller: sdkInstaller);
+
+        var found = await FindAppHostsAsync().DefaultTimeout();
+
+        var candidate = Assert.Single(found);
+        AssertSameFileSystemPath(configuredAppHost.FullName, candidate.AppHostFile.FullName);
+        Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+
+        async Task<List<AppHostProjectCandidate>> FindAppHostsAsync()
+        {
+            if (!stream)
+            {
+                return await projectLocator.FindAppHostProjectsAsync(directory, AppHostDiscoveryScope.DefaultFiltered, CancellationToken.None);
+            }
+
+            var candidates = new List<AppHostProjectCandidate>();
+            await foreach (var appHost in projectLocator.FindAppHostProjectsStreamAsync(directory, AppHostDiscoveryScope.DefaultFiltered))
+            {
+                candidates.Add(appHost);
+            }
+
+            return candidates;
+        }
     }
 
     [Fact]
