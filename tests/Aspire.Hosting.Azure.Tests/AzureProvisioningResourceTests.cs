@@ -197,8 +197,25 @@ public class AzureProvisioningResourceTests(ITestOutputHelper testOutputHelper)
             new BicepOutputReference(outputName.ToLowerInvariant(), environment).AsProvisioningParameter(infrastructure, otherParameterName);
         });
 
-        using var template = module.GetBicepTemplateFile();
-        var bicep = File.ReadAllText(template.Path).ReplaceLineEndings("\n");
+        // GetBicepTemplateFile also writes main.bicep to its generation directory and disposing the template
+        // deletes only the module file, so remove the whole directory.
+        string bicep;
+        string? generationDirectory = null;
+        try
+        {
+            using (var template = module.GetBicepTemplateFile())
+            {
+                generationDirectory = Path.GetDirectoryName(template.Path);
+                bicep = File.ReadAllText(template.Path).ReplaceLineEndings("\n");
+            }
+        }
+        finally
+        {
+            if (generationDirectory is not null)
+            {
+                Directory.Delete(generationDirectory, recursive: true);
+            }
+        }
 
         Assert.Contains($"@description('User parameter.')\nparam {userParameterName} string", bicep);
         Assert.Contains($"#disable-next-line no-unused-params\nparam {matchingParameterName} string", bicep);
