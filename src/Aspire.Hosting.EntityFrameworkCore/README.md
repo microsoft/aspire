@@ -110,6 +110,8 @@ var apiMigrations = api.AddEFMigrations("api-migrations", "MyApp.Data.MyDbContex
 You can configure migrations to run automatically when the AppHost starts:
 
 ```csharp
+using Aspire.Hosting.ApplicationModel;
+
 var api = builder.AddDotnetProject("api", "../Api/Api.csproj");
 
 // Add EF migrations and run on startup
@@ -118,14 +120,14 @@ var apiMigrations = api.AddEFMigrations("api-migrations", "MyApp.Data.MyDbContex
 
 api.WaitFor(apiMigrations);
 
-// Other resources can wait for migrations to complete
+// Other resources can opt in to failing the wait if the update fails.
 var worker = builder.AddDotnetProject("worker", "../Worker/Worker.csproj")
-                    .WaitForCompletion(apiMigrations);
+                    .WaitFor(apiMigrations, WaitBehavior.StopOnResourceUnavailable);
 ```
 
 In run mode, `WaitFor(apiMigrations)` waits for the automatic update to finish successfully. Restarting a dependent after a successful update does not rerun the migration.
 
-If the update fails, `WaitFor` follows the configured wait behavior. With `WaitBehavior.WaitOnResourceUnavailable` (the default with the dashboard enabled), the dependent keeps waiting for a successful retry. With `WaitBehavior.StopOnResourceUnavailable` (the default with the dashboard disabled), the dependent fails to start. Use `WaitForCompletion(apiMigrations)` to fail on an unsuccessful update regardless of the default.
+If the update fails, `WaitFor` follows the configured wait behavior. With `WaitBehavior.WaitOnResourceUnavailable` (the default with the dashboard enabled), the dependent keeps waiting for a successful retry. With `WaitBehavior.StopOnResourceUnavailable` (the default with the dashboard disabled), the dependent fails to start. Pass `WaitBehavior.StopOnResourceUnavailable` directly to `WaitFor` to opt in to that behavior regardless of the default. `WaitForCompletion` observes the latest command result, which may be unrelated to the automatic update.
 
 The migration resource reports these states during startup.
 
