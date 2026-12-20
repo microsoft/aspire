@@ -401,6 +401,11 @@ public class ResourceNotificationService : IDisposable
                     );
             }
 
+            if (waitBehavior is not null && HasSuccessfulStartupTask(resourceEvent.Snapshot))
+            {
+                await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             resourceLogger.LogInformation("Finished waiting for resource '{ResourceName}'.", displayName);
 
             if (onDependencyReady is not null)
@@ -424,18 +429,23 @@ public class ResourceNotificationService : IDisposable
             {
                 var (state, actualExitCode) = GetCompletion(snapshot);
 
-                // WaitFor can stay pending while the user retries a failed startup task.
-                // Explicit WaitForCompletion always reports the first terminal result.
-                if (waitBehavior is WaitBehavior.WaitOnResourceUnavailable)
+                if (waitBehavior is not null && HasSuccessfulStartupTask(snapshot))
                 {
-                    return (state == KnownResourceStates.Finished || state == KnownResourceStates.Exited) &&
-                        (actualExitCode is null || actualExitCode == exitCode);
+                    return snapshot.ResourceReadyEvent is not null;
                 }
 
-                return KnownResourceStates.TerminalStates.Contains(state) || actualExitCode is not null;
+                // Only implicit WaitFor can stay pending for a retry after migration failure.
+                return waitBehavior is not WaitBehavior.WaitOnResourceUnavailable &&
+                    (KnownResourceStates.TerminalStates.Contains(state) || actualExitCode is not null);
             }
         }
     }
+
+    internal static bool HasSuccessfulStartupTask(CustomResourceSnapshot snapshot) =>
+        snapshot.StartupTaskState is { } startupState
+            ? startupState == KnownResourceStates.Finished
+            : (snapshot.State?.Text is KnownResourceStates.Finished or KnownResourceStates.Exited) &&
+                snapshot.ExitCode is null or 0;
 
     private async Task WaitUntilStateAsync(IResource resource, IResource dependency, WaitBehavior waitBehavior,
         Func<ILogger, string, string, ResourceEvent, Task> postRunningAction, CancellationToken cancellationToken, Func<string, Task>? onDependencyReady = null)
@@ -1008,6 +1018,14 @@ public class ResourceNotificationService : IDisposable
                 {
                     Properties = newState.Properties.SetResourceProperty(KnownProperties.Resource.ExcludeFromMcp, true)
                 };
+            }
+
+            if (previousState.ResourceReadyEvent is not null &&
+                resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>() &&
+                HasSuccessfulStartupTask(previousState) && !HasSuccessfulStartupTask(newState))
+            {
+                // A new attempt must not reuse the previous attempt's callback result.
+                newState = newState with { ResourceReadyEvent = null };
             }
 
             // Command-state callbacks can throw. Commit restoration metadata and discard empty wait
