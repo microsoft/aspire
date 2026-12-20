@@ -270,6 +270,78 @@ public class ResourceCommandAnnotationTests
     }
 
     [Theory]
+    [InlineData(true, "Running", true)]
+    [InlineData(true, "Starting", true)]
+    [InlineData(true, "Stopping", true)]
+    [InlineData(true, "", true)]
+    [InlineData(true, null, true)]
+    [InlineData(false, null, true)]
+    [InlineData(true, "Waiting", false)]
+    [InlineData(true, "UnresolvedParameters", false)]
+    [InlineData(true, "Finished", false)]
+    [InlineData(true, "Exited", false)]
+    [InlineData(true, "FailedToStart", false)]
+    [InlineData(true, "NotStarted", false)]
+    public void IsActiveForRebuild_OnlyReplicasThatCanBeStoppedAreActive(bool hasPreRebuildState, string? preRebuildState, bool expected)
+    {
+        Assert.Equal(expected, CommandsConfigurationExtensions.IsActiveForRebuild(hasPreRebuildState, preRebuildState));
+    }
+
+    public static TheoryData<string[], string[], bool> RebuildSucceededOutcomes => new()
+    {
+        {
+            ["Restart"],
+            ["Build succeeded. Restarting resource..."],
+            false
+        },
+        {
+            ["LeaveWaiting"],
+            ["Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready."],
+            false
+        },
+        {
+            ["RestorePriorState"],
+            ["Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary."],
+            true
+        },
+        {
+            ["RestorePriorState", "RestorePriorState"],
+            ["Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary."],
+            true
+        },
+        {
+            ["Restart", "Restart"],
+            ["Build succeeded. Restarting resource..."],
+            false
+        },
+        {
+            ["RestorePriorState", "Restart"],
+            ["Build succeeded. Restarting resource...", "Build succeeded. Replicas that were not running remain stopped."],
+            false
+        },
+        {
+            ["LeaveWaiting", "RestorePriorState"],
+            ["Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.", "Build succeeded. Replicas that were not running remain stopped."],
+            false
+        },
+        {
+            ["None"],
+            [],
+            false
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(RebuildSucceededOutcomes))]
+    public void GetRebuildSucceededMessages_LogsOnlyOutcomesThatHappen(string[] replicaActionNames, string[] expectedMessages, bool expectedRemainsStopped)
+    {
+        var replicaActions = replicaActionNames.Select(Enum.Parse<CommandsConfigurationExtensions.RebuildReplicaAction>).ToArray();
+
+        Assert.Equal(expectedMessages, CommandsConfigurationExtensions.GetRebuildSucceededMessages(replicaActions));
+        Assert.Equal(expectedRemainsStopped, CommandsConfigurationExtensions.RemainsStoppedAfterRebuild(replicaActions));
+    }
+
+    [Theory]
     [InlineData("Stopping", "Finished", "Finished")]
     [InlineData("Stopping", "Exited", "Exited")]
     [InlineData("Stopping", "Stopping", "Stopping")]
