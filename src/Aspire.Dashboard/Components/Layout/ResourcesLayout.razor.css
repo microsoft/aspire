@@ -2514,7 +2514,7 @@
         height: calc(var(--resource-row-height) / 2 + var(--aspire-density-resource-row-gap, 1px));
     }
 
-    .resource-row-expanded-urls .resource-row-error-link {
+    .resource-row.resource-row-table.resource-row-expanded-urls > .resource-row-error-link {
         align-self: start;
         margin-block-start: calc((var(--resource-row-height) - var(--resource-row-icon-size)) / 2);
     }
