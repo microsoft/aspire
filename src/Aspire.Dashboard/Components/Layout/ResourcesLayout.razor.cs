@@ -355,7 +355,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _animatePaneTransition = false;
         }
 
-        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
         UpdateTelemetryOnlyResources();
 
         // Pane keys share one local-storage snapshot. Start the other independent reads first so they
@@ -442,21 +441,25 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, () => InvokeAsync(() =>
         {
-            var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
-            await InvokeAsync(() =>
+            if (_isDisposed)
             {
-                if (_isDisposed || (_unviewedErrorCounts is { } current && current.Count == counts.Count &&
-                    counts.All(pair => current.TryGetValue(pair.Key, out var previous) && previous == pair.Value)))
-                {
-                    return;
-                }
+                return;
+            }
 
-                _unviewedErrorCounts = counts;
-                StateHasChanged();
-            });
-        });
+            var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
+            if (_unviewedErrorCounts is { } current && current.Count == counts.Count &&
+                counts.All(pair => current.TryGetValue(pair.Key, out var previous) && previous == pair.Value))
+            {
+                return;
+            }
+
+            _unviewedErrorCounts = counts;
+            StateHasChanged();
+        }));
+        // Subscribe before taking the snapshot so logs that arrived during preference loading are not missed.
+        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 
         _telemetryResourcesSubscription = TelemetryRepository.OnNewResources(async () =>
         {

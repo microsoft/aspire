@@ -101,6 +101,58 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Render_ErrorDuringLayoutPreferenceLoading_ShowsResourceNeedsAttention()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var preferencesReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishPaneRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var localStorage = new TestLocalStorage
+        {
+            OnBeforeGetUnprotectedAsync = key =>
+            {
+                if (key != BrowserStorageKeys.ResourcePaneCollapsed)
+                {
+                    return Task.CompletedTask;
+                }
+
+                preferencesReadStarted.TrySetResult();
+                return finishPaneRead.Task;
+            }
+        };
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api-1", state: KnownResourceState.Running, resourceType: "Project")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<ILocalStorage>(localStorage));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Overview>(0);
+            body.CloseComponent();
+        }));
+
+        try
+        {
+            await preferencesReadStarted.Task.WaitAsync(DefaultWaitTimeout);
+            await repository.AddLogsAsync(new AddContext(),
+            [
+                new ResourceLogs
+                {
+                    Resource = CreateResource("api", "1"),
+                    ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: SeverityNumber.Error) } } }
+                }
+            ]);
+        }
+        finally
+        {
+            finishPaneRead.SetResult();
+        }
+
+        await cut.WaitForAssertionAsync(() => Assert.Equal("1 resource needs attention", cut.Find(".home-hero-headline").TextContent));
+    }
+
+    [Fact]
     public void Render_MissingParameters_HeadlineSaysSo()
     {
         // Missing values keep resources from starting, so "no resources need attention" would be wrong.
