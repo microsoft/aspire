@@ -221,8 +221,11 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry, .resource-pane [data-resource-name='worker-1']"));
     }
 
-    [Fact]
-    public async Task Overview_StatusFilterDoesNotShrinkAllResourcesCount()
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("worker", 0)]
+    [InlineData("api", 1)]
+    public async Task Overview_AllResourcesCountIgnoresStatusFilterAndSearch(string searchText, int filteredResourceCount)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -237,11 +240,25 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var cut = RenderOverview(viewport);
         cut.WaitForAssertion(AssertAllResourcesCount);
 
+        var search = cut.FindComponent<FluentTextInput>();
+        await cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync(searchText));
+        AssertPaneWithoutStatusFilter();
+
         await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
 
-        Assert.Single(cut.FindAll(".resource-pane [data-resource-name]"));
+        Assert.Equal(filteredResourceCount, cut.FindAll(".resource-pane [data-resource-name]").Count);
         Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
         AssertAllResourcesCount();
+
+        await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
+        AssertPaneWithoutStatusFilter();
+
+        void AssertPaneWithoutStatusFilter()
+        {
+            Assert.Equal(searchText.Length == 0 ? 2 : 1, cut.FindAll(".resource-pane [data-resource-name]").Count);
+            Assert.Equal(searchText.Length == 0 ? 1 : 0, cut.FindAll(".resource-pane .resource-row-kind-telemetry").Count);
+            AssertAllResourcesCount();
+        }
 
         void AssertAllResourcesCount()
         {
