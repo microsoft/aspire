@@ -1037,15 +1037,15 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
-        using var errorWriter = new StringWriter();
+        var interaction = new TestInteractionService();
         var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
         using var provider = CreateSecretTestServices(workspace, outputWriter, appHostFile, Guid.NewGuid().ToString("N"),
             configure: options =>
             {
-                options.ErrorTextWriter = errorWriter;
+                options.InteractionServiceFactory = _ => interaction;
                 options.ProjectLocatorFactory = _ => new TestServices.TestProjectLocator
                 {
-                    UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) => throw new ProjectLocatorException(
+                    UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) => throw new ProjectLocatorException(
                         ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
                 };
             });
@@ -1054,7 +1054,7 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.DoesNotContain("unexpected error", errorWriter.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal([InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound], interaction.DisplayedErrors);
     }
 
     private ServiceProvider CreateSecretTestServices(
