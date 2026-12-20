@@ -5,8 +5,11 @@
       - "aspire"
     labels:
       com.docker.compose.project: "my-app"
+      com.example.static-dollar: "$$HOME"
       com.example.owner: "team-xyz"
+      com.example.paired-dollar: "$$$$HOME"
       com.example.mode: "publish"
+      com.example.dynamic-dollar: "$${ASPIRE_LABEL_CHECK}"
 networks:
   aspire:
     driver: "bridge"

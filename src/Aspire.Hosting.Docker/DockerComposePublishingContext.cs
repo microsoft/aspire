@@ -106,7 +106,9 @@ internal sealed class DockerComposePublishingContext(
                 var labels = await serviceResource.TargetResource.GetContainerLabelsAsync(executionContext, logger, cancellationToken).ConfigureAwait(false);
                 foreach (var (key, value) in labels)
                 {
-                    composeService.Labels[key] = value;
+                    // Compose interpolates label values unless literal dollars are doubled.
+                    // https://docs.docker.com/reference/compose-file/interpolation/
+                    composeService.Labels[key] = value.Replace("$", "$$", StringComparison.Ordinal);
                 }
 
                 HandleComposeFileVolumes(serviceResource, composeFile);
