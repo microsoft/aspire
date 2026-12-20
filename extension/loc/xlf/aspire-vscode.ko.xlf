@@ -1506,7 +1506,7 @@
       <trans-unit id="++CODE++891ce1722459d59bf04356042f94e659586bc5d7a3eaffb7c3c2b1816d7aa48a">
         <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</source>
         <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
-        <target state="new">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</target>
+        <target state="translated"> {0} "{1}" 를 사용하는 중지된 시작의 Azure Functions 호스트가 종료되지 않았습니다. 해당 호스트의 Core Tools 프로세스를 종료한 후 리소스를 다시 시작하십시오. 중지된 호스트를 기다리지 않으려면 프로젝트의 {2}, 시작 프로필 및 리소스 인수에서 {0} 제거합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
         <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>

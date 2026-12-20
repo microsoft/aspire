@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AppHostDisconnectedDuringCommand">
         <source>{0} Command '{1}' on resource '{2}' may not have completed.</source>
-        <target state="new">{0} Command '{1}' on resource '{2}' may not have completed.</target>
+        <target state="translated">{0} Polecenie „{1}” dotyczące zasobu „{2}” mogło nie zostać ukończone.</target>
         <note>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</note>
       </trans-unit>
       <trans-unit id="ArgumentRequired">

@@ -124,7 +124,7 @@
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterConfigurationKeyDisplayName">
         <source>Configuration key</source>
-        <target state="new">Configuration key</target>
+        <target state="translated">Yapılandırma anahtarı</target>
         <note>Parameter resource property label in the dashboard. The key is the setting Aspire looks up, such as Parameters:my-value.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
@@ -139,12 +139,12 @@
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueSourceDisplayName">
         <source>Value source</source>
-        <target state="new">Value source</target>
+        <target state="translated">Değer kaynağı</target>
         <note>Parameter resource property label in the dashboard for the origin of the current value, such as a configuration file or user input.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueSourcePathDisplayName">
         <source>Value source path</source>
-        <target state="new">Value source path</target>
+        <target state="translated">Değerin alındığı dosyanın yolu</target>
         <note>Parameter resource property label in the dashboard for the path to the configuration file that supplied the current value.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectLaunchProfileDisplayName">

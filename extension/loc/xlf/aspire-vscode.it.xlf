@@ -1496,7 +1496,7 @@
       <trans-unit id="++CODE++7e164a1e3260ba716e58114b002d4e02bffacb2d2054902aa3d0a56e8ed7f813">
         <source xml:lang="en">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
         <note>Error when an Azure Functions debug session can't start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep "%", "!", cmd.exe, .cmd and .bat unchanged.</note>
-        <target state="new">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</target>
+        <target state="translated">La cartella temporanea "{0}" contiene "%" o "!", che cmd.exe e gli shim di Windows .cmd o .bat non possono passare a Funzioni di Azure Core Tools. Impostare la variabile di ambiente {1} su una cartella senza questi caratteri, quindi riavviare VS Code.</target>
       </trans-unit>
       <trans-unit id="++CODE++6c4a51e2c5ee1286c2910a3ce14b20f5fdb4321ab1861f2218a7d2f1dc4f1aac">
         <source xml:lang="en">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can't separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>

@@ -1481,7 +1481,7 @@
       <trans-unit id="++CODE++cb133d112f587db78ac41b78e5cd5c94808b8a7a70f3b243aec5a0ac93aeb6d7">
         <source xml:lang="en">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a launch configuration setting and its required value.</note>
-        <target state="new">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</target>
+        <target state="translated">Azure Functions 外部生成启动配置无效。绝对项目路径和生成工作目录、{0} 以及有效的可选生成配置和环境是必需的。Aspire 不会重新生成项目。</target>
       </trans-unit>
       <trans-unit id="++CODE++a44d716583a70fd3e3076c825f2a39760b8b439ec08810612291815459956cb6">
         <source xml:lang="en">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>

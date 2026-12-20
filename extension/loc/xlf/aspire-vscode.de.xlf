@@ -1466,52 +1466,52 @@
       <trans-unit id="++CODE++3db689d74528f39b9ba7ac75ceb9a7633b51fc5ed9c4a28659dddc5dc7163a38">
         <source xml:lang="en">Another running Azure Functions launch already uses the {0} "{1}". Launches that run at the same time, such as replicas, can't share this file. Remove {0} from the project's {2}, the launch profile, and the resource arguments, or run a single replica.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
-        <target state="new">Another running Azure Functions launch already uses the {0} "{1}". Launches that run at the same time, such as replicas, can't share this file. Remove {0} from the project's {2}, the launch profile, and the resource arguments, or run a single replica.</target>
+        <target state="translated">Ein anderer laufender Azure Functions Start verwendet bereits die {0} "{1}". Gleichzeitig ausgeführte Startvorgänge, z. B. Replikate, können diese Datei nicht freigeben. Entfernen Sie {0} aus dem {2} des Projekts, dem Startprofil und den Ressourcenargumenten, oder führen Sie ein einzelnes Replikat aus.</target>
       </trans-unit>
       <trans-unit id="++CODE++a3e0c36d4dac61646959e170c6f73ba4b123ce1c95166faee6a107601284b623">
         <source xml:lang="en">Azure Functions launch arguments containing "%" or "!" cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.</source>
         <note>Error when Azure Functions Core Tools would be started through a Windows command-file shim. Keep "%", "!", .cmd and .bat unchanged.</note>
-        <target state="new">Azure Functions launch arguments containing "%" or "!" cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.</target>
+        <target state="translated">Azure Functions-Startargumente, die „%“ oder „!“ enthalten, können nicht über ein Windows-.cmd- oder .bat-Shim beibehalten werden. Entfernen Sie diese Zeichen, oder wählen Sie einen Core Tools-Befehl, der kein Windows-Befehlsshim ist.</target>
       </trans-unit>
       <trans-unit id="++CODE++b054d586ecca580a0a0f8986cf5eefb2422602f6328faa49ef34e9d7ec5388f9">
         <source xml:lang="en">Could not evaluate the prebuilt Azure Functions project {0} using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch fails. {0} is the project file path.</note>
-        <target state="new">Could not evaluate the prebuilt Azure Functions project {0} using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.</target>
+        <target state="translated">Das vorgefertigte Azure Functions-Projekt „{0}“ konnte mithilfe des bereitgestellten Buildkontexts nicht ausgewertet werden. Überprüfen Sie die Projekt- und Buildeinstellungen. Aspire erstellt das Projekt nicht neu.</target>
       </trans-unit>
       <trans-unit id="++CODE++cb133d112f587db78ac41b78e5cd5c94808b8a7a70f3b243aec5a0ac93aeb6d7">
         <source xml:lang="en">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a launch configuration setting and its required value.</note>
-        <target state="new">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</target>
+        <target state="translated">Die externe Buildstartkonfiguration von Azure Functions ist ungültig. Ein absoluter Projektpfad und ein Buildarbeitsverzeichnis, {0} sowie eine gültige optionale Buildkonfiguration und Umgebung sind erforderlich. Das Projekt wird von Aspire nicht neu erstellt.</target>
       </trans-unit>
       <trans-unit id="++CODE++a44d716583a70fd3e3076c825f2a39760b8b439ec08810612291815459956cb6">
         <source xml:lang="en">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. An AppHost is the Aspire project that defines the app.</note>
-        <target state="new">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</target>
+        <target state="translated">Das vordefinierte Azure Functions Projekt definiert Port- oder HTTPS-Einstellungen in SDK-{0}, die nicht mit dem Aspire Endpunkt übereinstimmen. Konfigurieren Sie die Endpunkteinstellungen stattdessen im Startprofil oder AppHost. Das Projekt wird von Aspire nicht neu erstellt.</target>
       </trans-unit>
       <trans-unit id="++CODE++a85eec8a1d3517bbcdd9d301e21ae96bd44dc92ab6199c7fe50ecb4d77e285ad">
         <source xml:lang="en">The prebuilt Azure Functions project must use {0}, {1}, or {2} as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0}, {1} and {2} are commands.</note>
-        <target state="new">The prebuilt Azure Functions project must use {0}, {1}, or {2} as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.</target>
+        <target state="translated">Das vordefinierte Azure Functions Projekt muss {0}, {1} oder {2} als SDK-Ausführungsbefehl verwenden. Andere Startbefehle werden nicht unterstützt. Das Projekt wird von Aspire nicht neu erstellt.</target>
       </trans-unit>
       <trans-unit id="++CODE++7e164a1e3260ba716e58114b002d4e02bffacb2d2054902aa3d0a56e8ed7f813">
         <source xml:lang="en">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
         <note>Error when an Azure Functions debug session can't start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep "%", "!", cmd.exe, .cmd and .bat unchanged.</note>
-        <target state="new">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</target>
+        <target state="translated">Der temporäre Ordner "{0}" "%" oder "!" enthält, was cmd.exe und Windows .cmd- oder .bat-Shims nicht an Azure Functions Core Tools übergeben können. Legen Sie die {1} Umgebungsvariable auf einen Ordner ohne diese Zeichen fest, und starten Sie VS Code dann neu.</target>
       </trans-unit>
       <trans-unit id="++CODE++6c4a51e2c5ee1286c2910a3ce14b20f5fdb4321ab1861f2218a7d2f1dc4f1aac">
         <source xml:lang="en">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can't separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. {1}, {2} and {3} are Core Tools command-line options. An AppHost is the Aspire project that defines the app.</note>
-        <target state="new">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can't separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</target>
+        <target state="translated">Das vordefinierte Azure Functions-Projekt legt den Port in SDK {0} mit einem Optionsnamen fest, der mit einem einzelnen Bindestrich beginnt und länger als ein Zeichen ist, z. B. {1}. Core Tools zerlegt diesen Namen in Optionen mit jeweils einem Buchstaben, sodass Aspire den Port nicht von den anderen Optionen unterscheiden kann. Verwenden Sie {2} oder {3}, oder konfigurieren Sie den Port stattdessen im Startprofil oder in AppHost. Aspire erstellt das Projekt nicht neu.</target>
       </trans-unit>
       <trans-unit id="++CODE++891ce1722459d59bf04356042f94e659586bc5d7a3eaffb7c3c2b1816d7aa48a">
         <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</source>
         <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
-        <target state="new">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</target>
+        <target state="translated">Der Host von Azure Functions aus einem beendeten Startvorgang, bei dem die Option {0} „{1}“ verwendet wird, ist noch nicht beendet. Beenden Sie den Core-Tools-Prozess dieses Hosts, und starten Sie die Ressource anschließend erneut. Wenn Sie vermeiden möchten, auf einen beendeten Host zu warten, entfernen Sie {0} aus der {2} des Projekts, dem Startprofil und den Ressourcenargumenten.</target>
       </trans-unit>
       <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
         <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
         <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
-        <target state="new">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</target>
+        <target state="translated">Der {0} „{1}“ ist ein symbolischer Link, der nicht auf eine vorhandene Datei verweist, sodass Aspire nicht feststellen kann, in welche Datei der Azure Functions-Host schreiben wird. Erstellen Sie die Datei, auf die der Link verweist, oder legen Sie {0} statt des Links den Pfad dieser Datei fest.</target>
       </trans-unit>
     </body>
   </file>

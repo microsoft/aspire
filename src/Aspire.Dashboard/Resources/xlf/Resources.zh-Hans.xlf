@@ -394,12 +394,12 @@
       </trans-unit>
       <trans-unit id="ParameterValueSourceInMemoryConfiguration">
         <source>In-memory configuration</source>
-        <target state="new">In-memory configuration</target>
+        <target state="translated">内存中配置</target>
         <note>The parameter value comes from configuration added in code.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceOtherConfigurationProvider">
         <source>Other configuration provider</source>
-        <target state="new">Other configuration provider</target>
+        <target state="translated">其他配置提供程序</target>
         <note>The parameter value comes from a provider without a more specific source category.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceUserInput">
@@ -409,7 +409,7 @@
       </trans-unit>
       <trans-unit id="ParameterValueSourceUserSecrets">
         <source>User secrets</source>
-        <target state="new">User secrets</target>
+        <target state="translated">用户机密</target>
         <note>The parameter value comes from the AppHost's user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersAllValuesSet">

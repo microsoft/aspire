@@ -389,27 +389,27 @@
       </trans-unit>
       <trans-unit id="ParameterValueSourceGenerated">
         <source>Generated</source>
-        <target state="new">Generated</target>
+        <target state="translated">Wygenerowane</target>
         <note>The parameter value was generated, for example a random password.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceInMemoryConfiguration">
         <source>In-memory configuration</source>
-        <target state="new">In-memory configuration</target>
+        <target state="translated">Konfiguracja w pamięci</target>
         <note>The parameter value comes from configuration added in code.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceOtherConfigurationProvider">
         <source>Other configuration provider</source>
-        <target state="new">Other configuration provider</target>
+        <target state="translated">Inny dostawca konfiguracji</target>
         <note>The parameter value comes from a provider without a more specific source category.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceUserInput">
         <source>User input</source>
-        <target state="new">User input</target>
+        <target state="translated">Dane wejściowe użytkownika</target>
         <note>The parameter value was entered by a user, for example in the dashboard.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceUserSecrets">
         <source>User secrets</source>
-        <target state="new">User secrets</target>
+        <target state="translated">Wpisy tajne użytkownika</target>
         <note>The parameter value comes from the AppHost's user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersAllValuesSet">

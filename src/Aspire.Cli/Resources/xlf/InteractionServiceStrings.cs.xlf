@@ -79,12 +79,12 @@
       </trans-unit>
       <trans-unit id="ConfirmationNoKey">
         <source>n</source>
-        <target state="new">n</target>
+        <target state="translated">n</target>
         <note>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</note>
       </trans-unit>
       <trans-unit id="ConfirmationYesKey">
         <source>y</source>
-        <target state="new">y</target>
+        <target state="translated">a</target>
         <note>Exactly one letter that the user types for yes in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the no key, even ignoring case. Do not use N. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep Y. English y and n are always accepted too.</note>
       </trans-unit>
       <trans-unit id="CreatedSettingsFile">
