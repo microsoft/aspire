@@ -6,6 +6,7 @@
 #pragma warning disable ASPIREPROJECTS001, ASPIREEXTENSION001
 
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -13,6 +14,7 @@ using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -202,17 +204,22 @@ internal sealed class EFCoreOperationExecutor : IDisposable
     private async Task<(string[] Frameworks, bool IsMultiTargeting)> GetProjectFrameworksAsync(string projectPath, string workingDirectory)
     {
         // Evaluate imports and conditional properties with the same SDK and configuration as dotnet-ef.
-        var arguments = new List<string> { "msbuild", projectPath, "-nologo", "-getProperty:TargetFramework,TargetFrameworks" };
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            ArgumentList = { "msbuild", projectPath, "-nologo", "-getProperty:TargetFramework,TargetFrameworks" }
+        };
         if (!string.IsNullOrEmpty(_configuration))
         {
-            arguments.Add($"-property:Configuration={_configuration}");
+            startInfo.ArgumentList.Add($"-property:Configuration={_configuration}");
         }
 
-        var runner = _serviceProvider.GetRequiredService<IProcessRunner>();
+        var factory = _serviceProvider.GetRequiredService<IChildProcessFactory>();
         try
         {
-            var result = await runner.RunAndCaptureTextAsync(
-                "dotnet", arguments, workingDirectory, cancellationToken: _cancellationToken).ConfigureAwait(false);
+            var result = await factory.RunAndCaptureTextAsync(
+                startInfo, standardInput: null, _cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0)
             {
                 _logger.LogDebug("MSBuild exited with {ExitCode} evaluating target frameworks for {ProjectPath}. Letting dotnet-ef resolve the project.", result.ExitCode, projectPath);
