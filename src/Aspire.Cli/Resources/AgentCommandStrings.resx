@@ -302,6 +302,10 @@
     <value>Copies were kept because agent settings could not be read: {0}</value>
     <comment>{0} is the error message, which usually names the settings file.</comment>
   </data>
+  <data name="InitCommand_SkillCopiesManagedPreferences" xml:space="preserve">
+    <value>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</value>
+    <comment>Explanation shown under the kept-skill-copies heading in aspire agent init output.</comment>
+  </data>
   <data name="InitCommand_FailedTarget" xml:space="preserve">
     <value>Failed to configure Aspire plugin:
   {0}</value>

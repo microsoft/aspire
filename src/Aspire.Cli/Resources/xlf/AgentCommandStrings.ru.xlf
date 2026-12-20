@@ -289,6 +289,11 @@
         <target state="translated">Плагин навыков Aspire теперь предоставляет эти навыки. Удаление скопированных папок также удаляет все содержимое, включая все внесенные изменения:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">Копии удаляются, только когда плагин навыков Aspire настроен в выбранной области для каждого выбранного агента и не отключен настройками этой рабочей области.</target>

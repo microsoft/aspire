@@ -44,6 +44,8 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
     public string DisplayName { get; } = AgentCommandStrings.Environment_OpenCode;
     public AgentEnvironment Environments => AgentEnvironment.OpenCode;
 
+    internal Func<IEnvironment, bool> ManagedPreferencesExist { private get; init; } = OpenCodePaths.HasManagedPreferences;
+
     public string GetSkillBaseDirectory(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => Path.Combine(scope is AgentConfigurationScope.Project ? workspaceRoot.FullName : context.HomeDirectory.FullName,
             AgentPath.UniversalSkillsDirectory);
@@ -166,8 +168,13 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
 
     public bool HasIntegrationRegistration(
         DirectoryInfo workspaceRoot, AgentConfigurationScope scope, IReadOnlyList<SkillSource> sources)
+        => HasIntegrationRegistration(workspaceRoot, scope, sources, out _);
+
+    internal bool HasIntegrationRegistration(
+        DirectoryInfo workspaceRoot, AgentConfigurationScope scope, IReadOnlyList<SkillSource> sources, out bool blockedByManagedPreferences)
     {
-        if (OpenCodePaths.HasManagedPreferences(environment))
+        blockedByManagedPreferences = ManagedPreferencesExist(environment);
+        if (blockedByManagedPreferences)
         {
             return false;
         }

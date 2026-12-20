@@ -289,6 +289,11 @@
         <target state="translated">El complemento de capacidades de Aspire ahora proporciona estas capacidades. Al eliminar las carpetas copiadas, también se elimina todo su contenido, incluidos los cambios que haya realizado:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">Las copias solo se quitan cuando el complemento de aptitudes de Aspire está configurado en el ámbito seleccionado para cada agente seleccionado y no está deshabilitado por la configuración de esta área de trabajo.</target>

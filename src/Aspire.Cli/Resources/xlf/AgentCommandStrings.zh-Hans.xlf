@@ -289,6 +289,11 @@
         <target state="translated">Aspire 技能插件现已提供这些技能。删除复制的文件夹还会删除其中的所有内容，包括你所做的任何更改:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">仅当在所选范围内为每个所选智能体配置了 Aspire 技能插件，且该插件未被此工作区的设置禁用时，才会移除副本。</target>

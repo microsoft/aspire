@@ -7,6 +7,7 @@ using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Agents.Copilot;
 using Aspire.Cli.Agents.Hooks;
+using Aspire.Cli.Agents.OpenCode;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
@@ -1401,6 +1402,52 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
         if (!removed)
         {
             Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        }
+    }
+
+    [Theory]
+    [InlineData(" --remove-skill-copies", true)]
+    [InlineData(" --remove-skill-copies=false", false)]
+    [InlineData("", false)]
+    public async Task Remote_KeepsSkillCopiesWhenOpenCodeManagedPreferencesBlockVerification(string option, bool expectExplanation)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.Project.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        var interaction = new TestInteractionService();
+        var services = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        services.Remove(services.Single(service => service.ServiceType == typeof(IAgentClient) &&
+            service.ImplementationType == typeof(OpenCodeAgentClient)));
+        var openCode = new OpenCodeAgentClient(context.ExecutionContext, context.Environment)
+        {
+            ManagedPreferencesExist = _ => true
+        };
+        services.AddSingleton<IAgentClient>(openCode);
+        using var provider = services.BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents opencode --scope project --skills aspire --mcp=false{option} --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var configPath = openCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project);
+        var config = JsonNode.Parse(await File.ReadAllTextAsync(configPath))!;
+        Assert.Equal("https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/",
+            (string?)Assert.Single(config["skills"]!["urls"]!.AsArray()));
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+            message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
+        if (expectExplanation)
+        {
+            Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesManagedPreferences}[/]",
+                Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1]);
+        }
+        else
+        {
+            Assert.Empty(keptMessages);
         }
     }
 
