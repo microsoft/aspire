@@ -175,7 +175,7 @@ public class UrlsColumnDisplayTests : DashboardTestContext
         Assert.NotEqual(originalKeys[0], originalKeys[1]);
         Assert.Equal(originalKeys, cut.Instance.ElementKeys);
 
-        List<DisplayedUrl> CreateDuplicateUrls() =>
+        static List<DisplayedUrl> CreateDuplicateUrls() =>
         [
             new() { Index = 0, Name = "https", Text = address, Url = address, OriginalUrlString = address },
             new() { Index = 1, Name = "https", Text = address, Url = address, OriginalUrlString = address }
