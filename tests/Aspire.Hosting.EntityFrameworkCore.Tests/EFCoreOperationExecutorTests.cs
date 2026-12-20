@@ -167,16 +167,19 @@ public class EFCoreOperationExecutorTests
 
         Assert.True(result.Success, result.ErrorMessage);
         var arguments = Assert.Single(tool.Invocations);
-        var frameworks = arguments.Index()
-            .Where(pair => pair.Item == "--framework")
-            .Select(pair => arguments[pair.Index + 1]);
+        var frameworkOptions = arguments.Index()
+            .Where(pair => pair.Item == "--framework" ||
+                pair.Item.StartsWith("--framework=", StringComparison.Ordinal) ||
+                pair.Item.StartsWith("--framework:", StringComparison.Ordinal));
         if (passFramework)
         {
-            Assert.Equal(expectedFramework, Assert.Single(frameworks));
+            var (index, option) = Assert.Single(frameworkOptions);
+            Assert.Equal("--framework", option);
+            Assert.Equal(expectedFramework, arguments.ElementAtOrDefault(index + 1));
         }
         else
         {
-            Assert.Empty(frameworks);
+            Assert.Empty(frameworkOptions);
         }
         Assert.Equal(expectedFramework, executor.ResolvedFramework);
     }
