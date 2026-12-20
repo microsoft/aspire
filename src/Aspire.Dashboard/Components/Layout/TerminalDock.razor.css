@@ -123,6 +123,11 @@
     height: auto;
 }
 
+.terminal-dock-resource-tab {
+    height: 28px;
+    padding-inline: 12px;
+}
+
 .terminal-dock-tab-select {
     display: flex;
     align-items: center;
@@ -145,6 +150,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.terminal-dock-resource-tab .terminal-dock-tab-title {
+    line-height: 1.25;
 }
 
 .terminal-dock-tab ::deep .terminal-dock-tab-close {
