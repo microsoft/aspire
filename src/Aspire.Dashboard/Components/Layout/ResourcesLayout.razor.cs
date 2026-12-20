@@ -69,6 +69,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
     private readonly ResourceFilter _filter = new();
+    private HealthBucket? _statusFilter;
     private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
     private readonly string _tabOverflowRegistrationId = Guid.NewGuid().ToString("N");
     // Registered with the main layout, which lists these views in the narrow layout's navigation menu. It's created
@@ -115,6 +116,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string? _resourcePickerSelectionLocation;
     private bool _wasResourcePickerOpen;
     private bool _focusResourcePicker;
+    private bool _focusStatusFilter;
+    private ElementReference _clearStatusFilterButton;
     private FluentTextInput? _resourcePaneSearch;
     // Null until the saved filter loads or the user makes a choice. The pane shows all sources by default.
     private bool? _showTelemetryOnlyResources;
@@ -672,10 +675,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         var focusResourcePicker = _focusResourcePicker && _isResourcePickerOpen;
         _focusResourcePicker = false;
+        var focusStatusFilter = _focusStatusFilter && (_isDrawerOpen || ViewportInformation.IsDesktop);
+        _focusStatusFilter = false;
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_isOrderingRegistered;
-        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
+        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !focusStatusFilter && !registrationChanged &&
             _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null)
         {
             return;
@@ -708,7 +713,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 await _jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _isResourcePickerOpen);
                 _wasResourcePickerOpen = _isResourcePickerOpen;
             }
-            if (focusResourcePicker && _resourcePaneSearch is { } search)
+            // Opening the drawer makes the overview inert. Keep focus in the pane, including
+            // when clearing the filter removes the focused button.
+            if (focusStatusFilter && _statusFilter is not null)
+            {
+                await _clearStatusFilterButton.FocusAsync();
+            }
+            else if ((focusResourcePicker || focusStatusFilter) && _resourcePaneSearch is { } search)
             {
                 await search.Element.FocusAsync();
             }
@@ -1420,10 +1431,45 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return items;
     }
 
+    internal async Task ToggleStatusFilterAsync(HealthBucket bucket)
+    {
+        _statusFilter = _statusFilter == bucket ? null : bucket;
+        if (_statusFilter is not null)
+        {
+            if (!ViewportInformation.IsDesktop)
+            {
+                OpenDrawer();
+                _focusStatusFilter = true;
+            }
+            else if (_isPaneCollapsed)
+            {
+                await TogglePaneCollapsedAsync();
+            }
+        }
+
+        StateHasChanged();
+    }
+
+    private void ClearStatusFilter() => _statusFilter = null;
+
+    private void ClearStatusFilterFromPane()
+    {
+        ClearStatusFilter();
+        _focusStatusFilter = true;
+    }
+
+    // The overview omits parameters, hidden resources and telemetry-only sources even when the pane shows them.
+    private bool MatchesStatusFilter(ResourceViewModel resource) =>
+        _statusFilter is not { } bucket ||
+        (!resource.IsParameter && !resource.IsResourceHidden(showHiddenResources: false) &&
+            GetHealthBucket(resource, GetUnviewedErrorCount(resource)) == bucket);
+
     private IEnumerable<TelemetryOnlyResource> GetVisibleTelemetryResources() =>
-        _telemetryOnlyResources.Where(r =>
-            (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r.Name)) &&
-            r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
+        _statusFilter is not null
+            ? []
+            : _telemetryOnlyResources.Where(r =>
+                (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r.Name)) &&
+                r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
     private IEnumerable<ResourceViewModel> GetOrderableResources() =>
         _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(_filter.ShowHiddenResources));
@@ -1431,6 +1477,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal IEnumerable<ResourceGridViewModel> GetPaneRows()
     {
         var filteredResources = DisplayStore.OrderResources(GetOrderableResources())
+            .Where(MatchesStatusFilter)
             .Where(_filter.Matches)
             .Select(r => new ResourceGridViewModel { Resource = r })
             .ToList();
@@ -1472,7 +1519,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         // Tags already include parameters in their groups.
-        if (DashboardClient.IsEnabled && _grouping != ResourcePaneGrouping.Tags && GetParameterPaneRows() is { Count: > 0 } parameterRows)
+        if (DashboardClient.IsEnabled && _statusFilter is null && _grouping != ResourcePaneGrouping.Tags && GetParameterPaneRows() is { Count: > 0 } parameterRows)
         {
             yield return new ParametersPaneSection(parameterRows);
         }
@@ -1532,7 +1579,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
+                return new ResourceGroup(group.Value, group.Resources.Where(r => MatchesStatusFilter(r) && _filter.Matches(r, textFilter)).ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1794,6 +1841,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     private bool NoFiltersSet =>
+        _statusFilter is null &&
         _filter.ResourceTypesToVisibility.Values.All(v => v) &&
         _filter.ResourceStatesToVisibility.Values.All(v => v) &&
         _filter.ResourceHealthStatusesToVisibility.Values.All(v => v) &&
@@ -3158,6 +3206,33 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
+    // The overview counts and the pane must agree even when a state covers multiple outcomes
+    // (e.g. Exited) or a running resource has unviewed errors.
+    internal static HealthBucket GetHealthBucket(ResourceViewModel resource, int unviewedErrorCount) =>
+        unviewedErrorCount > 0 ? HealthBucket.Attention : GetStateClass(resource) switch
+        {
+            "state-error" or "state-warning" => HealthBucket.Attention,
+            "state-success" => HealthBucket.Running,
+            "state-pending" => HealthBucket.Pending,
+            _ => resource.KnownState switch
+            {
+                KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
+                KnownResourceState.NotStarted => HealthBucket.NotStarted,
+                _ => HealthBucket.Unknown
+            }
+        };
+
+    internal static string GetHealthBucketLabelKey(HealthBucket bucket) => bucket switch
+    {
+        HealthBucket.Attention => nameof(Resources.Resources.HomeNeedsAttentionLabel),
+        HealthBucket.Running => nameof(Resources.Resources.HomeRunningLabel),
+        HealthBucket.Pending => nameof(Resources.Resources.HomePendingLabel),
+        HealthBucket.Finished => nameof(Resources.Resources.HomeFinishedLabel),
+        HealthBucket.NotStarted => nameof(Resources.Resources.HomeNotStartedLabel),
+        HealthBucket.Unknown => nameof(Resources.Resources.HomeUnknownLabel),
+        _ => throw new ArgumentOutOfRangeException(nameof(bucket))
+    };
+
     internal static string GetStateClass(ResourceViewModel resource) =>
         resource.IsParameter && resource.HasMissingParameterValueState()
             ? "state-warning"
@@ -3293,6 +3368,16 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 // which also roots reflection-based members inherited by enums and delegates.
 
 internal delegate string SelectionUrlProvider(string? routeResourceName, IReadOnlyList<string> resourceNames, bool sameScope);
+
+internal enum HealthBucket
+{
+    Attention,
+    Pending,
+    Running,
+    Finished,
+    NotStarted,
+    Unknown
+}
 
 internal enum ResourceTab
 {

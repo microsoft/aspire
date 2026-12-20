@@ -92,6 +92,11 @@
         <target state="translated">Nejvytíženější prostředky</target>
         <note />
       </trans-unit>
+      <trans-unit id="HomeClearStatusFilter">
+        <source>Clear status filter, {0}</source>
+        <target state="new">Clear status filter, {0}</target>
+        <note>{0} is the status shown on the button, e.g. Running.</note>
+      </trans-unit>
       <trans-unit id="HomeEndpointTooltip">
         <source>{0}: {1} ({2} requests)</source>
         <target state="translated">{0}: {1} (počet požadavků: {2})</target>
@@ -126,6 +131,11 @@
         <source>{0} failed requests</source>
         <target state="translated">Počet neúspěšných požadavků: {0}</target>
         <note>{0} is the failed request count.</note>
+      </trans-unit>
+      <trans-unit id="HomeFilterByStatus">
+        <source>Filter resources by status, {0} {1}</source>
+        <target state="new">Filter resources by status, {0} {1}</target>
+        <note>{0} is the count and {1} is the status shown on the button, e.g. 2 Not started.</note>
       </trans-unit>
       <trans-unit id="HomeFinishedLabel">
         <source>Finished</source>

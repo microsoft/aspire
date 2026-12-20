@@ -17,6 +17,42 @@ public class OverviewLayoutTests(ResourcesTests.ResourcesDashboardServerFixture 
     : PlaywrightTestsBase<ResourcesTests.ResourcesDashboardServerFixture>(fixture)
 {
     [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task StatusFilter_KeyboardCanApplyAndClearInThePane(int width)
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(width, 844);
+            await page.GotoAsync("/resources");
+            var running = page.GetByRole(AriaRole.Button, new() { Name = "Filter resources by status, 3 Running", Exact = true });
+            await running.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+
+            var pane = page.Locator(".resource-pane");
+            var clear = pane.GetByRole(AriaRole.Button, new() { Name = "Clear status filter, Running", Exact = true });
+            await Assertions.Expect(clear).ToBeVisibleAsync();
+            await Assertions.Expect(pane.Locator("[data-resource-name]")).ToHaveCountAsync(3);
+            if (width == 390)
+            {
+                // The drawer makes the overview inert, so the next key must act inside it.
+                await Assertions.Expect(clear).ToBeFocusedAsync();
+            }
+            else
+            {
+                await Assertions.Expect(running).ToBeFocusedAsync();
+                await Assertions.Expect(running).ToHaveAttributeAsync("aria-pressed", "true");
+            }
+
+            await page.Keyboard.PressAsync("Space");
+            await Assertions.Expect(clear).ToHaveCountAsync(0);
+            // Clearing the status brings back the two parameters, which have no overview count.
+            await Assertions.Expect(pane.Locator("[data-resource-name]")).ToHaveCountAsync(5);
+        });
+    }
+
+    [Theory]
     [InlineData(390, 844, "Light")]
     [InlineData(390, 844, "Dark")]
     [InlineData(768, 1024, "Light")]

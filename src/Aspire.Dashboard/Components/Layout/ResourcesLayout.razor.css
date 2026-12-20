@@ -264,6 +264,29 @@
     touch-action: none;
 }
 
+.resource-status-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    margin: 0 12px var(--aspire-space-2);
+    padding: var(--aspire-space-1) var(--aspire-space-2);
+    border: 1px solid var(--colorBrandStroke1);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorBrandBackground2);
+    color: var(--colorBrandForeground1);
+    font: inherit;
+    cursor: pointer;
+}
+
+.resource-status-filter:hover {
+    text-decoration: underline;
+}
+
+.resource-status-filter:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+}
+
 .resource-pane-head {
     display: flex;
     align-items: center;

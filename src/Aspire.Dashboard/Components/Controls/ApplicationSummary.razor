@@ -48,9 +48,6 @@
     }
     else
     {
-        var resources = GetResources();
-        var summary = GetHealthSummary(resources);
-
         @if (CurrentGroupOverview == GroupOverview.Summary)
         {
             @if (IsTelemetrySourceSummary)
@@ -59,7 +56,7 @@
             }
             else
             {
-                @HeroSection(summary)
+                @HeroSection(GetHealthSummary())
             }
             @ActivitySection()
             @InsightsSection()
@@ -149,12 +146,12 @@
                     @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.Total, "state-neutral")
                 </div>
                 <ul class="home-legend">
-                    @HealthLegendItem(summary.Running, "state-success", Loc[nameof(Dashboard.Resources.Resources.HomeRunningLabel)])
-                    @HealthLegendItem(summary.Pending, "state-pending", Loc[nameof(Dashboard.Resources.Resources.HomePendingLabel)])
-                    @HealthLegendItem(summary.Attention, "state-error", Loc[nameof(Dashboard.Resources.Resources.HomeNeedsAttentionLabel)])
-                    @HealthLegendItem(summary.Finished, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeFinishedLabel)])
-                    @HealthLegendItem(summary.NotStarted, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeNotStartedLabel)])
-                    @HealthLegendItem(summary.Unknown, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeUnknownLabel)])
+                    @HealthLegendItem(HealthBucket.Running, summary.Running, "state-success")
+                    @HealthLegendItem(HealthBucket.Pending, summary.Pending, "state-pending")
+                    @HealthLegendItem(HealthBucket.Attention, summary.Attention, "state-error")
+                    @HealthLegendItem(HealthBucket.Finished, summary.Finished, "state-neutral")
+                    @HealthLegendItem(HealthBucket.NotStarted, summary.NotStarted, "state-neutral")
+                    @HealthLegendItem(HealthBucket.Unknown, summary.Unknown, "state-neutral")
                 </ul>
             }
         </section>
@@ -552,14 +549,32 @@
         }
     };
 
-    private RenderFragment HealthLegendItem(int count, string stateClass, string label) => __builder =>
+    private RenderFragment HealthLegendItem(HealthBucket bucket, int count, string stateClass) => __builder =>
     {
         if (count > 0)
         {
-            <li class="home-legend-item @stateClass">
+            var label = Loc[ResourcesLayout.GetHealthBucketLabelKey(bucket)];
+            var formattedCount = FormatCount(count);
+            RenderFragment content = @<text>
                 <span class="home-legend-swatch" aria-hidden="true"></span>
-                <span class="home-legend-value">@FormatCount(count)</span>
+                <span class="home-legend-value">@formattedCount</span>
                 <span>@label</span>
+            </text>;
+
+            <li class="@stateClass">
+                @if (ResourceLayout is { } layout && ResourceNames is null)
+                {
+                    <button type="button" class="home-legend-item"
+                            aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeFilterByStatus), formattedCount, label]"
+                            aria-pressed="@(StatusFilter == bucket ? "true" : "false")"
+                            @onclick="@(() => layout.ToggleStatusFilterAsync(bucket))">
+                        @content
+                    </button>
+                }
+                else
+                {
+                    <span class="home-legend-item">@content</span>
+                }
             </li>
         }
     };

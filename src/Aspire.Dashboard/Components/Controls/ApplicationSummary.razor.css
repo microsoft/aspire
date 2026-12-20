@@ -367,7 +367,7 @@
 .home-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--aspire-space-1) var(--aspire-space-5);
+    gap: var(--aspire-space-1) var(--aspire-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -379,6 +379,34 @@
     display: inline-flex;
     align-items: center;
     gap: var(--aspire-space-1);
+}
+
+button.home-legend-item {
+    padding: var(--aspire-space-1) var(--aspire-space-2);
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--aspire-control-background);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+button.home-legend-item:hover {
+    border-color: var(--colorNeutralStroke1Hover);
+    background: var(--colorNeutralBackground1Hover);
+}
+
+button.home-legend-item[aria-pressed="true"] {
+    border-color: var(--colorBrandStroke1);
+    background: var(--colorBrandBackground2);
+    color: var(--colorBrandForeground1);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+button.home-legend-item:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
 }
 
 .home-legend-swatch {

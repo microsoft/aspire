@@ -546,6 +546,10 @@
     <value>Actions for {0}</value>
     <comment>{0} is the resource name.</comment>
   </data>
+  <data name="HomeClearStatusFilter" xml:space="preserve">
+    <value>Clear status filter, {0}</value>
+    <comment>{0} is the status shown on the button, e.g. Running.</comment>
+  </data>
   <data name="HomeRunningLabel" xml:space="preserve">
     <value>Running</value>
   </data>
@@ -643,6 +647,10 @@
   </data>
   <data name="HomePendingLabel" xml:space="preserve">
     <value>Pending</value>
+  </data>
+  <data name="HomeFilterByStatus" xml:space="preserve">
+    <value>Filter resources by status, {0} {1}</value>
+    <comment>{0} is the count and {1} is the status shown on the button, e.g. 2 Not started.</comment>
   </data>
   <data name="HomeFinishedLabel" xml:space="preserve">
     <value>Finished</value>

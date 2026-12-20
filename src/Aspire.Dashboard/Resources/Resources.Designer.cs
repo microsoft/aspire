@@ -223,6 +223,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Clear status filter, {0}.
+        /// </summary>
+        public static string HomeClearStatusFilter {
+            get {
+                return ResourceManager.GetString("HomeClearStatusFilter", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0}: {1} ({2} requests).
         /// </summary>
         public static string HomeEndpointTooltip {
@@ -285,6 +294,15 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Filter resources by status, {0} {1}.
+        /// </summary>
+        public static string HomeFilterByStatus {
+            get {
+                return ResourceManager.GetString("HomeFilterByStatus", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Finished.
         /// </summary>

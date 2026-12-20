@@ -61,6 +61,12 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required EventCallback OnChanged { get; set; }
 
+    [Parameter, EditorRequired]
+    public required bool HasStatusFilter { get; set; }
+
+    [Parameter, EditorRequired]
+    public required EventCallback ClearStatusFilter { get; set; }
+
     /// <summary>
     /// Gets or sets whether resources marked hidden are listed. Unlike the groups' values, the default is off.
     /// </summary>
@@ -76,7 +82,7 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required Func<int> GetHiddenResourceCount { get; set; }
 
-    private bool IsFiltered => ShowHiddenResources || Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
+    private bool IsFiltered => HasStatusFilter || ShowHiddenResources || Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
 
@@ -154,6 +160,11 @@ public partial class ResourcePaneFilter
         if (ShowHiddenResources)
         {
             await ShowHiddenResourcesChanged.InvokeAsync(false);
+        }
+
+        if (HasStatusFilter)
+        {
+            await ClearStatusFilter.InvokeAsync();
         }
 
         await OnChanged.InvokeAsync();
