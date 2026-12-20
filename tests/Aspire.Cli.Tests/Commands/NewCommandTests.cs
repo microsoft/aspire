@@ -3721,6 +3721,48 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task NewCommandRejectsExplicitOutputBeforeBundleExtraction()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var existingDir = workspace.CreateDirectory("existing-output");
+        File.WriteAllText(Path.Combine(existingDir.FullName, "file.txt"), "content");
+
+        var extractionAttempts = 0;
+        var bundleService = new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = _ =>
+            {
+                extractionAttempts++;
+                throw new IOException("Bundle extraction failed.");
+            }
+        };
+
+        TestInteractionService? testInteractionService = null;
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.InteractionServiceFactory = _ =>
+            {
+                testInteractionService = new TestInteractionService();
+                return testInteractionService;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<NewCommand>();
+        var result = command.Parse($"new aspire-empty --name TestApp --output {existingDir.FullName} --localhost-tld false --suppress-agent-init");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(0, extractionAttempts);
+        Assert.NotNull(testInteractionService);
+        var expectedError = string.Format(CultureInfo.CurrentCulture, NewCommandStrings.OutputDirectoryNotEmptyNonInteractive, existingDir.FullName);
+        Assert.Equal(expectedError, Assert.Single(testInteractionService.DisplayedErrors));
+    }
+
+    [Fact]
     public async Task NewCommandAllowsExplicitOutputToEmptyDirectory()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
