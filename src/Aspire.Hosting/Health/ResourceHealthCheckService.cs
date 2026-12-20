@@ -268,19 +268,8 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
     private async Task FireCompletedResourceReadyEventAsync(ResourceEvent resourceEvent, CancellationToken stoppingToken)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var claimed = false;
-        await resourceNotificationService.PublishUpdateAsync(resourceEvent.Resource, resourceEvent.ResourceId, snapshot =>
-        {
-            if (snapshot.ResourceReadyEvent is not null || !ResourceNotificationService.HasSuccessfulStartupTask(snapshot))
-            {
-                return snapshot;
-            }
-
-            claimed = true;
-            return snapshot with { ResourceReadyEvent = new(completion.Task) };
-        }).ConfigureAwait(false);
-
-        if (claimed)
+        if (await resourceNotificationService.PublishCompletedResourceReadyEventAsync(
+            resourceEvent.Resource, resourceEvent.ResourceId, completion).ConfigureAwait(false))
         {
             FireResourceReadyEvent(resourceEvent.Resource, stoppingToken, completion);
         }
@@ -329,7 +318,15 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
             })
             .ConfigureAwait(false);
 
-            async Task PublishReadyEventAsync() => await eventing.PublishAsync(resourceReadyEvent, cancellationToken).ConfigureAwait(false);
+            async Task PublishReadyEventAsync()
+            {
+                if (completion is not null)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                await eventing.PublishAsync(resourceReadyEvent, cancellationToken).ConfigureAwait(false);
+            }
         },
         completion is null ? cancellationToken : CancellationToken.None);
     }

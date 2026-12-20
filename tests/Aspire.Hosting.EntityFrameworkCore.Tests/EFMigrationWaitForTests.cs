@@ -182,6 +182,156 @@ public class EFMigrationWaitForTests
         Assert.Single(tool.Invocations);
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task DroppingDatabaseInvalidatesInProgressMigrationReadiness()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        var retry = builder.AddContainer("retry", "image").WaitFor(migrations, WaitBehavior.WaitOnResourceUnavailable);
+        var stop = builder.AddContainer("stop", "image").WaitFor(migrations, WaitBehavior.StopOnResourceUnavailable);
+        var firstCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackCount = 0;
+        builder.Eventing.Subscribe<ResourceReadyEvent>(migrations.Resource, (_, ct) =>
+            (Interlocked.Increment(ref callbackCount) == 1 ? firstCallback.Task : secondCallback.Task).WaitAsync(ct));
+        migrations.Resource.ToolResource = new TestEfTool().Resource;
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var commands = app.Services.GetRequiredService<ResourceCommandService>();
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await health.StartAsync(token);
+        var first = await notifications.WaitForResourceAsync(migrations.Resource.Name, e => e.Snapshot.ResourceReadyEvent is not null, token);
+        var retryWait = notifications.WaitForDependenciesAsync(retry.Resource, token);
+        var stopWait = notifications.WaitForDependenciesAsync(stop.Resource, token);
+        Assert.False(stopWait.IsCompleted);
+
+        var drop = await commands.ExecuteCommandAsync(migrations.Resource, "ef-database-drop", token);
+        Assert.True(drop.Success, drop.Message);
+        await Assert.ThrowsAsync<DistributedApplicationException>(() => stopWait.WaitAsync(token));
+
+        firstCallback.SetResult();
+        await first.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(token);
+        Assert.False(retryWait.IsCompleted);
+
+        var update = await commands.ExecuteCommandAsync(migrations.Resource, "ef-database-update", token);
+        Assert.True(update.Success, update.Message);
+        // The waiter must observe the new callback's outcome, not the one from before the drop.
+        var failure = new InvalidOperationException("Second ready callback failed.");
+        secondCallback.SetException(failure);
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => retryWait.WaitAsync(token)));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task MigrationReadinessPublicationFailureDoesNotStopHealthWatch()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        project.WaitFor(migrations);
+        var other = builder.AddContainer("other", "image");
+        var failure = new InvalidOperationException("Command state update failed.");
+        migrations.WithCommand("custom", "Custom", _ => Task.FromResult(CommandResults.Success()),
+            new CommandOptions
+            {
+                UpdateState = context => context.ResourceSnapshot.ResourceReadyEvent is null ? ResourceCommandState.Enabled : throw failure
+            });
+        migrations.Resource.ToolResource = new TestEfTool().Resource;
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        var startup = notifications.WaitForDependenciesAsync(project.Resource, token);
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await health.StartAsync(token);
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => startup.WaitAsync(token)));
+
+        await notifications.PublishUpdateAsync(other.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
+        await notifications.WaitForResourceHealthyAsync(other.Resource.Name, token);
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task FailFastHealthWaitObservesMigrationFailureAfterRunning()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        var token = TestContext.Current.CancellationToken;
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tool = new TestEfTool
+        {
+            EmitArtifactAsync = _ => finish.Task.WaitAsync(token),
+            Result = CommandResults.Failure("Database unavailable")
+        };
+        migrations.Resource.ToolResource = tool.Resource;
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await health.StartAsync(token);
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await notifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.Running, token);
+        var wait = notifications.WaitForResourceHealthyAsync(migrations.Resource.Name, WaitBehavior.StopOnResourceUnavailable, token);
+        Assert.False(wait.IsCompleted);
+
+        finish.SetResult();
+        await Assert.ThrowsAsync<DistributedApplicationException>(() => wait.WaitAsync(token));
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task ShutdownBeforeMigrationReadyCallbackCancelsReadiness()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("api");
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        project.WaitFor(migrations);
+        var token = TestContext.Current.CancellationToken;
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackInvoked = false;
+        builder.Eventing.Subscribe<ResourceReadyEvent>(migrations.Resource, (_, _) =>
+        {
+            callbackInvoked = true;
+            return Task.CompletedTask;
+        });
+        migrations.Resource.ToolResource = new TestEfTool { EmitArtifactAsync = _ => finish.Task.WaitAsync(token) }.Resource;
+        Task? stopped = null;
+        migrations.WithCommand("stop-health", "Stop health", _ => Task.FromResult(CommandResults.Success()),
+            new CommandOptions
+            {
+                UpdateState = context =>
+                {
+                    if (context.ResourceSnapshot.ResourceReadyEvent is not null)
+                    {
+                        stopped ??= context.Services.GetRequiredService<ResourceHealthCheckService>().StopAsync(token);
+                    }
+
+                    return ResourceCommandState.Enabled;
+                }
+            });
+        using var app = builder.Build();
+        var notifications = app.ResourceNotifications;
+        using var health = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        await health.StartAsync(token);
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await notifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.Running, token);
+        var startup = notifications.WaitForDependenciesAsync(project.Resource, token);
+        finish.SetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => startup.WaitAsync(token));
+        Assert.NotNull(stopped);
+        await stopped.WaitAsync(token);
+        Assert.False(callbackInvoked);
+    }
+
     [Theory(Timeout = 30_000)]
     [InlineData("ef-database-status", "ef-database-update")]
     [InlineData("ef-database-drop", "ef-database-reset")]
