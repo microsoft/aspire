@@ -282,6 +282,9 @@ public class ResourceCommandAnnotationTests
     [InlineData(true, "Exited", false)]
     [InlineData(true, "FailedToStart", false)]
     [InlineData(true, "NotStarted", false)]
+    [InlineData(true, "Unknown", false)]
+    [InlineData(true, "RuntimeUnhealthy", false)]
+    [InlineData(true, "Building", false)]
     public void IsActiveForRebuild_OnlyReplicasThatCanBeStoppedAreActive(bool hasPreRebuildState, string? preRebuildState, bool expected)
     {
         Assert.Equal(expected, CommandsConfigurationExtensions.IsActiveForRebuild(hasPreRebuildState, preRebuildState));
@@ -325,8 +328,13 @@ public class ResourceCommandAnnotationTests
             false
         },
         {
+            ["None", "RestorePriorState"],
+            ["Build succeeded. Replicas that were not running remain stopped."],
+            false
+        },
+        {
             ["None"],
-            [],
+            ["Build succeeded."],
             false
         },
     };

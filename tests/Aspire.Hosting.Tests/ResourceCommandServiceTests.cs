@@ -1,8 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Threading.Channels;
 using Aspire.Hosting.Orchestrator;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
@@ -1834,6 +1836,15 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
 
             var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
             Assert.True(result.Success, result.Message);
+            Assert.NotNull(result.Data);
+            Assert.Equal(
+                [
+                    "[build] Stopping resource for rebuild...",
+                    "[build] Building project...",
+                    "[build] Build succeeded. Restarting resource...",
+                    "[build] Build succeeded. Replicas that were not running remain stopped."
+                ],
+                GetRebuildStatusLines(result.Data.Value));
 
             // The inactive replica must be restored rather than left in Building, even though its sibling was restarted.
             Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[0], out var inactiveReplica));
@@ -1847,6 +1858,45 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         {
             File.Delete(keepAlivePath);
         }
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_RebuildCommand_StoppedResourceRemainsStopped()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+
+        using var builder = CreateBuilder();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true);
+#pragma warning restore CS0618
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        // Without the keep-alive file the test program exits immediately, so the project ends up Finished.
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        using (var finishedCts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration))
+        {
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.Finished, finishedCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        }
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        // Nothing was running, so nothing is reported as stopped or restarted, and the result says the resource stays stopped.
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceRebuiltRemainsStopped, project.Resource.Name), result.Message);
+        Assert.NotNull(result.Data);
+        Assert.Equal(
+            [
+                "[build] Building project...",
+                "[build] Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary."
+            ],
+            GetRebuildStatusLines(result.Data.Value));
+
+        Assert.True(resourceNotificationService.TryGetCurrentState(project.Resource.Name, out var resourceEvent));
+        Assert.Equal(KnownResourceStates.Finished, resourceEvent.Snapshot.State?.Text);
     }
 
     [Fact]
@@ -1885,6 +1935,21 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
 
     private const string RebuildCommandBuildEnvironmentVariable = "ASPIRE_TEST_REBUILD_COMMAND_BUILD";
     private const string KeepAliveFileEnvironmentVariable = "ASPIRE_TEST_KEEP_ALIVE_FILE";
+
+    // The rebuild command's own status lines. Build output from `dotnet build` is interleaved with them in the
+    // result data (every line is prefixed with "[build] "), so pick out only the known status lines, in order.
+    private static readonly HashSet<string> s_rebuildStatusLines =
+    [
+        "[build] Stopping resource for rebuild...",
+        "[build] Building project...",
+        "[build] Build succeeded. Restarting resource...",
+        "[build] Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.",
+        "[build] Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary.",
+        "[build] Build succeeded. Replicas that were not running remain stopped."
+    ];
+
+    private static string[] GetRebuildStatusLines(string buildOutput) =>
+        buildOutput.ReplaceLineEndings("\n").Split('\n').Where(s_rebuildStatusLines.Contains).ToArray();
 
     private static string CreateBuildOutputTestProject(string directoryPath, string buildOutputMarker)
     {
