@@ -5,6 +5,8 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 
@@ -121,6 +123,35 @@ public class UrlsColumnDisplayTests : DashboardTestContext
     }
 
     [Fact]
+    public void Render_ShowAllUrls_KeepsDistinctKeysForDuplicateUrlsAfterRefresh()
+    {
+        const string address = "https://localhost:5000";
+        var resource = ModelTestHelpers.CreateResource(resourceName: "test-resource", resourceType: "Project", state: KnownResourceState.Running);
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+
+        var cut = Render<UrlsColumnDisplayWithElementKeys>(builder =>
+        {
+            builder.Add(p => p.Resource, resource);
+            builder.Add(p => p.HasMultipleReplicas, false);
+            builder.Add(p => p.DisplayedUrls, CreateDuplicateUrls());
+            builder.Add(p => p.ShowAllUrls, true);
+        });
+        var originalKeys = cut.Instance.ElementKeys;
+
+        cut.Render(builder => builder.Add(p => p.DisplayedUrls, CreateDuplicateUrls()));
+
+        Assert.Equal(2, originalKeys.Length);
+        Assert.NotEqual(originalKeys[0], originalKeys[1]);
+        Assert.Equal(originalKeys, cut.Instance.ElementKeys);
+
+        List<DisplayedUrl> CreateDuplicateUrls() =>
+        [
+            new() { Index = 0, Name = "https", Text = address, Url = address, OriginalUrlString = address },
+            new() { Index = 1, Name = "https", Text = address, Url = address, OriginalUrlString = address }
+        ];
+    }
+
+    [Fact]
     public void Render_MultipleCopiesOfResource_UseDistinctOverflowAnchors()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -194,5 +225,24 @@ public class UrlsColumnDisplayTests : DashboardTestContext
             Url = $"https://localhost:{5000 + i}",
             OriginalUrlString = $"https://localhost:{5000 + i}"
         }).ToList<DisplayedUrl>();
+    }
+
+    private sealed class UrlsColumnDisplayWithElementKeys : UrlsColumnDisplay
+    {
+        public object[] ElementKeys { get; private set; } = [];
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            base.BuildRenderTree(builder);
+
+#pragma warning disable BL0006 // Keys govern DOM identity but are not present in the rendered markup.
+            var frames = builder.GetFrames();
+            ElementKeys = frames.Array.Take(frames.Count)
+                .Where(frame => frame.FrameType == RenderTreeFrameType.Element)
+                .Select(frame => frame.ElementKey)
+                .OfType<object>()
+                .ToArray();
+#pragma warning restore BL0006
+        }
     }
 }

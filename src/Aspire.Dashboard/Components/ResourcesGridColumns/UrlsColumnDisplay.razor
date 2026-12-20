@@ -8,9 +8,10 @@
 else if (ShowAllUrls)
 {
     <div class="url-container expanded-urls" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+        @* URL objects are rebuilt during age refreshes, and multiple entries can share an address. *@
         @foreach (var displayedUrl in DisplayedUrls)
         {
-            <div class="expanded-url" @key="displayedUrl">@WriteUrl(displayedUrl)</div>
+            <div class="expanded-url" @key="(displayedUrl.Index, displayedUrl.OriginalUrlString)">@WriteUrl(displayedUrl)</div>
         }
     </div>
 }
