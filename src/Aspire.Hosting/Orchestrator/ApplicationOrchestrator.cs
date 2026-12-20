@@ -690,15 +690,20 @@ internal sealed class ApplicationOrchestrator
         if (context.DcpResourceName != null)
         {
             await _notificationService.PublishUpdateAsync(context.Resource, context.DcpResourceName, s => s with { State = stateSnapshot }).ConfigureAwait(false);
-
-            if (context.ResourceType == KnownResourceTypes.Container)
-            {
-                await SetChildResourceAsync(context.Resource, KnownResourceStates.FailedToStart, startTimeStamp: null, stopTimeStamp: null, exitCode: null).ConfigureAwait(false);
-            }
         }
         else
         {
             await _notificationService.PublishUpdateAsync(context.Resource, s => s with { State = stateSnapshot }).ConfigureAwait(false);
+        }
+
+        // Children that follow a container's lifetime were moved to Starting when its start began, so they must
+        // also leave Starting when the start fails. This applies to both paths: a failure for a single DCP instance,
+        // and a failure for the resource as a whole, which happens before DCP creates the container (for example,
+        // a failed WaitFor dependency or a throwing BeforeResourceStartedEvent handler). Nothing else moves the
+        // children out of Starting afterwards. https://github.com/microsoft/aspire/issues/23272
+        if (context.ResourceType == KnownResourceTypes.Container)
+        {
+            await SetChildResourceAsync(context.Resource, KnownResourceStates.FailedToStart, startTimeStamp: null, stopTimeStamp: null, exitCode: null).ConfigureAwait(false);
         }
     }
 
