@@ -1,0 +1,54 @@
+{
+  "run_id": 50554307180,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50554307180",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-20T00:07:50Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23278,
+    "title": "Stop removing XLIFF locale folders after native CLI publish",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "cleanup/remove-xlf-publish-workaround",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23278",
+    "merged_at": "2026-12-19T23:33:18Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "b52af3b2d3ee3c1ec59d68d19972b745aaf961c4",
+    "failed_sha": "7850d03c59a392b5b50ef12afd04df00814651b6",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "7850d03c59a392b5b50ef12afd04df00814651b6",
+        "message": "Stop removing XLIFF locale folders after native CLI publish (#23278) ## Description Removes the step in `eng/clipack/Common.projitems` that deleted every `$(XlfLanguages)` directory from the native CLI publish output. It worked around dotnet/runtime#116758, where `PublishAot` emitted localized satellite folders for projects using Microsoft.DotNet.XliffTasks. That issue was closed on 2026-06-24 as validated fixed in .NET 11, and the CLI archive now publishes `net11.0` with SDK 11.0.101. `XlfLangu",
+        "html_url": "https://github.com/microsoft/aspire/commit/7850d03c59a392b5b50ef12afd04df00814651b6",
+        "pull_request": {
+          "number": 23278,
+          "title": "Stop removing XLIFF locale folders after native CLI publish",
+          "url": "https://github.com/microsoft/aspire/pull/23278",
+          "merged_at": "2026-12-19T23:33:18Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Azure.Messaging.EventHubs.Tests, Azure.Messaging.EventHubs, Azu... / Azure.Messaging.EventHubs (ubuntu-latest)",
+      "id": 155990776973,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50554307180/job/155990776973",
+      "classification": "transient-infra",
+      "reason": "Test host process terminated (exit 134) by an unhandled named pipe connection reset; no structured test failures were captured.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "eventhubs-tests-testhost-abort-namedpipe-reset"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "eventhubs-tests-testhost-abort-namedpipe-reset",
+  "type": "infra-failure",
+  "title": "Azure.Messaging.EventHubs (ubuntu-latest) test host aborts with exit code 134 after unhandled NamedPipeServer connection reset",
+  "error_pattern": "Process terminated.\n[NamedPipeServer] Unhandled exception:\nSystem.IO.IOException: Connection reset by peer",
+  "occurrences": [
+    {
+      "run_id": 50554307180,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/50554307180",
+      "job": "Tests / No-package tests (regular, Aspire.Azure.Messaging.EventHubs.Tests, Azure.Messaging.EventHubs, Azu... / Azure.Messaging.EventHubs (ubuntu-latest)",
+      "observed_at": "2026-12-20T00:07:50Z",
+      "pr_number": 0
+    }
+  ]
+}
