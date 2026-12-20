@@ -117,6 +117,54 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         };
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Overview_StatusFilterExcludesTelemetryOnlySourcesFromModifierSelection(bool useCommand)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api-1", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("worker-1", state: KnownResourceState.Running)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddLogsAsync(new(), [Logs("api"), Logs("worker"), Logs("browser")]);
+        var cut = RenderOverview(viewport);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api-1", "worker-1"], ResourceRows());
+            Assert.Single(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
+            Assert.Empty(cut.Instance.SelectedResourceNames);
+            Assert.Equal(["api", "browser", "worker"], TelemetryNames());
+        });
+
+        await cut.Find("button[aria-label='Filter resources by status, 2 Running']").ClickAsync();
+        Assert.Equal(["api-1", "worker-1"], ResourceRows());
+        Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
+        Assert.Equal(["api", "worker"], TelemetryNames());
+        Assert.Equal(["api", "worker"], cut.Instance.GetSelectionPinResourceNames(null).Order());
+
+        await cut.Find(".resource-pane [data-resource-name='api-1'] .resource-row-link")
+            .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand });
+        cut.Render();
+
+        Assert.Equal(["worker-1"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["worker"], TelemetryNames());
+
+        IEnumerable<string?> ResourceRows() => cut.FindAll(".resource-pane [data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order();
+        IEnumerable<string> TelemetryNames() => cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order();
+
+        static ResourceLogs Logs(string name) => new()
+        {
+            Resource = CreateResource(name, "1"),
+            ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
+        };
+    }
+
     private IRenderedComponent<ResourcesLayout> RenderOverview(ViewportInformation viewport)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources");
