@@ -539,8 +539,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var firstStart = pauseManager.ConsoleLogPauseIntervals[^1].Start;
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart:O} First hidden", IsErrorMessage: false)]);
         console.WaitForAssertion(() => Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause?.SourceResourceName == "worker", console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var firstEnd = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+        var firstEnd = TogglePauseAndWait(cut, expectPaused: false).End!.Value;
         await cacheLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart:O} Cached hidden", IsErrorMessage: false)]);
         console.WaitForAssertion(() => Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause?.SourceResourceName == "cache", console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
 
@@ -550,8 +549,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         await apiLogs.Writer.WriteAsync(Enumerable.Range(1, 3)
             .Select(i => new ResourceLogLine(i, $"{start:O} Hidden {i}", IsErrorMessage: false)).ToArray());
         console.WaitForAssertion(() => Assert.AreEqual(3, Assert.ContainsSingle(e => e.Pause?.SourceResourceName == "api" && e.Pause.StartTime == start, console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+        var end = TogglePauseAndWait(cut, expectPaused: false).End!.Value;
 
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(2, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Worker after", IsErrorMessage: false)]);
         console.WaitForAssertion(() => Assert.AreSequenceEqual([(2, "Worker after")], GetNumberedLogs()));
@@ -808,8 +806,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             Assert.AreSequenceEqual(["Original output"], GetLogText());
         }
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
+        var start = TogglePauseAndWait(cut, expectPaused: true).Start;
 
         // A snapshot follows a reconnect, which can be a restarted AppHost. The logs reload from empty, whether or not
         // the previous stream has finished yet, and the new stream is filtered by the active pause.
@@ -879,14 +876,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         console.WaitForAssertion(() => Assert.AreSequenceEqual(["API before"], GetLogText()));
 
         var pauseManager = Services.GetRequiredService<PauseManager>();
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
+        var start = TogglePauseAndWait(cut, expectPaused: true).Start;
         var hidden = new ResourceLogLine(2, $"{start:O} API hidden", IsErrorMessage: false);
         await initialApiLogs.Writer.WriteAsync([hidden]);
         console.WaitForAssertion(() => Assert.AreEqual(1, GetApiPause().FilteredCount));
         if (!deleteDuringPause)
         {
-            cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+            TogglePauseAndWait(cut, expectPaused: false);
         }
 
         cut.WaitForState(() => resources.Count >= 2);
@@ -971,8 +967,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         ]);
         console.WaitForAssertion(() => Assert.AreEqual(3, Assert.ContainsSingle(e => e.ResourcePrefix == "api-one", GetEntries()).Pause!.FilteredCount));
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var end = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].End!.Value;
+        var end = TogglePauseAndWait(cut, expectPaused: false).End!.Value;
         if (narrowBeforeResumedOutput)
         {
             Select("api-one", null);
@@ -1018,8 +1013,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         initial.Writer.Complete(new IOException("Disconnected"));
         console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
+        var start = TogglePauseAndWait(cut, expectPaused: true).Start;
         console.WaitForAssertion(() => Assert.ContainsSingle(e => e.Pause is not null, console.Instance._logEntries.GetEntries()));
 
         Select(null, ["api", "theme"]);
@@ -1130,6 +1124,23 @@ public partial class ConsoleLogsTests : DashboardTestContext
             navigation.NavigateTo(selected is not null ? DashboardUrls.AddResourceSelection(url, selected) : url);
             cut.Render();
         });
+    }
+
+    // bUnit's synchronous Click() only queues the handler when the renderer dispatcher is busy (for example while
+    // it processes a log batch), so it can return before PauseManager records the toggle. Wait for the interval
+    // to be added or closed before tests read its Start or End timestamp.
+    private PauseInterval TogglePauseAndWait(IRenderedComponent<ResourcesLayout> cut, bool expectPaused)
+    {
+        var pauseManager = Services.GetRequiredService<PauseManager>();
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var intervals = pauseManager.ConsoleLogPauseIntervals;
+            Assert.IsNotEmpty(intervals);
+            Assert.AreEqual(expectPaused, intervals[^1].End is null);
+        });
+
+        return pauseManager.ConsoleLogPauseIntervals[^1];
     }
 
     [TestMethod]

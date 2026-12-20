@@ -24,6 +24,7 @@ using Aspire.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Aspire.Tests.Shared.Telemetry;
 using Bunit;
+using Bunit.Extensions.WaitForHelpers;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -183,9 +184,7 @@ public partial class MetricsTests : DashboardTestContext
         Assert.IsNotNull(instrument);
         Assert.IsNotNull(dimensions);
 
-        timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
-        await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow: true));
-        cut.WaitForAssertion(() =>
+        await PublishOverflowUntilAsync(hasOverflow: true, () =>
         {
             Assert.IsTrue(instrumentViewModel.HasIncompatibleHistogramBounds);
             Assert.AreEqual(2, cut.FindAll(".block-warning").Count);
@@ -194,11 +193,31 @@ public partial class MetricsTests : DashboardTestContext
                 cut.Find(".block-warning .title").TextContent);
         });
 
-        timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
-        await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow: false));
-        cut.WaitForAssertion(() => Assert.AreEqual(
+        await PublishOverflowUntilAsync(hasOverflow: false, () => Assert.AreEqual(
             Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
             Assert.ContainsSingle(cut.FindAll(".block-warning")).TextContent.Trim()));
+
+        // ChartBase throttles tick updates (which refresh the warnings) by BrowserTimeProvider time, and a render left
+        // over from the previous step can consume a newly advanced time window before HasOverflow changes. In the app the
+        // 200 ms tick republishes the data until the throttle lets it through; the clock here only moves when the test
+        // advances it, so republish with an advanced clock until the warnings match.
+        async Task PublishOverflowUntilAsync(bool hasOverflow, Action assertion)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (true)
+            {
+                timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
+                await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow));
+                try
+                {
+                    cut.WaitForAssertion(assertion, TimeSpan.FromSeconds(1));
+                    return;
+                }
+                catch (WaitForFailedException) when (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                }
+            }
+        }
 
         void AssertUnavailablePercentiles()
         {
