@@ -185,12 +185,14 @@ internal sealed class AgentConfiguration
         ConfigurationHelper.ValidateSymbolicLinkPolicy(path, rejectSymbolicLinks: true);
         // All agent settings writers use the same sidecar, including MCP and user hooks.
         // Acquire only after read-only configuration validation, so refused setup creates no files.
+        var lockPath = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.aspire.lock");
+        // FileLock opens the sidecar with DeleteOnClose, which on Windows deletes the
+        // resolved target of a symbolic link. Apply the same link policy to the sidecar.
+        ConfigurationHelper.ValidateSymbolicLinkPolicy(lockPath, rejectSymbolicLinks: true);
         FileLock fileLock;
         try
         {
-            fileLock = await FileLock.AcquireAsync(
-                Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.aspire.lock"),
-                cancellationToken, TimeSpan.FromSeconds(10));
+            fileLock = await FileLock.AcquireAsync(lockPath, cancellationToken, TimeSpan.FromSeconds(10));
         }
         catch (TimeoutException ex)
         {
