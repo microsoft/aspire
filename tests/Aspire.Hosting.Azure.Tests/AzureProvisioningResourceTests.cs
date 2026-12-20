@@ -168,10 +168,42 @@ public class AzureProvisioningResourceTests(ITestOutputHelper testOutputHelper)
             output location string = frontdoor.location
             """;
 
-        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep);
+        var environment = new AzureProvisioningResource("env", _ => { });
+        var parameters = new Dictionary<string, object?>
+        {
+            ["cae_outputs_azure_container_apps_environment_default_domain"] = new BicepOutputReference("AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN", environment),
+            ["env_outputs_azure_container_registry_endpoint"] = new BicepOutputReference("AZURE_CONTAINER_REGISTRY_ENDPOINT", environment)
+        };
+        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep, parameters);
 
         Assert.Equal(expected, result);
-        Assert.Equal(expected, AzureProvisioningResource.SuppressUnusedAzdParameters(result));
+        Assert.Equal(expected, AzureProvisioningResource.SuppressUnusedAzdParameters(result, parameters));
+    }
+
+    [Theory]
+    [InlineData("_azure_container_apps_environment_default_domain", "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN")]
+    [InlineData("_azure_container_registry_endpoint", "AZURE_CONTAINER_REGISTRY_ENDPOINT")]
+    public void SuppressUnusedAzdParameters_RequiresMatchingEnvironmentOutputBinding(string suffix, string outputName)
+    {
+        var environment = new AzureProvisioningResource("env", _ => { });
+        var userParameterName = $"user{suffix}";
+        var matchingParameterName = $"env_outputs{suffix}";
+        var otherParameterName = $"other{suffix}";
+        var module = new AzureProvisioningResource("consumer", infrastructure =>
+        {
+            var userParameter = new ParameterResource("user", _ => "value");
+            userParameter.AsProvisioningParameter(infrastructure, userParameterName).Description = "User parameter.";
+            new BicepOutputReference(outputName, environment).AsProvisioningParameter(infrastructure, matchingParameterName);
+            new BicepOutputReference(outputName.ToLowerInvariant(), environment).AsProvisioningParameter(infrastructure, otherParameterName);
+        });
+
+        using var template = module.GetBicepTemplateFile();
+        var bicep = File.ReadAllText(template.Path).ReplaceLineEndings("\n");
+
+        Assert.Contains($"@description('User parameter.')\nparam {userParameterName} string", bicep);
+        Assert.Contains($"#disable-next-line no-unused-params\nparam {matchingParameterName} string", bicep);
+        Assert.Contains($"param {otherParameterName} string", bicep);
+        Assert.DoesNotContain($"#disable-next-line no-unused-params\nparam {otherParameterName} string", bicep);
     }
 
     [Theory]
@@ -188,7 +220,7 @@ public class AzureProvisioningResourceTests(ITestOutputHelper testOutputHelper)
             {usageLine}
             """;
 
-        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep);
+        var result = AzureProvisioningResource.SuppressUnusedAzdParameters(bicep, new Dictionary<string, object?>());
 
         Assert.Equal(bicep, result);
     }

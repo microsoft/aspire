@@ -126,7 +126,7 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
             ArgumentException.ThrowIfNullOrWhiteSpace(reference, nameof(AzureResourceInfrastructure.BicepExtensions));
             source.Append("extension ").Append(new StringLiteralExpression(reference)).Append(" as ").AppendLine(alias).AppendLine();
         }
-        source.Append(SuppressUnusedAzdParameters(compiledBicep.Value));
+        source.Append(SuppressUnusedAzdParameters(compiledBicep.Value, Parameters));
 
         var generationPath = s_temporaryStorage.CreateTempSubdirectory("aspire").FullName;
         var moduleSourcePath = Path.Combine(generationPath, "main.bicep");
@@ -401,7 +401,7 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
     // The scanner skips comments and non-interpolated string text (while still inspecting `${...}` expressions),
     // and ignores member access (`.location`), declaration names (`param location`, `output location`), and
     // object property keys (`location: 'Global'`, unless following `?` in a ternary expression).
-    internal static string SuppressUnusedAzdParameters(string bicep)
+    internal static string SuppressUnusedAzdParameters(string bicep, IReadOnlyDictionary<string, object?> parameters)
     {
         Dictionary<string, int>? candidateParamLineStarts = null;
         HashSet<string>? referencedCandidates = null;
@@ -614,11 +614,20 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
         builder.Append(bicep, position, bicep.Length - position);
         return builder.ToString();
 
-        static bool IsAzdCompatibilityParameter(string parameterName) =>
+        bool IsAzdCompatibilityParameter(string parameterName) =>
             string.Equals(parameterName, KnownParameters.Location, StringComparison.Ordinal) ||
             string.Equals(parameterName, KnownParameters.UserPrincipalId, StringComparison.Ordinal) ||
-            parameterName.EndsWith("_azure_container_apps_environment_default_domain", StringComparison.Ordinal) ||
-            parameterName.EndsWith("_azure_container_registry_endpoint", StringComparison.Ordinal);
+            (parameterName.EndsWith("_azure_container_apps_environment_default_domain", StringComparison.Ordinal) &&
+                HasOutputBinding(parameterName, "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN")) ||
+            (parameterName.EndsWith("_azure_container_registry_endpoint", StringComparison.Ordinal) &&
+                HasOutputBinding(parameterName, "AZURE_CONTAINER_REGISTRY_ENDPOINT"));
+
+        // User parameters with the same suffix keep their unused-parameter warning;
+        // only parameters bound to the environment output are generated for azd compatibility.
+        bool HasOutputBinding(string parameterName, string outputName) =>
+            parameters.TryGetValue(parameterName, out var value) &&
+            value is BicepOutputReference output &&
+            string.Equals(output.Name, outputName, StringComparison.Ordinal);
 
         static int SkipToEndOfLine(string text, int index)
         {
