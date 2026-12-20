@@ -1387,6 +1387,45 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("database-dcp")]
+    public async Task OnResourceFailedToStart_Container_SetsChildrenToFailedToStart(string? dcpResourceName)
+    {
+        // A null DCP resource name is the resource-wide failure reported when the container's start fails
+        // before DCP creates it, for example because a WaitFor dependency failed. https://github.com/microsoft/aspire/issues/23272
+        var builder = DistributedApplication.CreateBuilder();
+        builder.WithTestAndResourceLogging(testOutputHelper);
+
+        var container = builder.AddContainer("database", "image");
+        var child = builder.AddResource(new CustomChildResource("child", container.Resource));
+        var grandChild = builder.AddResource(new CustomChildResource("grandchild", child.Resource));
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var events = new DcpExecutorEvents();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+
+        var appOrchestrator = CreateOrchestrator(distributedAppModel, notificationService: resourceNotificationService, dcpEvents: events);
+        await appOrchestrator.RunApplicationAsync();
+
+        // Children are moved to Starting when the container's start begins.
+        await resourceNotificationService.PublishUpdateAsync(child.Resource, s => s with { State = KnownResourceStates.Starting });
+        await resourceNotificationService.PublishUpdateAsync(grandChild.Resource, s => s with { State = KnownResourceStates.Starting });
+
+        await events.PublishAsync(new OnResourceFailedToStartContext(
+            CancellationToken.None,
+            KnownResourceTypes.Container,
+            container.Resource,
+            dcpResourceName));
+
+        Assert.True(resourceNotificationService.TryGetCurrentState("child", out var childEvent));
+        Assert.Equal(KnownResourceStates.FailedToStart, childEvent.Snapshot.State?.Text);
+        Assert.True(resourceNotificationService.TryGetCurrentState("grandchild", out var grandChildEvent));
+        Assert.Equal(KnownResourceStates.FailedToStart, grandChildEvent.Snapshot.State?.Text);
+    }
+
+    [Theory]
     [InlineData("custom")]
     [InlineData("legacy")]
     [InlineData("canonical")]
