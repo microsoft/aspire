@@ -160,13 +160,102 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
 
         IEnumerable<string?> ResourceRows() => cut.FindAll(".resource-pane [data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order();
         IEnumerable<string> TelemetryNames() => cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order();
-
-        static ResourceLogs Logs(string name) => new()
-        {
-            Resource = CreateResource(name, "1"),
-            ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
-        };
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Overview_StatusFilterModifierDeselectsLastAppResourceFromAll(bool useCommand, bool clickGroup)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api-1", state: KnownResourceState.Running)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddLogsAsync(new(), [Logs("api"), Logs("browser")]);
+        var cut = RenderOverview(viewport);
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-pane .resource-row-kind-telemetry")));
+        Assert.Empty(cut.Instance.SelectedResourceNames);
+
+        await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
+        var selector = clickGroup ? ".resource-pane .resource-tag-link" : ".resource-pane [data-resource-name='api-1'] .resource-row-link";
+        await cut.InvokeAsync(() => cut.Find(selector).ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand }));
+        cut.Render();
+
+        Assert.Equal(["browser"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
+        Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
+        Assert.Empty(cut.FindAll(".resource-pane .resource-row.selected"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GraphTag_ModifierSelectionPreservesTelemetryFromAllWithStatusFilter(bool useCommand)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resources = new[]
+        {
+            ModelTestHelpers.CreateResource("api-1", state: KnownResourceState.Running),
+            ModelTestHelpers.CreateResource("worker-1", state: KnownResourceState.Waiting)
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: resources, resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var tags = Services.GetRequiredService<ResourceTagStore>();
+        await tags.AddTagAsync("api-1", "Backend");
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddLogsAsync(new(), [Logs("api"), Logs("worker"), Logs("browser")]);
+        var cut = RenderOverview(viewport);
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-pane .resource-row-kind-telemetry")));
+        Assert.Empty(cut.Instance.SelectedResourceNames);
+
+        await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
+        await cut.Instance.SelectGraphTagGroupAsync("Backend", new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand },
+            resources, showHiddenResources: false);
+        cut.Render();
+
+        Assert.Equal(["worker-1", "browser"], cut.Instance.SelectedResourceNames);
+        Assert.Equal(["browser", "worker"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order());
+        Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry, .resource-pane [data-resource-name='worker-1']"));
+    }
+
+    [Fact]
+    public async Task Overview_StatusFilterDoesNotShrinkAllResourcesCount()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Waiting)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddLogsAsync(new(), [Logs("browser")]);
+        var cut = RenderOverview(viewport);
+        cut.WaitForAssertion(AssertAllResourcesCount);
+
+        await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
+
+        Assert.Single(cut.FindAll(".resource-pane [data-resource-name]"));
+        Assert.Empty(cut.FindAll(".resource-pane .resource-row-kind-telemetry"));
+        AssertAllResourcesCount();
+
+        void AssertAllResourcesCount()
+        {
+            const string allRow = ".resource-pane .resource-row-all";
+            Assert.Equal("2 resources, 1 telemetry source", cut.Find($"{allRow} .resource-row-link").GetAttribute("aria-description"));
+            Assert.Equal("1", cut.Find($"{allRow} .resource-pane-count[data-tooltip='1 telemetry source'] span").TextContent);
+        }
+    }
+
+    private static ResourceLogs Logs(string name) => new()
+    {
+        Resource = CreateResource(name, "1"),
+        ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
+    };
 
     private IRenderedComponent<ResourcesLayout> RenderOverview(ViewportInformation viewport)
     {

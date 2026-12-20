@@ -1469,6 +1469,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool StatusFilterAllowsTelemetryOnlyResources => _statusFilter is null;
 
+    private IReadOnlyList<TelemetryOnlyResource> GetAllScopeTelemetryOnlyResources() =>
+        !DashboardClient.IsEnabled || ShowTelemetryOnlyResources ? _telemetryOnlyResources : [];
+
     private IEnumerable<TelemetryOnlyResource> GetVisibleTelemetryResources() =>
         StatusFilterAllowsTelemetryOnlyResources
             ? _telemetryOnlyResources.Where(r =>
@@ -2569,11 +2572,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             // All resources: the app's resources, parameters with telemetry, and telemetry-only sources according
             // to the visibility preferences. A parameter only has telemetry when a source reports under its name.
             names = GetOrderableResources().Select(GetPinResourceName)
-                .Concat(_resourceByName.Values.Where(r => r.IsParameter).Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey.Name));
-            if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
-            {
-                names = names.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey.Name));
-            }
+                .Concat(_resourceByName.Values.Where(r => r.IsParameter).Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey.Name))
+                .Concat(GetAllScopeTelemetryOnlyResources().Select(r => r.Resource.ResourceKey.Name));
         }
 
         return [.. names.Distinct(StringComparers.ResourceName)];
@@ -2588,11 +2588,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // telemetry when a source reports under its name.
         var keys = _resourceByName.Values
             .Where(r => !r.IsResourceHidden(includeHiddenResources))
-            .Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey);
-        if (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources)
-        {
-            keys = keys.Concat(_telemetryOnlyResources.Select(r => r.Resource.ResourceKey));
-        }
+            .Select(GetTelemetryResource).OfType<OtlpResource>().Select(r => r.ResourceKey)
+            .Concat(GetAllScopeTelemetryOnlyResources().Select(r => r.Resource.ResourceKey));
 
         return keys.Distinct().ToList();
     }
@@ -2848,7 +2845,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
         else if (e.CtrlKey || e.MetaKey)
         {
-            var toggled = GetToggleBaseSelection();
+            var toggled = GetToggleBaseSelection([resourceName]);
             if (toggled.RemoveAll(n => string.Equals(n, resourceName, StringComparisons.ResourceName)) == 0)
             {
                 toggled.Add(resourceName);
@@ -2890,11 +2887,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var members = graphMembers.Concat(replicas).Concat(parameters)
             .DistinctBy(r => r.Name, StringComparers.ResourceName);
         var selection = OrderTagGroupResources(members).Select(GetResourceName).ToList();
-        await OnResourceGroupClick(e, selection);
+        await OnResourceGroupClick(e, selection, fromPane: false);
         StateHasChanged();
     });
 
-    private async Task OnResourceGroupClick(MouseEventArgs e, List<string> groupResourceNames)
+    private async Task OnResourceGroupClick(MouseEventArgs e, List<string> groupResourceNames, bool fromPane)
     {
         _isResourcePickerOpen &= e.ShiftKey || e.CtrlKey || e.MetaKey;
         if (groupResourceNames.Count == 0)
@@ -2906,7 +2903,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         if (e.CtrlKey || e.MetaKey)
         {
             // Like rows, a modifier click toggles the group's resources in the current selection.
-            var toggled = GetToggleBaseSelection();
+            var toggled = GetToggleBaseSelection(fromPane ? groupResourceNames : null);
             if (groupResourceNames.All(n => toggled.Contains(n, StringComparers.ResourceName)))
             {
                 toggled.RemoveAll(n => groupResourceNames.Contains(n, StringComparers.ResourceName));
@@ -2961,19 +2958,20 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// that resource instead of selecting it alone. Likewise a telemetry source's service name stands for each of its
     /// instances, so one instance can be deselected.
     /// </summary>
-    private List<string> GetToggleBaseSelection()
+    private List<string> GetToggleBaseSelection(IReadOnlyList<string>? paneToggleNames)
     {
         if (!IsAllSelected)
         {
             return _selectedItems.Select(item => item.Name).ToList();
         }
 
-        // From "Select all", deselecting a resource must not add telemetry sources hidden by the status filter
-        // or the telemetry source visibility preference.
         var names = GetAllResourceNames();
-        if (StatusFilterAllowsTelemetryOnlyResources && DashboardClient.IsEnabled && ShowTelemetryOnlyResources)
+        // Omit status-filtered telemetry sources only for pane clicks, and only if some app resources will remain.
+        // Otherwise keep the sources in scope so deselecting the last app resource doesn't fall back to All.
+        if (DashboardClient.IsEnabled && (paneToggleNames is null || StatusFilterAllowsTelemetryOnlyResources ||
+            names.All(n => paneToggleNames.Contains(n, StringComparers.ResourceName))))
         {
-            names.AddRange(_telemetryOnlyResources.Select(r => r.Name).Where(n => !names.Contains(n, StringComparers.ResourceName)));
+            names.AddRange(GetAllScopeTelemetryOnlyResources().Select(r => r.Name).Where(n => !names.Contains(n, StringComparers.ResourceName)));
         }
 
         return names;

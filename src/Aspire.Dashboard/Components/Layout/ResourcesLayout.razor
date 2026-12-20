@@ -108,7 +108,9 @@
                     var allResources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources)).ToList();
                     var allResourceCount = allResources.Count(r => !r.IsParameter);
                     var allParameterCount = allResources.Count(r => r.IsParameter);
-                    var allTelemetrySourceCount = DashboardClient.IsEnabled ? paneTelemetrySourceCount : _telemetryOnlyResources.Count;
+                    var allTelemetrySourceCount = DashboardClient.IsEnabled && StatusFilterAllowsTelemetryOnlyResources
+                        ? paneTelemetrySourceCount
+                        : GetAllScopeTelemetryOnlyResources().Count;
                     var allResourcesText = Loc[DashboardClient.IsEnabled ? nameof(Dashboard.Resources.Layout.ResourceHeaderAllResources) : nameof(Dashboard.Resources.Layout.TelemetryHeaderAllSources)].Value;
                     var allResourcesCountText = DashboardClient.IsEnabled
                         ? GetPaneCountText(allResourceCount, allParameterCount, allTelemetrySourceCount)
@@ -312,7 +314,7 @@
                draggable="@(canReorder ? "true" : null)"
                data-resource-group-drag-handle="@canReorder"
                aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
-               @onclick="@(e => OnResourceGroupClick(e, resourceNames))"
+               @onclick="@(e => OnResourceGroupClick(e, resourceNames, fromPane: true))"
                @onclick:preventDefault="true">
                 @icon
                 <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
