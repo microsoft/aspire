@@ -1662,6 +1662,35 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/project1/deployment.yaml")), "yaml");
     }
 
+    [Fact]
+    public async Task KubernetesProbeOnDefaultHttpsProjectEndpointWithKestrelPortUsesHttpListenerScheme()
+    {
+        // A Kestrel http endpoint gives the synthesized https endpoint the same concrete target port,
+        // but the container still only listens on http there.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "api"));
+        File.WriteAllText(Path.Combine(projectDirectory.FullName, "appsettings.json"), """
+            {
+              "Kestrel": {
+                "Endpoints": {
+                  "SomeHttpEndpoint": { "Url": "http://*:5002" }
+                }
+              }
+            }
+            """);
+
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("k8s");
+
+        builder.AddDotnetProject("api", Path.Combine(projectDirectory.FullName, "api.csproj"), options => options.ExcludeLaunchProfile = true)
+            .WithHttpProbe(ProbeType.Readiness, "/health");
+
+        var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates/api/deployment.yaml")), "yaml");
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

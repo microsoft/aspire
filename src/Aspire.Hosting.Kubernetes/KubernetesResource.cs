@@ -278,6 +278,12 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         {
             var endpoint = resolved.Endpoint;
 
+            // The project's synthesized https endpoint never gets a TLS listener in the container
+            // (SetBothPortsEnvVariables and the Kestrel overrides skip it), even when it inherits a
+            // concrete target port from the http endpoint, so probes must use http on that port.
+            var isDefaultHttpsEndpoint = resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults) &&
+                endpoint == launchDefaults.DefaultHttpsEndpoint;
+
             if (resolved.TargetPort.Value is null)
             {
                 // Default endpoint for ProjectResource - deployment tool assigns port.
@@ -288,8 +294,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 // This matches the core framework's SetBothPortsEnvVariables() behavior,
                 // which skips DefaultHttpsEndpoint when setting HTTPS_PORTS.
                 // See: https://github.com/microsoft/aspire/issues/14029
-                if (resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults) &&
-                    endpoint == launchDefaults.DefaultHttpsEndpoint)
+                if (isDefaultHttpsEndpoint)
                 {
                     // Find the existing http endpoint's HelmValue to share it
                     var httpMapping = EndpointMappings.Values.FirstOrDefault(m => m.Scheme == "http");
@@ -315,7 +320,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 servicePort = HelmValue.Literal(exposedPortValue.ToString(CultureInfo.InvariantCulture));
             }
 
-            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), HelmValue.Literal(portValue), endpoint.Name, ServicePort: servicePort);
+            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), HelmValue.Literal(portValue), endpoint.Name, ServicePort: servicePort, ListenerScheme: isDefaultHttpsEndpoint ? "http" : null);
         }
     }
 
