@@ -3,17 +3,16 @@
 
 using System.Diagnostics;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks fresh history checkout, ordered persistence and command-boundary cancellation.</summary>
+[TestClass]
 public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
-    [Fact]
+    [TestMethod]
     [RequiresTools(["bash"])]
-    [SkipOnPlatform(TestPlatforms.Windows, "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows, IgnoreMessage = "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
     public async Task HistoryCancellationDuringGitIsObservedBeforePush()
     {
         var bin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-git")).FullName;
@@ -54,14 +53,14 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             }
             using var git = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "head-pid")), System.Globalization.CultureInfo.InvariantCulture));
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commit.WaitAsync(TimeSpan.FromSeconds(10)));
-            Assert.True(git.HasExited);
+            await Assert.ThrowsAsync<OperationCanceledException>(() => commit.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.IsTrue(git.HasExited);
         }
         finally
         {
             await File.WriteAllTextAsync(released, "");
         }
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["--no-pager -C " + _workspace.Path + " add -- causes/test.json",
              "--no-pager -C " + _workspace.Path + " diff --cached --name-only",
              "--no-pager -C " + _workspace.Path + " commit -m Update CI failure analysis for run 123",
@@ -69,22 +68,22 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "git-operations")));
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task HistoryRejectsExistingCheckoutInsteadOfPublishingFromStaleState()
     {
         await CreateMemoryRemoteAsync(seed: true);
         var directory = Path.Combine(_workspace.Path, "memory checkout");
         var history = new CauseHistoryStore(new AnalyzeCiFailure.AnalyzerCommandExecutor(_workspace.Path), "microsoft/aspire", directory, new AnalysisDiagnostics());
-        Assert.True(await history.OpenForReadAsync());
+        Assert.IsTrue(await history.OpenForReadAsync());
 
-        await Assert.ThrowsAsync<ValidationException>(history.OpenForPublicationAsync);
-        Assert.Equal("second", await File.ReadAllTextAsync(Path.Combine(directory, "stored-history.json")));
+        await Assert.ThrowsExactlyAsync<ValidationException>(history.OpenForPublicationAsync);
+        Assert.AreEqual("second", await File.ReadAllTextAsync(Path.Combine(directory, "stored-history.json")));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     [RequiresTools(["git"])]
     public async Task MemoryHistoryOpensExistingRemoteBranchWithoutChangingItsContents(bool create)
     {
@@ -102,14 +101,14 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             opened = await store.OpenForReadAsync();
         }
 
-        Assert.True(opened);
-        Assert.Equal("second", await File.ReadAllTextAsync(Path.Combine(directory, "stored-history.json")));
+        Assert.IsTrue(opened);
+        Assert.AreEqual("second", await File.ReadAllTextAsync(Path.Combine(directory, "stored-history.json")));
         var branch = await RunProcessAsync("git", ["--no-pager", "-C", directory, "symbolic-ref", "--short", "HEAD"]);
-        Assert.Equal(0, branch.ExitCode);
-        Assert.Equal("memory/ci-failure-analysis", branch.Output.Trim());
+        Assert.AreEqual(0, branch.ExitCode);
+        Assert.AreEqual("memory/ci-failure-analysis", branch.Output.Trim());
         var depth = await RunProcessAsync("git", ["--no-pager", "-C", directory, "rev-list", "--count", "HEAD"]);
-        Assert.Equal(0, depth.ExitCode);
-        Assert.Equal("1", depth.Output.Trim());
+        Assert.AreEqual(0, depth.ExitCode);
+        Assert.AreEqual("1", depth.Output.Trim());
         if (create)
         {
             await AssertPublicationGitConfigurationAsync(directory);
@@ -117,13 +116,13 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         else
         {
             var identity = await RunProcessAsync("git", ["--no-pager", "-C", directory, "config", "--local", "--get", "user.name"]);
-            Assert.Equal(1, identity.ExitCode);
+            Assert.AreEqual(1, identity.ExitCode);
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     [RequiresTools(["git"])]
     public async Task MemoryHistoryCreatesMissingBranchOnlyForPublication(bool create)
     {
@@ -142,44 +141,44 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             opened = await store.OpenForReadAsync();
         }
 
-        Assert.Equal(create, opened);
+        Assert.AreEqual(create, opened);
         if (!create)
         {
-            Assert.False(Directory.Exists(directory));
+            Assert.IsFalse(Directory.Exists(directory));
             return;
         }
 
         await AssertPublicationGitConfigurationAsync(directory);
         var branch = await RunProcessAsync("git", ["--no-pager", "-C", directory, "symbolic-ref", "--short", "HEAD"]);
-        Assert.Equal(0, branch.ExitCode);
-        Assert.Equal("memory/ci-failure-analysis", branch.Output.Trim());
+        Assert.AreEqual(0, branch.ExitCode);
+        Assert.AreEqual("memory/ci-failure-analysis", branch.Output.Trim());
         await File.WriteAllTextAsync(Path.Combine(directory, "--cause.json"), "history");
         await File.WriteAllTextAsync(Path.Combine(directory, "operator-notes.txt"), "unstaged notes");
         var git = new GitRepository(command);
         await git.StageFilesAsync(directory, ["--cause.json"]);
-        Assert.Equal("--cause.json\n", (await git.GetStagedFileNamesAsync(directory)).ReplaceLineEndings("\n"));
+        Assert.AreEqual("--cause.json\n", (await git.GetStagedFileNamesAsync(directory)).ReplaceLineEndings("\n"));
         await git.CommitAsync(directory, "Seed memory history fixture");
-        Assert.Equal("", await git.GetStagedFileNamesAsync(directory));
+        Assert.AreEqual("", await git.GetStagedFileNamesAsync(directory));
         await git.PushBranchAsync(directory, "memory/ci-failure-analysis");
 
         var stored = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote repository.git", "show", "refs/heads/memory/ci-failure-analysis:--cause.json"]);
-        Assert.Equal(0, stored.ExitCode);
-        Assert.Equal("history", stored.Output);
+        Assert.AreEqual(0, stored.ExitCode);
+        Assert.AreEqual("history", stored.Output);
         var files = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote repository.git", "ls-tree", "--name-only", "memory/ci-failure-analysis"]);
-        Assert.Equal(0, files.ExitCode);
-        Assert.Equal("--cause.json\n", files.Output.ReplaceLineEndings("\n"));
-        Assert.Equal("unstaged notes", await File.ReadAllTextAsync(Path.Combine(directory, "operator-notes.txt")));
+        Assert.AreEqual(0, files.ExitCode);
+        Assert.AreEqual("--cause.json\n", files.Output.ReplaceLineEndings("\n"));
+        Assert.AreEqual("unstaged notes", await File.ReadAllTextAsync(Path.Combine(directory, "operator-notes.txt")));
     }
 
-    [Theory]
-    [InlineData("malformed-reference", "invalid memory branch reference")]
-    [InlineData("transport", "transport failed: token=[REDACTED]")]
+    [TestMethod]
+    [DataRow("malformed-reference", "invalid memory branch reference")]
+    [DataRow("transport", "transport failed: token=[REDACTED]")]
     [RequiresTools(["bash"])]
-    [SkipOnPlatform(TestPlatforms.Windows, "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows, IgnoreMessage = "The fake git is an extensionless bash script, which Windows process lookup can't start.")]
     public async Task MemoryHistoryDoesNotInitializeAfterAnUntrustedRemoteLookup(string scenario, string error)
     {
         var fakeBin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;
@@ -213,12 +212,12 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         var notes = Path.Combine(_workspace.Path, "operator-notes.txt");
         await File.WriteAllTextAsync(notes, "keep this");
 
-        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+        var exception = await Assert.ThrowsExactlyAsync<ValidationException>(() =>
             new CauseHistoryStore(new AnalyzeCiFailure.AnalyzerCommandExecutor(_workspace.Path, environment), "microsoft/aspire", directory, new AnalysisDiagnostics()).OpenForPublicationAsync());
 
         Assert.Contains(error, exception.Message, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(directory));
-        Assert.Equal("keep this", await File.ReadAllTextAsync(notes));
+        Assert.IsFalse(Directory.Exists(directory));
+        Assert.AreEqual("keep this", await File.ReadAllTextAsync(notes));
     }
 
     private async Task CreateMemoryRemoteAsync(bool seed)
@@ -232,7 +231,7 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         })
         {
             var result = await RunProcessAsync("git", arguments);
-            Assert.True(result.ExitCode == 0, result.Output);
+            Assert.IsTrue(result.ExitCode == 0, result.Output);
         }
         if (!seed)
         {
@@ -242,14 +241,14 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         {
             await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "stored-history.json"), contents);
             var staged = await RunProcessAsync("git", ["--no-pager", "add", "--", "stored-history.json"]);
-            Assert.True(staged.ExitCode == 0, staged.Output);
+            Assert.IsTrue(staged.ExitCode == 0, staged.Output);
             var committed = await RunProcessAsync(
                 "git",
                 ["--no-pager", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Seed history fixture"]);
-            Assert.True(committed.ExitCode == 0, committed.Output);
+            Assert.IsTrue(committed.ExitCode == 0, committed.Output);
         }
         var pushed = await RunProcessAsync("git", ["--no-pager", "push", "origin", "HEAD:refs/heads/memory/ci-failure-analysis"]);
-        Assert.True(pushed.ExitCode == 0, pushed.Output);
+        Assert.IsTrue(pushed.ExitCode == 0, pushed.Output);
     }
 
     private async Task AssertPublicationGitConfigurationAsync(string directory)
@@ -262,8 +261,8 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         })
         {
             var result = await RunProcessAsync("git", ["--no-pager", "-C", directory, "config", "--local", "--get", name]);
-            Assert.Equal(0, result.ExitCode);
-            Assert.Equal(expected, result.Output.Trim());
+            Assert.AreEqual(0, result.ExitCode);
+            Assert.AreEqual(expected, result.Output.Trim());
         }
     }
 }

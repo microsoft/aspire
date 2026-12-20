@@ -4,15 +4,13 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Pins lifecycle facts, completion aliases, exact report bytes and early-failure finalization.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
-    [Fact]
+    [TestMethod]
     public async Task EarlyClientFactoryFailureRetainsUnknownFactsAndOriginalError()
     {
         using var invocation = new AnalysisInvocation();
@@ -30,17 +28,17 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             () => throw error,
             CancellationToken.None);
 
-        Assert.Equal(1, exitCode);
+        Assert.AreEqual(1, exitCode);
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(invocation.Evidence.Outcome));
-        Assert.Null(outcome.HasRelevantFailures);
-        Assert.Null(outcome.RunId);
-        Assert.Same(error, invocation.Capture.Failure);
-        Assert.Equal("client factory failed", Assert.Single(outcome.Problems).Message);
-        Assert.True(File.Exists(Path.Combine(invocation.RecoveryDirectory("collection"), "manifest.json")));
-        Assert.Equal("analysis_ready=false\ncollection_status=failed\n", await File.ReadAllTextAsync(output));
+        Assert.IsNull(outcome.HasRelevantFailures);
+        Assert.IsNull(outcome.RunId);
+        Assert.AreSame(error, invocation.Capture.Failure);
+        Assert.AreEqual("client factory failed", Assert.ContainsSingle(outcome.Problems).Message);
+        Assert.IsTrue(File.Exists(Path.Combine(invocation.RecoveryDirectory("collection"), "manifest.json")));
+        Assert.AreEqual("analysis_ready=false\ncollection_status=failed\n", await File.ReadAllTextAsync(output));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidDecodedReplayRetainsRunFactsWithoutAuthorizingEvidence()
     {
         var input = new EvidencePaths(Path.Combine(_workspace.Path, "input"));
@@ -50,45 +48,45 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         using var invocation = new AnalysisInvocation();
         _invocationDirectories.Add(invocation.RootDirectory);
 
-        await Assert.ThrowsAsync<ValidationException>(() => EvidencePreparation.ReplayAsync(input, invocation, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<ValidationException>(() => EvidencePreparation.ReplayAsync(input, invocation, CancellationToken.None));
 
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(invocation.Replay.Outcome));
-        Assert.True(outcome.HasRelevantFailures);
-        Assert.Equal(bundle.Run.Id, outcome.RunId);
-        Assert.Equal(bundle.Run.Attempt, outcome.RunAttempt);
-        Assert.Equal(bundle.Run.HeadSha, outcome.HeadSha);
-        Assert.Equal(bundle.Run.Url, outcome.RunUrl);
-        Assert.Equal("failed", outcome.Status);
-        Assert.False(File.Exists(invocation.Replay.Bundle));
+        Assert.IsTrue(outcome.HasRelevantFailures);
+        Assert.AreEqual(bundle.Run.Id, outcome.RunId);
+        Assert.AreEqual(bundle.Run.Attempt, outcome.RunAttempt);
+        Assert.AreEqual(bundle.Run.HeadSha, outcome.HeadSha);
+        Assert.AreEqual(bundle.Run.Url, outcome.RunUrl);
+        Assert.AreEqual("failed", outcome.Status);
+        Assert.IsFalse(File.Exists(invocation.Replay.Bundle));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(false)]
+    [DataRow(true)]
     public void RenamedFailureFlagKeepsCompleteOutcomeWireShape(bool? relevantFailures)
     {
         var outcome = new AnalysisProgress { HasRelevantFailures = relevantFailures }.CreateOutcome("ready");
         var json = JsonNode.Parse(TransientJson.Write(outcome))!.AsObject();
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["schema_version", "status", "has_work", "run_id", "run_attempt", "head_sha", "run_url", "run_scope", "subject_pr_number", "problems"],
             json.Select(property => property.Key));
-        Assert.Equal(relevantFailures, json["has_work"]?.GetValue<bool>());
+        Assert.AreEqual(relevantFailures, json["has_work"]?.GetValue<bool>());
     }
 
-    [Theory]
-    [InlineData("check-completion")]
-    [InlineData("require-publication")]
+    [TestMethod]
+    [DataRow("check-completion")]
+    [DataRow("require-publication")]
     public async Task CompletionHelpDoesNotAcquireCredentials(string command)
     {
         var result = await RunCommandAsync(["workflow", command, "--help"]);
-        Assert.Equal(0, result.ExitCode);
-        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.IsEmpty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 
-    [Theory]
-    [InlineData("populated")]
-    [InlineData("empty")]
+    [TestMethod]
+    [DataRow("populated")]
+    [DataRow("empty")]
     [RequiresTools(["git"])]
     public async Task LimitedReportUsesExactUtf8LayoutAndAppendsWithoutRewritingSummary(string summaryKind)
     {
@@ -100,7 +98,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             ["GITHUB_STEP_SUMMARY"] = summaryKind == "empty" ? "" : summary
         };
         var result = await RunCollectionAsync("runner-missing-diagnostics", environment, useWorkflowAdapter: true);
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var expected = """
             # Limited CI analysis
 
@@ -119,8 +117,8 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             Inspect the `ci-failure-evidence`, collection recovery, and collection diagnostics artifacts for source job annotations and acquisition details.
             """.ReplaceLineEndings("\n") + "\n";
         var bytes = Encoding.UTF8.GetBytes(expected);
-        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(EvidenceDirectory, "limited-analysis.md")));
-        Assert.Equal(
+        Assert.AreSequenceEqual(bytes, await File.ReadAllBytesAsync(Path.Combine(EvidenceDirectory, "limited-analysis.md")));
+        Assert.AreSequenceEqual(
             summaryKind == "populated" ? prefix.Concat(bytes).ToArray() : prefix,
             await File.ReadAllBytesAsync(summary));
     }

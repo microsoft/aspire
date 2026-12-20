@@ -13,17 +13,16 @@ using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
 public partial class TerminalDockTests
 {
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task ReloadRecovery_KeepsPlaceholderUntilExplicitReturnOrConfirmedClosure(bool storageFailure, bool closeFailure)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -52,37 +51,37 @@ public partial class TerminalDockTests
         }
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".terminal-dock-detached"));
-            Assert.Equal(Resources.TerminalStrings.TerminalDockRecoveringWindow,
+            Assert.ContainsSingle(cut.FindAll(".terminal-dock-detached"));
+            Assert.AreEqual(Resources.TerminalStrings.TerminalDockRecoveringWindow,
                 cut.Find(".terminal-dock-detached > span").TextContent);
-            Assert.Empty(cut.FindComponents<TerminalView>());
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
         });
         if (storageFailure)
         {
             // The placeholder renders before the error notification. Observe the toast too so the test
             // cannot finish while the adoption failure handler is still running.
-            toasts.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalWindowTrackingFailed,
-                Assert.Single(toasts.FindComponents<FluentToast>()).Instance.Title));
+            toasts.WaitForAssertion(() => Assert.AreEqual(Resources.TerminalStrings.TerminalWindowTrackingFailed,
+                Assert.ContainsSingle(toasts.FindComponents<FluentToast>()).Instance.Title));
         }
         cut.Render();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
         var focus = cut.Find("[data-terminal-window-focus-key]");
-        Assert.Equal("terminal", focus.GetAttribute("data-terminal-window-focus-key"));
-        Assert.Equal(cut.Find(".terminal-dock-detach").GetAttribute("data-terminal-window-focus-group"),
+        Assert.AreEqual("terminal", focus.GetAttribute("data-terminal-window-focus-key"));
+        Assert.AreEqual(cut.Find(".terminal-dock-detach").GetAttribute("data-terminal-window-focus-group"),
             focus.GetAttribute("data-terminal-window-focus-group"));
 
         await cut.InvokeAsync(() => cut.FindAll(".terminal-dock-detached-actions .aspire-button")[1].ClickAsync(new()));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
-        var close = Assert.Single(module.Invocations, i => i.Identifier == "closeTerminalWindow");
-        Assert.Equal("terminal", close.Arguments[0]);
-        Assert.Empty(client.ClosedTerminals);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
+        var close = Assert.ContainsSingle(i => i.Identifier == "closeTerminalWindow", module.Invocations);
+        Assert.AreEqual("terminal", close.Arguments[0]);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("/aspire/nested")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("/aspire/nested")]
     public async Task ReplacementDock_AdoptsWindowsBeforeMountingAnyViewers(string pathBase)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -94,15 +93,15 @@ public partial class TerminalDockTests
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("active", "inactive"));
         old.WaitForAssertion(() =>
         {
-            Assert.Equal(2, old.FindComponents<TerminalView>().Count);
-            Assert.Equal(2, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal"));
+            Assert.AreEqual(2, old.FindComponents<TerminalView>().Count);
+            Assert.AreEqual(2, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal"));
         });
         var oldLauncher = TerminalSetupHelpers.GetWindowLauncher(this, old);
         await old.InvokeAsync(() => oldLauncher.OnTerminalWindowOpenedAsync("active", "opened"));
         await old.InvokeAsync(() => oldLauncher.OnTerminalWindowOpenedAsync("inactive", "opened"));
         await old.InvokeAsync(() => old.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Empty(client.ClosedTerminals);
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "closeTerminalWindow"));
+        Assert.IsEmpty(client.ClosedTerminals);
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "closeTerminalWindow"));
 
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -126,20 +125,20 @@ public partial class TerminalDockTests
             await cut.InvokeAsync(cut.Instance.ToggleAsync);
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("active", "inactive"));
             await started.Task.DefaultTimeout();
-            Assert.Equal(2, cut.FindAll("[role=tab]").Count);
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Equal(2, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal"));
-            var registration = Assert.Single(module.Invocations, i => i.Identifier == "registerTerminalWindowButton");
-            launcher = Assert.IsType<DotNetObjectReference<TerminalWindowLauncher>>(registration.Arguments[2]).Value;
-            var adoption = Assert.Single(module.Invocations, i => i.Identifier == "adoptTerminalWindows");
-            Assert.Equal(registration.Arguments[1], adoption.Arguments[0]);
-            Assert.Equal(["active", "inactive"], Assert.IsType<string[]>(adoption.Arguments[1]));
+            Assert.AreEqual(2, cut.FindAll("[role=tab]").Count);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual(2, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal"));
+            var registration = Assert.ContainsSingle(i => i.Identifier == "registerTerminalWindowButton", module.Invocations);
+            launcher = Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalWindowLauncher>>(registration.Arguments[2]).Value;
+            var adoption = Assert.ContainsSingle(i => i.Identifier == "adoptTerminalWindows", module.Invocations);
+            Assert.AreEqual(registration.Arguments[1], adoption.Arguments[0]);
+            Assert.AreSequenceEqual(["active", "inactive"], Assert.IsExactInstanceOfType<string[]>(adoption.Arguments[1]));
 
             // bUnit drives the JS acknowledgements, not real popup handles. The Node suite verifies retention.
             await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("active", "adopted"));
             await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("inactive", "adopted"));
-            Assert.Equal(2, cut.FindAll(".terminal-dock-detached").Count);
-            Assert.Empty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual(2, cut.FindAll(".terminal-dock-detached").Count);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
         }
         finally
         {
@@ -149,26 +148,26 @@ public partial class TerminalDockTests
         await cut.InvokeAsync(() => launcher.OnTerminalWindowClosedAsync("active"));
         cut.WaitForAssertion(() =>
         {
-            var view = Assert.Single(cut.FindComponents<TerminalView>()).Instance;
-            Assert.Equal("dock:active", view.SizeMemoryKey);
-            Assert.True(view.AutoFit);
-            Assert.Single(cut.FindAll(".terminal-dock-detached"));
+            var view = Assert.ContainsSingle(cut.FindComponents<TerminalView>()).Instance;
+            Assert.AreEqual("dock:active", view.SizeMemoryKey);
+            Assert.IsTrue(view.AutoFit);
+            Assert.ContainsSingle(cut.FindAll(".terminal-dock-detached"));
         });
         await cut.FindAll(".terminal-dock-detached-actions .aspire-button")[1].ClickAsync(new());
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".terminal-dock-detached"));
-            Assert.Equal([true, false], cut.FindComponents<TerminalView>().Select(c => c.Instance.AutoFit));
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-detached"));
+            Assert.AreSequenceEqual([true, false], cut.FindComponents<TerminalView>().Select(c => c.Instance.AutoFit));
         });
-        var close = Assert.Single(module.Invocations, i => i.Identifier == "closeTerminalWindow");
-        Assert.Equal("inactive", close.Arguments[0]);
-        Assert.Empty(client.ClosedTerminals);
+        var close = Assert.ContainsSingle(i => i.Identifier == "closeTerminalWindow", module.Invocations);
+        Assert.AreEqual("inactive", close.Arguments[0]);
+        Assert.IsEmpty(client.ClosedTerminals);
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Single(module.Invocations, i => i.Identifier == "unregisterTerminalWindowButton");
-        Assert.Equal(1, module.DisposeCount);
+        Assert.ContainsSingle(i => i.Identifier == "unregisterTerminalWindowButton", module.Invocations);
+        Assert.AreEqual(1, module.DisposeCount);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Adoption_ChangedSnapshotChecksNewIdentitiesAndDoesNotMountRemovedTerminal()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -197,22 +196,22 @@ public partial class TerminalDockTests
             await cut.InvokeAsync(cut.Instance.ToggleAsync);
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("old-identity"));
             await started.Reader.ReadAsync().AsTask().DefaultTimeout();
-            var registration = Assert.Single(module.Invocations, i => i.Identifier == "registerTerminalWindowButton");
-            var launcher = Assert.IsType<DotNetObjectReference<TerminalWindowLauncher>>(registration.Arguments[2]).Value;
+            var registration = Assert.ContainsSingle(i => i.Identifier == "registerTerminalWindowButton", module.Invocations);
+            var launcher = Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalWindowLauncher>>(registration.Arguments[2]).Value;
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("new-identity"));
-            cut.WaitForAssertion(() => Assert.Equal("new-identity", cut.Find("[role=tab]").TextContent.Trim()));
+            cut.WaitForAssertion(() => Assert.AreEqual("new-identity", cut.Find("[role=tab]").TextContent.Trim()));
             await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("old-identity", "adopted"));
-            var close = Assert.Single(module.Invocations, i => i.Identifier == "closeTerminalWindow");
-            Assert.Equal("old-identity", close.Arguments[0]);
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Empty(cut.FindAll(".terminal-dock-detached"));
+            var close = Assert.ContainsSingle(i => i.Identifier == "closeTerminalWindow", module.Invocations);
+            Assert.AreEqual("old-identity", close.Arguments[0]);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-detached"));
 
             firstRelease.SetResult();
             await started.Reader.ReadAsync().AsTask().DefaultTimeout();
             var adoptions = module.Invocations.Where(i => i.Identifier == "adoptTerminalWindows").ToArray();
-            Assert.Equal(2, adoptions.Length);
-            Assert.Equal(["new-identity"], Assert.IsType<string[]>(adoptions[1].Arguments[1]));
-            Assert.Empty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual(2, adoptions.Length);
+            Assert.AreSequenceEqual(["new-identity"], Assert.IsExactInstanceOfType<string[]>(adoptions[1].Arguments[1]));
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
             await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("new-identity", "adopted"));
         }
         finally
@@ -223,11 +222,11 @@ public partial class TerminalDockTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Single(cut.FindAll(".terminal-dock-detached"));
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.ContainsSingle(cut.FindAll(".terminal-dock-detached"));
         });
-        Assert.Equal([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
-        Assert.Empty(client.ClosedTerminals);
+        Assert.AreSequenceEqual([], JSInterop.Invocations.Where(i => i.Identifier == "initTerminal"));
+        Assert.IsEmpty(client.ClosedTerminals);
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
     }
 }

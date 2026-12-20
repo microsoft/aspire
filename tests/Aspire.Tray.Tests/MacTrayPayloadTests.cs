@@ -5,22 +5,23 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
-public class MacTrayPayloadTests(ITestOutputHelper output)
+[TestClass]
+public class MacTrayPayloadTests(TestContext output)
 {
     public static bool SupportsMac => OperatingSystem.IsMacOS();
 
-    [Theory(Skip = "Payload verification requires macOS signing and Mach-O tools.", SkipUnless = nameof(SupportsMac))]
-    [InlineData("osx-arm64", "arm64", "valid", false, 0)]
-    [InlineData("osx-x64", "x86_64", "valid", false, 0)]
-    [InlineData("osx-arm64", "x86_64", "wrong-architecture", false, 1)]
-    [InlineData("osx-x64", "arm64", "wrong-architecture", false, 1)]
-    [InlineData("osx-arm64", "universal", "valid", false, 0)]
-    [InlineData("osx-x64", "universal", "valid", false, 0)]
-    [InlineData("osx-arm64", "arm64", "invalid-signature", false, 1)]
-    [InlineData("osx-x64", "x86_64", "invalid-signature", false, 1)]
-    [InlineData("osx-arm64", "arm64", "not-mach-o", false, 1)]
-    [InlineData("osx-arm64", "arm64", "adhoc-signature", true, 3)]
-    [InlineData("osx-x64", "x86_64", "adhoc-signature", true, 3)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacTrayPayloadTests), nameof(SupportsMac), IgnoreMessage = "Payload verification requires macOS signing and Mach-O tools.")]
+    [DataRow("osx-arm64", "arm64", "valid", false, 0)]
+    [DataRow("osx-x64", "x86_64", "valid", false, 0)]
+    [DataRow("osx-arm64", "x86_64", "wrong-architecture", false, 1)]
+    [DataRow("osx-x64", "arm64", "wrong-architecture", false, 1)]
+    [DataRow("osx-arm64", "universal", "valid", false, 0)]
+    [DataRow("osx-x64", "universal", "valid", false, 0)]
+    [DataRow("osx-arm64", "arm64", "invalid-signature", false, 1)]
+    [DataRow("osx-x64", "x86_64", "invalid-signature", false, 1)]
+    [DataRow("osx-arm64", "arm64", "not-mach-o", false, 1)]
+    [DataRow("osx-arm64", "arm64", "adhoc-signature", true, 3)]
+    [DataRow("osx-x64", "x86_64", "adhoc-signature", true, 3)]
     public async Task VerifierChecksArchitectureAndSignatureOfActualArchive(string rid, string architecture, string scenario, bool requireSignature, int expectedExitCode)
     {
         var workspace = Directory.CreateTempSubdirectory("tray-payload-");
@@ -70,7 +71,7 @@ public class MacTrayPayloadTests(ITestOutputHelper output)
             output.WriteLine(result.Output);
             output.WriteLine(result.Error);
 
-            Assert.Equal(expectedExitCode, result.ExitCode);
+            Assert.AreEqual(expectedExitCode, result.ExitCode);
             var expectedArchitecture = rid == "osx-arm64" ? "arm64" : "x86_64";
             if (scenario is "wrong-architecture" or "not-mach-o")
             {
@@ -100,6 +101,6 @@ public class MacTrayPayloadTests(ITestOutputHelper output)
         var result = await TestNativeCommand.RunAsync(command, arguments);
         output.WriteLine(result.Output);
         output.WriteLine(result.Error);
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
     }
 }

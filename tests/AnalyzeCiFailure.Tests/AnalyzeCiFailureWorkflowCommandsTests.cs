@@ -3,16 +3,14 @@
 
 using System.Text;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks Actions output protocol, completion policy and limited-evidence finalization.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass, UsesVerify]
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task UnavailableSourceResultsProduceLimitedReportInsteadOfRequestingAgentDiagnosis()
     {
@@ -22,17 +20,17 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
             new Dictionary<string, string> { ["GITHUB_STEP_SUMMARY"] = summary },
             useWorkflowAdapter: true);
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         var outputs = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output"));
         Assert.Contains("analysis_ready=false", outputs);
         Assert.Contains("collection_status=degraded", outputs);
         Assert.Contains("has_work=true", outputs);
         var report = await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "limited-analysis.md"));
-        Assert.Equal(report, await File.ReadAllTextAsync(summary));
+        Assert.AreEqual(report, await File.ReadAllTextAsync(summary));
         await Verifier.Verify(report, "md").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task LimitedReportWriteFailureDoesNotBecomeSuccessfulCollection()
     {
@@ -42,12 +40,12 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
             new Dictionary<string, string> { ["GITHUB_STEP_SUMMARY"] = summary },
             useWorkflowAdapter: true);
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         var outcome = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "collection-outcome.json")));
-        Assert.Equal("failed", outcome.Status);
+        Assert.AreEqual("failed", outcome.Status);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CSharpOutputWriterEmitsExactUtf8WithoutBomOrPlatformNewlines()
     {
         var path = Path.Combine(_workspace.Path, "workflow-output");
@@ -63,10 +61,10 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
         var expected = "run_id=9007199254740993\nrun_attempt=2\nhead_sha=sha-\u03BB\n" +
             "run_url=https://github.com/microsoft/aspire/actions/runs/9007199254740993\n" +
             "run_scope=pull-request\npr_numbers=9007199254740995\nhas_work=true\nanalysis_ready=true\ncollection_status=ready\n";
-        Assert.Equal(Encoding.UTF8.GetBytes(expected), await File.ReadAllBytesAsync(path));
+        Assert.AreSequenceEqual(Encoding.UTF8.GetBytes(expected), await File.ReadAllBytesAsync(path));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CSharpPreparationCancellationAfterCollectionFailsWithoutOutput()
     {
         using var invocation = new AnalysisInvocation();
@@ -85,20 +83,20 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
 
         var exitCode = await EvidencePreparation.CompleteCollectionAsync(invocation, outcome, output, cancellation.Token);
 
-        Assert.Equal(1, exitCode);
-        Assert.False(File.Exists(output));
+        Assert.AreEqual(1, exitCode);
+        Assert.IsFalse(File.Exists(output));
         var failed = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(paths.Outcome));
-        Assert.Equal("failed", failed.Status);
-        Assert.True(failed.HasRelevantFailures);
-        Assert.Contains(failed.Problems, problem => problem.Stage == "workflow-output");
+        Assert.AreEqual("failed", failed.Status);
+        Assert.IsTrue(failed.HasRelevantFailures);
+        Assert.Contains(problem => problem.Stage == "workflow-output", failed.Problems);
         var recovery = TransientJson.Read<AnalysisOutcome>(await File.ReadAllTextAsync(Path.Combine(
             invocation.RecoveryDirectory("collection"),
             "collection-outcome.json")));
-        Assert.Equal("failed", recovery.Status);
-        Assert.True(recovery.HasRelevantFailures);
+        Assert.AreEqual("failed", recovery.Status);
+        Assert.IsTrue(recovery.HasRelevantFailures);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CSharpOutputWriterValidatesWholeBatchBeforeAppending()
     {
         var output = Path.Combine(_workspace.Path, "workflow-output");
@@ -109,37 +107,37 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
             RunUrl = "https://github.com/microsoft/aspire/actions/runs/123\ninjected=true",
         }.CreateOutcome("failed");
 
-        var error = await Assert.ThrowsAsync<ValidationException>(() =>
+        var error = await Assert.ThrowsExactlyAsync<ValidationException>(() =>
             GitHubActionsIntegration.WriteOutputsAsync(output, outcome, CancellationToken.None));
 
         Assert.Contains("run_url", error.Message, StringComparison.Ordinal);
-        Assert.Equal("previous=value\n", await File.ReadAllTextAsync(output));
+        Assert.AreEqual("previous=value\n", await File.ReadAllTextAsync(output));
     }
 
-    [Theory]
-    [InlineData("true", "success", "ready", "success", null, true)]
-    [InlineData("true", "success", "failed", "cancelled", null, true)]
-    [InlineData("true", "success", "failed", "failure", null, true)]
-    [InlineData("true", "skipped", "degraded", "success", null, true)]
-    [InlineData("true", "failure", "degraded", "success", null, true)]
-    [InlineData("true", "skipped", "degraded", "failure", null, false)]
-    [InlineData("true", "skipped", "degraded", "cancelled", null, false)]
-    [InlineData("true", "skipped", "degraded", "skipped", null, false)]
-    [InlineData("true", "skipped", "ready", "success", null, false)]
-    [InlineData("true", "skipped", "failed", "success", null, false)]
-    [InlineData("true", "failure", null, null, null, false)]
-    [InlineData("true", "skipped", null, null, null, false)]
-    [InlineData("true", "cancelled", null, null, null, false)]
-    [InlineData("true", "", null, null, null, false)]
-    [InlineData("true", "failure", "ready", "success", "success", true)]
-    [InlineData("true", "skipped", "ready", "success", "success", true)]
-    [InlineData("true", "failure", "ready", "success", "failure", false)]
-    [InlineData("true", "failure", "ready", "success", "skipped", false)]
-    [InlineData("true", "failure", "ready", "success", "cancelled", false)]
-    [InlineData("false", "failure", "failed", "failure", null, true)]
-    [InlineData(null, "failure", "failed", "failure", null, true)]
-    [InlineData("", "failure", "failed", "failure", null, true)]
-    [InlineData("invalid", "success", "degraded", "success", null, false)]
+    [TestMethod]
+    [DataRow("true", "success", "ready", "success", null, true)]
+    [DataRow("true", "success", "failed", "cancelled", null, true)]
+    [DataRow("true", "success", "failed", "failure", null, true)]
+    [DataRow("true", "skipped", "degraded", "success", null, true)]
+    [DataRow("true", "failure", "degraded", "success", null, true)]
+    [DataRow("true", "skipped", "degraded", "failure", null, false)]
+    [DataRow("true", "skipped", "degraded", "cancelled", null, false)]
+    [DataRow("true", "skipped", "degraded", "skipped", null, false)]
+    [DataRow("true", "skipped", "ready", "success", null, false)]
+    [DataRow("true", "skipped", "failed", "success", null, false)]
+    [DataRow("true", "failure", null, null, null, false)]
+    [DataRow("true", "skipped", null, null, null, false)]
+    [DataRow("true", "cancelled", null, null, null, false)]
+    [DataRow("true", "", null, null, null, false)]
+    [DataRow("true", "failure", "ready", "success", "success", true)]
+    [DataRow("true", "skipped", "ready", "success", "success", true)]
+    [DataRow("true", "failure", "ready", "success", "failure", false)]
+    [DataRow("true", "failure", "ready", "success", "skipped", false)]
+    [DataRow("true", "failure", "ready", "success", "cancelled", false)]
+    [DataRow("false", "failure", "failed", "failure", null, true)]
+    [DataRow(null, "failure", "failed", "failure", null, true)]
+    [DataRow("", "failure", "failed", "failure", null, true)]
+    [DataRow("invalid", "success", "degraded", "success", null, false)]
     public void CompletionPolicyRequiresAnAcceptedTerminalOutcome(
         string? hasWork, string publication, string? status, string? collection, string? fallback, bool accepted)
     {
@@ -149,15 +147,15 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
             return;
         }
 
-        var exception = Assert.Throws<ValidationException>(() =>
+        var exception = Assert.ThrowsExactly<ValidationException>(() =>
             GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback));
         Assert.StartsWith(hasWork == "invalid" ? "HAS_WORK must be" : "CI failure analysis did not reach an accepted terminal outcome", exception.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("check-completion", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
-    [InlineData("check-completion", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
-    [InlineData("require-publication", "degraded", "failure", "cancelled", 1,
+    [TestMethod]
+    [DataRow("check-completion", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
+    [DataRow("check-completion", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
+    [DataRow("require-publication", "degraded", "failure", "cancelled", 1,
         "collection status: degraded; collection result: failure; publication result: skipped; pull-request fallback outcome: cancelled")]
     public async Task CompletionCommandBindsWorkflowInputsAndReportsOutcome(
         string command, string status, string collection, string fallback, int exitCode, string diagnostic)
@@ -173,11 +171,11 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
                 ["FALLBACK_OUTCOME"] = fallback,
             });
 
-        Assert.Equal(exitCode, result.ExitCode);
+        Assert.AreEqual(exitCode, result.ExitCode);
         Assert.Contains(diagnostic, result.Output, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CollectionRejectsValuelessOutputBeforeAcquisition()
     {
         var result = await RunCommandAsync(
@@ -190,12 +188,12 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
                 ["WORKFLOW_RUN_ATTEMPT"] = "1",
             });
 
-        Assert.Equal(2, result.ExitCode);
+        Assert.AreEqual(2, result.ExitCode);
         Assert.Contains("Required argument missing for option: '--github-output'", result.Output, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CollectionRequiresExplicitRunDespiteAmbientWorkflowInputs()
     {
         var result = await RunCommandAsync(
@@ -208,8 +206,8 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
                 ["WORKFLOW_RUN_ATTEMPT"] = "1",
             });
 
-        Assert.Equal(2, result.ExitCode);
+        Assert.AreEqual(2, result.ExitCode);
         Assert.Contains("Option '--run-id' is required", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "workflow-output")));
+        Assert.IsFalse(File.Exists(Path.Combine(_workspace.Path, "workflow-output")));
     }
 }

@@ -16,7 +16,9 @@ using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Metrics.V1;
 using OpenTelemetry.Proto.Resource.V1;
 using OpenTelemetry.Proto.Trace.V1;
+#if !ASPIRE_MSTEST
 using Xunit;
+#endif
 
 namespace Aspire.Tests.Shared.Telemetry;
 
@@ -28,7 +30,11 @@ internal static class TelemetryTestHelpers
     {
         var resolvedActual = GetStringId(actual);
 
+#if ASPIRE_MSTEST
+        Assert.AreEqual(expected, resolvedActual);
+#else
         Assert.Equal(expected, resolvedActual);
+#endif
     }
 
     public static string GetStringId(string hexString)

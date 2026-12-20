@@ -102,8 +102,9 @@
     <SkipTests Condition=" '$(IsLocalDevLoop)' == 'true' ">false</SkipTests>
   </PropertyGroup>
 
-  <ItemGroup Condition=" ('$(IsTestProject)' == 'true' or '$(IsTestUtilityProject)' == 'true') and '$(IncludeTestUtilities)' == 'true' and '$(MSBuildProjectName)' != 'Aspire.TestUtilities' ">
-    <ProjectReference Include="$(RepoRoot)tests\Aspire.TestUtilities\Aspire.TestUtilities.csproj" />
+  <ItemGroup Condition=" ('$(IsTestProject)' == 'true' or '$(IsTestUtilityProject)' == 'true') and '$(IncludeTestUtilities)' == 'true' and '$(MSBuildProjectName)' != 'Aspire.TestUtilities' and '$(MSBuildProjectName)' != 'Aspire.TestUtilities.MSTest' ">
+    <ProjectReference Include="$(RepoRoot)tests\Aspire.TestUtilities\Aspire.TestUtilities.csproj" Condition="'$(UseMSTest)' != 'true'" />
+    <ProjectReference Include="$(RepoRoot)tests\Aspire.TestUtilities.MSTest\Aspire.TestUtilities.MSTest.csproj" Condition="'$(UseMSTest)' == 'true'" />
   </ItemGroup>
 
   <!--

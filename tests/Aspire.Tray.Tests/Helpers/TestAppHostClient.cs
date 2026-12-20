@@ -90,10 +90,10 @@ internal sealed class TestAppHostClient : IAppHostClient
     public void FailStart(string appHostPath, Exception exception) => _starts[appHostPath].SetException(exception);
 
     public Task<string> NextStartAsync()
-        => _starting.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        => _starting.Reader.ReadAsync(TestContext.Current!.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
     public Task<string> NextFinishedStartAsync()
-        => _finishedStarts.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        => _finishedStarts.Reader.ReadAsync(TestContext.Current!.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
     public async Task PublishAndWaitAsync(TrayController controller, AppHostSnapshot snapshot)
     {
@@ -103,10 +103,10 @@ internal sealed class TestAppHostClient : IAppHostClient
     }
 
     public Task<AppHostId> NextStopAsync()
-        => _started.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        => _started.Reader.ReadAsync(TestContext.Current!.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
     public Task<AppHostId> NextFinishedStopAsync()
-        => _finished.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        => _finished.Reader.ReadAsync(TestContext.Current!.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
     public static AppHostInfo Host(int pid, long startedAt = 1000) => new(
         Path.GetFullPath("sample/apphost.cs"), pid, "https://localhost:1234/")
@@ -128,7 +128,7 @@ internal sealed class TestAppHostClient : IAppHostClient
         try
         {
             OnChanged();
-            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).ConfigureAwait(false);
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current!.CancellationToken).ConfigureAwait(false);
         }
         finally
         {

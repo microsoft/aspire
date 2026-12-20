@@ -12,21 +12,21 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public sealed class InteractionsInputDialogTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(InputType.Text, false)]
-    [InlineData(InputType.SecretText, false)]
-    [InlineData(InputType.Choice, false)]
-    [InlineData(InputType.Choice, true)]
-    [InlineData(InputType.Boolean, false)]
-    [InlineData(InputType.Number, false)]
-    [InlineData(InputType.File, false)]
+    [TestMethod]
+    [DataRow(InputType.Text, false)]
+    [DataRow(InputType.SecretText, false)]
+    [DataRow(InputType.Choice, false)]
+    [DataRow(InputType.Choice, true)]
+    [DataRow(InputType.Boolean, false)]
+    [DataRow(InputType.Number, false)]
+    [DataRow(InputType.File, false)]
     public async Task Render_FieldIds_AreAssociatedUniqueAndStable(InputType inputType, bool allowCustomChoice)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -58,44 +58,44 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters { Title = "Inputs" });
         var cut = getCut();
         var fields = cut.FindComponents<InteractionInputField>();
-        Assert.Equal(2, fields.Count);
+        Assert.AreEqual(2, fields.Count);
 
         foreach (var field in fields)
         {
             var fieldId = field.Instance.ForId;
-            Assert.False(string.IsNullOrEmpty(fieldId));
-            var target = Assert.Single(field.FindAll($"[id='{fieldId}']"));
+            Assert.IsFalse(string.IsNullOrEmpty(fieldId));
+            var target = Assert.ContainsSingle(field.FindAll($"[id='{fieldId}']"));
             var description = field.Find(".input-description");
-            Assert.Equal($"{fieldId}-description", description.Id);
+            Assert.AreEqual($"{fieldId}-description", description.Id);
             Assert.Contains(description.Id, target.GetAttribute("aria-describedby")!.Split(' '));
 
             if (inputType != InputType.Boolean)
             {
-                Assert.Equal(fieldId, field.Find("label.interaction-input-label").GetAttribute("for"));
-                Assert.Equal($"{fieldId}-required", field.Find(".input-label-required").Id);
+                Assert.AreEqual(fieldId, field.Find("label.interaction-input-label").GetAttribute("for"));
+                Assert.AreEqual($"{fieldId}-required", field.Find(".input-label-required").Id);
             }
             if (inputType == InputType.File)
             {
-                Assert.Equal(fieldId, field.FindComponent<FluentInputFile>().Instance.AnchorId);
+                Assert.AreEqual(fieldId, field.FindComponent<FluentInputFile>().Instance.AnchorId);
             }
         }
 
         var initialIds = cut.FindAll(".interaction-input [id]").Select(element => element.Id).ToArray();
-        Assert.Equal(initialIds.Length, initialIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.AreEqual(initialIds.Length, initialIds.Distinct(StringComparer.Ordinal).Count());
 
         await cut.InvokeAsync(() => viewModel.OnInteractionUpdated!());
 
-        Assert.Equal(initialIds, cut.FindAll(".interaction-input [id]").Select(element => element.Id).ToArray());
+        Assert.AreSequenceEqual(initialIds, cut.FindAll(".interaction-input [id]").Select(element => element.Id).ToArray());
     }
 
-    [Theory]
-    [InlineData(InputType.Text, false, "fluent-text-input")]
-    [InlineData(InputType.SecretText, false, "fluent-text-input")]
-    [InlineData(InputType.Choice, false, "fluent-dropdown")]
-    [InlineData(InputType.Choice, true, "fluent-dropdown")]
-    [InlineData(InputType.Boolean, false, "fluent-checkbox")]
-    [InlineData(InputType.Number, false, "fluent-text-input")]
-    [InlineData(InputType.File, false, "fluent-button")]
+    [TestMethod]
+    [DataRow(InputType.Text, false, "fluent-text-input")]
+    [DataRow(InputType.SecretText, false, "fluent-text-input")]
+    [DataRow(InputType.Choice, false, "fluent-dropdown")]
+    [DataRow(InputType.Choice, true, "fluent-dropdown")]
+    [DataRow(InputType.Boolean, false, "fluent-checkbox")]
+    [DataRow(InputType.Number, false, "fluent-text-input")]
+    [DataRow(InputType.File, false, "fluent-button")]
     public async Task Render_OnlyFirstInputHasAutofocus(InputType inputType, bool allowCustomChoice, string expectedElement)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -126,17 +126,17 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         var cut = getCut();
         var fields = cut.FindComponents<InteractionInputField>();
 
-        var autofocused = Assert.Single(fields[0].FindAll("[autofocus]"));
-        Assert.Equal(expectedElement, autofocused.LocalName);
-        Assert.Empty(fields[1].FindAll("[autofocus]"));
-        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
+        var autofocused = Assert.ContainsSingle(fields[0].FindAll("[autofocus]"));
+        Assert.AreEqual(expectedElement, autofocused.LocalName);
+        Assert.IsEmpty(fields[1].FindAll("[autofocus]"));
+        Assert.DoesNotContain(i => i.Identifier == "Blazor._internal.domWrapper.focus", JSInterop.Invocations);
     }
 
-    [Theory]
-    [InlineData(InputType.Text, true)]
-    [InlineData(InputType.Text, false)]
-    [InlineData(InputType.File, true)]
-    [InlineData(InputType.File, false)]
+    [TestMethod]
+    [DataRow(InputType.Text, true)]
+    [DataRow(InputType.Text, false)]
+    [DataRow(InputType.File, true)]
+    [DataRow(InputType.File, false)]
     public async Task Render_RequiredField_ExposesAccessibleIndicator(InputType inputType, bool required)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -169,14 +169,14 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
             var indicators = cut.FindAll(".input-label-required");
             if (required)
             {
-                var indicator = Assert.Single(indicators);
-                Assert.Equal("img", indicator.GetAttribute("role"));
-                Assert.Equal("A value is required.", indicator.GetAttribute("aria-label"));
-                Assert.Null(indicator.GetAttribute("aria-hidden"));
+                var indicator = Assert.ContainsSingle(indicators);
+                Assert.AreEqual("img", indicator.GetAttribute("role"));
+                Assert.AreEqual("A value is required.", indicator.GetAttribute("aria-label"));
+                Assert.IsNull(indicator.GetAttribute("aria-hidden"));
             }
             else
             {
-                Assert.Empty(indicators);
+                Assert.IsEmpty(indicators);
             }
 
             if (inputType == InputType.File)
@@ -184,18 +184,18 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
                 var browseButton = cut.Find("fluent-button[aria-label='Artifact']");
                 var description = cut.Find(".input-description");
                 var expectedDescriptionIds = required ? $"{indicators[0].Id} {description.Id}" : description.Id;
-                Assert.Equal(expectedDescriptionIds, browseButton.GetAttribute("aria-describedby"));
+                Assert.AreEqual(expectedDescriptionIds, browseButton.GetAttribute("aria-describedby"));
             }
         });
     }
 
-    [Theory]
-    [InlineData(InputType.Text, false)]
-    [InlineData(InputType.SecretText, false)]
-    [InlineData(InputType.Choice, false)]
-    [InlineData(InputType.Choice, true)]
-    [InlineData(InputType.Number, false)]
-    [InlineData(InputType.File, false)]
+    [TestMethod]
+    [DataRow(InputType.Text, false)]
+    [DataRow(InputType.SecretText, false)]
+    [DataRow(InputType.Choice, false)]
+    [DataRow(InputType.Choice, true)]
+    [DataRow(InputType.Number, false)]
+    [DataRow(InputType.File, false)]
     public async Task Render_RequiredInput_ShowsSingleErrorBeforeDescription(InputType inputType, bool allowCustomChoice)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -235,27 +235,27 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         var cut = getCut();
         await cut.Find("form").SubmitAsync();
 
-        Assert.Equal(0, submitCount);
-        Assert.Equal(2, cut.FindComponent<EditForm>().Instance.EditContext!.GetValidationMessages().Count());
+        Assert.AreEqual(0, submitCount);
+        Assert.AreEqual(2, cut.FindComponent<EditForm>().Instance.EditContext!.GetValidationMessages().Count());
         var fields = cut.FindComponents<InteractionInputField>();
-        Assert.Equal(2, fields.Count);
+        Assert.AreEqual(2, fields.Count);
         foreach (var field in fields)
         {
-            Assert.Collection(field.FindAll(".validation-message, .fluent-validation-message, .input-description"),
-                message => Assert.Equal($"{field.Instance.InputViewModel.Input.Label} is required.", message.TextContent.Trim()),
-                description => Assert.Equal("Input description", description.TextContent.Trim()));
+            AssertEx.Collection(field.FindAll(".validation-message, .fluent-validation-message, .input-description"),
+                message => Assert.AreEqual($"{field.Instance.InputViewModel.Input.Label} is required.", message.TextContent.Trim()),
+                description => Assert.AreEqual("Input description", description.TextContent.Trim()));
             if (inputType != InputType.File)
             {
-                var fluentField = Assert.Single(field.FindAll("fluent-field"));
+                var fluentField = Assert.ContainsSingle(field.FindAll("fluent-field"));
                 Assert.Contains("invalid", fluentField.ClassList);
-                Assert.Equal(field.Instance.ForId, field.Find("fluent-field > [slot='input']").Id);
+                Assert.AreEqual(field.Instance.ForId, field.Find("fluent-field > [slot='input']").Id);
             }
         }
     }
 
-    [Theory]
-    [InlineData(InputType.Text)]
-    [InlineData(InputType.SecretText)]
+    [TestMethod]
+    [DataRow(InputType.Text)]
+    [DataRow(InputType.SecretText)]
     public async Task Render_RequiredTextInput_ValidatesOnEditsAndSubmit(InputType inputType)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -288,49 +288,49 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
 
         await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters { Title = "Required input" });
         var cut = getCut();
-        Assert.Empty(cut.FindAll(".fluent-validation-message"));
+        Assert.IsEmpty(cut.FindAll(".fluent-validation-message"));
 
         await cut.Find("fluent-text-input").FocusInAsync(new());
         await cut.Find("fluent-text-input").FocusOutAsync(new());
-        Assert.Empty(cut.FindAll(".fluent-validation-message"));
-        Assert.Empty(cut.FindAll("fluent-field.invalid"));
-        Assert.Equal(string.Empty, cut.Find("fluent-field").TextContent.Trim());
-        Assert.Equal(0, submitCount);
+        Assert.IsEmpty(cut.FindAll(".fluent-validation-message"));
+        Assert.IsEmpty(cut.FindAll("fluent-field.invalid"));
+        Assert.AreEqual(string.Empty, cut.Find("fluent-field").TextContent.Trim());
+        Assert.AreEqual(0, submitCount);
 
         await cut.Find("form").SubmitAsync();
         AssertValidationError();
-        Assert.Equal(0, submitCount);
+        Assert.AreEqual(0, submitCount);
 
         await cut.Find("fluent-text-input").FocusInAsync(new());
         await cut.Find("fluent-text-input").TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = "Alex" });
         await cut.Find("fluent-text-input").FocusOutAsync(new());
-        Assert.Empty(cut.FindAll(".fluent-validation-message"));
-        Assert.Empty(cut.FindAll("fluent-field.invalid"));
-        Assert.Equal(1, submitCount);
+        Assert.IsEmpty(cut.FindAll(".fluent-validation-message"));
+        Assert.IsEmpty(cut.FindAll("fluent-field.invalid"));
+        Assert.AreEqual(1, submitCount);
 
         var update = viewModel.Interaction.Clone();
         update.InputsDialog.InputItems[0].ValidationErrors.Add("This name is unavailable.");
         await cut.InvokeAsync(() => viewModel.UpdateInteractionAsync(update));
         await cut.Find("fluent-text-input").FocusInAsync(new());
         await cut.Find("fluent-text-input").FocusOutAsync(new());
-        Assert.Equal("This name is unavailable.", Assert.Single(cut.FindAll(".fluent-validation-message")).TextContent.Trim());
-        Assert.Single(cut.FindAll("fluent-field.invalid"));
-        Assert.Equal(1, submitCount);
+        Assert.AreEqual("This name is unavailable.", Assert.ContainsSingle(cut.FindAll(".fluent-validation-message")).TextContent.Trim());
+        Assert.ContainsSingle(cut.FindAll("fluent-field.invalid"));
+        Assert.AreEqual(1, submitCount);
 
         await cut.Find("fluent-text-input").FocusInAsync(new());
         await cut.Find("fluent-text-input").TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = "" });
         AssertValidationError();
-        Assert.Equal(2, submitCount);
+        Assert.AreEqual(2, submitCount);
 
         void AssertValidationError()
         {
-            Assert.Equal("Name is required.", Assert.Single(cut.FindAll(".fluent-validation-message")).TextContent.Trim());
-            var field = Assert.Single(cut.FindAll("fluent-field.invalid"));
-            Assert.Equal("Name is required.", field.TextContent.Trim());
+            Assert.AreEqual("Name is required.", Assert.ContainsSingle(cut.FindAll(".fluent-validation-message")).TextContent.Trim());
+            var field = Assert.ContainsSingle(cut.FindAll("fluent-field.invalid"));
+            Assert.AreEqual("Name is required.", field.TextContent.Trim());
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_FileUsesFallbackPlaceholderAndScopedBrowseLabel()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -363,12 +363,12 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var browseButton = cut.Find("fluent-button[aria-label='Artifact']");
-            Assert.NotNull(browseButton.Id);
+            Assert.IsNotNull(browseButton.Id);
             Assert.EndsWith("-FileUploadButton", browseButton.Id);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_SecretRevealButton_IsKeyboardFocusable()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -382,19 +382,19 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var revealButton = cut.Find(".secret-text-toggle-button");
-            Assert.Null(revealButton.GetAttribute("tabindex"));
+            Assert.IsNull(revealButton.GetAttribute("tabindex"));
             Assert.Contains("aspire-icon-button", revealButton.ClassList);
             Assert.Contains("aspire-input", cut.Find("fluent-field").ClassList);
         });
     }
 
-    [Theory]
-    [InlineData(InputType.SecretText, true, false)]
-    [InlineData(InputType.SecretText, false, true)]
-    [InlineData(InputType.SecretText, true, true)]
-    [InlineData(InputType.File, true, false)]
-    [InlineData(InputType.File, false, true)]
-    [InlineData(InputType.File, true, true)]
+    [TestMethod]
+    [DataRow(InputType.SecretText, true, false)]
+    [DataRow(InputType.SecretText, false, true)]
+    [DataRow(InputType.SecretText, true, true)]
+    [DataRow(InputType.File, true, false)]
+    [DataRow(InputType.File, false, true)]
+    [DataRow(InputType.File, true, true)]
     public async Task Render_DisabledInput_UpdatesAuxiliaryControls(InputType inputType, bool disabled, bool loading)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -437,20 +437,20 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         {
             if (inputType == InputType.SecretText)
             {
-                Assert.Equal(expectedDisabled, cut.Find("fluent-text-input").HasAttribute("disabled"));
-                Assert.Equal(expectedDisabled ? 0 : 1, cut.FindAll(".secret-text-toggle-button").Count);
-                Assert.Equal(!expectedDisabled, cut.Find("fluent-text-input").HasAttribute("data-aspire-secret-input"));
+                Assert.AreEqual(expectedDisabled, cut.Find("fluent-text-input").HasAttribute("disabled"));
+                Assert.AreEqual(expectedDisabled ? 0 : 1, cut.FindAll(".secret-text-toggle-button").Count);
+                Assert.AreEqual(!expectedDisabled, cut.Find("fluent-text-input").HasAttribute("data-aspire-secret-input"));
             }
             else
             {
-                Assert.Equal(expectedDisabled, cut.FindComponent<FluentInputFile>().Instance.Disabled);
-                Assert.Equal(expectedDisabled, cut.Find("input[type='file']").HasAttribute("disabled"));
-                Assert.Equal(expectedDisabled, cut.Find("fluent-button[aria-label='Input']").HasAttribute("disabled"));
+                Assert.AreEqual(expectedDisabled, cut.FindComponent<FluentInputFile>().Instance.Disabled);
+                Assert.AreEqual(expectedDisabled, cut.Find("input[type='file']").HasAttribute("disabled"));
+                Assert.AreEqual(expectedDisabled, cut.Find("fluent-button[aria-label='Input']").HasAttribute("disabled"));
             }
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ActionButtons_DisplaySpecifiedText()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -467,24 +467,24 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var buttons = cut.FindAll("fluent-dialog-body [slot='action'] footer fluent-button");
-            Assert.Collection(
+            AssertEx.Collection(
                 buttons,
                 button =>
                 {
-                    Assert.Equal("Continue", button.TextContent.Trim());
+                    Assert.AreEqual("Continue", button.TextContent.Trim());
                     Assert.Contains("aspire-button", button.ClassList);
                 },
                 button =>
                 {
-                    Assert.Equal("Go back", button.TextContent.Trim());
+                    Assert.AreEqual("Go back", button.TextContent.Trim());
                     Assert.Contains("aspire-button", button.ClassList);
                 });
 
-            Assert.Empty(cut.FindAll("fluent-dialog-body + footer"));
+            Assert.IsEmpty(cut.FindAll("fluent-dialog-body + footer"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_CustomChoiceTypingFiltersAndHighlightsOptions()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -499,23 +499,23 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
 
         await combobox.TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = "blu" });
 
-        Assert.Equal("blu", viewModel.Inputs[0].Value);
-        var option = Assert.Single(combobox.QuerySelectorAll("fluent-option:not([freeform])"));
-        Assert.Equal("Blue", option.GetAttribute("text"));
-        Assert.Equal("Blu", Assert.Single(option.QuerySelectorAll("mark")).TextContent);
+        Assert.AreEqual("blu", viewModel.Inputs[0].Value);
+        var option = Assert.ContainsSingle(combobox.QuerySelectorAll("fluent-option:not([freeform])"));
+        Assert.AreEqual("Blue", option.GetAttribute("text"));
+        Assert.AreEqual("Blu", Assert.ContainsSingle(option.QuerySelectorAll("mark")).TextContent);
 
-        var component = Assert.Single(cut.FindComponents<FluentCombobox<SelectViewModel<string>, string>>());
-        Assert.True(component.Instance.Immediate);
-        Assert.Equal(FluentUIExtensions.InputDelay, component.Instance.ImmediateDelay);
-        Assert.Null(component.Instance.OptionText!(null));
+        var component = Assert.ContainsSingle(cut.FindComponents<FluentCombobox<SelectViewModel<string>, string>>());
+        Assert.IsTrue(component.Instance.Immediate);
+        Assert.AreEqual(FluentUIExtensions.InputDelay, component.Instance.ImmediateDelay);
+        Assert.IsNull(component.Instance.OptionText!(null));
         await component.InvokeAsync(() => component.Instance.SelectedItemsChanged.InvokeAsync([]));
-        Assert.Equal("blu", viewModel.Inputs[0].Value);
+        Assert.AreEqual("blu", viewModel.Inputs[0].Value);
     }
 
-    [Theory]
-    [InlineData("", "custom value")]
-    [InlineData("blue", "blu")]
-    [InlineData("blue", "")]
+    [TestMethod]
+    [DataRow("", "custom value")]
+    [DataRow("blue", "blu")]
+    [DataRow("blue", "")]
     public async Task Render_CustomChoiceTypingThenLosingFocus_PreservesValue(string initialValue, string typedValue)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -524,19 +524,19 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         await dialogService.ShowDialogAsync<InteractionsInputDialog>(viewModel, new DialogParameters { Title = "Choose a color" });
         var cut = getCut();
 
-        Assert.Single(cut.FindAll("fluent-dropdown[type='combobox'] fluent-option[freeform] output"));
+        Assert.ContainsSingle(cut.FindAll("fluent-dropdown[type='combobox'] fluent-option[freeform] output"));
         await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = typedValue });
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = "", FreeformValue = typedValue });
         await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
 
-        Assert.Equal(typedValue, viewModel.Inputs[0].Value);
+        Assert.AreEqual(typedValue, viewModel.Inputs[0].Value);
         var component = cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>();
-        Assert.Equal(typedValue, component.Instance.ImmediateText);
-        Assert.Equal(typedValue, Assert.Single(component.Instance.SelectedItems).Name);
+        Assert.AreEqual(typedValue, component.Instance.ImmediateText);
+        Assert.AreEqual(typedValue, Assert.ContainsSingle(component.Instance.SelectedItems).Name);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_CustomChoiceSelectingOption_PreservesKeyAndNotifiesOnce()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -556,12 +556,12 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = optionId });
         await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
 
-        Assert.Equal("blue", viewModel.Inputs[0].Value);
-        Assert.Equal("Blue", cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>().Instance.ImmediateText);
-        Assert.Equal(("blue", true), Assert.Single(updates));
+        Assert.AreEqual("blue", viewModel.Inputs[0].Value);
+        Assert.AreEqual("Blue", cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>().Instance.ImmediateText);
+        Assert.AreEqual(("blue", true), Assert.ContainsSingle(updates));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_CustomChoiceTyping_ValidatesAndSubmitsValue()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -579,35 +579,35 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         var editContext = cut.FindComponent<EditForm>().Instance.EditContext!;
 
         await cut.Find("form").SubmitAsync();
-        Assert.Equal("Color is required.", Assert.Single(editContext.GetValidationMessages()));
-        Assert.Equal("Color is required.", Assert.Single(cut.FindAll(".validation-message, .fluent-validation-message")).TextContent.Trim());
-        Assert.Single(cut.FindAll("fluent-field.invalid"));
-        Assert.Empty(updates);
+        Assert.AreEqual("Color is required.", Assert.ContainsSingle(editContext.GetValidationMessages()));
+        Assert.AreEqual("Color is required.", Assert.ContainsSingle(cut.FindAll(".validation-message, .fluent-validation-message")).TextContent.Trim());
+        Assert.ContainsSingle(cut.FindAll("fluent-field.invalid"));
+        Assert.IsEmpty(updates);
 
         await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = "purple" });
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = "" });
         await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
 
-        Assert.Empty(editContext.GetValidationMessages());
-        Assert.Empty(cut.FindAll(".validation-message, .fluent-validation-message"));
-        Assert.Empty(cut.FindAll("fluent-field.invalid"));
-        Assert.Equal(("purple", true), Assert.Single(updates));
+        Assert.IsEmpty(editContext.GetValidationMessages());
+        Assert.IsEmpty(cut.FindAll(".validation-message, .fluent-validation-message"));
+        Assert.IsEmpty(cut.FindAll("fluent-field.invalid"));
+        Assert.AreEqual(("purple", true), Assert.ContainsSingle(updates));
 
         await cut.Find("form").SubmitAsync();
 
-        Assert.Equal(new[] { ("purple", true), ("purple", false) }, updates);
+        Assert.AreSequenceEqual(new[] { ("purple", true), ("purple", false) }, updates);
 
         await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ontextimmediate", new ChangeEventArgs { Value = "" });
         await cut.Find("form").SubmitAsync();
 
-        Assert.Equal("Color is required.", Assert.Single(editContext.GetValidationMessages()));
-        Assert.Equal("Color is required.", Assert.Single(cut.FindAll(".validation-message, .fluent-validation-message")).TextContent.Trim());
-        Assert.Single(cut.FindAll("fluent-field.invalid"));
-        Assert.Equal(new[] { ("purple", true), ("purple", false), ("", true) }, updates);
+        Assert.AreEqual("Color is required.", Assert.ContainsSingle(editContext.GetValidationMessages()));
+        Assert.AreEqual("Color is required.", Assert.ContainsSingle(cut.FindAll(".validation-message, .fluent-validation-message")).TextContent.Trim());
+        Assert.ContainsSingle(cut.FindAll("fluent-field.invalid"));
+        Assert.AreSequenceEqual(new[] { ("purple", true), ("purple", false), ("", true) }, updates);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_CustomChoiceServerUpdate_PreservesKeyAndValidationErrors()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -630,16 +630,16 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         await cut.InvokeAsync(() => viewModel.UpdateInteractionAsync(update));
 
         var component = cut.FindComponent<FluentCombobox<SelectViewModel<string>, string>>();
-        Assert.Equal("blue", viewModel.Inputs[0].Value);
-        Assert.Equal("blue", Assert.Single(component.Instance.SelectedItems).Id);
-        Assert.Equal("Blue", component.Instance.ImmediateText);
-        Assert.Equal("Choose another color.", Assert.Single(cut.FindComponent<EditForm>().Instance.EditContext!.GetValidationMessages()));
-        Assert.Empty(updates);
+        Assert.AreEqual("blue", viewModel.Inputs[0].Value);
+        Assert.AreEqual("blue", Assert.ContainsSingle(component.Instance.SelectedItems).Id);
+        Assert.AreEqual("Blue", component.Instance.ImmediateText);
+        Assert.AreEqual("Choose another color.", Assert.ContainsSingle(cut.FindComponent<EditForm>().Instance.EditContext!.GetValidationMessages()));
+        Assert.IsEmpty(updates);
     }
 
-    [Theory]
-    [InlineData("blue", "Blue")]
-    [InlineData("purple", "purple")]
+    [TestMethod]
+    [DataRow("blue", "Blue")]
+    [DataRow("purple", "purple")]
     public async Task Render_CustomChoiceExistingValueInitializesText(string value, string expectedText)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -651,17 +651,17 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         });
         var cut = getCut();
 
-        var component = Assert.Single(cut.FindComponents<FluentCombobox<SelectViewModel<string>, string>>());
-        Assert.Equal(value, Assert.Single(component.Instance.SelectedItems).Id);
-        Assert.Equal(value, viewModel.Inputs[0].Value);
-        Assert.Equal(expectedText, component.Instance.ImmediateText);
-        Assert.Contains(JSInterop.Invocations, invocation =>
+        var component = Assert.ContainsSingle(cut.FindComponents<FluentCombobox<SelectViewModel<string>, string>>());
+        Assert.AreEqual(value, Assert.ContainsSingle(component.Instance.SelectedItems).Id);
+        Assert.AreEqual(value, viewModel.Inputs[0].Value);
+        Assert.AreEqual(expectedText, component.Instance.ImmediateText);
+        Assert.Contains(invocation =>
             invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Select.Initialize" &&
             invocation.Arguments.Count == 2 &&
-            Equals(invocation.Arguments[1], expectedText));
+            Equals(invocation.Arguments[1], expectedText), JSInterop.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ChoiceCallbacksAcceptNullOption()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -673,17 +673,17 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         });
         var cut = getCut();
 
-        var component = Assert.Single(cut.FindComponents<FluentSelect<SelectViewModel<string>, string>>());
-        Assert.Null(component.Instance.OptionValue!(null));
-        Assert.Null(component.Instance.OptionText!(null));
+        var component = Assert.ContainsSingle(cut.FindComponents<FluentSelect<SelectViewModel<string>, string>>());
+        Assert.IsNull(component.Instance.OptionValue!(null));
+        Assert.IsNull(component.Instance.OptionText!(null));
         await component.InvokeAsync(() => component.Instance.ValueChanged.InvokeAsync(null));
-        Assert.Equal(string.Empty, viewModel.Inputs[0].Value);
+        Assert.AreEqual(string.Empty, viewModel.Inputs[0].Value);
     }
 
     // https://github.com/microsoft/aspire/issues/18663
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Render_FileInputAfterUpload_BrowseButtonRemainsAvailableToReplaceFiles(bool allowMultipleFiles)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -719,30 +719,30 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
+            var uploadedFile = Assert.ContainsSingle(cut.FindAll(".uploaded-file-container"));
             Assert.Contains("first.txt", uploadedFile.TextContent, StringComparison.Ordinal);
 
             // FluentInputFile opens the file picker from its anchor, so the anchor must stay rendered after an upload.
             var browseButton = cut.Find("fluent-button[aria-label='Artifact']");
-            Assert.Equal(inputFile.Instance.AnchorId, browseButton.Id);
+            Assert.AreEqual(inputFile.Instance.AnchorId, browseButton.Id);
             Assert.Contains("Browse files", browseButton.TextContent, StringComparison.Ordinal);
-            Assert.Empty(dashboardClient.ClearedFileInputs);
+            Assert.IsEmpty(dashboardClient.ClearedFileInputs);
         });
 
         await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(new InputFileChangeEventArgs([new TestBrowserFile("second.txt")])));
 
         cut.WaitForAssertion(() =>
         {
-            var uploadedFile = Assert.Single(cut.FindAll(".uploaded-file-container"));
+            var uploadedFile = Assert.ContainsSingle(cut.FindAll(".uploaded-file-container"));
             Assert.Contains("second.txt", uploadedFile.TextContent, StringComparison.Ordinal);
-            Assert.Single(cut.FindAll("fluent-button[aria-label='Artifact']"));
-            Assert.Collection(
+            Assert.ContainsSingle(cut.FindAll("fluent-button[aria-label='Artifact']"));
+            AssertEx.Collection(
                 dashboardClient.ClearedFileInputs,
-                clearedInput => Assert.Equal((1, "artifact"), clearedInput));
+                clearedInput => Assert.AreEqual((1, "artifact"), clearedInput));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ControllingChoiceChangedDuringFileReplacement_SendsUpdateWithReplacementId()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -785,12 +785,12 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         try
         {
             await replacementStarted.Task.WaitAsync(DefaultWaitTimeout);
-            Assert.Equal((1, "file"), Assert.Single(dashboardClient.ClearedFileInputs));
+            Assert.AreEqual((1, "file"), Assert.ContainsSingle(dashboardClient.ClearedFileInputs));
             var optionId = cut.Find("fluent-option[text='Blue']").Id;
             await cut.Find("fluent-dropdown[type='combobox']").FocusInAsync(new());
             await cut.Find("fluent-dropdown[type='combobox']").TriggerEventAsync("ondropdownchange", new DropdownEventArgs { SelectedOptions = optionId });
             await cut.Find("fluent-dropdown[type='combobox']").FocusOutAsync(new());
-            Assert.Empty(updates);
+            Assert.IsEmpty(updates);
         }
         finally
         {
@@ -798,12 +798,12 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         }
         await upload;
 
-        Assert.Equal(("blue", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.Single(updates));
+        Assert.AreEqual(("blue", """[{"Id":"replacement-id","Name":"replacement.txt"}]""", true), Assert.ContainsSingle(updates));
     }
 
-    [Theory]
-    [InlineData(InteractionHelpers.MaxFileCount, true)]
-    [InlineData(InteractionHelpers.MaxFileCount + 1, false)]
+    [TestMethod]
+    [DataRow(InteractionHelpers.MaxFileCount, true)]
+    [DataRow(InteractionHelpers.MaxFileCount + 1, false)]
     public async Task Render_MultipleFileSelection_ValidatesMaximumFileCount(int fileCount, bool expectedAccepted)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -841,11 +841,11 @@ public sealed class InteractionsInputDialogTests : DashboardTestContext
         {
             await cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(args));
 
-            cut.WaitForAssertion(() => Assert.Equal(fileCount, cut.FindAll(".uploaded-file-container").Count));
+            cut.WaitForAssertion(() => Assert.AreEqual(fileCount, cut.FindAll(".uploaded-file-container").Count));
         }
         else
         {
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
                 () => cut.InvokeAsync(() => inputFile.Instance.OnInputFileChange.InvokeAsync(args)));
 
             Assert.Contains(InteractionHelpers.MaxFileCount.ToString(), exception.Message, StringComparison.Ordinal);

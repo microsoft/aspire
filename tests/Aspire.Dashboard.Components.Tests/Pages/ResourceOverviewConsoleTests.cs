@@ -20,17 +20,17 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceOverviewConsoleTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("api", null, false)]
-    [InlineData("api", "TestId", false)]
-    [InlineData("api-TestId", "TestId", true)]
+    [TestMethod]
+    [DataRow("api", null, false)]
+    [DataRow("api", "TestId", false)]
+    [DataRow("api-TestId", "TestId", true)]
     public async Task TelemetrySource_BecomesResource_UpdatesConsoleSubscription(
         string resourceName, string? instanceId, bool multipleInstances)
     {
@@ -67,43 +67,43 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
         }));
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
-            Assert.Equal(resourceName, cut.FindComponent<TelemetrySourceOverview>().Instance.Name);
-            Assert.Equal(new ResourceKey("api", instanceId), cut.Instance.SelectedTelemetryOnlyResource?.Resource.ResourceKey);
-            Assert.Equal(resourceName, cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
+            Assert.IsTrue(cut.Instance.IsLoaded);
+            Assert.AreEqual(resourceName, cut.FindComponent<TelemetrySourceOverview>().Instance.Name);
+            Assert.AreEqual(new ResourceKey("api", instanceId), cut.Instance.SelectedTelemetryOnlyResource?.Resource.ResourceKey);
+            Assert.AreEqual(resourceName, cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
         });
-        Assert.Empty(subscriptions);
+        Assert.IsEmpty(subscriptions);
 
         var resource = ModelTestHelpers.CreateResource(resourceName);
         await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, resource)]);
         cut.WaitForAssertion(() =>
         {
-            Assert.Same(resource, cut.Instance.SelectedResource);
-            Assert.Equal([resourceName], subscriptions.ToArray());
+            Assert.AreSame(resource, cut.Instance.SelectedResource);
+            Assert.AreSequenceEqual([resourceName], subscriptions.ToArray());
         });
         await console.Writer.WriteAsync([new ResourceLogLine(1, "first output", false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["first output"],
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["first output"],
             cut.FindAll(".overview-console-line").Select(line => line.TextContent.Trim())));
 
         var updatedResource = ModelTestHelpers.CreateResource(resourceName, state: KnownResourceState.Running);
         await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, updatedResource)]);
-        cut.WaitForAssertion(() => Assert.Same(updatedResource, cut.Instance.SelectedResource));
-        Assert.Equal([resourceName], subscriptions.ToArray());
-        Assert.False(disposed.Task.IsCompleted);
+        cut.WaitForAssertion(() => Assert.AreSame(updatedResource, cut.Instance.SelectedResource));
+        Assert.AreSequenceEqual([resourceName], subscriptions.ToArray());
+        Assert.IsFalse(disposed.Task.IsCompleted);
 
         await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Delete, updatedResource)]);
-        Assert.Equal(resourceName, await disposed.Task.WaitAsync(DefaultWaitTimeout));
-        cut.WaitForAssertion(() => Assert.Equal(resourceName, cut.FindComponent<TelemetrySourceOverview>().Instance.Name));
-        Assert.Empty(cut.FindAll(".overview-console-line"));
+        Assert.AreEqual(resourceName, await disposed.Task.WaitAsync(DefaultWaitTimeout));
+        cut.WaitForAssertion(() => Assert.AreEqual(resourceName, cut.FindComponent<TelemetrySourceOverview>().Instance.Name));
+        Assert.IsEmpty(cut.FindAll(".overview-console-line"));
 
         await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, resource)]);
-        cut.WaitForAssertion(() => Assert.Equal([resourceName, resourceName], subscriptions.ToArray()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual([resourceName, resourceName], subscriptions.ToArray()));
         await console.Writer.WriteAsync([new ResourceLogLine(2, "new output", false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["new output"],
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["new output"],
             cut.FindAll(".overview-console-line").Select(line => line.TextContent.Trim())));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TelemetrySource_BecomesResource_DoesNotLosePendingTelemetryRefresh()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -144,7 +144,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
                 builder.CloseComponent();
             }));
             await readStarted.Task.WaitAsync(DefaultWaitTimeout);
-            cut.WaitForAssertion(() => Assert.Equal("api", cut.FindComponent<TelemetrySourceOverview>().Instance.Name));
+            cut.WaitForAssertion(() => Assert.AreEqual("api", cut.FindComponent<TelemetrySourceOverview>().Instance.Name));
             await cut.InvokeAsync(() =>
             {
                 initialRefresh = cut.FindComponent<TelemetrySourceOverview>().Instance.TelemetryRefreshTask;
@@ -154,10 +154,10 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             await resources.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, resource)]);
             cut.WaitForAssertion(() =>
             {
-                Assert.Same(resource, cut.Instance.SelectedResource);
-                Assert.Equal("1", cut.Find("[aria-labelledby='overview-traces-title'] .overview-stat-value").TextContent);
+                Assert.AreSame(resource, cut.Instance.SelectedResource);
+                Assert.AreEqual("1", cut.Find("[aria-labelledby='overview-traces-title'] .overview-stat-value").TextContent);
             });
-            Assert.False(initialRefresh.IsCompleted);
+            Assert.IsFalse(initialRefresh.IsCompleted);
         }
         finally
         {
@@ -166,7 +166,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Selection_DiscardsAlreadyDeliveredBatchFromCanceledResource()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -205,7 +205,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             builder.AddAttribute(1, nameof(Overview.ResourceName), "api");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(99, "old api output", false)]);
         await delivered.Task.WaitAsync(DefaultWaitTimeout);
 
@@ -214,15 +214,15 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             navigation.NavigateTo("/resources/cache");
             cut.Render();
             await cacheLogs.Writer.WriteAsync([new ResourceLogLine(1, "current cache output", false)]);
-            cut.WaitForAssertion(() => Assert.Equal(["current cache output"],
+            cut.WaitForAssertion(() => Assert.AreSequenceEqual(["current cache output"],
                 cut.FindAll(".overview-console-line").Select(line => line.TextContent.Trim())));
             release.SetResult();
             await disposed.Task.WaitAsync(DefaultWaitTimeout);
             cut.FindComponent<ResourceOverview>().Render();
 
-            Assert.Equal(["current cache output"],
+            Assert.AreSequenceEqual(["current cache output"],
                 cut.FindAll(".overview-console-line").Select(line => line.TextContent.Trim()));
-            Assert.Equal("cache", cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
+            Assert.AreEqual("cache", cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
         }
         finally
         {
@@ -230,7 +230,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Selection_FirstAndReplacementResourceLoadWithoutWaitingForLiveRefresh()
     {
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -259,7 +259,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
 
             cut.WaitForAssertion(() =>
             {
-                Assert.Equal("cache-TestId", cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
+                Assert.AreEqual("cache-TestId", cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
                 AssertTelemetryLoaded(cut);
             }, DefaultWaitTimeout);
         }
@@ -269,7 +269,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Selection_OldTelemetryReadCompletesAfterReplacement_KeepsCurrentCountsAndPreview()
     {
         var apiReadStarted = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -288,8 +288,8 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
                         GetTraceSummariesAsyncHandler = (request, _) => inner.GetTraceSummariesAsync(request, CancellationToken.None),
                         GetOverviewLogsAsyncHandler = async (keys, _, _, cancellationToken) =>
                         {
-                            var key = Assert.Single(keys);
-                            var resource = Assert.IsType<OtlpResource>(inner.GetResource(key));
+                            var key = Assert.ContainsSingle(keys);
+                            var resource = Assert.IsExactInstanceOfType<OtlpResource>(inner.GetResource(key));
                             if (key.Name == "api")
                             {
                                 apiReadStarted.TrySetResult(cancellationToken);
@@ -301,7 +301,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
                                 ]);
                             }
 
-                            Assert.Equal("cache", key.Name);
+                            Assert.AreEqual("cache", key.Name);
                             return new OverviewLogs(1, 0, 0, [new OverviewLog(3, timestamp, LogLevel.Information, "current cache log", resource)]);
                         }
                     };
@@ -314,13 +314,13 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             {
                 apiRefresh = overview.TelemetryRefreshTask;
             });
-            Assert.False(apiRefresh.IsCompleted);
+            Assert.IsFalse(apiRefresh.IsCompleted);
 
             navigation.NavigateTo("/resources/cache-TestId");
             cut.Render();
             cut.WaitForAssertion(() => AssertCacheTelemetry(cut));
-            Assert.Same(overview, cut.FindComponent<ResourceOverview>().Instance);
-            Assert.True(apiToken.IsCancellationRequested);
+            Assert.AreSame(overview, cut.FindComponent<ResourceOverview>().Instance);
+            Assert.IsTrue(apiToken.IsCancellationRequested);
 
             releaseApiRead.SetResult();
             await apiRefresh.WaitAsync(DefaultWaitTimeout);
@@ -333,14 +333,14 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
 
         static void AssertCacheTelemetry(IRenderedComponent<ResourcesLayout> cut)
         {
-            Assert.Equal("cache-TestId", cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
+            Assert.AreEqual("cache-TestId", cut.Find("[data-resource-subscription]").GetAttribute("data-resource-subscription"));
             var logs = cut.Find("[aria-labelledby='overview-logs-title']");
-            Assert.Equal(["1", "0", "0"], logs.QuerySelectorAll(".overview-stat-value").Select(stat => stat.TextContent));
-            Assert.Equal("current cache log", Assert.Single(logs.QuerySelectorAll(".overview-list-value")).TextContent);
+            Assert.AreSequenceEqual(["1", "0", "0"], logs.QuerySelectorAll(".overview-stat-value").Select(stat => stat.TextContent));
+            Assert.AreEqual("current cache log", Assert.ContainsSingle(logs.QuerySelectorAll(".overview-list-value")).TextContent);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ConsoleFilterChange_DoesNotLoseWaitingTelemetryRefresh()
     {
         var (cut, _) = await RenderOverviewWithTelemetryAsync();
@@ -353,8 +353,8 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
 
     private static void AssertTelemetryLoaded(IRenderedComponent<ResourcesLayout> cut)
     {
-        Assert.Empty(cut.FindAll(".overview-stats[aria-hidden='true']"));
-        Assert.NotEmpty(cut.FindAll("[aria-labelledby='overview-traces-title'] .overview-stats"));
+        Assert.IsEmpty(cut.FindAll(".overview-stats[aria-hidden='true']"));
+        Assert.IsNotEmpty(cut.FindAll("[aria-labelledby='overview-traces-title'] .overview-stats"));
     }
 
     private async Task<(IRenderedComponent<ResourcesLayout> Cut, NavigationManager Navigation)> RenderOverviewWithTelemetryAsync(Action<IServiceCollection>? configureServices = null)
@@ -377,7 +377,7 @@ public class ResourceOverviewConsoleTests : DashboardTestContext
             builder.AddAttribute(1, nameof(Overview.ResourceName), "api-TestId");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".resource-overview")), DefaultWaitTimeout);
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(cut.FindAll(".resource-overview")), DefaultWaitTimeout);
 
         return (cut, navigation);
     }

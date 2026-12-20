@@ -8,7 +8,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
@@ -149,7 +148,7 @@ public abstract partial class AnalyzeCiFailureScenario
             // This classic ZIP fixture has no archive comment: EOCD is the final
             // 22 bytes; central flags/CRC are at offsets 8/16 after "PK\x01\x02".
             var central = bytes.AsSpan().IndexOf("PK\u0001\u0002"u8);
-            Assert.True(central >= 0);
+            Assert.IsTrue(central >= 0);
             if (scenario == "encrypted-archive")
             {
                 bytes[central + 8] |= 1;
@@ -224,9 +223,9 @@ public abstract partial class AnalyzeCiFailureScenario
             }
         }
         var artifactPages = new JsonArray(new JsonObject { ["artifacts"] = artifacts }, new JsonObject { ["artifacts"] = new JsonArray() });
-        Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init"])).ExitCode);
-        Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"])).ExitCode);
-        Assert.Equal(
+        Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "init"])).ExitCode);
+        Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"])).ExitCode);
+        Assert.AreEqual(
             0,
             (await RunProcessAsync(
                 "git",
@@ -234,7 +233,7 @@ public abstract partial class AnalyzeCiFailureScenario
             Path.Combine(_workspace.Path, scenario == "history-transport" ? "missing.git" : "remote.git")])).ExitCode);
         if (scenario.StartsWith("stored-history", StringComparison.Ordinal))
         {
-            Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "history-seed"])).ExitCode);
+            Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "history-seed"])).ExitCode);
             var causes = Directory.CreateDirectory(Path.Combine(_workspace.Path, "history-seed", "causes")).FullName;
             await File.WriteAllTextAsync(
                 Path.Combine(causes, "keyless-infra.json"),
@@ -246,21 +245,21 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 var name = scenario == "stored-history-utf16" ? "evidence.json" : "unreadable.json";
                 await File.WriteAllBytesAsync(Path.Combine(causes, name), HistoricalAttachmentBytes(scenario == "stored-history-utf16"));
-                Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "-C", "history-seed", "add", "--", "causes/" + name])).ExitCode);
+                Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "-C", "history-seed", "add", "--", "causes/" + name])).ExitCode);
             }
-            Assert.Equal(
+            Assert.AreEqual(
                 0,
                 (await RunProcessAsync(
                     "git",
                     ["--no-pager", "-C", "history-seed", "add", "--",
                 "causes/keyless-infra.json", "causes/opaque-test.json"])).ExitCode);
-            Assert.Equal(
+            Assert.AreEqual(
                 0,
                 (await RunProcessAsync(
                     "git",
                     ["--no-pager", "-C", "history-seed",
                 "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Seed history fixture"])).ExitCode);
-            Assert.Equal(
+            Assert.AreEqual(
                 0,
                 (await RunProcessAsync(
                     "git",

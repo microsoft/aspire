@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
@@ -26,22 +26,22 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class ConsoleLogsTests : DashboardTestContext
 {
-    private readonly ITestOutputHelper _testOutputHelper;
+    private readonly TestContext _testOutputHelper;
 
-    public ConsoleLogsTests(ITestOutputHelper testOutputHelper)
+    public ConsoleLogsTests(TestContext testOutputHelper)
     {
         _testOutputHelper = testOutputHelper;
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TelemetryOnlySource_WhenDiscovered_ShowsSelectionMessageInsteadOfEmptyLogViewer()
     {
         var viewport = CreateViewport(isDesktop: true);
@@ -54,7 +54,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("browser"));
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        layout.WaitForAssertion(() => Assert.IsTrue(layout.Instance.IsLoaded));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
@@ -62,7 +62,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             builder.Add(p => p.ResourcesLayout, layout.Instance);
             builder.AddCascadingValue(viewport);
         });
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<LogViewer>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<LogViewer>()));
 
         var telemetryResource = CreateResource(name: "browser");
         telemetryResource.Attributes.Remove(telemetryResource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
@@ -77,14 +77,14 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("No logs for the selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
-            Assert.Empty(cut.FindComponents<LogViewer>());
+            Assert.AreEqual("No logs for the selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.IsEmpty(cut.FindComponents<LogViewer>());
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void ParameterSelection_ShowsUnavailableMessageWithoutSubscribing(bool multipleParameters)
     {
         var viewport = CreateViewport(isDesktop: true);
@@ -109,7 +109,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             : DashboardUrls.ConsoleLogsUrl("key");
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsParameterOnlySelection));
+        layout.WaitForAssertion(() => Assert.IsTrue(layout.Instance.IsParameterOnlySelection));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
@@ -120,15 +120,15 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(multipleParameters ? "No logs for the selected resources" : "No logs for the selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
-            Assert.Empty(cut.FindComponents<LogViewer>());
+            Assert.AreEqual(multipleParameters ? "No logs for the selected resources" : "No logs for the selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.IsEmpty(cut.FindComponents<LogViewer>());
         });
-        Assert.Empty(subscribedResources);
+        Assert.IsEmpty(subscribedResources);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task SelectionWithoutConsoleLogs_ShowsSelectionMessageWithoutSubscribing(bool includeParameter)
     {
         var viewport = CreateViewport(isDesktop: true);
@@ -164,7 +164,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         string[] selectedNames = includeParameter ? [.. telemetryNames, "key"] : telemetryNames;
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.AddResourceSelection(DashboardUrls.ConsoleLogsUrl(), selectedNames));
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsSelectionWithoutConsoleLogs));
+        layout.WaitForAssertion(() => Assert.IsTrue(layout.Instance.IsSelectionWithoutConsoleLogs));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
@@ -174,13 +174,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("No logs for the selected resources", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
-            Assert.Empty(cut.FindComponents<LogViewer>());
+            Assert.AreEqual("No logs for the selected resources", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.IsEmpty(cut.FindComponents<LogViewer>());
         });
-        Assert.Empty(subscribedResources);
+        Assert.IsEmpty(subscribedResources);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NoResourceName_SingleResource_RedirectToResource()
     {
         // Arrange
@@ -227,10 +227,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.ConsoleLogs>>();
 
         // Assert 1
-        Assert.Equal("/consolelogs/resource/test-resource", await targetLocationTcs.Task.DefaultTimeout());
+        Assert.AreEqual("/consolelogs/resource/test-resource", await targetLocationTcs.Task.DefaultTimeout());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourceName_SubscribeOnLoadAndChange_SubscribeConsoleLogsOnce()
     {
         // Arrange
@@ -284,7 +284,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsFinishedWatchingLogs)]);
 
         var subscribedResourceName1 = await subscribedResourceNamesChannel.Reader.ReadAsync().DefaultTimeout();
-        Assert.Equal("test-resource", subscribedResourceName1);
+        Assert.AreEqual("test-resource", subscribedResourceName1);
 
         navigationManager.LocationChanged += (sender, e) =>
         {
@@ -311,13 +311,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsWatchingLogs)]);
 
         var subscribedResourceName2 = await subscribedResourceNamesChannel.Reader.ReadAsync().DefaultTimeout();
-        Assert.Equal("test-resource2", subscribedResourceName2);
+        Assert.AreEqual("test-resource2", subscribedResourceName2);
 
         subscribedResourceNamesChannel.Writer.Complete();
-        Assert.False(await subscribedResourceNamesChannel.Reader.WaitToReadAsync().DefaultTimeout());
+        Assert.IsFalse(await subscribedResourceNamesChannel.Reader.WaitToReadAsync().DefaultTimeout());
     }
 
-    [Fact]
+    [TestMethod]
     public void ResourceName_ChangedToMissingResource_StopsShowingPreviousLogsAndNamesDownloadAfterIt()
     {
         var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -358,13 +358,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance._logEntries.GetEntries().Count == 0);
         consoleLogsChannel.Writer.TryWrite([new ResourceLogLine(2, "Late content", IsErrorMessage: false)]);
         consoleLogsChannel.Writer.Complete();
-        Assert.Empty(instance._logEntries.GetEntries());
+        Assert.IsEmpty(instance._logEntries.GetEntries());
 
         // The placeholder has no ID; downloading uses the requested name.
         Assert.StartsWith("missing-", instance.GetFileName());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_HiddenResourceLink_StreamsLogsWithoutRevealingResource()
     {
         var viewport = CreateViewport(isDesktop: true);
@@ -392,9 +392,9 @@ public partial class ConsoleLogsTests : DashboardTestContext
         await hiddenLogs.Writer.WriteAsync([new ResourceLogLine(1, "Hidden output", IsErrorMessage: false)]);
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["Hidden output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent));
-            Assert.Equal(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
-            Assert.Equal(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
+            Assert.AreSequenceEqual(["Hidden output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent));
+            Assert.AreEqual(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
+            Assert.AreSequenceEqual(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
         });
 
         resourceName = null;
@@ -402,10 +402,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.Render();
         await visibleLogs.Writer.WriteAsync([new ResourceLogLine(1, "Visible output", IsErrorMessage: false)]);
         cut.WaitForAssertion(() =>
-            Assert.Equal(["Visible output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent)));
+            Assert.AreSequenceEqual(["Visible output"], cut.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_ChangingSelection_KeepsLogsAndSubscriptionsForRetainedResources()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -434,38 +434,38 @@ public partial class ConsoleLogsTests : DashboardTestContext
         };
         var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(1, "API output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output"], GetLogText()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["API output"], GetLogText()));
 
         Select(null, ["api", "theme"]);
-        Assert.Equal(["API output"], GetLogText());
+        Assert.AreSequenceEqual(["API output"], GetLogText());
 
         Select(null, ["api", "theme", "worker"]);
-        Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API output"], GetLogText());
+        Assert.AreEqual("worker", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreSequenceEqual(["API output"], GetLogText());
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, "Worker output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "Worker output"], GetLogText()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["API output", "Worker output"], GetLogText()));
 
         Select(null, ["api", "theme"]);
-        Assert.Equal("worker", await stopped.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API output"], GetLogText());
+        Assert.AreEqual("worker", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreSequenceEqual(["API output"], GetLogText());
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(2, "More API output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "More API output"], GetLogText()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["API output", "More API output"], GetLogText()));
 
         Select("theme", null);
-        Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await stopped.Reader.ReadAsync().DefaultTimeout());
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource, console.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
-            Assert.Empty(console.FindComponents<LogViewer>());
+            Assert.AreEqual(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource, console.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.IsEmpty(console.FindComponents<LogViewer>());
         });
-        Assert.False(requests.Reader.TryRead(out _));
+        Assert.IsFalse(requests.Reader.TryRead(out _));
 
         IEnumerable<string?> GetLogText() => console.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_ChangingFullSelection_RemovesDeselectedRowsWithoutRestoringDroppedRows()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -479,20 +479,20 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
 
         await apiLogs.Writer.WriteAsync([CreateLine(1, 0, "API older")]);
-        console.WaitForAssertion(() => Assert.Equal(["API older"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API older"], GetLogText()));
 
         Select(null, ["api", "worker"]);
         await workerLogs.Writer.WriteAsync([CreateLine(1, 2, "Worker first"), CreateLine(2, 3, "Worker second")]);
-        console.WaitForAssertion(() => Assert.Equal(["API older", "Worker first", "Worker second"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API older", "Worker first", "Worker second"], GetLogText()));
         await apiLogs.Writer.WriteAsync([CreateLine(2, 4, "API latest")]);
-        console.WaitForAssertion(() => Assert.Equal([(2, "Worker first"), (3, "Worker second"), (4, "API latest")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(2, "Worker first"), (3, "Worker second"), (4, "API latest")], GetNumberedLogs()));
 
         // The view keeps the remaining rows rather than reloading, so a row dropped at the limit isn't restored.
         Select("api", null);
-        console.WaitForAssertion(() => Assert.Equal([(2, "API latest")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(2, "API latest")], GetNumberedLogs()));
 
         await apiLogs.Writer.WriteAsync([CreateLine(3, 5, "API live")]);
-        console.WaitForAssertion(() => Assert.Equal([(2, "API latest"), (3, "API live")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(2, "API latest"), (3, "API live")], GetNumberedLogs()));
 
         static ResourceLogLine CreateLine(int number, int seconds, string text) =>
             new(number, $"2026-05-10T12:00:{seconds:00}.000Z {text}", IsErrorMessage: false);
@@ -501,7 +501,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         IEnumerable<string?> GetLogText() => GetNumberedLogs().Select(e => e.Item2);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_ChangingMultiSelection_WithMixedSourcePauses_KeepsLineNumbersPositive()
     {
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -528,43 +528,41 @@ public partial class ConsoleLogsTests : DashboardTestContext
         };
         var (cut, Select) = RenderModernConsoleLogs(client, "worker");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("worker", await requests.Reader.ReadAsync().DefaultTimeout());
         Select(null, ["worker", "api", "cache"]);
         var added = new[] { await requests.Reader.ReadAsync().DefaultTimeout(), await requests.Reader.ReadAsync().DefaultTimeout() };
-        Assert.Equal(["api", "cache"], added.Order());
+        Assert.AreSequenceEqual(["api", "cache"], added.Order());
 
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        console.WaitForAssertion(() => Assert.Equal(3, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
+        console.WaitForAssertion(() => Assert.AreEqual(3, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
         var pauseManager = Services.GetRequiredService<PauseManager>();
         var firstStart = pauseManager.ConsoleLogPauseIntervals[^1].Start;
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart:O} First hidden", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "worker").Pause!.FilteredCount));
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var firstEnd = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+        console.WaitForAssertion(() => Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause?.SourceResourceName == "worker", console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
+        var firstEnd = TogglePauseAndWait(cut, expectPaused: false).End!.Value;
         await cacheLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{firstStart:O} Cached hidden", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "cache").Pause!.FilteredCount));
+        console.WaitForAssertion(() => Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause?.SourceResourceName == "cache", console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
 
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        console.WaitForAssertion(() => Assert.Equal(6, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
+        console.WaitForAssertion(() => Assert.AreEqual(6, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
         var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
         await apiLogs.Writer.WriteAsync(Enumerable.Range(1, 3)
             .Select(i => new ResourceLogLine(i, $"{start:O} Hidden {i}", IsErrorMessage: false)).ToArray());
-        console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause?.SourceResourceName == "api" && e.Pause.StartTime == start).Pause!.FilteredCount));
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
+        console.WaitForAssertion(() => Assert.AreEqual(3, Assert.ContainsSingle(e => e.Pause?.SourceResourceName == "api" && e.Pause.StartTime == start, console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
+        var end = TogglePauseAndWait(cut, expectPaused: false).End!.Value;
 
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(2, $"{end.AddSeconds(1):yyyy-MM-ddTHH:mm:ss.fffK} Worker after", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal([(2, "Worker after")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(2, "Worker after")], GetNumberedLogs()));
 
         Select(null, ["worker", "api"]);
-        Assert.Equal("cache", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("cache", await stopped.Reader.ReadAsync().DefaultTimeout());
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(3, $"{firstEnd:O} Worker earlier", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal([(2, "Worker earlier"), (3, "Worker after")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(2, "Worker earlier"), (3, "Worker after")], GetNumberedLogs()));
 
         IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_ChangingMultiSelection_PreservesNumberAfterOutOfOrderPause()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -581,27 +579,27 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Select(null, ["worker", "api"]);
         var future = DateTime.UtcNow.AddMinutes(10);
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{future:yyyy-MM-ddTHH:mm:ss.fffK} API future", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal([(1, "API future")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(1, "API future")], GetNumberedLogs()));
 
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        console.WaitForAssertion(() => Assert.Equal(2, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
+        console.WaitForAssertion(() => Assert.AreEqual(2, console.Instance._logEntries.GetEntries().Count(e => e.Pause is not null)));
         var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(2, $"{start:O} Hidden output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is { ResourcePrefix: "api" }).Pause!.FilteredCount));
+        console.WaitForAssertion(() => Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause is { ResourcePrefix: "api" }, console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        console.WaitForAssertion(() => Assert.All(console.Instance._logEntries.GetEntries().Where(e => e.Pause is not null), e => Assert.NotNull(e.Pause!.EndTime)));
+        console.WaitForAssertion(() => AssertEx.All(console.Instance._logEntries.GetEntries().Where(e => e.Pause is not null), e => Assert.IsNotNull(e.Pause!.EndTime)));
 
         Select(null, ["worker", "api", "cache"]);
         Select(null, ["worker", "api"]);
-        console.WaitForAssertion(() => Assert.Equal([(1, "API future")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(1, "API future")], GetNumberedLogs()));
 
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(3, $"{start.AddSeconds(-1):yyyy-MM-ddTHH:mm:ss.fffK} API earlier", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal([(1, "API earlier"), (2, "API future")], GetNumberedLogs()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual([(1, "API earlier"), (2, "API future")], GetNumberedLogs()));
 
         IEnumerable<(int, string?)> GetNumberedLogs() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_AddingReplica_UpdatesRetainedLogPrefixes()
     {
         var firstLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -623,10 +621,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
             });
         var (cut, Select) = RenderModernConsoleLogs(client, "api-one");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api-one", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api-one", await requests.Reader.ReadAsync().DefaultTimeout());
 
         await firstLogs.Writer.WriteAsync([new ResourceLogLine(1, "First output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["First output"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["First output"], GetLogText()));
 
         cut.WaitForState(() => resources.Count >= 2);
         foreach (var channel in resources)
@@ -637,21 +635,21 @@ public partial class ConsoleLogsTests : DashboardTestContext
         }
         cut.WaitForElement("[data-resource-name='api-two']");
         Select(null, ["api-one", "api-two"]);
-        Assert.Equal("api-two", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api-two", await requests.Reader.ReadAsync().DefaultTimeout());
 
         await firstLogs.Writer.WriteAsync([new ResourceLogLine(2, "More first output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["First output", "More first output"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["First output", "More first output"], GetLogText()));
         await secondLogs.Writer.WriteAsync([new ResourceLogLine(1, "Second output", IsErrorMessage: false)]);
         console.WaitForAssertion(() =>
         {
-            Assert.Equal(["First output", "More first output", "Second output"], GetLogText());
-            Assert.Equal(["api-one", "api-one", "api-two"], console.FindAll(".resource-prefix").Select(e => e.TextContent));
+            Assert.AreSequenceEqual(["First output", "More first output", "Second output"], GetLogText());
+            Assert.AreSequenceEqual(["api-one", "api-one", "api-two"], console.FindAll(".resource-prefix").Select(e => e.TextContent));
         });
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_DeletedReplicas_ReleaseSubscriptionsButKeepDisplayedLogs()
     {
         var resources = new ConcurrentQueue<Channel<IReadOnlyList<ResourceViewModelChange>>>();
@@ -678,12 +676,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var options = new DashboardOptions { Frontend = { MaxConsoleLogCount = 4 } };
         var (cut, Select) = RenderModernConsoleLogs(client, "api", services => services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(options)));
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
         Select(null, null);
         cut.WaitForState(() => resources.Count >= 2);
 
         await logs["api"].Writer.WriteAsync([new ResourceLogLine(1, "API", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["API"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API"], GetLogText()));
         var expected = new List<string> { "API" };
         for (var i = 1; i <= 3; i++)
         {
@@ -692,30 +690,30 @@ public partial class ConsoleLogsTests : DashboardTestContext
             {
                 await channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, replica)]);
             }
-            Assert.Equal(replica.Name, await requests.Reader.ReadAsync().DefaultTimeout());
+            Assert.AreEqual(replica.Name, await requests.Reader.ReadAsync().DefaultTimeout());
             await logs[replica.Name].Writer.WriteAsync([new ResourceLogLine(1, replica.Name, IsErrorMessage: false)]);
             expected.Add(replica.Name);
-            console.WaitForAssertion(() => Assert.Equal(expected, GetLogText()));
+            console.WaitForAssertion(() => Assert.AreSequenceEqual(expected, GetLogText()));
 
             foreach (var channel in resources)
             {
                 await channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Delete, replica)]);
             }
-            Assert.Equal(replica.Name, await stopped.Reader.ReadAsync().DefaultTimeout());
+            Assert.AreEqual(replica.Name, await stopped.Reader.ReadAsync().DefaultTimeout());
             console.WaitForAssertion(() =>
             {
-                Assert.Equal(1, console.Instance.ConsoleLogSubscriptionCount);
-                Assert.Equal(expected, GetLogText());
+                Assert.AreEqual(1, console.Instance.ConsoleLogSubscriptionCount);
+                Assert.AreSequenceEqual(expected, GetLogText());
             });
         }
 
         Select("api", null);
-        console.WaitForAssertion(() => Assert.Equal(["API"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API"], GetLogText()));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_RecreatedSingleResource_ResubscribesToLogs()
     {
         var initialLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -743,30 +741,30 @@ public partial class ConsoleLogsTests : DashboardTestContext
         };
         var (cut, _) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
         await initialLogs.Writer.WriteAsync([new ResourceLogLine(1, "Original output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["Original output"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["Original output"], GetLogText()));
 
         cut.WaitForState(() => resources.Count >= 2);
         foreach (var channel in resources)
         {
             await channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Delete, api)]);
         }
-        Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await stopped.Reader.ReadAsync().DefaultTimeout());
         foreach (var channel in resources)
         {
             await channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, api)]);
         }
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
         await replacementLogs.Writer.WriteAsync([new ResourceLogLine(1, "Replacement output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["Replacement output"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["Replacement output"], GetLogText()));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task ModernLayout_ResourceSnapshot_ReloadsLogsFromEmpty(bool streamFinished)
     {
         var initialLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -790,9 +788,9 @@ public partial class ConsoleLogsTests : DashboardTestContext
             });
         var (cut, _) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
         await initialLogs.Writer.WriteAsync([new ResourceLogLine(1, "Original output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["Original output"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["Original output"], GetLogText()));
         cut.WaitForState(() => resources.Count >= 2);
 
         if (streamFinished)
@@ -804,23 +802,22 @@ public partial class ConsoleLogsTests : DashboardTestContext
             // An ordinary update describes the same run, so the finished stream has nothing more to replay.
             await PublishAsync(new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, api));
             cut.WaitForState(() => resources.All(channel => channel.Reader.Count == 0));
-            Assert.False(requests.Reader.TryRead(out _));
-            Assert.Equal(["Original output"], GetLogText());
+            Assert.IsFalse(requests.Reader.TryRead(out _));
+            Assert.AreSequenceEqual(["Original output"], GetLogText());
         }
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
+        var start = TogglePauseAndWait(cut, expectPaused: true).Start;
 
         // A snapshot follows a reconnect, which can be a restarted AppHost. The logs reload from empty, whether or not
         // the previous stream has finished yet, and the new stream is filtered by the active pause.
         await PublishAsync(new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, api) { IsSnapshot = true });
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
-        console.WaitForAssertion(() => Assert.Empty(GetLogText()));
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        console.WaitForAssertion(() => Assert.IsEmpty(GetLogText()));
 
         await replacementLogs.Writer.WriteAsync([new ResourceLogLine(1, $"{start:O} Paused output", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null).Pause!.FilteredCount));
-        Assert.Empty(GetLogText());
-        Assert.Equal(2, Volatile.Read(ref attempts));
+        console.WaitForAssertion(() => Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause is not null, console.Instance._logEntries.GetEntries()).Pause!.FilteredCount));
+        Assert.IsEmpty(GetLogText());
+        Assert.AreEqual(2, Volatile.Read(ref attempts));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => e.Content);
 
@@ -833,9 +830,9 @@ public partial class ConsoleLogsTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ModernLayout_RecreatedResource_RestoresItsPauseWithoutStaleFilters(bool deleteDuringPause)
     {
         var initialApiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -870,23 +867,22 @@ public partial class ConsoleLogsTests : DashboardTestContext
         };
         var (cut, Select) = RenderModernConsoleLogs(client, "api");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
         Select(null, ["api", "worker", "cache"]);
-        Assert.Equal(["cache", "worker"], new[] { await requests.Reader.ReadAsync().DefaultTimeout(), await requests.Reader.ReadAsync().DefaultTimeout() }.Order());
+        Assert.AreSequenceEqual(["cache", "worker"], new[] { await requests.Reader.ReadAsync().DefaultTimeout(), await requests.Reader.ReadAsync().DefaultTimeout() }.Order());
 
         var first = new ResourceLogLine(1, $"{DateTime.UtcNow.AddSeconds(-1):yyyy-MM-ddTHH:mm:ss.fffK} API before", IsErrorMessage: false);
         await initialApiLogs.Writer.WriteAsync([first]);
-        console.WaitForAssertion(() => Assert.Equal(["API before"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API before"], GetLogText()));
 
         var pauseManager = Services.GetRequiredService<PauseManager>();
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var start = pauseManager.ConsoleLogPauseIntervals[^1].Start;
+        var start = TogglePauseAndWait(cut, expectPaused: true).Start;
         var hidden = new ResourceLogLine(2, $"{start:O} API hidden", IsErrorMessage: false);
         await initialApiLogs.Writer.WriteAsync([hidden]);
-        console.WaitForAssertion(() => Assert.Equal(1, GetApiPause().FilteredCount));
+        console.WaitForAssertion(() => Assert.AreEqual(1, GetApiPause().FilteredCount));
         if (!deleteDuringPause)
         {
-            cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+            TogglePauseAndWait(cut, expectPaused: false);
         }
 
         cut.WaitForState(() => resources.Count >= 2);
@@ -894,20 +890,20 @@ public partial class ConsoleLogsTests : DashboardTestContext
         {
             await channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Delete, api)]);
         }
-        Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API before"], GetLogText());
+        Assert.AreEqual("api", await stopped.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreSequenceEqual(["API before"], GetLogText());
         if (deleteDuringPause)
         {
-            Assert.Null(GetApiPause().EndTime);
+            Assert.IsNull(GetApiPause().EndTime);
             cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-            console.WaitForAssertion(() => Assert.NotNull(GetApiPause().EndTime));
+            console.WaitForAssertion(() => Assert.IsNotNull(GetApiPause().EndTime));
         }
         var end = pauseManager.ConsoleLogPauseIntervals[^1].End!.Value;
         foreach (var channel in resources)
         {
             await channel.Writer.WriteAsync([new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, api)]);
         }
-        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api", await requests.Reader.ReadAsync().DefaultTimeout());
 
         await replacementApiLogs.Writer.WriteAsync([
             first, hidden,
@@ -915,17 +911,17 @@ public partial class ConsoleLogsTests : DashboardTestContext
         ]);
         console.WaitForAssertion(() =>
         {
-            Assert.Equal(["API before", "API after"], GetLogText());
-            Assert.Equal(1, GetApiPause().FilteredCount);
+            Assert.AreSequenceEqual(["API before", "API after"], GetLogText());
+            Assert.AreEqual(1, GetApiPause().FilteredCount);
         });
 
-        LogPauseViewModel GetApiPause() => Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is { ResourcePrefix: "api" }).Pause!;
+        LogPauseViewModel GetApiPause() => Assert.ContainsSingle(e => e.Pause is { ResourcePrefix: "api" }, console.Instance._logEntries.GetEntries()).Pause!;
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => e.Content);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ModernLayout_PauseAfterReplicaAdded_HidesLogsAndPreservesLineNumberWhenNarrowed(bool narrowBeforeResumedOutput)
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -947,7 +943,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             });
         var (cut, Select) = RenderModernConsoleLogs(client, "api-one");
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
-        Assert.Equal("api-one", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api-one", await requests.Reader.ReadAsync().DefaultTimeout());
 
         cut.WaitForState(() => resources.Count >= 2);
         foreach (var resourceChannel in resources)
@@ -958,10 +954,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
         }
         cut.WaitForElement("[data-resource-name='api-two']");
         Select(null, ["api-one", "api-two"]);
-        Assert.Equal("api-two", await requests.Reader.ReadAsync().DefaultTimeout());
+        Assert.AreEqual("api-two", await requests.Reader.ReadAsync().DefaultTimeout());
 
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        console.WaitForAssertion(() => Assert.Contains(GetEntries(), e => e.ResourcePrefix == "api-one" && e.Pause is not null));
+        console.WaitForAssertion(() => Assert.Contains(e => e.ResourcePrefix == "api-one" && e.Pause is not null, GetEntries()));
         var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
         var duringPause = $"{start:O} Hidden API output";
         await apiLogs.Writer.WriteAsync([
@@ -969,33 +965,32 @@ public partial class ConsoleLogsTests : DashboardTestContext
             new ResourceLogLine(2, duringPause, IsErrorMessage: false),
             new ResourceLogLine(3, duringPause, IsErrorMessage: false)
         ]);
-        console.WaitForAssertion(() => Assert.Equal(3, Assert.Single(GetEntries(), e => e.ResourcePrefix == "api-one").Pause!.FilteredCount));
+        console.WaitForAssertion(() => Assert.AreEqual(3, Assert.ContainsSingle(e => e.ResourcePrefix == "api-one", GetEntries()).Pause!.FilteredCount));
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var end = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].End!.Value;
+        var end = TogglePauseAndWait(cut, expectPaused: false).End!.Value;
         if (narrowBeforeResumedOutput)
         {
             Select("api-one", null);
         }
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(4, $"{end.AddMilliseconds(1):yyyy-MM-ddTHH:mm:ss.fffK} API resumed", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Single(GetEntries(), e => e.Content == "API resumed"));
+        console.WaitForAssertion(() => Assert.ContainsSingle(e => e.Content == "API resumed", GetEntries()));
 
         if (!narrowBeforeResumedOutput)
         {
             Select("api-one", null);
         }
-        console.WaitForAssertion(() => Assert.Collection(GetEntries(),
-            e => Assert.Equal(3, e.Pause!.FilteredCount),
+        console.WaitForAssertion(() => AssertEx.Collection(GetEntries(),
+            e => Assert.AreEqual(3, e.Pause!.FilteredCount),
             e =>
             {
-                Assert.Equal("API resumed", e.Content);
-                Assert.Equal(4, e.LineNumber);
+                Assert.AreEqual("API resumed", e.Content);
+                Assert.AreEqual(4, e.LineNumber);
             }));
 
         IList<LogEntry> GetEntries() => console.Instance._logEntries.GetEntries();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_FailedStream_RetriesAndDoesNotDuplicateReplayedLogs()
     {
         var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -1012,15 +1007,14 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var second = new ResourceLogLine(2, first.Content, IsErrorMessage: false);
 
         await initial.Writer.WriteAsync([first]);
-        console.WaitForAssertion(() => Assert.Equal(["Repeated"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["Repeated"], GetLogText()));
         // The last batch can still be queued in the viewer when the stream failure arrives.
         await initial.Writer.WriteAsync([second]);
         initial.Writer.Complete(new IOException("Disconnected"));
         console.WaitForState(() => console.Instance.PageViewModel.Status == Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
 
-        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
-        var start = Services.GetRequiredService<PauseManager>().ConsoleLogPauseIntervals[^1].Start;
-        console.WaitForAssertion(() => Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is not null));
+        var start = TogglePauseAndWait(cut, expectPaused: true).Start;
+        console.WaitForAssertion(() => Assert.ContainsSingle(e => e.Pause is not null, console.Instance._logEntries.GetEntries()));
 
         Select(null, ["api", "theme"]);
         await retry.Writer.WriteAsync([
@@ -1030,15 +1024,15 @@ public partial class ConsoleLogsTests : DashboardTestContext
         ]);
         console.WaitForAssertion(() =>
         {
-            Assert.Equal(["Repeated", "Repeated", "New output"], GetLogText());
-            Assert.Equal(1, Assert.Single(console.Instance._logEntries.GetEntries(), e => e.Pause is { ResourcePrefix: "api" }).Pause!.FilteredCount);
+            Assert.AreSequenceEqual(["Repeated", "Repeated", "New output"], GetLogText());
+            Assert.AreEqual(1, Assert.ContainsSingle(e => e.Pause is { ResourcePrefix: "api" }, console.Instance._logEntries.GetEntries()).Pause!.FilteredCount);
         });
-        Assert.Equal(2, Volatile.Read(ref attempts));
+        Assert.AreEqual(2, Volatile.Read(ref attempts));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Where(e => e.Pause is null).Select(e => e.Content);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ModernLayout_FailedStream_RetryReloadsOnlyFailedSource()
     {
         var initial = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -1069,13 +1063,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         {
             services.AddSingleton<IOptions<DashboardOptions>>(Options.Create(options));
             services.AddSingleton<ILogger<Components.Pages.ConsoleLogs>>(
-                new TestLogger<Components.Pages.ConsoleLogs>(new TestLoggerFactory(sink, enabled: true)));
+                new TestLogger<Components.Pages.ConsoleLogs>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(sink, enabled: true)));
         });
         var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
         var first = new ResourceLogLine(1, "API first", IsErrorMessage: false);
         var second = new ResourceLogLine(2, "API second", IsErrorMessage: false);
         await initial.Writer.WriteAsync([first, second]);
-        console.WaitForAssertion(() => Assert.Equal(["API first", "API second"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API first", "API second"], GetLogText()));
 
         Select(null, ["api", "worker"]);
         await workerLogs.Writer.WriteAsync([
@@ -1083,19 +1077,19 @@ public partial class ConsoleLogsTests : DashboardTestContext
             new ResourceLogLine(2, "Worker second", IsErrorMessage: false),
             new ResourceLogLine(3, "Worker third", IsErrorMessage: false)
         ]);
-        console.WaitForAssertion(() => Assert.Equal(["API first", "API second", "Worker first", "Worker second", "Worker third"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API first", "API second", "Worker first", "Worker second", "Worker third"], GetLogText()));
 
         initial.Writer.Complete(new IOException("Disconnected"));
         await finished.Task.DefaultTimeout();
         Select(null, ["api", "worker", "theme"]);
-        console.WaitForAssertion(() => Assert.Equal(2, Volatile.Read(ref attempts)));
-        console.WaitForAssertion(() => Assert.Equal(["Worker first", "Worker second", "Worker third"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreEqual(2, Volatile.Read(ref attempts)));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["Worker first", "Worker second", "Worker third"], GetLogText()));
         await retry.Writer.WriteAsync([first, second, new ResourceLogLine(3, "API new", IsErrorMessage: false)]);
-        console.WaitForAssertion(() => Assert.Equal(["Worker first", "Worker second", "Worker third", "API first", "API second", "API new"], GetLogText()));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["Worker first", "Worker second", "Worker third", "API first", "API second", "API new"], GetLogText()));
 
         Select("api", null);
-        console.WaitForAssertion(() => Assert.Equal(["API first", "API second", "API new"], GetLogText()));
-        Assert.Equal(2, Volatile.Read(ref attempts));
+        console.WaitForAssertion(() => Assert.AreSequenceEqual(["API first", "API second", "API new"], GetLogText()));
+        Assert.AreEqual(2, Volatile.Read(ref attempts));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
     }
@@ -1132,7 +1126,24 @@ public partial class ConsoleLogsTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    // bUnit's synchronous Click() only queues the handler when the renderer dispatcher is busy (for example while
+    // it processes a log batch), so it can return before PauseManager records the toggle. Wait for the interval
+    // to be added or closed before tests read its Start or End timestamp.
+    private PauseInterval TogglePauseAndWait(IRenderedComponent<ResourcesLayout> cut, bool expectPaused)
+    {
+        var pauseManager = Services.GetRequiredService<PauseManager>();
+        cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var intervals = pauseManager.ConsoleLogPauseIntervals;
+            Assert.IsNotEmpty(intervals);
+            Assert.AreEqual(expectPaused, intervals[^1].End is null);
+        });
+
+        return pauseManager.ConsoleLogPauseIntervals[^1];
+    }
+
+    [TestMethod]
     public async Task ToggleHiddenResources_HiddenResourceVisibilityAndSelection_WorksCorrectly()
     {
         // Arrange
@@ -1167,27 +1178,27 @@ public partial class ConsoleLogsTests : DashboardTestContext
         {
             var resourceSelect = cut.FindComponent<ResourceSelect>();
             // Should have "All" + 2 regular resources when resources are loaded
-            Assert.Equal(3, resourceSelect.Instance.Resources!.Count());
+            Assert.AreEqual(3, resourceSelect.Instance.Resources!.Count());
         });
 
         // Initially, hidden resources should not be shown
         var resourceSelect = cut.FindComponent<ResourceSelect>();
         // Should have "All" + 2 regular resources (hidden resource filtered out)
-        Assert.Collection(
+        AssertEx.Collection(
             resourceSelect.Instance.Resources!,
-            resource => Assert.Equal(Resources.ControlsStrings.LabelAll, resource.Name),
-            resource => Assert.Equal("regular-resource1", resource.Name),
-            resource => Assert.Equal("regular-resource2", resource.Name));
+            resource => Assert.AreEqual(Resources.ControlsStrings.LabelAll, resource.Name),
+            resource => Assert.AreEqual("regular-resource1", resource.Name),
+            resource => Assert.AreEqual("regular-resource2", resource.Name));
 
         // Act & Assert 2: Click the settings menu button to show the menu, then click "Show hidden resources"
         var settingsMenuButton = cut.Find("fluent-button[data-tooltip='" + Resources.ConsoleLogs.ConsoleLogsSettings + "']");
-        Assert.NotNull(settingsMenuButton);
+        Assert.IsNotNull(settingsMenuButton);
         settingsMenuButton.Click();
 
         // Find and click the "Show hidden resources" menu item
         var settingsMenu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ControlsStrings.ShowHiddenResources));
         var showHiddenMenuItem = settingsMenu.Instance.Items.Single(i => i.Text == Resources.ControlsStrings.ShowHiddenResources);
-        Assert.NotNull(showHiddenMenuItem.OnClick);
+        Assert.IsNotNull(showHiddenMenuItem.OnClick);
         await cut.InvokeAsync(() => settingsMenu.Instance.OpenChanged.InvokeAsync(false));
         await cut.InvokeAsync(showHiddenMenuItem.OnClick);
         cut.Render();
@@ -1196,18 +1207,18 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             // Should now have "All" + all three resources
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 new[] { Resources.ControlsStrings.LabelAll, "regular-resource1", "regular-resource2", "hidden-resource" }.Order(),
                 cut.FindComponent<ResourceSelect>().Instance.Resources!.Select(resource => resource.Name).Order());
         });
 
         // Act & Assert 3: Click "Hide hidden resources" to hide them again
         // Note: We stay on "All" view to test the hide functionality
-        cut.WaitForAssertion(() => Assert.False(settingsMenu.Instance.Open));
+        cut.WaitForAssertion(() => Assert.IsFalse(settingsMenu.Instance.Open));
         settingsMenuButton.Click();
         settingsMenu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Text == Resources.ControlsStrings.HideHiddenResources));
         var hideHiddenMenuItem = settingsMenu.Instance.Items.Single(i => i.Text == Resources.ControlsStrings.HideHiddenResources);
-        Assert.NotNull(hideHiddenMenuItem.OnClick);
+        Assert.IsNotNull(hideHiddenMenuItem.OnClick);
         await cut.InvokeAsync(() => settingsMenu.Instance.OpenChanged.InvokeAsync(false));
         await cut.InvokeAsync(hideHiddenMenuItem.OnClick);
         cut.Render();
@@ -1216,13 +1227,13 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             // Should be back to "All" + 2 regular resources only
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 new[] { Resources.ControlsStrings.LabelAll, "regular-resource1", "regular-resource2" }.Order(),
                 cut.FindComponent<ResourceSelect>().Instance.Resources!.Select(resource => resource.Name).Order());
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_AllResources_HiddenConsoleLogsFollowTheVisibilityToggle()
     {
         var viewport = CreateViewport(isDesktop: true);
@@ -1249,24 +1260,24 @@ public partial class ConsoleLogsTests : DashboardTestContext
         }));
         var page = cut.WaitForComponent<Components.Pages.ConsoleLogs>();
 
-        page.WaitForAssertion(() => Assert.Equal(["api log"], GetLogs()));
+        page.WaitForAssertion(() => Assert.AreSequenceEqual(["api log"], GetLogs()));
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
-        page.WaitForAssertion(() => Assert.Equal(["api log", "worker log"], GetLogs()));
+        page.WaitForAssertion(() => Assert.AreSequenceEqual(["api log", "worker log"], GetLogs()));
 
         var settingsMenu = cut.FindComponents<AspireMenuButton>()
             .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
-        var hideItem = Assert.Single(settingsMenu.Instance.ItemsProvider(),
-            item => item.Text == Resources.ControlsStrings.HideHiddenResources);
+        var hideItem = Assert.ContainsSingle(item => item.Text == Resources.ControlsStrings.HideHiddenResources,
+            settingsMenu.Instance.ItemsProvider());
         await page.InvokeAsync(hideItem.OnClick!);
-        page.WaitForAssertion(() => Assert.Equal(["api log"], GetLogs()));
-        Assert.False(cut.Instance.ShowHiddenResources);
+        page.WaitForAssertion(() => Assert.AreSequenceEqual(["api log"], GetLogs()));
+        Assert.IsFalse(cut.Instance.ShowHiddenResources);
 
         IEnumerable<string?> GetLogs() => page.Instance._logEntries.GetEntries().Select(entry => entry.RawContent).Order();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task ResourcesLayout_ExplicitHiddenResource_CanClearAndContinueStreamingLogs(bool initiallyShowHiddenResources)
     {
         var viewport = CreateViewport(isDesktop: true);
@@ -1278,7 +1289,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
             consoleLogsChannelProvider: _ => logs);
         SetupConsoleLogsServices(client);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, client);
-        var sessionStorage = Assert.IsType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
+        var sessionStorage = Assert.IsExactInstanceOfType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
         sessionStorage.OnGetAsync = key => key == BrowserStorageKeys.ResourcesShowHiddenResources
             ? (true, initiallyShowHiddenResources)
             : (false, null);
@@ -1292,29 +1303,29 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var page = cut.WaitForComponent<Components.Pages.ConsoleLogs>();
 
         await logs.Writer.WriteAsync([new ResourceLogLine(1, "before clear", IsErrorMessage: false)]);
-        page.WaitForAssertion(() => Assert.Collection(page.Instance._logEntries.GetEntries(),
-            entry => Assert.Equal("before clear", entry.RawContent)));
+        page.WaitForAssertion(() => AssertEx.Collection(page.Instance._logEntries.GetEntries(),
+            entry => Assert.AreEqual("before clear", entry.RawContent)));
 
-        Assert.Equal(initiallyShowHiddenResources, cut.Instance.ShowHiddenResources);
+        Assert.AreEqual(initiallyShowHiddenResources, cut.Instance.ShowHiddenResources);
         if (initiallyShowHiddenResources)
         {
             await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
         }
 
-        Assert.False(cut.Instance.ShowHiddenResources);
-        Assert.Equal(worker.Name, page.Instance.PageViewModel.SelectedResource.Id?.InstanceId);
+        Assert.IsFalse(cut.Instance.ShowHiddenResources);
+        Assert.AreEqual(worker.Name, page.Instance.PageViewModel.SelectedResource.Id?.InstanceId);
         var clearButton = cut.FindComponent<ClearSignalsButton>().FindComponent<AspireMenuButton>();
-        var clearItem = Assert.Single(clearButton.Instance.ItemsProvider(), item => item.Id == "clear-menu-resource");
-        Assert.False(clearItem.IsDisabled);
+        var clearItem = Assert.ContainsSingle(item => item.Id == "clear-menu-resource", clearButton.Instance.ItemsProvider());
+        Assert.IsFalse(clearItem.IsDisabled);
         await page.InvokeAsync(clearItem.OnClick!);
 
-        Assert.Equal([worker.Name], Assert.Single(client.ClearedConsoleLogs).ResourceNames);
+        Assert.AreSequenceEqual([worker.Name], Assert.ContainsSingle(client.ClearedConsoleLogs).ResourceNames);
         await logs.Writer.WriteAsync([new ResourceLogLine(2, "after clear", IsErrorMessage: false)]);
-        page.WaitForAssertion(() => Assert.Collection(page.Instance._logEntries.GetEntries(),
-            entry => Assert.Equal("after clear", entry.RawContent)));
+        page.WaitForAssertion(() => AssertEx.Collection(page.Instance._logEntries.GetEntries(),
+            entry => Assert.AreEqual("after clear", entry.RawContent)));
     }
 
-    [Fact]
+    [TestMethod]
     public void ToggleHiddenResourcesMenuItem_WhenSingleResourceSelected_NotShown()
     {
         // Arrange
@@ -1349,7 +1360,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         // Act: Click the settings menu button
         var settingsMenuButton = cut.Find("fluent-button[data-tooltip='" + Resources.ConsoleLogs.ConsoleLogsSettings + "']");
-        Assert.NotNull(settingsMenuButton);
+        Assert.IsNotNull(settingsMenuButton);
         settingsMenuButton.Click();
 
         // Assert: The "Show hidden resources" / "Hide hidden resources" menu item should NOT be present
@@ -1363,11 +1374,11 @@ public partial class ConsoleLogsTests : DashboardTestContext
                        text.Contains(Resources.ControlsStrings.HideHiddenResources);
             }).ToList();
 
-            Assert.Empty(hiddenResourcesMenuItems);
+            Assert.IsEmpty(hiddenResourcesMenuItems);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourceName_ViaUrlAndResourceLoaded_LogViewerUpdated()
     {
         // Arrange
@@ -1408,14 +1419,14 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsWatchingLogs)]);
 
         var subscribedResource = await subscribedResourceNameTcs.Task;
-        Assert.Equal("test-resource", subscribedResource);
+        Assert.AreEqual("test-resource", subscribedResource);
 
         logger.LogInformation("Log results are added to log viewer.");
         consoleLogsChannel.Writer.TryWrite([new ResourceLogLine(1, "Hello world", IsErrorMessage: false)]);
         cut.WaitForState(() => instance._logEntries.EntriesCount > 0);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CurrentRun_SubscribesToLiveConsoleLogs()
     {
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
@@ -1448,17 +1459,17 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var cut = RenderConsoleLogsPage(viewport, testResource.Name);
 
-        Assert.Equal(testResource.Name, await liveSubscriptionTcs.Task.DefaultTimeout());
-        Assert.Equal(0, Volatile.Read(ref repositorySubscriptionCount));
+        Assert.AreEqual(testResource.Name, await liveSubscriptionTcs.Task.DefaultTimeout());
+        Assert.AreEqual(0, Volatile.Read(ref repositorySubscriptionCount));
 
         liveConsoleLogsChannel.Writer.TryWrite([new ResourceLogLine(1, "Live log", IsErrorMessage: false)]);
         cut.WaitForState(() => cut.Instance._logEntries.EntriesCount == 1);
-        Assert.Equal("Live log", Assert.Single(cut.Instance._logEntries.GetEntries()).RawContent);
+        Assert.AreEqual("Live log", Assert.ContainsSingle(cut.Instance._logEntries.GetEntries()).RawContent);
     }
 
-    [Theory]
-    [InlineData(false, "Console logs weren't captured for this run. Console logs are only captured if this page is visited while the AppHost is running.")]
-    [InlineData(true, "No logs found")]
+    [TestMethod]
+    [DataRow(false, "Console logs weren't captured for this run. Console logs are only captured if this page is visited while the AppHost is running.")]
+    [DataRow(true, "No logs found")]
     public void HistoricalRun_NoLogs_DisplaysCaptureStatus(bool consoleLogsWereLoaded, string expectedMessage)
     {
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
@@ -1474,12 +1485,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var cut = RenderConsoleLogsPage(CreateViewport(isDesktop: true), testResource.Name);
 
         var emptyMessage = cut.WaitForElement(".console-empty-message", TimeSpan.FromSeconds(3));
-        Assert.Equal(expectedMessage, emptyMessage.TextContent.Trim());
+        Assert.AreEqual(expectedMessage, emptyMessage.TextContent.Trim());
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task SearchFilter_UpdatesLogViewerFilterAndVisibleLogs(bool isDesktop)
     {
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
@@ -1503,24 +1514,24 @@ public partial class ConsoleLogsTests : DashboardTestContext
             new ResourceLogLine(2, "banana log", IsErrorMessage: false)
         ]);
 
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".log-content").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindAll(".log-content").Count));
 
         var search = isDesktop
-            ? Assert.Single(cut.FindComponents<FluentTextInput>())
+            ? Assert.ContainsSingle(cut.FindComponents<FluentTextInput>())
             : OpenMobileToolbarAndFindSearch(cut, dialogProvider!);
         await cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("banana"));
 
         cut.WaitForAssertion(() =>
         {
-            var logViewer = Assert.Single(cut.FindComponents<LogViewer>());
-            Assert.Equal("banana", logViewer.Instance.FilterText);
+            var logViewer = Assert.ContainsSingle(cut.FindComponents<LogViewer>());
+            Assert.AreEqual("banana", logViewer.Instance.FilterText);
 
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("banana log", content.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void SearchFilter_MobileHasVisibleLabel()
     {
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
@@ -1541,10 +1552,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.ControlsStrings>>();
         var search = OpenMobileToolbarAndFindSearch(cut, dialogProvider);
 
-        Assert.Equal(loc[nameof(Resources.ControlsStrings.FilterPlaceholder)].Value, search.Instance.Label);
+        Assert.AreEqual(loc[nameof(Resources.ControlsStrings.FilterPlaceholder)].Value, search.Instance.Label);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReadingLogs_ErrorDuringRead_SetStatusAndLog()
     {
         // Arrange
@@ -1585,7 +1596,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsWatchingLogs)]);
 
         var subscribedResource = await subscribedResourceNameTcs.Task;
-        Assert.Equal("test-resource", subscribedResource);
+        Assert.AreEqual("test-resource", subscribedResource);
 
         logger.LogInformation("Throw error from console logs subscription.");
         consoleLogsChannel.Writer.Complete(new InvalidOperationException("Error!"));
@@ -1593,7 +1604,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs)]);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReadingLogs_ErrorDuringReadAfterDispose_StatusUnchanged()
     {
         // Arrange
@@ -1634,7 +1645,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsWatchingLogs)]);
 
         var subscribedResource = await subscribedResourceNameTcs.Task;
-        Assert.Equal("test-resource", subscribedResource);
+        Assert.AreEqual("test-resource", subscribedResource);
 
         await instance.DisposeAsync().DefaultTimeout();
 
@@ -1644,7 +1655,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance.PageViewModel.Status == loc[nameof(Resources.ConsoleLogs.ConsoleLogsWatchingLogs)]);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ClearLogEntries_AllResources_LogsFilteredOut()
     {
         // Arrange
@@ -1694,23 +1705,23 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForElement("#clear-menu-all");
         var clearMenu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Items.Any(i => i.Id == "clear-menu-all"));
         var clearAllMenuItem = clearMenu.Instance.Items.Single(i => i.Id == "clear-menu-all");
-        Assert.NotNull(clearAllMenuItem.OnClick);
+        Assert.IsNotNull(clearAllMenuItem.OnClick);
         await cut.InvokeAsync(clearAllMenuItem.OnClick);
         cut.Render();
 
         cut.WaitForState(() => instance._logEntries.EntriesCount == 0);
-        var clearedConsoleLogs = Assert.Single(dashboardClient.ClearedConsoleLogs);
-        Assert.Collection(
+        var clearedConsoleLogs = Assert.ContainsSingle(dashboardClient.ClearedConsoleLogs);
+        AssertEx.Collection(
             clearedConsoleLogs.ResourceNames,
-            resourceName => Assert.Equal(testResource.Name, resourceName));
-        Assert.Equal(timeProvider.UtcNow.UtcDateTime, clearedConsoleLogs.ClearDate);
+            resourceName => Assert.AreEqual(testResource.Name, resourceName));
+        Assert.AreEqual(timeProvider.UtcNow.UtcDateTime, clearedConsoleLogs.ClearDate);
 
         logger.LogInformation("New log results are added to log viewer.");
         consoleLogsChannel.Writer.TryWrite([new ResourceLogLine(2, "2025-03-08T10:16:08Z Hello world", IsErrorMessage: false)]);
         cut.WaitForState(() => instance._logEntries.EntriesCount > 0);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ClearLogEntries_SelectedResource_DeletesPersistedLogsAndUpdatesFilter()
     {
         var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -1735,19 +1746,19 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForElement("#clear-menu-resource");
         var clearMenu = cut.FindComponents<AspireMenu>().Single(menu => menu.Instance.Items.Any(item => item.Id == "clear-menu-resource"));
         var clearResourceMenuItem = clearMenu.Instance.Items.Single(item => item.Id == "clear-menu-resource");
-        Assert.NotNull(clearResourceMenuItem.OnClick);
+        Assert.IsNotNull(clearResourceMenuItem.OnClick);
         await cut.InvokeAsync(clearResourceMenuItem.OnClick);
 
-        var clearedConsoleLogs = Assert.Single(dashboardClient.ClearedConsoleLogs);
-        Assert.Collection(
+        var clearedConsoleLogs = Assert.ContainsSingle(dashboardClient.ClearedConsoleLogs);
+        AssertEx.Collection(
             clearedConsoleLogs.ResourceNames,
-            resourceName => Assert.Equal(selectedResource.Name, resourceName));
-        Assert.Equal(timeProvider.UtcNow.UtcDateTime, clearedConsoleLogs.ClearDate);
-        Assert.Equal(timeProvider.UtcNow.UtcDateTime, Services.GetRequiredService<ConsoleLogsManager>().GetFilterDate(selectedResource.Name));
-        Assert.Null(Services.GetRequiredService<ConsoleLogsManager>().GetFilterDate(otherResource.Name));
+            resourceName => Assert.AreEqual(selectedResource.Name, resourceName));
+        Assert.AreEqual(timeProvider.UtcNow.UtcDateTime, clearedConsoleLogs.ClearDate);
+        Assert.AreEqual(timeProvider.UtcNow.UtcDateTime, Services.GetRequiredService<ConsoleLogsManager>().GetFilterDate(selectedResource.Name));
+        Assert.IsNull(Services.GetRequiredService<ConsoleLogsManager>().GetFilterDate(otherResource.Name));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ConsoleLogsManager_ClearLogs_LogsFilteredOutAsync()
     {
         // Arrange
@@ -1780,7 +1791,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.ConsoleLogs>>();
 
         // Assert
-        Assert.Single(consoleLogsManager.GetSubscriptions());
+        Assert.ContainsSingle(consoleLogsManager.GetSubscriptions());
 
         logger.LogInformation("Waiting for selected resource.");
         cut.WaitForState(() => instance.PageViewModel.SelectedResource.Id?.InstanceId == testResource.Name);
@@ -1803,7 +1814,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => instance._logEntries.EntriesCount > 0);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NavigateBack_AfterLogsDeleted_ReplayedLogsBeforeClearDateRemainFiltered()
     {
         var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
@@ -1833,12 +1844,12 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var logEntry = Assert.Single(cut.Instance._logEntries.GetEntries());
-            Assert.Equal(newLog, logEntry.RawContent);
+            var logEntry = Assert.ContainsSingle(cut.Instance._logEntries.GetEntries());
+            Assert.AreEqual(newLog, logEntry.RawContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void MenuButtons_SelectedResourceChanged_ButtonsUpdated()
     {
         // Arrange
@@ -1882,7 +1893,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var highlightedCommands = cut.FindAll(".highlighted-command");
-            Assert.Single(highlightedCommands);
+            Assert.ContainsSingle(highlightedCommands);
         });
 
         // Act 2
@@ -1898,11 +1909,11 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var highlightedCommands = cut.FindAll(".highlighted-command");
-            Assert.Empty(highlightedCommands);
+            Assert.IsEmpty(highlightedCommands);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void DashboardReadOnly_DisablesCommandButNotTelemetryActions()
     {
         var resource = ModelTestHelpers.CreateResource(
@@ -1935,19 +1946,19 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var commandButton = cut.Find(".highlighted-command");
-            Assert.True(commandButton.HasAttribute("disabled"));
+            Assert.IsTrue(commandButton.HasAttribute("disabled"));
 
-            var clearButton = Assert.Single(
-                cut.FindComponents<FluentButton>(),
-                button => string.Equals(button.Instance.Class, "clear-button", StringComparison.Ordinal));
-            Assert.False(clearButton.Instance.Disabled);
+            var clearButton = Assert.ContainsSingle(
+                button => string.Equals(button.Instance.Class, "clear-button", StringComparison.Ordinal),
+                cut.FindComponents<FluentButton>());
+            Assert.IsFalse(clearButton.Instance.Disabled);
 
-            var pauseButton = Assert.Single(cut.FindComponents<PauseIncomingDataSwitch>());
-            Assert.False(pauseButton.Instance.Disabled);
+            var pauseButton = Assert.ContainsSingle(cut.FindComponents<PauseIncomingDataSwitch>());
+            Assert.IsFalse(pauseButton.Instance.Disabled);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExecuteCommand_DelayExecuting_IsExecutingReturnsTrueWhileRunning()
     {
         // Arrange
@@ -1993,7 +2004,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var highlightedCommands = cut.FindAll(".highlighted-command");
-            highlightedCommand = Assert.Single(highlightedCommands);
+            highlightedCommand = Assert.ContainsSingle(highlightedCommands);
         });
 
         // Act
@@ -2010,7 +2021,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         await AsyncTestHelpers.AssertIsTrueRetryAsync(() => !dashboardCommandExecutor.IsExecuting("test-resource", "test-name"), "Command finish executing");
     }
 
-    [Fact]
+    [TestMethod]
     public void PauseResumeButton_TogglePauseResume_LogsPausedAndResumed()
     {
         // Arrange
@@ -2048,19 +2059,19 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         logger.LogInformation("Check logs are empty.");
         PrintCurrentLogEntries(cut.Instance._logEntries);
-        Assert.Empty(cut.Instance._logEntries.GetEntries());
+        Assert.IsEmpty(cut.Instance._logEntries.GetEntries());
 
         logger.LogInformation("Pause logs.");
         var pauseResumeButton = cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button");
         pauseResumeButton.Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(pauseManager.ConsoleLogsPaused);
+            Assert.IsTrue(pauseManager.ConsoleLogsPaused);
             var activePause = pauseManager.ConsoleLogPauseIntervals[^1];
             var pauseWarning = cut.FindComponent<PauseWarning>();
-            Assert.Equal(activePause.Start, pauseWarning.Instance.PausedAt);
-            Assert.Equal("Console logs capture paused now", pauseWarning.Find(".pause-warning-message").TextContent.Trim());
-            Assert.Single(cut.Find("footer").QuerySelectorAll(".pause-warning"));
+            Assert.AreEqual(activePause.Start, pauseWarning.Instance.PausedAt);
+            Assert.AreEqual("Console logs capture paused now", pauseWarning.Find(".pause-warning-message").TextContent.Trim());
+            Assert.ContainsSingle(cut.Find("footer").QuerySelectorAll(".pause-warning"));
         });
 
         logger.LogInformation("Wait for pause log.");
@@ -2076,8 +2087,8 @@ public partial class ConsoleLogsTests : DashboardTestContext
         logger.LogInformation("Assert that the only log is still the pause log.");
         cut.WaitForAssertion(() =>
         {
-            var pauseLog = Assert.Single(cut.Instance._logEntries.GetEntries());
-            Assert.Equal(
+            var pauseLog = Assert.ContainsSingle(cut.Instance._logEntries.GetEntries());
+            Assert.AreEqual(
                 string.Format(
                     loc[Resources.ConsoleLogs.ConsoleLogsPauseActive],
                     FormatHelpers.FormatTimeWithOptionalDate(timeProvider, pauseLog.Pause!.StartTime, MillisecondsDisplay.Truncated),
@@ -2093,8 +2104,8 @@ public partial class ConsoleLogsTests : DashboardTestContext
         pauseResumeButton.Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.False(pauseManager.ConsoleLogsPaused);
-            Assert.False(cut.HasComponent<PauseWarning>());
+            Assert.IsFalse(pauseManager.ConsoleLogsPaused);
+            Assert.IsFalse(cut.HasComponent<PauseWarning>());
         });
 
         logger.LogInformation("Assert that pause log has expected content.");
@@ -2102,11 +2113,11 @@ public partial class ConsoleLogsTests : DashboardTestContext
         {
             PrintCurrentLogEntries(cut.Instance._logEntries);
 
-            var pauseEntry = Assert.Single(cut.Instance._logEntries.GetEntries());
+            var pauseEntry = Assert.ContainsSingle(cut.Instance._logEntries.GetEntries());
             var pause = pauseEntry.Pause;
-            Assert.NotNull(pause);
-            Assert.NotNull(pause.EndTime);
-            Assert.Equal(
+            Assert.IsNotNull(pause);
+            Assert.IsNotNull(pause.EndTime);
+            Assert.AreEqual(
                 string.Format(
                     loc[Resources.ConsoleLogs.ConsoleLogsPauseDetails],
                     FormatHelpers.FormatTimeWithOptionalDate(timeProvider, pause.StartTime, MillisecondsDisplay.Truncated),
@@ -2125,9 +2136,9 @@ public partial class ConsoleLogsTests : DashboardTestContext
             var logViewer = cut.FindComponent<LogViewer>();
             PrintCurrentLogEntries(logViewer.Instance.LogEntries!);
 
-            var newLog = Assert.Single(logViewer.Instance.LogEntries!.GetEntries(), e => e.RawContent == resumeContent);
+            var newLog = Assert.ContainsSingle(e => e.RawContent == resumeContent, logViewer.Instance.LogEntries!.GetEntries());
             // We discarded one log while paused, so the new log should be line 3, skipping one
-            Assert.Equal(4, newLog.LineNumber);
+            Assert.AreEqual(4, newLog.LineNumber);
             Assert.DoesNotContain(pauseContent, logViewer.Instance.LogEntries!.GetEntries().Select(e => e.RawContent));
         });
 
@@ -2142,7 +2153,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UtcTimestampsMenuItem_HiddenWhenShowTimestampsDisabled_ShownWhenEnabled()
     {
         var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
@@ -2162,7 +2173,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource?.Id?.InstanceId == "test-resource");
 
         // Timestamps are hidden by default, so the UTC option is not offered.
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             new[]
             {
                 Resources.ConsoleLogs.DownloadLogs,
@@ -2172,10 +2183,10 @@ public partial class ConsoleLogsTests : DashboardTestContext
             cut.Instance.LogsMenuItemsForTest.Where(i => !i.IsDivider).Select(i => i.Text)));
 
         var showTimestampsItem = cut.Instance.LogsMenuItemsForTest.Single(i => i.Text == Resources.ConsoleLogs.ConsoleLogsTimestampShow);
-        Assert.NotNull(showTimestampsItem.OnClick);
+        Assert.IsNotNull(showTimestampsItem.OnClick);
         await cut.InvokeAsync(showTimestampsItem.OnClick);
 
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             new[]
             {
                 Resources.ConsoleLogs.DownloadLogs,
@@ -2241,9 +2252,9 @@ public partial class ConsoleLogsTests : DashboardTestContext
     {
         cut.Find(".mobile-toolbar").Click();
 
-        dialogProvider.WaitForAssertion(() => Assert.Single(dialogProvider.FindComponents<FluentTextInput>()));
+        dialogProvider.WaitForAssertion(() => Assert.ContainsSingle(dialogProvider.FindComponents<FluentTextInput>()));
 
-        return Assert.Single(dialogProvider.FindComponents<FluentTextInput>());
+        return Assert.ContainsSingle(dialogProvider.FindComponents<FluentTextInput>());
     }
 
     private IRenderedComponent<IComponent> RenderDialogProvider(ViewportInformation viewport)

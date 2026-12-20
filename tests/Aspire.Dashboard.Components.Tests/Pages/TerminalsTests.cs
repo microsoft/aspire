@@ -17,17 +17,17 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class TerminalsTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task ModernLayout_RendersFullTerminalForTheRouteSelection(bool isDesktop)
     {
         var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -35,7 +35,7 @@ public class TerminalsTests : DashboardTestContext
             TerminalSetupHelpers.CreateTerminalResource("first-instance", displayName: "first", autoFit: true),
             TerminalSetupHelpers.CreateTerminalResource("second", autoFit: false));
         TerminalsSetupHelpers.SetupResourcesPage(this, viewport, client);
-        var storage = Assert.IsType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
+        var storage = Assert.IsExactInstanceOfType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
         storage.OnGetAsync = key => key == BrowserStorageKeys.TerminalsPageState
             ? (true, new Terminals.TerminalsPageState("second")) : (false, null);
         var navigation = Services.GetRequiredService<NavigationManager>();
@@ -50,28 +50,28 @@ public class TerminalsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("http://localhost/terminals/resource/first?pane=tags#output", navigation.Uri);
-            Assert.Equal(ResourceTab.Terminal, cut.Instance.CurrentTab);
+            Assert.AreEqual("http://localhost/terminals/resource/first?pane=tags#output", navigation.Uri);
+            Assert.AreEqual(ResourceTab.Terminal, cut.Instance.CurrentTab);
             var viewer = cut.FindComponent<TerminalView>().Instance;
-            Assert.Equal("first-instance", viewer.ResourceName);
-            Assert.False(viewer.Chromeless);
-            Assert.False(viewer.Embedded);
-            Assert.True(viewer.ShowDimensionsPicker);
-            Assert.True(viewer.ShowOpenInWindow);
-            Assert.True(viewer.AutoFit);
+            Assert.AreEqual("first-instance", viewer.ResourceName);
+            Assert.IsFalse(viewer.Chromeless);
+            Assert.IsFalse(viewer.Embedded);
+            Assert.IsTrue(viewer.ShowDimensionsPicker);
+            Assert.IsTrue(viewer.ShowOpenInWindow);
+            Assert.IsTrue(viewer.AutoFit);
         });
-        Assert.Empty(cut.FindComponents<ResourceSelect>());
+        Assert.IsEmpty(cut.FindComponents<ResourceSelect>());
 
         resourceName = "second";
         navigation.NavigateTo(DashboardUrls.TerminalsUrl(resourceName));
         cut.Render();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("http://localhost/terminals/resource/second", navigation.Uri);
-            Assert.Equal(["second"], cut.Instance.SelectedResourceNames);
+            Assert.AreEqual("http://localhost/terminals/resource/second", navigation.Uri);
+            Assert.AreSequenceEqual(["second"], cut.Instance.SelectedResourceNames);
             var viewer = cut.FindComponent<TerminalView>().Instance;
-            Assert.Equal("second", viewer.ResourceName);
-            Assert.False(viewer.AutoFit);
+            Assert.AreEqual("second", viewer.ResourceName);
+            Assert.IsFalse(viewer.AutoFit);
         });
 
         storage.OnSetAsync = (key, _) =>
@@ -83,18 +83,18 @@ public class TerminalsTests : DashboardTestContext
         };
         var page = cut.FindComponent<Terminals>().Instance;
         await cut.InvokeAsync(() => page.UpdateViewModelFromQueryAsync(page.PageViewModel));
-        Assert.Equal("http://localhost/resources/second", navigation.Uri);
+        Assert.AreEqual("http://localhost/resources/second", navigation.Uri);
         storage.OnSetAsync = null;
 
         // The layout can update the outgoing page's cascading parameters before the router replaces its body.
         cut.Render();
-        Assert.Equal("http://localhost/resources/second", navigation.Uri);
+        Assert.AreEqual("http://localhost/resources/second", navigation.Uri);
 
         await cut.InvokeAsync(() => cut.FindComponent<Terminals>().Instance.DisposeAsync().AsTask());
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Fact]
+    [TestMethod]
     public void ModernLayout_HiddenResourceLink_OpensTerminalWithoutRevealingResource()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -115,18 +115,18 @@ public class TerminalsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("hidden-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
-            Assert.Equal(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
-            Assert.Equal(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
+            Assert.AreEqual("hidden-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
+            Assert.AreEqual(navigation.ToAbsoluteUri(url).AbsoluteUri, navigation.Uri);
+            Assert.AreSequenceEqual(["visible"], cut.Instance.GetPaneRows().Select(r => r.Resource.Name));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void ModernLayout_DoesNotRestoreSavedTerminalWhenNoResourceIsSelected()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")));
-        var storage = Assert.IsType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
+        var storage = Assert.IsExactInstanceOfType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
         storage.OnGetAsync = key => key == BrowserStorageKeys.TerminalsPageState
             ? (true, new Terminals.TerminalsPageState("shell")) : (false, null);
         var navigation = Services.GetRequiredService<NavigationManager>();
@@ -138,17 +138,17 @@ public class TerminalsTests : DashboardTestContext
             builder.CloseComponent();
         }));
 
-        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource,
+        cut.WaitForAssertion(() => Assert.AreEqual(Resources.TerminalStrings.TerminalsSelectAResource,
             cut.Find(".resource-terminal-page [role='status']").TextContent.Trim()));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Empty(cut.Instance.SelectedResourceNames);
-        Assert.Equal("http://localhost/terminals", navigation.Uri);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
+        Assert.AreEqual("http://localhost/terminals", navigation.Uri);
     }
 
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(null, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
     public void ResourceSizingPreferenceDeterminesInitialAutoFit(bool? resourceAutoFit, bool expectedAutoFit)
     {
         TerminalsSetupHelpers.SetupPage(this,
@@ -157,15 +157,15 @@ public class TerminalsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(expectedAutoFit, cut.FindComponent<TerminalView>().Instance.AutoFit);
-            var initialization = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "initTerminal");
-            Assert.Equal(expectedAutoFit, Assert.IsType<TerminalViewOptions>(initialization.Arguments[3]).AutoFit);
+            Assert.AreEqual(expectedAutoFit, cut.FindComponent<TerminalView>().Instance.AutoFit);
+            var initialization = Assert.ContainsSingle(invocation => invocation.Identifier == "initTerminal", JSInterop.Invocations);
+            Assert.AreEqual(expectedAutoFit, Assert.IsExactInstanceOfType<TerminalViewOptions>(initialization.Arguments[3]).AutoFit);
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task InitialResources_PreservesExplicitOrSavedSelection(bool savedSelection)
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -182,10 +182,10 @@ public class TerminalsTests : DashboardTestContext
         var cut = RenderPage(savedSelection ? null : "shell");
         var navigation = Services.GetRequiredService<NavigationManager>();
 
-        Assert.True(client.WhenConnected.IsCompleted);
-        Assert.Equal(savedSelection ? "http://localhost/terminals" : "http://localhost/terminals/resource/shell", navigation.Uri);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.IsTrue(client.WhenConnected.IsCompleted);
+        Assert.AreEqual(savedSelection ? "http://localhost/terminals" : "http://localhost/terminals/resource/shell", navigation.Uri);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
 
         var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         navigation.LocationChanged += (_, _) => restored.TrySetResult();
@@ -200,13 +200,13 @@ public class TerminalsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var viewer = cut.FindComponent<TerminalView>().Instance;
-            Assert.Equal("shell-instance", viewer.ResourceName);
-            Assert.Equal("shell", viewer.WindowResourceName);
-            Assert.Equal("http://localhost/terminals/resource/shell", navigation.Uri);
+            Assert.AreEqual("shell-instance", viewer.ResourceName);
+            Assert.AreEqual("shell", viewer.WindowResourceName);
+            Assert.AreEqual("http://localhost/terminals/resource/shell", navigation.Uri);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitialResources_EmptySnapshotRedirectsOnlyAfterReadiness()
     {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -218,17 +218,17 @@ public class TerminalsTests : DashboardTestContext
         var redirected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         navigation.LocationChanged += (_, _) => redirected.TrySetResult();
 
-        Assert.Equal("http://localhost/terminals/resource/shell", navigation.Uri);
+        Assert.AreEqual("http://localhost/terminals/resource/shell", navigation.Uri);
         ready.SetResult();
         await redirected.Task.WaitAsync(DefaultWaitTimeout);
-        Assert.Equal("http://localhost/", navigation.Uri);
-        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual("http://localhost/", navigation.Uri);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
     }
 
-    [Theory]
-    [InlineData("storage")]
-    [InlineData("resources")]
-    [InlineData("subscription")]
+    [TestMethod]
+    [DataRow("storage")]
+    [DataRow("resources")]
+    [DataRow("subscription")]
     public async Task DisposalDuringInitialization_DoesNotStartWatchOrNavigate(string phase)
     {
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -258,13 +258,13 @@ public class TerminalsTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         pending.SetResult();
         cut.WaitForState(() => cut.RenderCount > renderCount);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Fact]
+    [TestMethod]
     public void InitialConnection_DoesNotRedirectBeforeSnapshotLoads()
     {
         var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -273,17 +273,17 @@ public class TerminalsTests : DashboardTestContext
             resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>());
         TerminalsSetupHelpers.SetupPage(this, client);
         var cut = RenderPage("shell");
-        Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
         connected.SetResult();
-        cut.WaitForAssertion(() => Assert.Equal("shell", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        cut.WaitForAssertion(() => Assert.AreEqual("shell", cut.FindComponent<TerminalView>().Instance.ResourceName));
     }
 
-    [Theory]
-    [InlineData("shell", true)]
-    [InlineData("shell", false)]
-    [InlineData("shell-gdkfxyqe", true)]
-    [InlineData("shell-gdkfxyqe", false)]
+    [TestMethod]
+    [DataRow("shell", true)]
+    [DataRow("shell", false)]
+    [DataRow("shell-gdkfxyqe", true)]
+    [DataRow("shell-gdkfxyqe", false)]
     public async Task SingletonRoute_UsesDisplayNameLikeConsoleLogs(string resourceName, bool isDesktop)
     {
         Terminals.TerminalsPageState? saved = null;
@@ -293,7 +293,7 @@ public class TerminalsTests : DashboardTestContext
             {
                 if (key == BrowserStorageKeys.TerminalsPageState)
                 {
-                    saved = Assert.IsType<Terminals.TerminalsPageState>(value);
+                    saved = Assert.IsExactInstanceOfType<Terminals.TerminalsPageState>(value);
                 }
             }
         };
@@ -301,25 +301,25 @@ public class TerminalsTests : DashboardTestContext
             CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell-gdkfxyqe", displayName: "shell")), storage);
         var cut = RenderPage(resourceName, isDesktop);
 
-        Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal("shell-gdkfxyqe", cut.Instance.PageViewModel.SelectedResource!.Id!.InstanceId);
-        Assert.Equal("shell-gdkfxyqe", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal("shell", cut.FindComponent<TerminalView>().Instance.WindowResourceName);
-        Assert.Equal("shell", cut.Find(".terminal-title").TextContent);
-        Assert.Equal("shell", saved?.SelectedResource);
-        Assert.Equal("/terminals/resource/shell",
+        Assert.AreEqual("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual("shell-gdkfxyqe", cut.Instance.PageViewModel.SelectedResource!.Id!.InstanceId);
+        Assert.AreEqual("shell-gdkfxyqe", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual("shell", cut.FindComponent<TerminalView>().Instance.WindowResourceName);
+        Assert.AreEqual("shell", cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual("shell", saved?.SelectedResource);
+        Assert.AreEqual("/terminals/resource/shell",
             cut.Instance.GetUrlFromSerializableViewModel(new("shell-gdkfxyqe")));
 
         await cut.InvokeAsync(() => cut.FindComponent<TerminalView>().Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 17
         }));
-        Assert.Equal("http://localhost/terminal-window/resource/shell?fontSize=17",
+        Assert.AreEqual("http://localhost/terminal-window/resource/shell?fontSize=17",
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
-        Assert.Equal("resource:shell", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
+        Assert.AreEqual("resource:shell", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SelectingSingleton_PersistsDisplayNameAndEscapesUrl()
     {
         const string displayName = "shell #1/?%+";
@@ -330,7 +330,7 @@ public class TerminalsTests : DashboardTestContext
             {
                 if (key == BrowserStorageKeys.TerminalsPageState)
                 {
-                    saved = Assert.IsType<Terminals.TerminalsPageState>(value);
+                    saved = Assert.IsExactInstanceOfType<Terminals.TerminalsPageState>(value);
                 }
             }
         };
@@ -341,24 +341,24 @@ public class TerminalsTests : DashboardTestContext
 
         await cut.InvokeAsync(() => selector.Instance.SelectedResourceChanged.InvokeAsync(selector.Instance.Resources!.Last()));
 
-        Assert.Equal("http://localhost/terminals/resource/shell%20%231%2F%3F%25%2B",
+        Assert.AreEqual("http://localhost/terminals/resource/shell%20%231%2F%3F%25%2B",
             Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal(displayName, saved?.SelectedResource);
-        Assert.Equal("shell-gdkfxyqe", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal(displayName, cut.FindComponent<TerminalView>().Instance.WindowResourceName);
-        Assert.Equal(displayName, cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual(displayName, saved?.SelectedResource);
+        Assert.AreEqual("shell-gdkfxyqe", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual(displayName, cut.FindComponent<TerminalView>().Instance.WindowResourceName);
+        Assert.AreEqual(displayName, cut.Find(".terminal-title").TextContent);
         await cut.InvokeAsync(() => cut.FindComponent<TerminalView>().Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 17
         }));
-        Assert.Equal("http://localhost/terminal-window/resource/shell%20%231%2F%3F%25%2B?fontSize=17",
+        Assert.AreEqual("http://localhost/terminal-window/resource/shell%20%231%2F%3F%25%2B?fontSize=17",
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
-        Assert.Equal($"resource:{displayName}", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
+        Assert.AreEqual($"resource:{displayName}", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
     }
 
-    [Theory]
-    [InlineData("shell")]
-    [InlineData("shell-gdkfxyqe")]
+    [TestMethod]
+    [DataRow("shell")]
+    [DataRow("shell-gdkfxyqe")]
     public void SavedSingleton_RestoresDisplayNameOrLegacyInstanceId(string storedResource)
     {
         var storage = new TestSessionStorage
@@ -370,14 +370,14 @@ public class TerminalsTests : DashboardTestContext
             CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell-gdkfxyqe", displayName: "shell")), storage);
         var cut = RenderPage(null);
 
-        Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
         // bUnit does not run the Router when restoring the saved route.
         cut.Render(builder => builder.Add(p => p.ResourceName, "shell"));
-        Assert.Equal("shell-gdkfxyqe", cut.Instance.PageViewModel.SelectedResource!.Id!.InstanceId);
-        Assert.Equal("shell", cut.Instance.ConvertViewModelToSerializable().SelectedResource);
+        Assert.AreEqual("shell-gdkfxyqe", cut.Instance.PageViewModel.SelectedResource!.Id!.InstanceId);
+        Assert.AreEqual("shell", cut.Instance.ConvertViewModelToSerializable().SelectedResource);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SingletonSharingDisplayNameWithNonTerminal_UsesInstanceIdLikeConsoleLogs()
     {
         TerminalsSetupHelpers.SetupPage(this, CreateClient(
@@ -385,20 +385,20 @@ public class TerminalsTests : DashboardTestContext
             ModelTestHelpers.CreateResource("shell-other", displayName: "shell")));
         var cut = RenderPage("shell-terminal");
 
-        Assert.Equal("http://localhost/terminals/resource/shell-terminal", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal("shell-terminal", cut.Instance.ConvertViewModelToSerializable().SelectedResource);
+        Assert.AreEqual("http://localhost/terminals/resource/shell-terminal", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual("shell-terminal", cut.Instance.ConvertViewModelToSerializable().SelectedResource);
         await cut.InvokeAsync(() => cut.FindComponent<TerminalView>().Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 17
         }));
-        Assert.Equal("http://localhost/terminal-window/resource/shell-terminal?fontSize=17",
+        Assert.AreEqual("http://localhost/terminal-window/resource/shell-terminal?fontSize=17",
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
-        Assert.Equal("resource:shell-terminal", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
+        Assert.AreEqual("resource:shell-terminal", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task Selector_OnlyTerminalResourcesAndIndividualReplicas(bool isDesktop)
     {
         var client = CreateClient(
@@ -414,32 +414,32 @@ public class TerminalsTests : DashboardTestContext
         if (!isDesktop)
         {
             cut.Find(".mobile-toolbar").Click();
-            dialogProvider.WaitForAssertion(() => Assert.Single(dialogProvider.FindComponents<ResourceSelect>()));
+            dialogProvider.WaitForAssertion(() => Assert.ContainsSingle(dialogProvider.FindComponents<ResourceSelect>()));
         }
         var selector = isDesktop ? cut.FindComponent<ResourceSelect>().Instance : dialogProvider.FindComponent<ResourceSelect>().Instance;
-        Assert.False(selector.CanSelectGrouping);
-        Assert.Equal(new string?[] { null, null, "shell-1", "shell-2" }, selector.Resources!.Select(r => r.Id?.InstanceId));
-        Assert.Equal(Resources.ControlsStrings.LabelNone, selector.Resources!.First().Name);
-        Assert.All(selector.Resources!.Skip(1), r => Assert.NotNull(r.Id));
+        Assert.IsFalse(selector.CanSelectGrouping);
+        Assert.AreSequenceEqual(new string?[] { null, null, "shell-1", "shell-2" }, selector.Resources!.Select(r => r.Id?.InstanceId));
+        Assert.AreEqual(Resources.ControlsStrings.LabelNone, selector.Resources!.First().Name);
+        AssertEx.All(selector.Resources!.Skip(1), r => Assert.IsNotNull(r.Id));
         var terminal = cut.FindComponent<TerminalView>().Instance;
-        Assert.Equal("shell-2", terminal.ResourceName);
-        Assert.Equal("shell-2", terminal.WindowResourceName);
-        Assert.Equal("shell-2", cut.Find(".terminal-title").TextContent);
-        Assert.True(terminal.ShowOpenInWindow);
-        Assert.NotNull(terminal.ResourceIcon);
-        Assert.Equal("http://localhost/terminals/resource/shell-2", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal("shell-2", cut.Instance.ConvertViewModelToSerializable().SelectedResource);
+        Assert.AreEqual("shell-2", terminal.ResourceName);
+        Assert.AreEqual("shell-2", terminal.WindowResourceName);
+        Assert.AreEqual("shell-2", cut.Find(".terminal-title").TextContent);
+        Assert.IsTrue(terminal.ShowOpenInWindow);
+        Assert.IsNotNull(terminal.ResourceIcon);
+        Assert.AreEqual("http://localhost/terminals/resource/shell-2", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual("shell-2", cut.Instance.ConvertViewModelToSerializable().SelectedResource);
         await cut.InvokeAsync(() => terminal.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 17
         }));
-        Assert.Equal("http://localhost/terminal-window/resource/shell-2?fontSize=17",
+        Assert.AreEqual("http://localhost/terminal-window/resource/shell-2?fontSize=17",
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
-        Assert.Equal("resource:shell-2", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
-        Assert.Empty(cut.FindComponents<LogViewer>());
+        Assert.AreEqual("resource:shell-2", cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
+        Assert.IsEmpty(cut.FindComponents<LogViewer>());
     }
 
-    [Fact]
+    [TestMethod]
     public void TerminalWithoutReplicaMetadata_RemainsSelectableAndConnectsByInstanceName()
     {
         var terminal = TerminalSetupHelpers.CreateTerminalResource("shell-instance", displayName: "shell");
@@ -448,31 +448,31 @@ public class TerminalsTests : DashboardTestContext
         TerminalsSetupHelpers.SetupPage(this, CreateClient(resource));
         var cut = RenderPage("shell");
 
-        Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal(new string?[] { null, "shell-instance" },
+        Assert.AreEqual("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual("shell-instance", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreSequenceEqual(new string?[] { null, "shell-instance" },
             cut.FindComponent<ResourceSelect>().Instance.Resources!.Select(r => r.Id?.InstanceId));
         TerminalSetupHelpers.AssertSingleTerminalConnection(this, "ws://localhost/api/terminal?resource=shell-instance");
     }
 
-    [Theory]
-    [InlineData(KnownResourceState.Waiting)]
-    [InlineData(KnownResourceState.Starting)]
-    [InlineData(KnownResourceState.Finished)]
+    [TestMethod]
+    [DataRow(KnownResourceState.Waiting)]
+    [DataRow(KnownResourceState.Starting)]
+    [DataRow(KnownResourceState.Finished)]
     public void TerminalResources_NotRunning_RemainSelectable(KnownResourceState state)
     {
         TerminalsSetupHelpers.SetupPage(this, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell", state: state)));
         var cut = RenderPage("shell");
-        Assert.Equal("shell", cut.FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal(new[] { Resources.ControlsStrings.LabelNone, $"shell ({state})" },
+        Assert.AreEqual("shell", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreSequenceEqual(new[] { Resources.ControlsStrings.LabelNone, $"shell ({state})" },
             cut.FindComponent<ResourceSelect>().Instance.Resources!.Select(r => r.Name));
     }
 
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
     public void BaseRoute_DefaultsToNoneAndPromptsForResource(bool isDesktop, bool singleResource)
     {
         var resources = singleResource
@@ -484,23 +484,23 @@ public class TerminalsTests : DashboardTestContext
             .AddChildContent<FluentDialogProvider>());
         var cut = RenderPage(null, isDesktop);
 
-        Assert.Equal("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
-        Assert.Null(cut.Instance.PageViewModel.SelectedResource.Id);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource, cut.Find(".aspire-empty-content").TextContent.Trim());
-        Assert.Equal("WindowConsole", cut.FindComponent<FluentIcon<Icons.Regular.Size20.WindowConsole>>().Instance.Value.Name);
+        Assert.AreEqual("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
+        Assert.IsNull(cut.Instance.PageViewModel.SelectedResource.Id);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual(Resources.TerminalStrings.TerminalsSelectAResource, cut.Find(".aspire-empty-content").TextContent.Trim());
+        Assert.AreEqual("WindowConsole", cut.FindComponent<FluentIcon<Icons.Regular.Size20.WindowConsole>>().Instance.Value.Name);
         if (!isDesktop)
         {
             cut.Find(".aspire-empty-content a").Click();
-            dialogProvider.WaitForAssertion(() => Assert.Equal(Resources.ControlsStrings.LabelNone,
+            dialogProvider.WaitForAssertion(() => Assert.AreEqual(Resources.ControlsStrings.LabelNone,
                 dialogProvider.FindComponent<ResourceSelect>().Instance.SelectedResource!.Name));
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void OptionsMenu_OpensAnchoredToToolbarButton(bool isDesktop)
     {
         TerminalsSetupHelpers.SetupPage(this, CreateClient(
@@ -513,25 +513,25 @@ public class TerminalsTests : DashboardTestContext
         if (!isDesktop)
         {
             cut.Find(".mobile-toolbar").Click();
-            dialogProvider.WaitForAssertion(() => Assert.Single(dialogProvider.FindComponents<ResourceSelect>()));
+            dialogProvider.WaitForAssertion(() => Assert.ContainsSingle(dialogProvider.FindComponents<ResourceSelect>()));
         }
         var buttons = isDesktop ? cut.FindComponents<AspireMenuButton>() : dialogProvider.FindComponents<AspireMenuButton>();
         var options = buttons.Single(b => b.Instance.Title == Resources.TerminalStrings.TerminalsSettings);
-        Assert.Empty(options.FindComponents<AspireMenu>());
+        Assert.IsEmpty(options.FindComponents<AspireMenu>());
 
         options.Find($"#{options.Instance.MenuButtonId}").Click();
 
         var menu = options.FindComponent<AspireMenu>().Instance;
-        Assert.True(menu.Open);
-        Assert.True(menu.Anchored);
-        Assert.Equal(options.Instance.MenuButtonId, menu.Anchor);
-        Assert.Equal(Resources.ControlsStrings.ShowHiddenResources, Assert.Single(menu.Items).Text);
+        Assert.IsTrue(menu.Open);
+        Assert.IsTrue(menu.Anchored);
+        Assert.AreEqual(options.Instance.MenuButtonId, menu.Anchor);
+        Assert.AreEqual(Resources.ControlsStrings.ShowHiddenResources, Assert.ContainsSingle(menu.Items).Text);
     }
 
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData("last", "last")]
-    [InlineData("deleted", null)]
+    [TestMethod]
+    [DataRow(null, null)]
+    [DataRow("last", "last")]
+    [DataRow("deleted", null)]
     public void BaseRoute_RestoresSelectionOrDefaultsToNone(string? storedResource, string? expected)
     {
         var storage = new TestSessionStorage
@@ -542,21 +542,21 @@ public class TerminalsTests : DashboardTestContext
         TerminalsSetupHelpers.SetupPage(this, CreateClient(
             TerminalSetupHelpers.CreateTerminalResource("first"), TerminalSetupHelpers.CreateTerminalResource("last")), storage);
         var cut = RenderPage(null);
-        Assert.Equal($"http://localhost{DashboardUrls.TerminalsUrl(expected)}", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual($"http://localhost{DashboardUrls.TerminalsUrl(expected)}", Services.GetRequiredService<NavigationManager>().Uri);
         if (expected is not null)
         {
             // bUnit does not run the Router when NavigateTo changes the address.
             cut.Render(builder => builder.Add(p => p.ResourceName, expected));
-            Assert.Equal(expected, cut.FindComponent<TerminalView>().Instance.ResourceName);
+            Assert.AreEqual(expected, cut.FindComponent<TerminalView>().Instance.ResourceName);
         }
         else
         {
-            Assert.Equal(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
-            Assert.Empty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void ExplicitRoute_TakesPrecedenceOverSavedSelection()
     {
         Terminals.TerminalsPageState? saved = null;
@@ -568,20 +568,20 @@ public class TerminalsTests : DashboardTestContext
             {
                 if (key == BrowserStorageKeys.TerminalsPageState)
                 {
-                    saved = Assert.IsType<Terminals.TerminalsPageState>(value);
+                    saved = Assert.IsExactInstanceOfType<Terminals.TerminalsPageState>(value);
                 }
             }
         };
         TerminalsSetupHelpers.SetupPage(this, CreateClient(
             TerminalSetupHelpers.CreateTerminalResource("first"), TerminalSetupHelpers.CreateTerminalResource("last")), storage);
-        Assert.Equal("last", RenderPage("last").FindComponent<TerminalView>().Instance.ResourceName);
-        Assert.Equal("last", saved?.SelectedResource);
+        Assert.AreEqual("last", RenderPage("last").FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual("last", saved?.SelectedResource);
     }
 
-    [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, true, true)]
+    [TestMethod]
+    [DataRow(true, false, false)]
+    [DataRow(false, false, true)]
+    [DataRow(true, true, true)]
     public void UnavailablePage_RedirectsToRoot(bool enabled, bool readOnly, bool hasTerminal)
     {
         var client = new TestDashboardClient(isEnabled: enabled, isReadOnly: readOnly,
@@ -589,30 +589,30 @@ public class TerminalsTests : DashboardTestContext
             resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>());
         TerminalsSetupHelpers.SetupPage(this, client);
         var cut = RenderPage("shell");
-        Assert.Equal("http://localhost/", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual("http://localhost/", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task HiddenOnlyResources_StayAvailableAndCanBeRevealed()
     {
         TerminalsSetupHelpers.SetupPage(this, CreateClient(TerminalSetupHelpers.CreateTerminalResource("hidden", hidden: true)));
         var cut = RenderPage(null);
-        Assert.Equal("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal(Resources.ControlsStrings.LabelNone, Assert.Single(cut.FindComponent<ResourceSelect>().Instance.Resources!).Name);
-        Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource, cut.Find(".aspire-empty-content").TextContent.Trim());
+        Assert.AreEqual("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual(Resources.ControlsStrings.LabelNone, Assert.ContainsSingle(cut.FindComponent<ResourceSelect>().Instance.Resources!).Name);
+        Assert.AreEqual(Resources.TerminalStrings.TerminalsSelectAResource, cut.Find(".aspire-empty-content").TextContent.Trim());
         var options = cut.FindComponents<AspireMenuButton>().Single(b => b.Instance.Title == Resources.TerminalStrings.TerminalsSettings);
-        var showHidden = Assert.Single(options.Instance.ItemsProvider(), i => i.Text == Resources.ControlsStrings.ShowHiddenResources);
+        var showHidden = Assert.ContainsSingle(i => i.Text == Resources.ControlsStrings.ShowHiddenResources, options.Instance.ItemsProvider());
         await cut.InvokeAsync(showHidden.OnClick!);
         var selector = cut.FindComponent<ResourceSelect>();
-        Assert.Equal(new string?[] { null, "hidden" }, selector.Instance.Resources!.Select(r => r.Id?.InstanceId));
-        Assert.Equal(Resources.ControlsStrings.LabelNone, selector.Instance.SelectedResource!.Name);
-        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.AreSequenceEqual(new string?[] { null, "hidden" }, selector.Instance.Resources!.Select(r => r.Id?.InstanceId));
+        Assert.AreEqual(Resources.ControlsStrings.LabelNone, selector.Instance.SelectedResource!.Name);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
         await cut.InvokeAsync(() => selector.Instance.SelectedResourceChanged.InvokeAsync(selector.Instance.Resources!.Last()));
-        Assert.Equal("hidden", cut.FindComponent<TerminalView>().Instance.ResourceName);
+        Assert.AreEqual("hidden", cut.FindComponent<TerminalView>().Instance.ResourceName);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourceUpdates_PreserveViewerThenFallbackAndRedirect()
     {
         var updates = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -626,15 +626,15 @@ public class TerminalsTests : DashboardTestContext
             TerminalSetupHelpers.CreateTerminalResource("last", state: KnownResourceState.Finished))]);
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("last (Finished)", cut.Instance.PageViewModel.SelectedResource!.Name);
-            Assert.Same(viewer, cut.FindComponent<TerminalView>().Instance);
+            Assert.AreEqual("last (Finished)", cut.Instance.PageViewModel.SelectedResource!.Name);
+            Assert.AreSame(viewer, cut.FindComponent<TerminalView>().Instance);
         });
         await updates.Writer.WriteAsync([new(ResourceViewModelChangeType.Delete, last)]);
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Equal("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
+            Assert.AreEqual(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
         });
         var navigation = Services.GetRequiredService<NavigationManager>();
         var redirected = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -644,8 +644,8 @@ public class TerminalsTests : DashboardTestContext
         {
             // Redirecting returns without rendering, so a render-driven wait can miss the navigation.
             await updates.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("first"))]);
-            Assert.Equal("http://localhost/", await redirected.Task.WaitAsync(DefaultWaitTimeout));
-            Assert.Equal("http://localhost/", navigation.Uri);
+            Assert.AreEqual("http://localhost/", await redirected.Task.WaitAsync(DefaultWaitTimeout));
+            Assert.AreEqual("http://localhost/", navigation.Uri);
         }
         finally
         {
@@ -653,7 +653,7 @@ public class TerminalsTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SelectingResource_PersistsAndReconnectsExistingViewer()
     {
         Terminals.TerminalsPageState? saved = null;
@@ -663,7 +663,7 @@ public class TerminalsTests : DashboardTestContext
             {
                 if (key == BrowserStorageKeys.TerminalsPageState)
                 {
-                    saved = Assert.IsType<Terminals.TerminalsPageState>(value);
+                    saved = Assert.IsExactInstanceOfType<Terminals.TerminalsPageState>(value);
                 }
             }
         };
@@ -673,13 +673,13 @@ public class TerminalsTests : DashboardTestContext
         var viewer = cut.FindComponent<TerminalView>().Instance;
         var selector = cut.FindComponent<ResourceSelect>();
         await cut.InvokeAsync(() => selector.Instance.SelectedResourceChanged.InvokeAsync(selector.Instance.Resources!.Last()));
-        Assert.Equal("last", saved?.SelectedResource);
-        Assert.Same(viewer, cut.FindComponent<TerminalView>().Instance);
-        Assert.Equal("last", viewer.ResourceName);
-        Assert.Single(JSInterop.Invocations, i => i.Identifier == "reconnectTerminal");
+        Assert.AreEqual("last", saved?.SelectedResource);
+        Assert.AreSame(viewer, cut.FindComponent<TerminalView>().Instance);
+        Assert.AreEqual("last", viewer.ResourceName);
+        Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", JSInterop.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SelectingNone_PersistsAndUnmountsViewerWithoutClosingProducer()
     {
         Terminals.TerminalsPageState? saved = null;
@@ -689,7 +689,7 @@ public class TerminalsTests : DashboardTestContext
             {
                 if (key == BrowserStorageKeys.TerminalsPageState)
                 {
-                    saved = Assert.IsType<Terminals.TerminalsPageState>(value);
+                    saved = Assert.IsExactInstanceOfType<Terminals.TerminalsPageState>(value);
                 }
             }
         };
@@ -700,15 +700,15 @@ public class TerminalsTests : DashboardTestContext
 
         await cut.InvokeAsync(() => selector.Instance.SelectedResourceChanged.InvokeAsync(selector.Instance.Resources!.First()));
 
-        Assert.NotNull(saved);
-        Assert.Null(saved.SelectedResource);
-        Assert.Equal("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsNotNull(saved);
+        Assert.IsNull(saved.SelectedResource);
+        Assert.AreEqual("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourceUpdates_PreserveNoneSelection()
     {
         var updates = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -721,29 +721,29 @@ public class TerminalsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(new string?[] { null, "added", "shell" },
+            Assert.AreSequenceEqual(new string?[] { null, "added", "shell" },
                 cut.FindComponent<ResourceSelect>().Instance.Resources!.Select(r => r.Id?.InstanceId));
-            Assert.Equal(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
-            Assert.Empty(cut.FindComponents<TerminalView>());
-            Assert.Equal("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
+            Assert.AreEqual(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
+            Assert.AreEqual("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void InvalidResourceRoute_DefaultsToNone()
     {
         TerminalsSetupHelpers.SetupPage(this, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")));
         var cut = RenderPage("deleted");
 
-        Assert.Equal("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
-        Assert.Equal(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
-        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual("http://localhost/terminals", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual(Resources.ControlsStrings.LabelNone, cut.Instance.PageViewModel.SelectedResource!.Name);
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
     }
 
-    [Theory]
-    [InlineData("", "shell", "shell", 0)]
-    [InlineData("/aspire/nested", "shell", "shell", 0)]
-    [InlineData("", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B", 2)]
+    [TestMethod]
+    [DataRow("", "shell", "shell", 0)]
+    [DataRow("/aspire/nested", "shell", "shell", 0)]
+    [DataRow("", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B", 2)]
     public async Task OpenWindow_CarriesFontAndKeepsInlineViewer(string pathBase, string name, string escapedName, int replicaIndex)
     {
         Services.AddSingleton<NavigationManager>(new TestNavigationManager($"http://localhost{pathBase}/"));
@@ -755,30 +755,30 @@ public class TerminalsTests : DashboardTestContext
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 17
         }));
         var open = cut.Find(".terminal-titlebar .terminal-open-window");
-        Assert.Equal($"http://localhost{pathBase}/terminal-window/resource/{escapedName}?fontSize=17",
+        Assert.AreEqual($"http://localhost{pathBase}/terminal-window/resource/{escapedName}?fontSize=17",
             open.GetAttribute("data-terminal-window-url"));
-        Assert.Equal(Resources.TerminalStrings.TerminalToolbarOpenInWindow, open.GetAttribute("aria-label"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalToolbarOpenInWindow, open.GetAttribute("aria-label"));
         var launcher = TerminalSetupHelpers.GetWindowLauncher(this, cut);
         await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync($"resource:{name}", "opened"));
-        Assert.Same(viewer, cut.FindComponent<TerminalView>().Instance);
+        Assert.AreSame(viewer, cut.FindComponent<TerminalView>().Instance);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourceActions_ViewDetailsNavigatesToResourceOverview()
     {
         TerminalsSetupHelpers.SetupPage(this, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")));
         var cut = RenderPage("shell");
         var actions = cut.FindComponents<AspireMenuButton>()
             .Single(button => button.Instance.Title == Resources.ControlsStrings.ResourceActions).Instance;
-        var viewDetails = Assert.Single(actions.ItemsProvider!(),
-            item => item.Text == Resources.ControlsStrings.ActionViewDetailsText);
+        var viewDetails = Assert.ContainsSingle(item => item.Text == Resources.ControlsStrings.ActionViewDetailsText,
+            actions.ItemsProvider!());
 
         await cut.InvokeAsync(viewDetails.OnClick!);
 
-        Assert.Equal("http://localhost/resources/shell", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.AreEqual("http://localhost/resources/shell", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Disposal_CancelsResourceWatchWithoutClosingProducer()
     {
         var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -788,7 +788,7 @@ public class TerminalsTests : DashboardTestContext
         var cut = RenderPage("shell");
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         await disposed.Task.WaitAsync(DefaultWaitTimeout);
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
     private static TestDashboardClient CreateClient(params ResourceViewModel[] resources)

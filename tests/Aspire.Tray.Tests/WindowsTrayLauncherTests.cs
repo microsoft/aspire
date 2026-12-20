@@ -11,15 +11,16 @@ using Microsoft.DotNet.RemoteExecutor;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class WindowsTrayLauncherTests
 {
     public static bool SupportsWindows => OperatingSystem.IsWindows();
     public static bool SupportsWindowsDesktop => OperatingSystem.IsWindows() && TestWindowsProcessJob.HasDesktopShell;
 
-    [Theory(Skip = "Requires a Windows desktop shell.", SkipUnless = nameof(SupportsWindowsDesktop))]
-    [InlineData(0x1800u, false)]
-    [InlineData(0x2000u, false)]
-    [InlineData(0x2000u, true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLauncherTests), nameof(SupportsWindowsDesktop), IgnoreMessage = "Requires a Windows desktop shell.")]
+    [DataRow(0x1800u, false)]
+    [DataRow(0x2000u, false)]
+    [DataRow(0x2000u, true)]
     [SupportedOSPlatform("windows")]
     public async Task DetachedChildSurvivesCallerAndItsJobs(uint callerJobFlags, bool nestedBreakawayJob)
     {
@@ -61,7 +62,7 @@ public class WindowsTrayLauncherTests
             await pipe.WaitForConnectionAsync(timeout.Token);
             callerJob.Assign(caller.Process.SafeHandle);
             innerJob?.Assign(caller.Process.SafeHandle);
-            Assert.True(callerJob.Contains(caller.Process.SafeHandle));
+            Assert.IsTrue(callerJob.Contains(caller.Process.SafeHandle));
             await pipe.WriteAsync(new byte[] { 1 }, timeout.Token);
 
             var identity = new byte[sizeof(int)];
@@ -71,14 +72,14 @@ public class WindowsTrayLauncherTests
             await pipe.WriteAsync(new byte[] { 1 }, timeout.Token);
             await caller.Process.WaitForExitAsync(timeout.Token);
 
-            Assert.False(callerJob.Contains(childHandle));
+            Assert.IsFalse(callerJob.Contains(childHandle));
             if (innerJob is not null)
             {
-                Assert.False(innerJob.Contains(childHandle));
+                Assert.IsFalse(innerJob.Contains(childHandle));
             }
             innerJob?.Dispose();
             callerJob.Dispose();
-            Assert.False(child.HasExited);
+            Assert.IsFalse(child.HasExited);
         }
         finally
         {
@@ -92,21 +93,21 @@ public class WindowsTrayLauncherTests
         }
     }
 
-    [Fact(Skip = "Requires a Windows desktop shell.", SkipUnless = nameof(SupportsWindowsDesktop))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLauncherTests), nameof(SupportsWindowsDesktop), IgnoreMessage = "Requires a Windows desktop shell.")]
     [SupportedOSPlatform("windows")]
     public void MissingExecutablePreservesNativeLaunchError()
     {
         var executable = Path.Combine(Environment.SystemDirectory, $"aspire-tray-missing-{Guid.NewGuid():N}.exe");
 
-        var error = Assert.Throws<Win32Exception>(() =>
+        var error = Assert.ThrowsExactly<Win32Exception>(() =>
             WindowsTrayLauncher.LaunchDetached(executable, $"\"{executable}\"", Environment.SystemDirectory));
 
-        Assert.Equal(2, error.NativeErrorCode);
+        Assert.AreEqual(2, error.NativeErrorCode);
     }
 
-    [Theory(Skip = "Uses Windows process handles.", SkipUnless = nameof(SupportsWindows))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLauncherTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows process handles.")]
+    [DataRow(false)]
+    [DataRow(true)]
     [SupportedOSPlatform("windows")]
     public async Task FailedReadinessWaitsForExactChildExitAndLeavesOtherProcessesRunning(bool rejected)
     {
@@ -121,11 +122,11 @@ public class WindowsTrayLauncherTests
         Exception failure = rejected ? new InvalidOperationException("rejected") : new TimeoutException("timed out");
         try
         {
-            var actual = await Assert.ThrowsAsync(failure.GetType(),
+            var actual = await Assert.ThrowsAsync<Exception>(
                 () => WindowsTrayLauncher.CompleteStartupAsync(child.SafeHandle, () => Task.FromException(failure)));
-            Assert.Same(failure, actual);
-            Assert.True(child.HasExited);
-            Assert.False(unrelated.HasExited);
+            Assert.AreSame(failure, actual);
+            Assert.IsTrue(child.HasExited);
+            Assert.IsFalse(unrelated.HasExited);
         }
         finally
         {
@@ -134,7 +135,7 @@ public class WindowsTrayLauncherTests
         }
     }
 
-    [Fact(Skip = "Uses Windows process handles.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLauncherTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows process handles.")]
     [SupportedOSPlatform("windows")]
     public async Task AlreadyExitedChildPreservesTheReadinessFailure()
     {
@@ -151,9 +152,9 @@ public class WindowsTrayLauncherTests
             var handle = child.SafeHandle;
             await child.WaitForExitAsync(timeout.Token);
             var failure = new IOException("disconnected");
-            Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() =>
+            Assert.AreSame(failure, await Assert.ThrowsExactlyAsync<IOException>(() =>
                 WindowsTrayLauncher.CompleteStartupAsync(handle, () => Task.FromException(failure))));
-            Assert.True(child.HasExited);
+            Assert.IsTrue(child.HasExited);
         }
         finally
         {

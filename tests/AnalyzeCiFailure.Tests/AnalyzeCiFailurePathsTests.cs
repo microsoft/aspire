@@ -3,15 +3,13 @@
 
 using System.Text.Json;
 using AnalyzeCiFailure;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks evidence layout and history-path containment, including symbolic-link aliases.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
-    [Fact]
+    [TestMethod]
     public async Task EvidenceLayoutContainsNamedPathsWithoutCreatingFiles()
     {
         var workingDirectory = Path.Combine(_workspace.Path, "working directory");
@@ -19,8 +17,8 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         var paths = new EvidencePaths(root);
         string Relative(string path) => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 
-        Assert.Equal(root, paths.RootDirectory);
-        Assert.False(Directory.Exists(workingDirectory));
+        Assert.AreEqual(root, paths.RootDirectory);
+        Assert.IsFalse(Directory.Exists(workingDirectory));
         await Verifier.Verify(
             JsonSerializer.Serialize(
                 new Dictionary<string, string>

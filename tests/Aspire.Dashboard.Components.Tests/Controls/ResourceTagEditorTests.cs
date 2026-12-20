@@ -14,14 +14,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class ResourceTagEditorTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task AppHostTagsAreLockedAndOnlyUserTagsCanBeRemoved()
     {
         var store = Services.GetRequiredService<ResourceTagStore>();
@@ -30,23 +30,23 @@ public class ResourceTagEditorTests : DashboardTestContext
         var cut = Render<ResourceTagEditor>(p => p.Add(c => c.ResourceName, "api")
             .Add(c => c.AppHostTags, new[] { "Backend", "API" }));
 
-        Assert.Equal(["Backend", "API", "Personal"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
-        Assert.Single(cut.FindAll(".tag-chip-remove"));
-        Assert.Equal(["Defined by the AppHost. This tag cannot be removed.", "Defined by the AppHost. This tag cannot be removed."],
+        Assert.AreSequenceEqual(["Backend", "API", "Personal"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
+        Assert.ContainsSingle(cut.FindAll(".tag-chip-remove"));
+        Assert.AreSequenceEqual(["Defined by the AppHost. This tag cannot be removed.", "Defined by the AppHost. This tag cannot be removed."],
             cut.FindAll(".tag-chip-lock[role=img]").Select(e => e.GetAttribute("aria-label")));
         cut.Find(".tag-add").Click();
         cut.Find("[role=combobox]").KeyDown("Backspace");
         cut.Find("[role=combobox]").KeyDown("Backspace");
 
-        Assert.Equal(["Backend", "API"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
-        Assert.Empty(cut.FindAll(".tag-chip-remove"));
-        Assert.Equal(["backend"], store.GetTags("api"));
+        Assert.AreSequenceEqual(["Backend", "API"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
+        Assert.IsEmpty(cut.FindAll(".tag-chip-remove"));
+        Assert.AreSequenceEqual(["backend"], store.GetTags("api"));
     }
 
     private readonly TestLocalStorage _localStorage = new();
     private readonly ResourceTagStore _tagStore;
 
-    [Fact]
+    [TestMethod]
     public void AppHostTagsFromOtherResourcesCanBeAddedAsEditableUserTags()
     {
         var cut = Render<ResourceTagEditor>(p => p.Add(c => c.ResourceName, "api")
@@ -54,10 +54,10 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-add").Click();
         cut.Find(".tag-input").Input("back");
 
-        Assert.Equal(["Backend", "Create tag \"back\""], cut.FindAll("[role=option]").Select(o => o.TextContent.Trim()));
+        Assert.AreSequenceEqual(["Backend", "Create tag \"back\""], cut.FindAll("[role=option]").Select(o => o.TextContent.Trim()));
         cut.Find(".tag-input").KeyDown("Enter");
-        Assert.Equal(["Backend"], _tagStore.GetTags("api"));
-        Assert.Single(cut.FindAll(".tag-chip-remove"));
+        Assert.AreSequenceEqual(["Backend"], _tagStore.GetTags("api"));
+        Assert.ContainsSingle(cut.FindAll(".tag-chip-remove"));
     }
 
     public ResourceTagEditorTests()
@@ -68,9 +68,9 @@ public class ResourceTagEditorTests : DashboardTestContext
         Services.AddSingleton(_tagStore);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task AddTag_SavesToProtectedStorageOnlyWhenReadable(bool readFailed)
     {
         // As while the circuit is disconnected: saving would replace stored tags that couldn't be read.
@@ -85,24 +85,24 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-input").Input("backend");
         await cut.Find(".tag-input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
 
-        Assert.Equal(readFailed ? [] : ["backend"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
-        Assert.Equal(readFailed ? [] : ["backend"], _tagStore.GetTags("api"));
-        Assert.Equal(readFailed ? "backend" : string.Empty, cut.Find(".tag-input").GetAttribute("value"));
+        Assert.AreSequenceEqual(readFailed ? [] : ["backend"], cut.FindAll(".tag-chip-name").Select(c => c.TextContent));
+        Assert.AreSequenceEqual(readFailed ? [] : ["backend"], _tagStore.GetTags("api"));
+        Assert.AreEqual(readFailed ? "backend" : string.Empty, cut.Find(".tag-input").GetAttribute("value"));
         if (readFailed)
         {
-            var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
-            Assert.Equal(ToastIntent.Warning, toast.Intent);
-            Assert.Equal("Couldn't save the change. Check that browser storage is available and try again.", toast.Title);
+            var toast = Assert.ContainsSingle(toasts.FindComponents<FluentToast>()).Instance;
+            Assert.AreEqual(ToastIntent.Warning, toast.Intent);
+            Assert.AreEqual("Couldn't save the change. Check that browser storage is available and try again.", toast.Title);
         }
         else
         {
-            Assert.Empty(toasts.FindComponents<FluentToast>());
+            Assert.IsEmpty(toasts.FindComponents<FluentToast>());
         }
         var storageKey = BrowserStorageKeys.ResourceTagsKey(new DashboardOptions().GetApplicationNameOrDefault());
-        Assert.Equal(readFailed ? [] : [(storageKey, true)], writes);
+        Assert.AreSequenceEqual(readFailed ? [] : [(storageKey, true)], writes);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ShowsResourceTags()
     {
         await _tagStore.AddTagAsync("api", "backend");
@@ -111,13 +111,13 @@ public class ResourceTagEditorTests : DashboardTestContext
 
         var cut = RenderEditor("api");
 
-        Assert.Equal(["backend", "core"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent));
-        Assert.Equal(new[] { "backend", "core" }.Select(ColorGenerator.TagInstance.GetColorVariableByKey),
+        Assert.AreSequenceEqual(["backend", "core"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent));
+        Assert.AreSequenceEqual(new[] { "backend", "core" }.Select(ColorGenerator.TagInstance.GetColorVariableByKey),
             cut.FindComponents<FluentIcon<Icons.Filled.Size16.Tag>>()
                 .Select(icon => icon.Instance.CustomColor));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Input_SuggestsExistingTagsAndCreateOption()
     {
         await _tagStore.AddTagAsync("api", "backend");
@@ -129,12 +129,12 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-input").Input("ba");
 
         var options = cut.FindAll("[role='option']");
-        Assert.Equal(["background", "Create tag \"ba\""], options.Select(o => o.TextContent.Trim()));
-        Assert.Equal("true", options[0].GetAttribute("aria-selected"));
-        Assert.Equal(options[0].Id, cut.Find(".tag-input").GetAttribute("aria-activedescendant"));
+        Assert.AreSequenceEqual(["background", "Create tag \"ba\""], options.Select(o => o.TextContent.Trim()));
+        Assert.AreEqual("true", options[0].GetAttribute("aria-selected"));
+        Assert.AreEqual(options[0].Id, cut.Find(".tag-input").GetAttribute("aria-activedescendant"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Enter_AddsActiveSuggestionAndKeepsEditorOpen()
     {
         await _tagStore.AddTagAsync("worker", "Background");
@@ -144,12 +144,12 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-input").Input("back");
         cut.Find(".tag-input").KeyDown("Enter");
 
-        Assert.Equal(["Background"], _tagStore.GetTags("api"));
-        Assert.Equal(["Background"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent));
-        Assert.Equal(string.Empty, cut.Find(".tag-input").GetAttribute("value"));
+        Assert.AreSequenceEqual(["Background"], _tagStore.GetTags("api"));
+        Assert.AreSequenceEqual(["Background"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent));
+        Assert.AreEqual(string.Empty, cut.Find(".tag-input").GetAttribute("value"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Enter_CreatesNewTag()
     {
         var cut = RenderEditor("api");
@@ -157,12 +157,12 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-input").Input("  new   tag ");
         cut.Find(".tag-input").KeyDown("Enter");
 
-        Assert.Equal(["new tag"], _tagStore.GetTags("api"));
+        Assert.AreSequenceEqual(["new tag"], _tagStore.GetTags("api"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Enter_AtTagLimitShowsWarningAndKeepsInput(bool filledByAnotherTab)
     {
         var storageKey = BrowserStorageKeys.ResourceTagsKey(new DashboardOptions().GetApplicationNameOrDefault());
@@ -184,15 +184,15 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-input").Input("new tag");
         await cut.Find(".tag-input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
 
-        var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
-        Assert.Equal(ToastIntent.Warning, toast.Intent);
-        Assert.Equal("Can't add this tag. The limit is 50 tag assignments per application. Remove an existing tag assignment first.", toast.Title);
-        Assert.Equal("new tag", cut.Find(".tag-input").GetAttribute("value"));
-        cut.WaitForAssertion(() => Assert.Equal(["backend"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent)));
-        Assert.Equal(["backend"], _tagStore.GetTags("api"));
+        var toast = Assert.ContainsSingle(toasts.FindComponents<FluentToast>()).Instance;
+        Assert.AreEqual(ToastIntent.Warning, toast.Intent);
+        Assert.AreEqual("Can't add this tag. The limit is 50 tag assignments per application. Remove an existing tag assignment first.", toast.Title);
+        Assert.AreEqual("new tag", cut.Find(".tag-input").GetAttribute("value"));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["backend"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent)));
+        Assert.AreSequenceEqual(["backend"], _tagStore.GetTags("api"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RemoveButton_RemovesTag()
     {
         await _tagStore.AddTagAsync("api", "backend");
@@ -201,11 +201,11 @@ public class ResourceTagEditorTests : DashboardTestContext
         var cut = RenderEditor("api");
         cut.Find("button[aria-label='Remove tag backend']").Click();
 
-        Assert.Equal(["core"], _tagStore.GetTags("api"));
-        Assert.Equal(["core"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent));
+        Assert.AreSequenceEqual(["core"], _tagStore.GetTags("api"));
+        Assert.AreSequenceEqual(["core"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Backspace_InEmptyInputRemovesLastTag()
     {
         await _tagStore.AddTagAsync("api", "backend");
@@ -215,17 +215,17 @@ public class ResourceTagEditorTests : DashboardTestContext
         cut.Find(".tag-add").Click();
         cut.Find(".tag-input").KeyDown("Backspace");
 
-        Assert.Equal(["backend"], _tagStore.GetTags("api"));
+        Assert.AreSequenceEqual(["backend"], _tagStore.GetTags("api"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TagStoreChange_UpdatesChips()
     {
         var cut = RenderEditor("api");
 
         await _tagStore.AddTagAsync("api", "backend");
 
-        cut.WaitForAssertion(() => Assert.Equal(["backend"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["backend"], cut.FindAll(".tag-chip-name").Select(e => e.TextContent)));
     }
 
     private IRenderedComponent<ResourceTagEditor> RenderEditor(string resourceName) =>

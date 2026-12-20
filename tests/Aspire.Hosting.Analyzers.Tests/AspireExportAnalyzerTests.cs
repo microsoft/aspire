@@ -2,14 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.CodeAnalysis.Testing;
-using Xunit;
 using static Microsoft.CodeAnalysis.Testing.DiagnosticResult;
 
 namespace Aspire.Hosting.Analyzers.Tests;
 
+[TestClass]
 public class AspireExportAnalyzerTests
 {
-    [Fact]
+    [TestMethod]
     public async Task ValidExport_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -27,7 +27,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidExportWithCamelCase_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -45,7 +45,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidExportWithDottedOperation_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -63,7 +63,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportWithDescription_ReportsASPIREEXPORT015()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_descriptionShouldUseXmlDocs;
@@ -84,7 +84,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedPropertyWithDescription_ReportsASPIREEXPORT015()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_descriptionShouldUseXmlDocs;
@@ -105,7 +105,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InstanceMethod_ReportsASPIREEXPORT001()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportMethodMustBeStatic;
@@ -126,7 +126,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InstanceMethodOnExportedType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -145,7 +145,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExtensionBlockMember_NoDiagnostics()
     {
         // Regression test for https://github.com/microsoft/aspire/issues/17604:
@@ -169,7 +169,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task StaticMemberInExtensionBlock_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -191,7 +191,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DuplicateExportIdAcrossExtensionBlockMembers_ReportsASPIREEXPORT007()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateExportId;
@@ -227,7 +227,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_WithConcreteTarget_ExtensionBlockMember_ReportsASPIREEXPORT009()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportNameShouldBeUnique;
@@ -263,7 +263,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RedundantExportId_MatchesConvention_ExtensionBlockMember_ReportsASPIREEXPORT011()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_redundantExportId;
@@ -291,7 +291,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidIdFormat_WithSlash_ReportsASPIREEXPORT002()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_invalidExportIdFormat;
@@ -312,7 +312,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidIdFormat_WithAtSymbol_ReportsASPIREEXPORT002()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_invalidExportIdFormat;
@@ -333,7 +333,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidReturnType_ReportsASPIREEXPORT003()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_returnTypeMustBeAtsCompatible;
@@ -355,7 +355,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidParameterType_ReportsASPIREEXPORT004()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_parameterTypeMustBeAtsCompatible;
@@ -377,7 +377,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidPrimitiveTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -395,7 +395,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidNullableTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -413,7 +413,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidTaskReturn_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -435,7 +435,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidValueTaskReturn_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -457,7 +457,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidEnumTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -477,7 +477,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidDelegateParameter_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -496,7 +496,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_InvokesActionInline_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -526,7 +526,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_InvokesNullableActionViaInvoke_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -556,7 +556,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_InvokesSyncFuncInline_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -586,7 +586,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_PassesActionToHelperThatInvokesInline_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -621,7 +621,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_PassesActionToTransitiveHelperThatInvokesInline_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -661,7 +661,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_PassesActionIntoDeferredLambda_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -692,7 +692,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_PassesActionToHelperThatDefersCallback_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -728,7 +728,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_InvokesSyncCallbackInsideImmediatelyInvokedLambda_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -758,7 +758,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_PassesActionIntoDeferredLocalFunction_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -790,7 +790,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_InvokesSyncCallbackInsideInlineLocalFunction_ReportsASPIREEXPORT010()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportedSyncDelegateInvokedInline;
@@ -825,7 +825,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_WithBackgroundThreadOptIn_NoASPIREEXPORT010()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -852,7 +852,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_WithBackgroundThreadOptInAndTransitiveHelperInvocation_NoASPIREEXPORT010()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -884,7 +884,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_WithContainingTypeBackgroundThreadOptIn_NoASPIREEXPORT010()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -912,7 +912,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportedBuilderMethod_InvokesAsyncCallbackInline_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -940,7 +940,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidBuilderParameter_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -958,7 +958,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidParamsArray_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -976,7 +976,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidCollectionTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1001,7 +1001,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidDateOnlyTimeOnly_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1020,7 +1020,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TypeWithAspireExportAttribute_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1047,7 +1047,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AssemblyExportedExternalType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1068,7 +1068,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ArrayOfAssemblyExportedExternalType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1089,7 +1089,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidObjectType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1107,7 +1107,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidArrayTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1125,7 +1125,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NonGenericCollectionTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1147,7 +1147,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidCollectionElementType_ReportsASPIREEXPORT004()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_parameterTypeMustBeAtsCompatible;
@@ -1172,7 +1172,7 @@ public class AspireExportAnalyzerTests
 
     // ASPIREEXPORT005 Tests - Union requires at least 2 types
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithSingleType_ReportsASPIREEXPORT005()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_unionRequiresAtLeastTwoTypes;
@@ -1193,7 +1193,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithEmptyTypes_ReportsASPIREEXPORT005()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_unionRequiresAtLeastTwoTypes;
@@ -1214,7 +1214,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidUnionWithTwoTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1232,7 +1232,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ValidUnionWithMultipleTypes_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1252,7 +1252,7 @@ public class AspireExportAnalyzerTests
 
     // ASPIREEXPORT006 Tests - Union types must be ATS-compatible
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithIncompatibleType_ReportsASPIREEXPORT006()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_unionTypeMustBeAtsCompatible;
@@ -1274,7 +1274,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithPlainClass_ReportsASPIREEXPORT006()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_unionTypeMustBeAtsCompatible;
@@ -1297,7 +1297,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithDtoType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1318,7 +1318,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DtoWithGetOnlyMutableCollectionProperties_ReportsASPIREEXPORT015()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_dtoMutableCollectionPropertyMustBeInitSettable;
@@ -1344,7 +1344,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DtoWithInitMutableCollectionProperties_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1364,7 +1364,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DtoWithIgnoredGetOnlyMutableCollectionProperties_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1384,7 +1384,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithPrimitives_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1404,7 +1404,7 @@ public class AspireExportAnalyzerTests
 
     // ASPIREEXPORT007 Tests - No duplicate export IDs for same target type
 
-    [Fact]
+    [TestMethod]
     public async Task DuplicateExportIdSameTargetType_ReportsASPIREEXPORT007()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateExportId;
@@ -1434,7 +1434,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DifferentExportIdsSameTargetType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1455,7 +1455,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SameExportIdDifferentTargetTypes_ReportsASPIREEXPORT013()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicatePolyglotCapabilityId;
@@ -1491,7 +1491,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NonExtensionMethod_ReportsASPIREEXPORT013()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicatePolyglotCapabilityId;
@@ -1518,7 +1518,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExposeMethodsOverloadsLikeKubernetesHelmOptions_ReportASPIREEXPORT013()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicatePolyglotCapabilityId;
@@ -1550,7 +1550,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExposeMethodsSpecialRuntimeMethods_NoASPIREEXPORT013()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1580,7 +1580,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExposeMethodsGenericAndNonGenericTypesWithSameName_NoASPIREEXPORT013()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1610,7 +1610,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AssemblyExportExposeMethodsOverloads_ReportASPIREEXPORT013()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicatePolyglotCapabilityId;
@@ -1640,7 +1640,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GeneratedMethodNameAliasesExistingExportName_ReportsASPIREEXPORT014()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateGeneratedMethodName;
@@ -1681,7 +1681,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GeneratedMethodNameSharedByNonDefaultExports_ReportsASPIREEXPORT014()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateGeneratedMethodName;
@@ -1720,7 +1720,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GeneratedMethodNameAliasesExposedPropertyName_ReportsASPIREEXPORT014()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateGeneratedMethodName;
@@ -1755,7 +1755,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GeneratedMethodNameAliasesInheritedExposedPropertyName_ReportsASPIREEXPORT014()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateGeneratedMethodName;
@@ -1796,7 +1796,7 @@ public class AspireExportAnalyzerTests
 
     // Additional ASPIREEXPORT006 tests - valid ATS types in unions
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithIResource_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1815,7 +1815,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithEnum_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1835,7 +1835,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithAspireExportType_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -1856,7 +1856,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnionWithMultipleInvalidTypes_ReportsMultipleASPIREEXPORT006()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_unionTypeMustBeAtsCompatible;
@@ -1885,7 +1885,7 @@ public class AspireExportAnalyzerTests
 
     // Additional ASPIREEXPORT007 tests - cross-class and multiple duplicates
 
-    [Fact]
+    [TestMethod]
     public async Task DuplicateExportIdAcrossClasses_ReportsASPIREEXPORT007()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateExportId;
@@ -1918,7 +1918,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ThreeOrMoreDuplicates_ReportsAllASPIREEXPORT007()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_duplicateExportId;
@@ -1955,7 +1955,7 @@ public class AspireExportAnalyzerTests
 
     // Combined ASPIREEXPORT005 + ASPIREEXPORT006 test
 
-    [Fact]
+    [TestMethod]
     public async Task SingleInvalidType_ReportsBothASPIREEXPORT005AndASPIREEXPORT006()
     {
         var asp011 = AspireExportAnalyzer.Diagnostics.s_unionRequiresAtLeastTwoTypes;
@@ -1983,7 +1983,7 @@ public class AspireExportAnalyzerTests
 
     // ASPIREEXPORT008 Tests - Missing export attribute on builder extension methods
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_OnBuilderExtensionMethod_ReportsASPIREEXPORT008()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2003,7 +2003,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_WithIncompatibleParam_ReportsASPIREEXPORT008WithReason()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2024,7 +2024,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_WithOutParam_ReportsASPIREEXPORT008WithReason()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2044,7 +2044,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_WithAspireExport_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2062,7 +2062,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_WithAspireExportIgnore_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2080,7 +2080,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_WithContainingTypeAspireExportIgnore_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2098,7 +2098,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_ObsoleteMethod_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2117,7 +2117,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_NonExtensionMethod_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2134,7 +2134,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_NonBuilderExtension_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2151,7 +2151,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_OnAspireExportedTypeExtension_ReportsASPIREEXPORT008()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2176,7 +2176,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_OnAssemblyExportedTypeExtension_ReportsASPIREEXPORT008()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2202,7 +2202,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_OnAssemblyExportedExternalTypeExtension_ReportsASPIREEXPORT008()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2225,7 +2225,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_OnImplicitlyExportedResourceTypeExtension_ReportsASPIREEXPORT008()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingExportAttribute;
@@ -2258,7 +2258,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingExportAttribute_OnExportedTypeInternalExtensionMethod_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2282,7 +2282,7 @@ public class AspireExportAnalyzerTests
 
     // ASPIREEXPORT009 Tests - Export name should be unique for target-specific methods
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_WithConcreteTarget_ReportsASPIREEXPORT009()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportNameShouldBeUnique;
@@ -2316,7 +2316,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_WithConcreteTarget_ParameterlessAspireExport_ReportsASPIREEXPORT009()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportNameShouldBeUnique;
@@ -2350,7 +2350,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameIsUnique_WithConcreteTarget_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2381,7 +2381,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_NoConcreteTarget_NoDiagnostics()
     {
         // No concrete IResourceBuilder<T> parameter, so no risk of collision
@@ -2407,7 +2407,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_WithInterfaceTarget_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2430,7 +2430,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_ConcreteFirstParam_NoDiagnostics()
     {
         // First param is IResourceBuilder<MyResource> (not open generic), so it's already scoped
@@ -2460,7 +2460,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportNameMatchesMethodName_AzureResourceSuffix_SuggestsCleanName()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_exportNameShouldBeUnique;
@@ -2496,7 +2496,7 @@ public class AspireExportAnalyzerTests
 
     // ASPIREEXPORT011 Tests - Redundant explicit export ID that matches convention
 
-    [Fact]
+    [TestMethod]
     public async Task RedundantExportId_MatchesConvention_ReportsASPIREEXPORT011()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_redundantExportId;
@@ -2517,7 +2517,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NonRedundantExportId_DoesNotMatchConvention_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2535,7 +2535,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RedundantExportId_InstanceMethod_CamelCaseOnlyNotMatchingConvention_NoDiagnostics()
     {
         // For instance methods in a type with ExposeMethods=true, the convention is
@@ -2557,7 +2557,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RedundantExportId_InstanceMethod_TypePrefixMatchesConvention_ReportsASPIREEXPORT011()
     {
         // [AspireExport("MyClass.getValue")] on GetValue matches the convention-derived id
@@ -2581,7 +2581,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RedundantExportId_InstanceMethod_NoExplicitId_NoDiagnostics()
     {
         // Parameterless [AspireExport] on an instance method derives the id automatically.
@@ -2602,7 +2602,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportsWithoutMarker_NoDiagnostics()
     {
         // Has [AspireExport] coverage and no marker: polyglot-compatible by default, so ASPIREEXPORT017
@@ -2625,7 +2625,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportsWithMarkerFalse_NoDiagnostics()
     {
         // Has [AspireExport] coverage but explicitly opts out: allowed (the project just won't get the
@@ -2648,7 +2648,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GeneratedExportProviderWithoutHandwrittenExports_NoDiagnostics()
     {
         var test = AnalyzerTest.Create<AspireExportAnalyzer>("""
@@ -2671,7 +2671,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NoExportsWithoutMarker_ReportsASPIREEXPORT017()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingPolyglotCompatibleMarker;
@@ -2695,7 +2695,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NoExportsWithMarkerTrue_ReportsASPIREEXPORT017()
     {
         var diagnostic = AspireExportAnalyzer.Diagnostics.s_missingPolyglotCompatibleMarker;
@@ -2719,7 +2719,7 @@ public class AspireExportAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NoExportsWithMarkerFalse_NoDiagnostics()
     {
         // No [AspireExport] coverage but the project acknowledges it is not a polyglot integration, so

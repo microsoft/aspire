@@ -7,16 +7,16 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public class KeyboardShortcutsHelpTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void PageNavigation_OnlyShowsTerminalsShortcutWhenAvailable(bool expectTerminalsShortcut)
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -29,7 +29,7 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
 
         var cut = Render<KeyboardShortcutsHelp>();
 
-        var heading = Assert.Single(cut.FindAll("h6"), h => h.TextContent == Resources.Dialogs.HelpDialogCategoryPageNavigation);
+        var heading = Assert.ContainsSingle(h => h.TextContent == Resources.Dialogs.HelpDialogCategoryPageNavigation, cut.FindAll("h6"));
         var navigationShortcuts = cut.Find($"dl[aria-labelledby='{heading.Id}']");
         List<string> expectedDescriptions = [Resources.Dialogs.HelpDialogGoToResources];
         List<string> expectedKeys = ["r"];
@@ -39,13 +39,13 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
             expectedKeys.Add("e");
         }
 
-        Assert.Equal(expectedDescriptions, navigationShortcuts.QuerySelectorAll("dt").Select(element => element.TextContent));
-        Assert.Equal(expectedKeys, navigationShortcuts.QuerySelectorAll("kbd").Select(element => element.TextContent));
+        Assert.AreSequenceEqual(expectedDescriptions, navigationShortcuts.QuerySelectorAll("dt").Select(element => element.TextContent));
+        Assert.AreSequenceEqual(expectedKeys, navigationShortcuts.QuerySelectorAll("kbd").Select(element => element.TextContent));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void SiteWideNavigation_OnlyShowsTerminalShortcutWhenAvailable(bool expectTerminalShortcut)
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -60,7 +60,7 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
 
         var cut = Render<KeyboardShortcutsHelp>();
 
-        var heading = Assert.Single(cut.FindAll("h6"), h => h.TextContent == Resources.Dialogs.HelpDialogCategoryNavigation);
+        var heading = Assert.ContainsSingle(h => h.TextContent == Resources.Dialogs.HelpDialogCategoryNavigation, cut.FindAll("h6"));
         var navigationShortcuts = cut.Find($"dl[aria-labelledby='{heading.Id}']");
         List<string> expectedDescriptions = [Resources.Dialogs.HelpDialogGoToHelp, Resources.Dialogs.HelpDialogGoToSettings];
         List<string> expectedKeys = ["?", "Shift", "S"];
@@ -70,12 +70,12 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
             expectedKeys.Add("`");
         }
 
-        Assert.Equal(expectedDescriptions, navigationShortcuts.QuerySelectorAll("dt").Select(element => element.TextContent));
-        Assert.Equal(expectedKeys, navigationShortcuts.QuerySelectorAll("kbd").Select(element => element.TextContent));
-        Assert.Equal(expectTerminalShortcut ? 1 : 0, cut.FindAll("kbd").Count(element => element.TextContent == "`"));
+        Assert.AreSequenceEqual(expectedDescriptions, navigationShortcuts.QuerySelectorAll("dt").Select(element => element.TextContent));
+        Assert.AreSequenceEqual(expectedKeys, navigationShortcuts.QuerySelectorAll("kbd").Select(element => element.TextContent));
+        Assert.AreEqual(expectTerminalShortcut ? 1 : 0, cut.FindAll("kbd").Count(element => element.TextContent == "`"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Shortcuts_AlwaysShowsPanelsAndOnlyAvailableNavigation()
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -89,14 +89,14 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
 
         var cut = Render<KeyboardShortcutsHelp>();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 Resources.Dialogs.HelpDialogCategoryTelemetry,
                 Resources.Dialogs.HelpDialogCategoryPanels,
                 Resources.Dialogs.HelpDialogCategoryNavigation
             ],
             cut.FindAll("h6").Select(element => element.TextContent));
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 Resources.Dialogs.HelpDialogGoToStructuredLogs,
                 Resources.Dialogs.HelpDialogGoToTraces,
@@ -112,7 +112,7 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
             cut.FindAll("dt").Select(element => element.TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public void NavigationShortcuts_ShowsEveryAvailableDestinationWithItsBinding()
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
@@ -130,10 +130,10 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
         var cut = Render<KeyboardShortcutsHelp>();
         var categories = cut.FindAll(".help-shortcut-category").Take(2).ToList();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [Resources.Dialogs.HelpDialogCategoryPageNavigation, Resources.Dialogs.HelpDialogCategoryTelemetry],
             categories.Select(category => category.QuerySelector("h6")!.TextContent));
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 (Resources.Dialogs.HelpDialogGoToResources, "r"),
                 (Resources.Dialogs.HelpDialogGoToParameters, "p"),
@@ -147,7 +147,7 @@ public class KeyboardShortcutsHelpTests : DashboardTestContext
             ],
             categories.SelectMany(category => category.QuerySelectorAll(".help-shortcut"))
                 .Select(row => (row.QuerySelector("dt")!.TextContent, row.QuerySelector("kbd")!.TextContent)));
-        Assert.Equal(string.Format(CultureInfo.InvariantCulture, Resources.Dialogs.HelpDialogShortcutsHint, "F6"), cut.Find(".help-shortcuts-hint").TextContent);
-        Assert.Equal("F6", cut.Find(".help-shortcuts-hint kbd").TextContent);
+        Assert.AreEqual(string.Format(CultureInfo.InvariantCulture, Resources.Dialogs.HelpDialogShortcutsHint, "F6"), cut.Find(".help-shortcuts-hint").TextContent);
+        Assert.AreEqual("F6", cut.Find(".help-shortcuts-hint kbd").TextContent);
     }
 }

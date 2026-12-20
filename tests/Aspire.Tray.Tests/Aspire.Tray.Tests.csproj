@@ -3,12 +3,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RunOnGithubActionsMacOS>true</RunOnGithubActionsMacOS>
+    <UseMSTest>true</UseMSTest>
+    <!-- Tests are independent; see MSTestParallelizeMethods in eng/Xunit3/MSTest.targets. -->
+    <MSTestParallelizeMethods>true</MSTestParallelizeMethods>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.DotNet.RemoteExecutor" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="System.IO.Hashing" />
-    <PackageReference Include="Verify.XunitV3" />
+    <PackageReference Include="Verify.MSTest" />
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Common/*.cs" Link="Common/%(Filename)%(Extension)" />
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Mac/SingleInstance.cs" Link="Mac/SingleInstance.cs" />
     <Compile Include="$(RepoRoot)src/Aspire.Tray/Mac/MacTrayLog.cs" Link="Mac/MacTrayLog.cs" />
@@ -40,7 +43,6 @@
     <Compile Include="$(RepoRoot)tests/Shared/WindowsTrayTestPayload.cs" Link="Shared/WindowsTrayTestPayload.cs" />
     <Compile Include="$(RepoRoot)tests/Shared/LinuxTrayTestPayload.cs" Link="Shared/LinuxTrayTestPayload.cs" />
     <Compile Include="$(TestsSharedDir)TemporaryWorkspace.cs" Link="Shared/TemporaryWorkspace.cs" />
-    <Using Include="Xunit" />
     <Content Include="$(SharedDir)Aspire_icon_256.png" Link="Assets/aspire.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(RepoRoot)tools/CreateLayout/verify-tray-payload.sh" Link="verify-tray-payload.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

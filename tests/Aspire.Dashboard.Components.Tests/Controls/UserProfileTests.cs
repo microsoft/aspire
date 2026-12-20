@@ -8,14 +8,14 @@ using Aspire.Dashboard.Configuration;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class UserProfileTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void AuthenticatedUser_RendersAnchoredProfilePopover()
     {
         Services.AddLogging();
@@ -25,7 +25,7 @@ public class UserProfileTests : DashboardTestContext
         Services.Configure<DashboardOptions>(options =>
         {
             options.Frontend.AuthMode = FrontendAuthMode.OpenIdConnect;
-            Assert.True(options.Frontend.OpenIdConnect.TryParseOptions(out _));
+            Assert.IsTrue(options.Frontend.OpenIdConnect.TryParseOptions(out _));
         });
         FluentUISetupHelpers.SetupFluentButton(this);
 
@@ -39,19 +39,19 @@ public class UserProfileTests : DashboardTestContext
 
         var button = cut.Find(".profile-menu-button");
         var popover = cut.Find("fluent-popover-b");
-        Assert.Equal("Ada Lovelace", button.GetAttribute("aria-label"));
-        Assert.Equal("false", button.GetAttribute("aria-expanded"));
-        Assert.Equal(button.Id, popover.GetAttribute("anchor-id"));
-        Assert.Equal("false", popover.GetAttribute("opened"));
+        Assert.AreEqual("Ada Lovelace", button.GetAttribute("aria-label"));
+        Assert.AreEqual("false", button.GetAttribute("aria-expanded"));
+        Assert.AreEqual(button.Id, popover.GetAttribute("anchor-id"));
+        Assert.AreEqual("false", popover.GetAttribute("opened"));
 
         button.Click();
 
-        Assert.Equal("true", button.GetAttribute("aria-expanded"));
-        Assert.Equal("true", popover.GetAttribute("opened"));
-        Assert.Equal("Logged in as:", cut.Find(".profile-popover-header > span").TextContent);
-        Assert.Equal("Ada Lovelace", cut.Find(".full-name").TextContent);
-        Assert.Equal("ada@example.com", cut.Find(".user-id").TextContent);
-        Assert.Equal("authentication/logout", cut.Find(".sign-out-form").GetAttribute("action"));
-        Assert.Equal("Sign out", cut.Find(".sign-out-form fluent-button").TextContent.Trim());
+        Assert.AreEqual("true", button.GetAttribute("aria-expanded"));
+        Assert.AreEqual("true", popover.GetAttribute("opened"));
+        Assert.AreEqual("Logged in as:", cut.Find(".profile-popover-header > span").TextContent);
+        Assert.AreEqual("Ada Lovelace", cut.Find(".full-name").TextContent);
+        Assert.AreEqual("ada@example.com", cut.Find(".user-id").TextContent);
+        Assert.AreEqual("authentication/logout", cut.Find(".sign-out-form").GetAttribute("action"));
+        Assert.AreEqual("Sign out", cut.Find(".sign-out-form fluent-button").TextContent.Trim());
     }
 }

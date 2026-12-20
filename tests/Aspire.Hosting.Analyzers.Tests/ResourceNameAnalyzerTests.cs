@@ -2,18 +2,18 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
-using Xunit;
 using static Microsoft.CodeAnalysis.Testing.DiagnosticResult;
 
 namespace Aspire.Hosting.Analyzers.Tests;
 
+[TestClass]
 public class ResourceNameAnalyzerTests
 {
-    [Theory]
-    [ClassData(typeof(TestData.InvalidModelNames))]
+    [TestMethod]
+    [DynamicData(nameof(TestData.InvalidModelNames), typeof(TestData))]
     public async Task ResourceNameInvalid(string resourceName)
     {
-        Assert.False(ModelName.TryValidateName("Resource", resourceName, out var message));
+        Assert.IsFalse(ModelName.TryValidateName("Resource", resourceName, out var message));
 
         var diagnostic = AppHostAnalyzer.Diagnostics.s_modelNameMustBeValid;
 
@@ -29,12 +29,12 @@ public class ResourceNameAnalyzerTests
         await test.RunAsync();
     }
 
-    [Theory]
-    [ClassData(typeof(TestData.InvalidModelNames))]
+    [TestMethod]
+    [DynamicData(nameof(TestData.InvalidModelNames), typeof(TestData))]
     public async Task ResourceNameInvalidMultipleParameters(string resourceName)
     {
-        Assert.False(ModelName.TryValidateName("Resource", $"{resourceName}-one", out var message1));
-        Assert.False(ModelName.TryValidateName("Resource", $"{resourceName}-two", out var message2));
+        Assert.IsFalse(ModelName.TryValidateName("Resource", $"{resourceName}-one", out var message1));
+        Assert.IsFalse(ModelName.TryValidateName("Resource", $"{resourceName}-two", out var message2));
 
         var diagnostic = AppHostAnalyzer.Diagnostics.s_modelNameMustBeValid;
 
@@ -64,8 +64,8 @@ public class ResourceNameAnalyzerTests
         await test.RunAsync();
     }
 
-    [Theory]
-    [ClassData(typeof(TestData.ValidModelNames))]
+    [TestMethod]
+    [DynamicData(nameof(TestData.ValidModelNames), typeof(TestData))]
     public async Task ResourceNameValid(string resourceName)
     {
         var test = AnalyzerTest.Create<AppHostAnalyzer>($$"""
@@ -79,8 +79,8 @@ public class ResourceNameAnalyzerTests
         await test.RunAsync();
     }
 
-    [Theory]
-    [ClassData(typeof(TestData.ValidModelNames))]
+    [TestMethod]
+    [DynamicData(nameof(TestData.ValidModelNames), typeof(TestData))]
     public async Task ResourceNameValidMultipleParameters(string resourceName)
     {
         var test = AnalyzerTest.Create<AppHostAnalyzer>($$"""

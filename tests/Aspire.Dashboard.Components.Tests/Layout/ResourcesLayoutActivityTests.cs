@@ -23,15 +23,15 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourcesLayoutActivityTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task MobileMenu_RefreshesWhileOpenForLatePageAndLogUpdates()
     {
         var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -73,14 +73,14 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
             }));
 
         await cut.InvokeAsync(() => cut.Find($"#{MainLayout.NavigationButtonId}").Click());
-        Assert.Equal([Resources.Layout.MainLayoutHelp, Resources.Layout.MainLayoutLaunchNotifications, Resources.Layout.MainLayoutLaunchSettings],
+        Assert.AreSequenceEqual([Resources.Layout.MainLayoutHelp, Resources.Layout.MainLayoutLaunchNotifications, Resources.Layout.MainLayoutLaunchSettings],
             cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip")));
 
         connected.SetResult();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded);
-            Assert.Contains(cut.FindAll("fluent-menu-item"), item => item.GetAttribute("data-tooltip") == "Home");
+            Assert.IsTrue(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded);
+            Assert.Contains(item => item.GetAttribute("data-tooltip") == "Home", cut.FindAll("fluent-menu-item"));
         });
 
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
@@ -92,20 +92,20 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
                 ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(severity: SeverityNumber.Error) } } }
             }
         });
-        cut.WaitForAssertion(() => Assert.Equal("1", Assert.Single(cut.FindAll(".mobile-nav-menu-error-count")).TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("1", Assert.ContainsSingle(cut.FindAll(".mobile-nav-menu-error-count")).TextContent.Trim()));
 
         repository.MarkViewedErrorLogs(new ResourceKey("api", "TestId"));
-        Assert.NotNull(notifyLogs);
+        Assert.IsNotNull(notifyLogs);
         await notifyLogs();
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".mobile-nav-menu-error-count")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".mobile-nav-menu-error-count")));
 
         cut.Render(p => p.Add(p => p.Body, (RenderFragment?)null));
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             [Resources.Layout.MainLayoutHelp, Resources.Layout.MainLayoutLaunchNotifications, Resources.Layout.MainLayoutLaunchSettings],
             cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip"))));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Canvas_MobileViewportCancelsPendingQueryAndDoesNotResumeOnDesktop()
     {
         var desktop = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -145,20 +145,20 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources");
         var cut = Render<CascadingValue<ViewportInformation>>(builder =>
             builder.Add(p => p.Value, desktop).AddChildContent<ResourcesLayout>());
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         cut.Render(builder => builder.Add(p => p.Value, mobile).AddChildContent<ResourcesLayout>());
-        Assert.True(token.IsCancellationRequested);
-        Assert.Empty(cut.FindAll(".resource-row-insight,.pane-full-canvas"));
+        Assert.IsTrue(token.IsCancellationRequested);
+        Assert.IsEmpty(cut.FindAll(".resource-row-insight,.pane-full-canvas"));
         cut.Render(builder => builder.Add(p => p.Value, desktop).AddChildContent<ResourcesLayout>());
         timers.Advance(TimeSpan.FromSeconds(30));
-        Assert.Empty(cut.FindAll(".resource-row-insight,.pane-full-canvas"));
-        Assert.Equal(1, Volatile.Read(ref calls));
+        Assert.IsEmpty(cut.FindAll(".resource-row-insight,.pane-full-canvas"));
+        Assert.AreEqual(1, Volatile.Read(ref calls));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Canvas_UnchangedLogNotificationsDoNotRenderResourceList()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -178,29 +178,29 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await AddLogAsync(SeverityNumber.Info);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
-        Assert.NotNull(notifyLogs);
+        Assert.IsNotNull(notifyLogs);
         var before = cut.RenderCount;
         for (var i = 0; i < 28; i++)
         {
             await notifyLogs();
         }
-        Assert.Equal(before, cut.RenderCount);
+        Assert.AreEqual(before, cut.RenderCount);
         await AddLogAsync(SeverityNumber.Error);
         cut.WaitForAssertion(() =>
         {
             // The badge links to the resource's error logs, outside the row link so it doesn't select the row.
             var errorLink = cut.Find("[data-resource-name='service-0-TestId'] > a.resource-row-error-link");
-            Assert.Equal("1", errorLink.TextContent);
-            Assert.Equal("/structuredlogs/resource/service-0-TestId?logLevel=error", errorLink.GetAttribute("href"));
+            Assert.AreEqual("1", errorLink.TextContent);
+            Assert.AreEqual("/structuredlogs/resource/service-0-TestId?logLevel=error", errorLink.GetAttribute("href"));
         });
         var afterError = cut.RenderCount;
         await notifyLogs();
-        Assert.Equal(afterError, cut.RenderCount);
+        Assert.AreEqual(afterError, cut.RenderCount);
         repository.MarkViewedErrorLogs(new ResourceKey("service-0", "TestId"));
         await notifyLogs();
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".resource-row .error-badge")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".resource-row .error-badge")));
 
         Task AddLogAsync(SeverityNumber severity) => repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
         {
@@ -212,7 +212,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Canvas_VisibleCadenceExpiresAndResumesWithoutPerMembershipPolling()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -247,8 +247,8 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
                             maximumActive = Math.Max(maximumActive, Interlocked.Increment(ref active));
                             try
                             {
-                                Assert.Equal(28, request.ResourceKeys.Count);
-                                Assert.Equal(28, request.ResourceKeys.Distinct().Count());
+                                Assert.AreEqual(28, request.ResourceKeys.Count);
+                                Assert.AreEqual(28, request.ResourceKeys.Distinct().Count());
                                 var result = await inner.GetRequestSpansAsync(request, token);
                                 return doubleFirst
                                     ? new GetRequestSpansResponse
@@ -302,12 +302,12 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await SeedAsync("initial", names);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         WaitForInsightCount(2);
         // Child renders finish before the shared refresh's finally releases its coalescing gate.
         await cut.Instance.PaneActivityRefreshTask.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(1, Volatile.Read(ref calls));
+        Assert.AreEqual(1, Volatile.Read(ref calls));
         var changedKey = new ResourceKey(names[0], "TestId");
         var changed = cut.FindComponents<ResourcePaneInsights>()
             .Where(component => component.Instance.ResourceKey == changedKey).ToArray();
@@ -321,27 +321,27 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await AdvanceTimersAsync(ResourcesLayout.s_paneActivityRefreshInterval);
         foreach (var component in changed)
         {
-            component.WaitForAssertion(() => Assert.Equal("40", component.Find(".resource-row-insight-requests span").TextContent));
+            component.WaitForAssertion(() => Assert.AreEqual("40", component.Find(".resource-row-insight-requests span").TextContent));
         }
-        Assert.Equal(["40", "40"],
+        Assert.AreSequenceEqual(["40", "40"],
             cut.FindAll($"[data-resource-name='{names[0]}-TestId'] .resource-row-insight-requests span").Select(span => span.TextContent));
         await cut.Instance.PaneActivityRefreshTask.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(2, Volatile.Read(ref calls));
-        Assert.All(unchanged, item =>
+        Assert.AreEqual(2, Volatile.Read(ref calls));
+        AssertEx.All(unchanged, item =>
         {
-            Assert.Equal(item.Renders, item.Component.RenderCount);
-            Assert.Same(item.Snapshot, cut.Instance.GetPaneActivitySnapshot(item.Component.Instance.ResourceKey));
+            Assert.AreEqual(item.Renders, item.Component.RenderCount);
+            Assert.AreSame(item.Snapshot, cut.Instance.GetPaneActivitySnapshot(item.Component.Instance.ResourceKey));
         });
         var href = changed[0].Find(".resource-row-insight-requests").GetAttribute("href");
         clock.UtcNow += TimeSpan.FromSeconds(14);
         await AdvanceTimersAsync(TimeSpan.FromSeconds(14));
-        Assert.Equal(2, Volatile.Read(ref calls));
+        Assert.AreEqual(2, Volatile.Read(ref calls));
         clock.UtcNow += TimeSpan.FromSeconds(1);
         await AdvanceTimersAsync(TimeSpan.FromSeconds(1));
         changed[0].WaitForAssertion(() =>
         {
-            Assert.Equal(3, Volatile.Read(ref calls));
-            Assert.NotEqual(href, changed[0].Find(".resource-row-insight-requests").GetAttribute("href"));
+            Assert.AreEqual(3, Volatile.Read(ref calls));
+            Assert.AreNotEqual(href, changed[0].Find(".resource-row-insight-requests").GetAttribute("href"));
         });
         await cut.Instance.PaneActivityRefreshTask.WaitAsync(TimeSpan.FromSeconds(10));
         clock.UtcNow += TimeSpan.FromMinutes(6);
@@ -354,7 +354,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await SeedAsync("fresh", names);
         clock.UtcNow += TimeSpan.FromSeconds(30);
         await AdvanceTimersAsync(TimeSpan.FromSeconds(30));
-        Assert.Equal(beforeHidden, Volatile.Read(ref calls));
+        Assert.AreEqual(beforeHidden, Volatile.Read(ref calls));
         await cut.InvokeAsync(() =>
         {
             cut.Instance.SetPaneActivityVisible(true);
@@ -362,14 +362,14 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
             return cut.Instance.PaneActivityRefreshTask.WaitAsync(TimeSpan.FromSeconds(10));
         });
         WaitForInsightCount(2);
-        Assert.Equal(beforeHidden + 1, Volatile.Read(ref calls));
+        Assert.AreEqual(beforeHidden + 1, Volatile.Read(ref calls));
         var url = new Uri(new Uri("http://localhost"), cut.Find(".resource-row-insight-requests").GetAttribute("href"));
         var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(url.Query)["filters"].ToString());
-        Assert.Equal(clock.GetUtcNow().UtcDateTime.ToString("O"), filters[1].Value);
+        Assert.AreEqual(clock.GetUtcNow().UtcDateTime.ToString("O"), filters[1].Value);
         await cut.Instance.DisposeAsync();
         timers.Advance(TimeSpan.FromMinutes(1));
-        Assert.Equal(beforeHidden + 1, Volatile.Read(ref calls));
-        Assert.Equal(1, maximumActive);
+        Assert.AreEqual(beforeHidden + 1, Volatile.Read(ref calls));
+        Assert.AreEqual(1, maximumActive);
 
         // A renderer barrier can't drain a tick that the polling loop hasn't dispatched yet.
         // Advance on the renderer so the polling loop handles each hidden tick before we resume.
@@ -379,19 +379,19 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         {
             // Activity updates render the insight children, not their layout. Await each child's own render signal.
             var components = cut.FindComponents<ResourcePaneInsights>();
-            Assert.Equal(56, components.Count);
+            Assert.AreEqual(56, components.Count);
             foreach (var component in components)
             {
-                component.WaitForAssertion(() => Assert.Equal(count, component.FindAll(".resource-row-insight").Count));
+                component.WaitForAssertion(() => Assert.AreEqual(count, component.FindAll(".resource-row-insight").Count));
             }
-            Assert.Equal(count * components.Count, cut.FindAll(".resource-row-insight").Count);
+            Assert.AreEqual(count * components.Count, cut.FindAll(".resource-row-insight").Count);
         }
     }
 
-    [Theory]
-    [InlineData(false, 2)]
-    [InlineData(false, 20)]
-    [InlineData(true, 20)]
+    [TestMethod]
+    [DataRow(false, 2)]
+    [DataRow(false, 20)]
+    [DataRow(true, 20)]
     public async Task Canvas_SharedBoundedQueryFeedsDuplicateTagRowsAndExactScopedLinks(bool sampled, int sampleCount)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -414,9 +414,9 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
                 GetRequestSpansAsyncHandler = async (request, token) =>
                 {
                     Interlocked.Increment(ref calls);
-                    Assert.Equal(TimeSpan.FromMinutes(5), request.EndTime - request.StartTime);
-                    Assert.Equal(5000, request.MaxCount);
-                    Assert.Equal([new ResourceKey("api", "TestId")], request.ResourceKeys);
+                    Assert.AreEqual(TimeSpan.FromMinutes(5), request.EndTime - request.StartTime);
+                    Assert.AreEqual(5000, request.MaxCount);
+                    Assert.AreSequenceEqual([new ResourceKey("api", "TestId")], request.ResourceKeys);
                     var result = await inner.GetRequestSpansAsync(request, token);
                     return sampled ? new GetRequestSpansResponse { Items = result.Items, TotalItemCount = 5001 } : result;
                 }
@@ -452,52 +452,52 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.Equal(0, Volatile.Read(ref calls));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
+        Assert.AreEqual(0, Volatile.Read(ref calls));
         ResourceSetupHelpers.ToggleResourceList(cut);
 
-        cut.WaitForAssertion(() => Assert.Equal(sampleCount >= 20 ? 6 : 4, cut.FindAll(".resource-row-insight").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(sampleCount >= 20 ? 6 : 4, cut.FindAll(".resource-row-insight").Count));
         var expected = sampled ? new[] { "1+", "19+", "19ms" } : sampleCount >= 20 ? ["1", "19", "19ms"] : ["1", "1"];
-        Assert.Equal(expected.Concat(expected), cut.FindAll(".resource-row-insight").Select(link => link.TextContent.Trim()));
-        Assert.All(cut.FindAll(".resource-row-insight-requests"),
-            link => Assert.Equal(sampled ? "19+ incoming traces in the last 5 minutes"
+        Assert.AreSequenceEqual(expected.Concat(expected), cut.FindAll(".resource-row-insight").Select(link => link.TextContent.Trim()));
+        AssertEx.All(cut.FindAll(".resource-row-insight-requests"),
+            link => Assert.AreEqual(sampled ? "19+ incoming traces in the last 5 minutes"
                 : sampleCount >= 20 ? "19 incoming traces in the last 5 minutes" : "1 incoming trace in the last 5 minutes", link.GetAttribute("data-tooltip")));
-        Assert.All(cut.FindAll(".resource-row-insight-latency"),
-            link => Assert.Equal(sampled ? "Sample p95 latency: 19ms in the last 5 minutes" : "P95 latency: 19ms in the last 5 minutes", link.GetAttribute("data-tooltip")));
-        Assert.All(cut.FindAll(".resource-row-insight-failed"),
-            link => Assert.Equal(sampled ? "1+ failed traces in the last 5 minutes" : "1 failed trace in the last 5 minutes", link.GetAttribute("data-tooltip")));
-        Assert.All(cut.FindAll(".resource-row-insight"), link =>
+        AssertEx.All(cut.FindAll(".resource-row-insight-latency"),
+            link => Assert.AreEqual(sampled ? "Sample p95 latency: 19ms in the last 5 minutes" : "P95 latency: 19ms in the last 5 minutes", link.GetAttribute("data-tooltip")));
+        AssertEx.All(cut.FindAll(".resource-row-insight-failed"),
+            link => Assert.AreEqual(sampled ? "1+ failed traces in the last 5 minutes" : "1 failed trace in the last 5 minutes", link.GetAttribute("data-tooltip")));
+        AssertEx.All(cut.FindAll(".resource-row-insight"), link =>
         {
             var url = new Uri(new Uri("http://localhost"), link.GetAttribute("href"));
-            Assert.Equal("/traces/resource/api-TestId", url.AbsolutePath);
+            Assert.AreEqual("/traces/resource/api-TestId", url.AbsolutePath);
             var filters = TelemetryFilterFormatter.DeserializeFiltersFromString(QueryHelpers.ParseQuery(url.Query)["filters"].ToString());
-            Assert.Equal(link.ClassList.Contains("resource-row-insight-failed") ? 3 : 2, filters.Count);
-            Assert.Equal(KnownTraceFields.TimestampField, filters[0].Field);
-            Assert.Equal(FilterCondition.GreaterThanOrEqual, filters[0].Condition);
-            Assert.Equal(FilterCondition.LessThan, filters[1].Condition);
+            Assert.AreEqual(link.ClassList.Contains("resource-row-insight-failed") ? 3 : 2, filters.Count);
+            Assert.AreEqual(KnownTraceFields.TimestampField, filters[0].Field);
+            Assert.AreEqual(FilterCondition.GreaterThanOrEqual, filters[0].Condition);
+            Assert.AreEqual(FilterCondition.LessThan, filters[1].Condition);
             if (link.ClassList.Contains("resource-row-insight-failed"))
             {
-                Assert.Equal(KnownTraceFields.StatusField, filters[2].Field);
-                Assert.Equal(FilterCondition.Equals, filters[2].Condition);
-                Assert.Equal(nameof(OtlpSpanStatusCode.Error), filters[2].Value);
+                Assert.AreEqual(KnownTraceFields.StatusField, filters[2].Field);
+                Assert.AreEqual(FilterCondition.Equals, filters[2].Condition);
+                Assert.AreEqual(nameof(OtlpSpanStatusCode.Error), filters[2].Value);
             }
-            Assert.Equal(TimeSpan.FromMinutes(5), DateTime.Parse(filters[1].Value) - DateTime.Parse(filters[0].Value));
-            Assert.Equal($"api-TestId: {link.GetAttribute("data-tooltip")}", link.GetAttribute("aria-label"));
-            Assert.Equal("true", Assert.Single(link.QuerySelectorAll("svg")).GetAttribute("aria-hidden"));
+            Assert.AreEqual(TimeSpan.FromMinutes(5), DateTime.Parse(filters[1].Value) - DateTime.Parse(filters[0].Value));
+            Assert.AreEqual($"api-TestId: {link.GetAttribute("data-tooltip")}", link.GetAttribute("aria-label"));
+            Assert.AreEqual("true", Assert.ContainsSingle(link.QuerySelectorAll("svg")).GetAttribute("aria-hidden"));
         });
-        Assert.Equal(1, Volatile.Read(ref calls));
-        Assert.All(cut.FindAll(".resource-row[data-resource-name='quiet'], .resource-row[data-resource-name='key']"),
-            row => Assert.Empty(row.QuerySelectorAll(".resource-row-insight")));
+        Assert.AreEqual(1, Volatile.Read(ref calls));
+        AssertEx.All(cut.FindAll(".resource-row[data-resource-name='quiet'], .resource-row[data-resource-name='key']"),
+            row => Assert.IsEmpty(row.QuerySelectorAll(".resource-row-insight")));
 
         navigation.NavigateTo("/traces/resource/api-TestId");
         cut.Render();
-        Assert.Equal("api-TestId", cut.Instance.SelectedResourceName);
-        Assert.Equal(ResourceTab.Traces, cut.Instance.CurrentTab);
-        Assert.Empty(cut.FindAll(".resource-row-insight"));
-        Assert.Equal(1, Volatile.Read(ref calls));
+        Assert.AreEqual("api-TestId", cut.Instance.SelectedResourceName);
+        Assert.AreEqual(ResourceTab.Traces, cut.Instance.CurrentTab);
+        Assert.IsEmpty(cut.FindAll(".resource-row-insight"));
+        Assert.AreEqual(1, Volatile.Read(ref calls));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Canvas_ReopeningDiscardsOldGenerationAndDisposalCancelsPendingQuery()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -540,21 +540,21 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         });
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
         try
         {
             await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Empty(cut.FindAll(".resource-row-insight"));
+            Assert.IsEmpty(cut.FindAll(".resource-row-insight"));
             ResourceSetupHelpers.ToggleResourceList(cut);
             ResourceSetupHelpers.ToggleResourceList(cut);
             firstRelease.SetResult();
             await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Empty(cut.FindAll(".resource-row-insight"));
-            Assert.Equal(2, Volatile.Read(ref calls));
+            Assert.IsEmpty(cut.FindAll(".resource-row-insight"));
+            Assert.AreEqual(2, Volatile.Read(ref calls));
             await cut.Instance.DisposeAsync();
-            Assert.True(queryToken.IsCancellationRequested);
-            Assert.Empty(cut.FindAll(".resource-row-insight"));
+            Assert.IsTrue(queryToken.IsCancellationRequested);
+            Assert.IsEmpty(cut.FindAll(".resource-row-insight"));
         }
         finally
         {
@@ -563,9 +563,9 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Canvas_RefreshRemovesExpiredOrFailedData(bool failRefresh)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -613,15 +613,15 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         await SeedAsync("1");
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources?pane=tags");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         ResourceSetupHelpers.ToggleResourceList(cut);
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-row-insight")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".resource-row-insight")));
         clock.UtcNow += TimeSpan.FromMinutes(6);
         await SeedAsync("2");
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, Volatile.Read(ref calls));
-            Assert.Empty(cut.FindAll(".resource-row-insight"));
+            Assert.AreEqual(2, Volatile.Read(ref calls));
+            Assert.IsEmpty(cut.FindAll(".resource-row-insight"));
         });
     }
 }

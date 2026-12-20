@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsTestProject>true</IsTestProject>
+    <UseMSTest>true</UseMSTest>
+    <!-- Tests are independent; see MSTestParallelizeMethods in eng/Xunit3/MSTest.targets. -->
+    <MSTestParallelizeMethods>true</MSTestParallelizeMethods>
 
     <RunOnGithubActionsLinux>true</RunOnGithubActionsLinux>
     <RunOnGithubActionsWindows>false</RunOnGithubActionsWindows>
@@ -15,14 +18,11 @@
 
   <ItemGroup>
     <Using Include="Aspire.Tests.Utils" />
-    <Using Remove="Xunit;VerifyXunit;VerifyXunit.Verifier" />
-    <PackageReference Include="xunit.v3.extensibility.core" />
-    <PackageReference Include="xunit.v3.assert" />
-    <PackageReference Include="Verify.XunitV3" />
+    <PackageReference Include="Verify.MSTest" />
     <!-- The analyzer includes its shared helpers; a separate helper assembly would expose duplicate types. -->
     <ProjectReference Include="../../tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj" />
     <ProjectReference Include="../AnalyzeCiFailure.TestHost/AnalyzeCiFailure.TestHost.csproj" />
-    <ProjectReference Include="../Aspire.TestUtilities/Aspire.TestUtilities.csproj" />
+    <ProjectReference Include="../Aspire.TestUtilities.MSTest/Aspire.TestUtilities.MSTest.csproj" />
   </ItemGroup>
 
   <ItemGroup>

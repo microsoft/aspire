@@ -5,17 +5,14 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
 using Infrastructure.Tests.TestServices;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks collector policy against independently defined workflow and artifact conventions.</summary>
 public sealed partial class AnalyzeCiFailureCollectionTests
 {
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task MochaDiagnosticOverflowRemainsBoundedWithoutDroppingLaterCompletedFailures()
     {
@@ -25,17 +22,17 @@ public sealed partial class AnalyzeCiFailureCollectionTests
             "mocha-many-hooks");
         var elapsed = Stopwatch.GetElapsedTime(started);
         var collected = result.Run!;
-        var failure = Assert.Single(collected.Evidence.TestEvidence.Failures);
+        var failure = Assert.ContainsSingle(collected.Evidence.TestEvidence.Failures);
 
-        Assert.Equal(EvidenceState.Complete, collected.Evidence.TestEvidence.State);
-        Assert.Equal("Alternate test", failure.Name);
-        Assert.Equal("assertion failed", failure.Diagnostics.Error);
-        Assert.Empty(progress.Problems);
-        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"Collecting 2,000 hook diagnostics took {elapsed}.");
+        Assert.AreEqual(EvidenceState.Complete, collected.Evidence.TestEvidence.State);
+        Assert.AreEqual("Alternate test", failure.Name);
+        Assert.AreEqual("assertion failed", failure.Diagnostics.Error);
+        Assert.IsEmpty(progress.Problems);
+        Assert.IsTrue(elapsed < TimeSpan.FromSeconds(10), $"Collecting 2,000 hook diagnostics took {elapsed}.");
 
         var diagnostic = collected.Attachments["diagnostics/job-77-mocha.log"].Text;
         var entries = diagnostic.Split("Mocha hook/harness diagnostic: not a completed test failure.\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.True(diagnostic.Length <= 65536 + 150);
+        Assert.IsTrue(diagnostic.Length <= 65536 + 150);
         await Verifier.Verify(new
         {
             RetainedEntries = entries.Length,
@@ -44,9 +41,9 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         }).UseDirectory("Snapshots");
     }
 
-    [Theory]
-    [InlineData("mocha-mixed-hook", 1)]
-    [InlineData("mocha-hook-only", 0)]
+    [TestMethod]
+    [DataRow("mocha-mixed-hook", 1)]
+    [DataRow("mocha-hook-only", 0)]
     [RequiresTools(["git"])]
     public async Task MochaHookDiagnosticsRemainVisibleWithoutInventingTestFailures(string scenario, int failures)
     {
@@ -55,23 +52,23 @@ public sealed partial class AnalyzeCiFailureCollectionTests
             scenario);
         var collected = result.Run!;
 
-        Assert.Equal(EvidenceState.Complete, collected.Evidence.TestEvidence.State);
-        Assert.Equal(failures, collected.Evidence.TestEvidence.Failures.Length);
-        Assert.Empty(progress.Problems);
+        Assert.AreEqual(EvidenceState.Complete, collected.Evidence.TestEvidence.State);
+        Assert.AreEqual(failures, collected.Evidence.TestEvidence.Failures.Length);
+        Assert.IsEmpty(progress.Problems);
         if (failures != 0)
         {
-            var failure = Assert.Single(collected.Evidence.TestEvidence.Failures);
-            Assert.Equal("Alternate test", failure.Name);
-            Assert.Equal("assertion failed", failure.Diagnostics.Error);
-            var source = Assert.Single(failure.Sources);
-            Assert.Equal(10, source.ArtifactId);
-            Assert.Equal(TestArtifactFormat.Mocha, source.Format);
+            var failure = Assert.ContainsSingle(collected.Evidence.TestEvidence.Failures);
+            Assert.AreEqual("Alternate test", failure.Name);
+            Assert.AreEqual("assertion failed", failure.Diagnostics.Error);
+            var source = Assert.ContainsSingle(failure.Sources);
+            Assert.AreEqual(10, source.ArtifactId);
+            Assert.AreEqual(TestArtifactFormat.Mocha, source.Format);
         }
         var diagnostic = collected.Attachments["diagnostics/job-77-mocha.log"].Text;
         Assert.Contains("after each hook", diagnostic, StringComparison.Ordinal);
         Assert.Contains("job=77 artifact=10", diagnostic, StringComparison.Ordinal);
         Assert.Contains("token=[REDACTED]", diagnostic, StringComparison.Ordinal);
-        Assert.False(diagnostic.Contains("hook-secret", StringComparison.Ordinal));
+        Assert.IsFalse(diagnostic.Contains("hook-secret", StringComparison.Ordinal));
         var context = WorkflowFailureDiagnosisContextBuilder.Build(collected);
         Assert.Contains("not a completed test failure", context.Summary, StringComparison.Ordinal);
         Assert.Contains("after each hook", context.Summary, StringComparison.Ordinal);
@@ -79,13 +76,13 @@ public sealed partial class AnalyzeCiFailureCollectionTests
 
     private GitHubScenarioFixture? _alternateFixture;
 
-    [Theory]
-    [InlineData("multi-trx-valid", "complete", 3)]
-    [InlineData("multi-trx-missing", "unavailable", 2)]
-    [InlineData("multi-trx-malformed", "unavailable", 2)]
-    [InlineData("multi-trx-interrupted-missing", "unavailable", 2)]
-    [InlineData("multi-trx-conflicting", "unavailable", 2)]
-    [InlineData("multi-trx-middle-download-failure", "unavailable", 3)]
+    [TestMethod]
+    [DataRow("multi-trx-valid", "complete", 3)]
+    [DataRow("multi-trx-missing", "unavailable", 2)]
+    [DataRow("multi-trx-malformed", "unavailable", 2)]
+    [DataRow("multi-trx-interrupted-missing", "unavailable", 2)]
+    [DataRow("multi-trx-conflicting", "unavailable", 2)]
+    [DataRow("multi-trx-middle-download-failure", "unavailable", 3)]
     [RequiresTools(["git"])]
     public async Task OneJobCollectsEveryRequiredArtifactAndEveryFrameworkReport(
         string scenario,
@@ -96,22 +93,22 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         var (result, progress) = await CollectAlternateWorkflowAsync(conventions, scenario);
         var evidence = result.Run!.Evidence;
 
-        Assert.Equal(state, CiFailureJson.EnumText(evidence.TestEvidence.State));
-        Assert.Equal(expectedFailures, evidence.TestEvidence.Failures.Length);
-        Assert.Equal(["Alternate tests"], conventions.DescribedJobs);
+        Assert.AreEqual(state, CiFailureJson.EnumText(evidence.TestEvidence.State));
+        Assert.AreEqual(expectedFailures, evidence.TestEvidence.Failures.Length);
+        Assert.AreSequenceEqual(["Alternate tests"], conventions.DescribedJobs);
         if (state == "complete")
         {
-            Assert.All(evidence.TestEvidence.Failures, failure => Assert.Equal(77, failure.JobId));
-            Assert.Equal(
+            AssertEx.All(evidence.TestEvidence.Failures, failure => Assert.AreEqual(77, failure.JobId));
+            Assert.AreSequenceEqual(
                 ["net10", "net9", "other"],
                 evidence.TestEvidence.Failures.Select(failure => failure.Diagnostics.Error).Order(StringComparer.Ordinal));
-            var copied = Assert.Single(evidence.TestEvidence.Failures, failure => failure.Diagnostics.Error == "net9");
-            Assert.Equal([10L, 11L], copied.Sources.Select(source => source.ArtifactId));
-            Assert.Equal(2, evidence.TestEvidence.Failures.Count(failure => failure.Name == "Framework.Case"));
+            var copied = Assert.ContainsSingle(failure => failure.Diagnostics.Error == "net9", evidence.TestEvidence.Failures);
+            Assert.AreSequenceEqual([10L, 11L], copied.Sources.Select(source => source.ArtifactId));
+            Assert.AreEqual(2, evidence.TestEvidence.Failures.Count(failure => failure.Name == "Framework.Case"));
         }
         else
         {
-            var problem = Assert.Single(progress.Problems, problem => problem.Category == AnalysisProblemCategory.TestEvidence);
+            var problem = Assert.ContainsSingle(problem => problem.Category == AnalysisProblemCategory.TestEvidence, progress.Problems);
             Assert.Contains("alternate-results-2-net10", problem.Problem.Message, StringComparison.Ordinal);
             Assert.Contains("Alternate tests", problem.Problem.Message, StringComparison.Ordinal);
             Assert.Contains("https://github.com/microsoft/aspire/actions/runs/123", problem.Problem.Message, StringComparison.Ordinal);
@@ -119,57 +116,57 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         }
     }
 
-    [Theory]
-    [InlineData("missing", "artifacts")]
-    [InlineData("download-failure", "artifacts")]
-    [InlineData("malformed", "parsing")]
+    [TestMethod]
+    [DataRow("missing", "artifacts")]
+    [DataRow("download-failure", "artifacts")]
+    [DataRow("malformed", "parsing")]
     [RequiresTools(["git"])]
     public async Task ArtifactFailuresIdentifyRunJobArtifactAndProcessingStage(string scenario, string stage)
     {
         var conventions = new AlternateWorkflowConventions(TestArtifactFormat.Trx, TestEvidencePolicy.Required);
         var (_, progress) = await CollectAlternateWorkflowAsync(conventions, scenario);
-        var problem = Assert.Single(progress.Problems, problem => problem.Category == AnalysisProblemCategory.TestEvidence);
+        var problem = Assert.ContainsSingle(problem => problem.Category == AnalysisProblemCategory.TestEvidence, progress.Problems);
 
-        Assert.Equal(stage, problem.Problem.Stage);
+        Assert.AreEqual(stage, problem.Problem.Stage);
         Assert.Contains("Alternate tests", problem.Problem.Message, StringComparison.Ordinal);
         Assert.Contains("alternate-results-2", problem.Problem.Message, StringComparison.Ordinal);
         Assert.Contains("https://github.com/microsoft/aspire/actions/runs/123", problem.Problem.Message, StringComparison.Ordinal);
         Assert.Contains("attempt=2", problem.Problem.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task ArchiveSetupFailureCannotProduceCompleteEmptyEvidence()
     {
         var conventions = new AlternateWorkflowConventions(TestArtifactFormat.Trx, TestEvidencePolicy.Required);
         var (result, progress) = await CollectAlternateWorkflowAsync(conventions, "archive-directory-file");
 
-        Assert.Equal(EvidenceState.Unavailable, result.Run!.Evidence.TestEvidence.State);
-        Assert.Empty(result.Run.Evidence.TestEvidence.Failures);
+        Assert.AreEqual(EvidenceState.Unavailable, result.Run!.Evidence.TestEvidence.State);
+        Assert.IsEmpty(result.Run.Evidence.TestEvidence.Failures);
         Assert.Contains(
-            progress.Problems,
             problem => problem.Category == AnalysisProblemCategory.TestEvidence &&
             problem.Problem.Stage == "artifacts" &&
-            problem.Problem.Message.Contains("https://github.com/microsoft/aspire/actions/runs/123", StringComparison.Ordinal));
+            problem.Problem.Message.Contains("https://github.com/microsoft/aspire/actions/runs/123", StringComparison.Ordinal),
+            progress.Problems);
     }
 
-    [Theory]
-    [InlineData("Mocha", "Required", "valid", "complete", 1)]
-    [InlineData("Mocha", "Required", "missing", "unavailable", 0)]
-    [InlineData("Mocha", "Required", "oversized", "unavailable", 0)]
-    [InlineData("Mocha", "Required", "download-failure", "unavailable", 0)]
-    [InlineData("Mocha", "Required", "empty", "unavailable", 0)]
-    [InlineData("Mocha", "Required", "wrong-artifact-run", "unavailable", 0)]
-    [InlineData("Trx", "OptionalDiagnostics", "missing", "not-applicable", 0)]
-    [InlineData("Trx", "OptionalDiagnostics", "download-failure", "complete", 0)]
-    [InlineData("Trx", "OptionalDiagnostics", "empty", "complete", 0)]
-    [InlineData("Trx", "OptionalDiagnostics", "malformed", "unavailable", 0)]
-    [InlineData("Trx", "OptionalDiagnostics", "wrong-artifact-run", "complete", 0)]
-    [InlineData("Mocha", "RequiredForInterruptedExecution", "missing", "unavailable", 0)]
-    [InlineData("Mocha", "RequiredForInterruptedExecution", "download-failure", "unavailable", 0)]
-    [InlineData("Mocha", "RequiredForInterruptedExecution", "valid", "complete", 1)]
-    [InlineData("Mocha", "RequiredForInterruptedExecution", "oversized", "unavailable", 0)]
-    [InlineData("Mocha", "RequiredForInterruptedExecution", "empty", "unavailable", 0)]
+    [TestMethod]
+    [DataRow("Mocha", "Required", "valid", "complete", 1)]
+    [DataRow("Mocha", "Required", "missing", "unavailable", 0)]
+    [DataRow("Mocha", "Required", "oversized", "unavailable", 0)]
+    [DataRow("Mocha", "Required", "download-failure", "unavailable", 0)]
+    [DataRow("Mocha", "Required", "empty", "unavailable", 0)]
+    [DataRow("Mocha", "Required", "wrong-artifact-run", "unavailable", 0)]
+    [DataRow("Trx", "OptionalDiagnostics", "missing", "not-applicable", 0)]
+    [DataRow("Trx", "OptionalDiagnostics", "download-failure", "complete", 0)]
+    [DataRow("Trx", "OptionalDiagnostics", "empty", "complete", 0)]
+    [DataRow("Trx", "OptionalDiagnostics", "malformed", "unavailable", 0)]
+    [DataRow("Trx", "OptionalDiagnostics", "wrong-artifact-run", "complete", 0)]
+    [DataRow("Mocha", "RequiredForInterruptedExecution", "missing", "unavailable", 0)]
+    [DataRow("Mocha", "RequiredForInterruptedExecution", "download-failure", "unavailable", 0)]
+    [DataRow("Mocha", "RequiredForInterruptedExecution", "valid", "complete", 1)]
+    [DataRow("Mocha", "RequiredForInterruptedExecution", "oversized", "unavailable", 0)]
+    [DataRow("Mocha", "RequiredForInterruptedExecution", "empty", "unavailable", 0)]
     [RequiresTools(["git"])]
     public async Task AlternateWorkflowUsesItsOwnNamesAndIndependentEvidencePolicy(
         string format,
@@ -181,31 +178,31 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         var adapter = new AlternateWorkflowConventions(Enum.Parse<TestArtifactFormat>(format), Enum.Parse<TestEvidencePolicy>(policy));
         var (result, progress) = await CollectAlternateWorkflowAsync(adapter, scenario);
 
-        Assert.True(result.HasRelevantFailures);
-        Assert.Equal(77, Assert.Single(result.Run!.Evidence.Jobs).Id);
-        Assert.Equal(state, CiFailureJson.EnumText(result.Run.Evidence.TestEvidence.State));
-        Assert.Equal(failures, result.Run.Evidence.TestEvidence.Failures.Length);
-        Assert.Equal(["Alternate tests"], adapter.DescribedJobs);
+        Assert.IsTrue(result.HasRelevantFailures);
+        Assert.AreEqual(77, Assert.ContainsSingle(result.Run!.Evidence.Jobs).Id);
+        Assert.AreEqual(state, CiFailureJson.EnumText(result.Run.Evidence.TestEvidence.State));
+        Assert.AreEqual(failures, result.Run.Evidence.TestEvidence.Failures.Length);
+        Assert.AreSequenceEqual(["Alternate tests"], adapter.DescribedJobs);
         if (failures != 0)
         {
-            var failure = Assert.Single(result.Run.Evidence.TestEvidence.Failures);
-            Assert.Equal("Alternate test", failure.Name);
-            Assert.Equal(77, failure.JobId);
-            Assert.Equal("assertion failed", failure.Diagnostics.Error);
+            var failure = Assert.ContainsSingle(result.Run.Evidence.TestEvidence.Failures);
+            Assert.AreEqual("Alternate test", failure.Name);
+            Assert.AreEqual(77, failure.JobId);
+            Assert.AreEqual("assertion failed", failure.Diagnostics.Error);
         }
         if (state == "unavailable")
         {
             Assert.Contains(
-                progress.Problems,
                 problem => problem.Category == AnalysisProblemCategory.TestEvidence &&
-                problem.Problem.Stage is "artifacts" or "parsing" && problem.Problem.Message.Length > 0);
+                problem.Problem.Stage is "artifacts" or "parsing" && problem.Problem.Message.Length > 0,
+                progress.Problems);
         }
     }
 
-    [Theory]
-    [InlineData("optional-download-failure", "complete", 1, "OptionalContext", "artifacts", "Unable to download")]
-    [InlineData("optional-malformed", "unavailable", 1, "TestEvidence", "parsing", "Cannot parse test result")]
-    [InlineData("interrupted-missing", "unavailable", 1, "TestEvidence", "artifacts", "unavailable")]
+    [TestMethod]
+    [DataRow("optional-download-failure", "complete", 1, "OptionalContext", "artifacts", "Unable to download")]
+    [DataRow("optional-malformed", "unavailable", 1, "TestEvidence", "parsing", "Cannot parse test result")]
+    [DataRow("interrupted-missing", "unavailable", 1, "TestEvidence", "artifacts", "unavailable")]
     [RequiresTools(["git"])]
     public async Task AlternateMixedJobsPreserveRequiredEvidenceUnlessAnotherOutcomeIsUnknown(
         string scenario,
@@ -218,16 +215,16 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
         var (result, progress) = await CollectAlternateWorkflowAsync(adapter, scenario);
 
-        Assert.Equal(state, CiFailureJson.EnumText(result.Run!.Evidence.TestEvidence.State));
-        Assert.Equal(failures, result.Run.Evidence.TestEvidence.Failures.Length);
-        Assert.Equal(["Alternate tests", "Secondary tests"], adapter.DescribedJobs);
+        Assert.AreEqual(state, CiFailureJson.EnumText(result.Run!.Evidence.TestEvidence.State));
+        Assert.AreEqual(failures, result.Run.Evidence.TestEvidence.Failures.Length);
+        Assert.AreSequenceEqual(["Alternate tests", "Secondary tests"], adapter.DescribedJobs);
         Assert.Contains(
-            progress.Problems,
             problem => problem.Category.ToString() == category &&
-            problem.Problem.Stage == stage && problem.Problem.Message.Contains(message, StringComparison.Ordinal));
+            problem.Problem.Stage == stage && problem.Problem.Message.Contains(message, StringComparison.Ordinal),
+            progress.Problems);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task AlternateConventionsFailureDegradesWithItsOriginalDiagnostic()
     {
@@ -237,24 +234,24 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         };
         var (result, progress) = await CollectAlternateWorkflowAsync(adapter, "valid");
 
-        Assert.Equal(EvidenceState.Unavailable, result.Run!.Evidence.TestEvidence.State);
+        Assert.AreEqual(EvidenceState.Unavailable, result.Run!.Evidence.TestEvidence.State);
         Assert.Contains(
             "Alternate tests have an invalid artifact convention",
-            Assert.Single(progress.Problems, problem => problem.Problem.Stage == "artifacts").Problem.Message,
+            Assert.ContainsSingle(problem => problem.Problem.Stage == "artifacts", progress.Problems).Problem.Message,
             StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task AlternateConventionsRejectAnotherWorkflowPath()
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
-        var error = await Assert.ThrowsAsync<ValidationException>(() => CollectAlternateWorkflowAsync(adapter, "wrong-path"));
+        var error = await Assert.ThrowsExactlyAsync<ValidationException>(() => CollectAlternateWorkflowAsync(adapter, "wrong-path"));
 
         Assert.Contains("'.github/workflows/ci.yml', not '.github/workflows/alternate.yml'", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task AlternateConventionsCannotRebindCollectedJobIdentity()
     {
@@ -267,53 +264,53 @@ public sealed partial class AnalyzeCiFailureCollectionTests
 
         var (result, progress) = await CollectAlternateWorkflowAsync(adapter, "valid");
 
-        Assert.Equal(EvidenceState.Unavailable, result.Run!.Evidence.TestEvidence.State);
+        Assert.AreEqual(EvidenceState.Unavailable, result.Run!.Evidence.TestEvidence.State);
         Assert.Contains(
             "Workflow conventions cannot change a collected test job's identity",
-            Assert.Single(progress.Problems, problem => problem.Problem.Stage == "artifacts").Problem.Message,
+            Assert.ContainsSingle(problem => problem.Problem.Stage == "artifacts", progress.Problems).Problem.Message,
             StringComparison.Ordinal);
         Assert.Contains(
             "job='Alternate tests'",
-            Assert.Single(progress.Problems, problem => problem.Problem.Stage == "artifacts").Problem.Message,
+            Assert.ContainsSingle(problem => problem.Problem.Stage == "artifacts", progress.Problems).Problem.Message,
             StringComparison.Ordinal);
         Assert.Contains(
             "returned job='Unrelated job'",
-            Assert.Single(progress.Problems, problem => problem.Problem.Stage == "artifacts").Problem.Message,
+            Assert.ContainsSingle(problem => problem.Problem.Stage == "artifacts", progress.Problems).Problem.Message,
             StringComparison.Ordinal);
-        Assert.Equal("Alternate tests", Assert.Single(result.Run.Evidence.Jobs).Name);
+        Assert.AreEqual("Alternate tests", Assert.ContainsSingle(result.Run.Evidence.Jobs).Name);
     }
 
-    [Theory]
-    [InlineData("schedule", "main")]
-    [InlineData("push", "release/13.0")]
-    [InlineData("workflow_dispatch", "main")]
+    [TestMethod]
+    [DataRow("schedule", "main")]
+    [DataRow("push", "release/13.0")]
+    [DataRow("workflow_dispatch", "main")]
     [RequiresTools(["git"])]
     public async Task AlternateWorkflowCannotBroadenSupportedReportingScopes(string eventName, string branch)
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
         var (result, _) = await CollectAlternateWorkflowAsync(adapter, "valid", eventName, branch);
 
-        Assert.False(result.HasRelevantFailures);
-        Assert.Null(result.Run);
-        Assert.Empty(adapter.DescribedJobs);
-        Assert.Equal("GET /repos/microsoft/aspire/actions/runs/123/attempts/2", Assert.Single(_alternateFixture!.Requests));
+        Assert.IsFalse(result.HasRelevantFailures);
+        Assert.IsNull(result.Run);
+        Assert.IsEmpty(adapter.DescribedJobs);
+        Assert.AreEqual("GET /repos/microsoft/aspire/actions/runs/123/attempts/2", Assert.ContainsSingle(_alternateFixture!.Requests));
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task AlternateWorkflowMainBaselineUsesTheSelectedWorkflow()
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
         var (result, _) = await CollectAlternateWorkflowAsync(adapter, "valid", "push", "main");
 
-        Assert.Equal(RunScope.Main, result.Run!.Evidence.Run.Scope);
-        Assert.Equal(100, result.Run.Evidence.MainContext!.LastSuccessfulRun!.Id);
+        Assert.AreEqual(RunScope.Main, result.Run!.Evidence.Run.Scope);
+        Assert.AreEqual(100, result.Run.Evidence.MainContext!.LastSuccessfulRun!.Id);
         Assert.Contains(
-            _alternateFixture!.Requests,
-            request => request.StartsWith("GET /repos/microsoft/aspire/actions/workflows/93/runs?", StringComparison.Ordinal));
+            request => request.StartsWith("GET /repos/microsoft/aspire/actions/workflows/93/runs?", StringComparison.Ordinal),
+            _alternateFixture!.Requests);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task DefaultCompositionDoesNotAdmitAlternateWorkflow()
     {
@@ -324,7 +321,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests
             ["collect", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--run-id", "123", "--run-attempt", "2"],
             createGitHubClient: () => CreateGitHubClient(_alternateFixture!));
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("not '.github/workflows/ci.yml'", result.Output, StringComparison.Ordinal);
     }
 
@@ -339,7 +336,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         var rejectsDescriptions = adapter.RejectDescriptions;
         var plan = rejectsDescriptions
             ? new TestArtifactExpectation("Alternate tests", "alternate-results-2", TestArtifactFormat.Mocha, TestEvidencePolicy.Required)
-            : Assert.Single(adapter.DescribeTestArtifacts(new JsonObject { ["name"] = "Alternate tests" }, runAttempt: 2));
+            : Assert.ContainsSingle(adapter.DescribeTestArtifacts(new JsonObject { ["name"] = "Alternate tests" }, runAttempt: 2));
         adapter.DescribedJobs.Clear();
         using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
         {
@@ -481,9 +478,9 @@ public sealed partial class AnalyzeCiFailureCollectionTests
         }
         _alternateFixture = CollectionGitHubFixture.CreateAlternate(responses, scenario, run, jobs, artifacts);
         var client = CreateGitHubClient(_alternateFixture, disposeHandler: true);
-        Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init"])).ExitCode);
-        Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"])).ExitCode);
-        Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "remote", "add", "origin", Path.Combine(_workspace.Path, "remote.git")])).ExitCode);
+        Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "init"])).ExitCode);
+        Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"])).ExitCode);
+        Assert.AreEqual(0, (await RunProcessAsync("git", ["--no-pager", "remote", "add", "origin", Path.Combine(_workspace.Path, "remote.git")])).ExitCode);
         var progress = new AnalysisProgress();
         using var scratch = new AnalysisScratchWorkspace();
         if (scenario == "archive-directory-file")

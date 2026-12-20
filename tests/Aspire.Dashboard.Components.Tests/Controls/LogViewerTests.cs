@@ -10,13 +10,13 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class LogViewerTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void LogViewer_VirtualizeUsesIdentityComparerAndEndAnchor()
     {
         SetupLogViewerServices();
@@ -34,19 +34,19 @@ public class LogViewerTests : DashboardTestContext
         var virtualize = cut.FindComponent<Virtualize<LogEntry>>().Instance;
         var comparer = virtualize.ItemComparer;
 
-        Assert.NotNull(comparer);
-        Assert.Equal(VirtualizeAnchorMode.End, virtualize.AnchorMode);
-        Assert.True(comparer.Equals(entry, logEntries.GetEntries()[0]));
-        Assert.NotSame(entry, rematerializedEntry);
-        Assert.True(comparer.Equals(entry, rematerializedEntry));
-        Assert.Equal(comparer.GetHashCode(entry), comparer.GetHashCode(rematerializedEntry));
-        Assert.False(comparer.Equals(entry, repeatedEntry));
-        cut.WaitForAssertion(() => Assert.Equal(
+        Assert.IsNotNull(comparer);
+        Assert.AreEqual(VirtualizeAnchorMode.End, virtualize.AnchorMode);
+        Assert.IsTrue(comparer.Equals(entry, logEntries.GetEntries()[0]));
+        Assert.AreNotSame(entry, rematerializedEntry);
+        Assert.IsTrue(comparer.Equals(entry, rematerializedEntry));
+        Assert.AreEqual(comparer.GetHashCode(entry), comparer.GetHashCode(rematerializedEntry));
+        Assert.IsFalse(comparer.Equals(entry, repeatedEntry));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             ["Repeated message", "Repeated message"],
             cut.FindAll(".log-content").Select(element => element.TextContent.Trim())));
     }
 
-    [Fact]
+    [TestMethod]
     public void ResourcePrefixStyle_UsesGeneratedAccentAndThemeAwareTextColor()
     {
         ColorGenerator.Instance.Clear();
@@ -55,13 +55,13 @@ public class LogViewerTests : DashboardTestContext
         var accentVariableName = GetBackgroundAccentVariableName(style);
         var textColorValue = GetResourceTextColor(style);
 
-        Assert.True(
+        Assert.IsTrue(
             ColorGenerator.s_variableNames.Contains(accentVariableName),
             $"Resource prefix background '{accentVariableName}' from style '{style}' must be generated from {nameof(ColorGenerator.s_variableNames)}.");
-        Assert.Equal(ResourcePrefixStyle.GetTextColorValue(accentVariableName), textColorValue);
+        Assert.AreEqual(ResourcePrefixStyle.GetTextColorValue(accentVariableName), textColorValue);
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_RendersResourcePrefixWithGeneratedStyle()
     {
         ColorGenerator.Instance.Clear();
@@ -84,19 +84,19 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var prefixElement = Assert.Single(cut.FindAll(".resource-prefix"));
+            var prefixElement = Assert.ContainsSingle(cut.FindAll(".resource-prefix"));
             var style = prefixElement.GetAttribute("style") ?? string.Empty;
             var accentVariableName = GetBackgroundAccentVariableName(style);
             var textColorValue = GetResourceTextColor(style);
 
-            Assert.True(
+            Assert.IsTrue(
                 ColorGenerator.s_variableNames.Contains(accentVariableName),
                 $"Resource prefix background '{accentVariableName}' from style '{style}' must be generated from {nameof(ColorGenerator.s_variableNames)}.");
-            Assert.Equal(ResourcePrefixStyle.GetTextColorValue(accentVariableName), textColorValue);
+            Assert.AreEqual(ResourcePrefixStyle.GetTextColorValue(accentVariableName), textColorValue);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FocusesAccessibleScrollContainerOnInitialRender()
     {
         SetupLogViewerServices();
@@ -107,26 +107,26 @@ public class LogViewerTests : DashboardTestContext
         });
 
         var scrollContainer = cut.Find("#logScrollContainer");
-        var scrollButton = Assert.Single(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
-        Assert.True(scrollButton.HasAttribute("hidden"));
+        var scrollButton = Assert.ContainsSingle(scrollContainer.QuerySelectorAll(":scope > aspire-scroll-to-bottom"));
+        Assert.IsTrue(scrollButton.HasAttribute("hidden"));
         var controlsLoc = Services.GetRequiredService<IStringLocalizer<Resources.ControlsStrings>>();
-        Assert.Equal(controlsLoc[nameof(Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
+        Assert.AreEqual(controlsLoc[nameof(Resources.ControlsStrings.ScrollToBottom)].Value, scrollButton.GetAttribute("data-scroll-to-bottom-label"));
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.ConsoleLogs>>();
 
-        Assert.Equal("0", scrollContainer.GetAttribute("tabindex"));
-        Assert.Equal("region", scrollContainer.GetAttribute("role"));
-        Assert.Equal(loc[nameof(Resources.ConsoleLogs.ConsoleLogsHeader)].Value, scrollContainer.GetAttribute("aria-label"));
+        Assert.AreEqual("0", scrollContainer.GetAttribute("tabindex"));
+        Assert.AreEqual("region", scrollContainer.GetAttribute("role"));
+        Assert.AreEqual(loc[nameof(Resources.ConsoleLogs.ConsoleLogsHeader)].Value, scrollContainer.GetAttribute("aria-label"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 2 &&
                 string.Equals(invocation.Arguments[0]?.ToString(), "logScrollContainer", StringComparison.Ordinal) &&
-                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
+                string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase), JSInterop.Invocations);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_ShowsOnlyMatchingEntries()
     {
         SetupLogViewerServices();
@@ -142,12 +142,12 @@ public class LogViewerTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var contents = cut.FindAll(".log-content").Select(e => e.TextContent.Trim()).ToList();
-            var content = Assert.Single(contents);
+            var content = Assert.ContainsSingle(contents);
             Assert.Contains("banana log", content);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_IsCaseInsensitive()
     {
         SetupLogViewerServices();
@@ -163,12 +163,12 @@ public class LogViewerTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var contents = cut.FindAll(".log-content").Select(e => e.TextContent.Trim()).ToList();
-            var content = Assert.Single(contents);
+            var content = Assert.ContainsSingle(contents);
             Assert.Contains("Error connecting", content);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_NoMatch_ShowsNoMatchMessage()
     {
         SetupLogViewerServices();
@@ -185,13 +185,13 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".log-content"));
-            var message = Assert.Single(cut.FindAll(".console-empty-message"));
+            Assert.IsEmpty(cut.FindAll(".log-content"));
+            var message = Assert.ContainsSingle(cut.FindAll(".console-empty-message"));
             Assert.Contains(loc[nameof(Resources.ConsoleLogs.ConsoleLogsNoLogsMatchFilter)].Value, message.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_ExcludesPauseEntries()
     {
         SetupLogViewerServices();
@@ -222,13 +222,13 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".log-pause"));
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            Assert.IsEmpty(cut.FindAll(".log-pause"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("matching banana log", content.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_MatchesAnsiStrippedContent()
     {
         SetupLogViewerServices();
@@ -255,12 +255,12 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("Application started", content.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_ChangingFilterUpdatesVisibleEntries()
     {
         SetupLogViewerServices();
@@ -275,7 +275,7 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("apple log", content.TextContent);
         });
 
@@ -285,12 +285,12 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("cherry log", content.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_NarrowingScrollsToLastVisibleEntry()
     {
         SetupLogViewerServices();
@@ -299,8 +299,8 @@ public class LogViewerTests : DashboardTestContext
 
         var cut = Render<LogViewer>(builder => builder.Add(p => p.LogEntries, logEntries));
 
-        cut.WaitForAssertion(() => Assert.Equal(4, cut.FindAll(".log-content").Count));
-        Assert.DoesNotContain(JSInterop.Invocations, invocation => invocation.Identifier == "Blazor._internal.Virtualize.alignToItem");
+        cut.WaitForAssertion(() => Assert.AreEqual(4, cut.FindAll(".log-content").Count));
+        Assert.DoesNotContain(invocation => invocation.Identifier == "Blazor._internal.Virtualize.alignToItem", JSInterop.Invocations);
 
         // Virtualize keeps its previous window when the item count shrinks in place, so narrowing
         // the list must scroll to the newest remaining entry to make Virtualize re-clamp the window.
@@ -308,13 +308,13 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, cut.FindAll(".log-content").Count);
-            var alignInvocation = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "Blazor._internal.Virtualize.alignToItem");
-            Assert.Equal(1, alignInvocation.Arguments[1]);
+            Assert.AreEqual(2, cut.FindAll(".log-content").Count);
+            var alignInvocation = Assert.ContainsSingle(invocation => invocation.Identifier == "Blazor._internal.Virtualize.alignToItem", JSInterop.Invocations);
+            Assert.AreEqual(1, alignInvocation.Arguments[1]);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_ClearingFilterShowsAllEntries()
     {
         SetupLogViewerServices();
@@ -327,7 +327,7 @@ public class LogViewerTests : DashboardTestContext
             builder.Add(p => p.FilterText, "banana");
         });
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".log-content")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".log-content")));
 
         // A whitespace-only filter is treated as empty and must short-circuit back to showing every
         // entry, restoring the unfiltered (live buffer) view.
@@ -336,11 +336,11 @@ public class LogViewerTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var contents = cut.FindAll(".log-content").Select(e => e.TextContent.Trim()).ToList();
-            Assert.Equal(3, contents.Count);
+            Assert.AreEqual(3, contents.Count);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LogViewer_FilterText_RefreshAfterAppendShowsNewMatchingEntries()
     {
         SetupLogViewerServices();
@@ -353,7 +353,7 @@ public class LogViewerTests : DashboardTestContext
             builder.Add(p => p.FilterText, "banana");
         });
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".log-content")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".log-content")));
 
         // Simulate streaming: a new matching entry is appended to the existing buffer (same reference,
         // so no parameter change fires), then the parent calls RefreshDataAsync. The cached filtered
@@ -370,12 +370,12 @@ public class LogViewerTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var contents = cut.FindAll(".log-content").Select(e => e.TextContent.Trim()).ToList();
-            Assert.Equal(2, contents.Count);
-            Assert.Contains(contents, c => c.Contains("another banana log", StringComparison.Ordinal));
+            Assert.AreEqual(2, contents.Count);
+            Assert.Contains(c => c.Contains("another banana log", StringComparison.Ordinal), contents);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_RespectsRenderedResourcePrefix()
     {
         SetupLogViewerServices();
@@ -395,19 +395,19 @@ public class LogViewerTests : DashboardTestContext
             builder.Add(p => p.ShowResourcePrefix, false);
         });
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".log-content")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".log-content")));
 
         cut.Render(builder => builder.Add(p => p.ShowResourcePrefix, true));
 
         cut.WaitForAssertion(() =>
         {
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("frontend", content.TextContent);
             Assert.Contains("ready", content.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_MatchesRenderedStderrBadge()
     {
         SetupLogViewerServices();
@@ -428,13 +428,13 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains("stderr", content.TextContent);
             Assert.Contains("failed", content.TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void LogViewer_FilterText_UsesDisplayedTimestampOnlyWhenVisible()
     {
         var timeProvider = new TestTimeProvider();
@@ -459,7 +459,7 @@ public class LogViewerTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var content = Assert.Single(cut.FindAll(".log-content"));
+            var content = Assert.ContainsSingle(cut.FindAll(".log-content"));
             Assert.Contains(displayedTimestamp, content.TextContent);
             Assert.Contains("timestamped log", content.TextContent);
         });
@@ -470,7 +470,7 @@ public class LogViewerTests : DashboardTestContext
             builder.Add(p => p.ShowTimestamp, false);
         });
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".log-content")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".log-content")));
     }
 
     private static LogEntries CreateLogEntries(params string[] messages)
@@ -494,8 +494,8 @@ public class LogViewerTests : DashboardTestContext
     private static string GetBackgroundAccentVariableName(string style)
     {
         var background = GetCssPropertyValue(style, "background");
-        Assert.True(background.StartsWith("var(", StringComparison.Ordinal), $"Unexpected background style: {style}");
-        Assert.True(background.EndsWith(')'), $"Unexpected background style: {style}");
+        Assert.IsTrue(background.StartsWith("var(", StringComparison.Ordinal), $"Unexpected background style: {style}");
+        Assert.IsTrue(background.EndsWith(')'), $"Unexpected background style: {style}");
 
         return background[4..^1];
     }
@@ -504,7 +504,7 @@ public class LogViewerTests : DashboardTestContext
     {
         var color = GetCssPropertyValue(style, "--resource-text-color");
 
-        Assert.False(string.IsNullOrWhiteSpace(color), $"Expected resource prefix style to set --resource-text-color so LogViewer.razor.css can resolve color: var(--resource-text-color). Style: {style}");
+        Assert.IsFalse(string.IsNullOrWhiteSpace(color), $"Expected resource prefix style to set --resource-text-color so LogViewer.razor.css can resolve color: var(--resource-text-color). Style: {style}");
 
         return color;
     }

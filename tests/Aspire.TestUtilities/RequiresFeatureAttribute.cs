@@ -5,18 +5,29 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography.X509Certificates;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
+#if !ASPIRE_MSTEST
 using Microsoft.DotNet.XUnitExtensions;
+#endif
 
 namespace Aspire.TestUtilities;
 
+// This file is also compiled into Aspire.TestUtilities.MSTest. Unsupported features add the "failing"
+// category, which the default test filters (--filter-not-trait "category=failing") exclude.
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+#if ASPIRE_MSTEST
+public class RequiresFeatureAttribute(TestFeature feature) : TestCategoryBaseAttribute
+#else
 public class RequiresFeatureAttribute(TestFeature feature) : Attribute, ITraitAttribute
+#endif
 {
     private static bool? s_isPlaywrightSupported;
     private static readonly ConcurrentDictionary<string, bool> s_executablesOnPath = new();
 
     public TestFeature Feature { get; } = feature;
 
+#if ASPIRE_MSTEST
+    public override IList<string> TestCategories => IsFeatureSupported(Feature) ? [] : ["failing"];
+#else
     public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits()
     {
         if (!IsFeatureSupported(Feature))
@@ -26,6 +37,7 @@ public class RequiresFeatureAttribute(TestFeature feature) : Attribute, ITraitAt
 
         return [];
     }
+#endif
 
     // Logic from RequiresSSLCertificateAttribute
     // Always supported on linux (local and CI), but only local otherwise

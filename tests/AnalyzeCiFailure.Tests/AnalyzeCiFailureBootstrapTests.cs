@@ -1,15 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.TestUtilities;
-using Xunit;
-
 namespace Infrastructure.Tests;
 
 /// <summary>Builds and runs the analyzer from a real sparse checkout isolated from hostile parent imports.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git", "dotnet"])]
     public async Task AnalyzerBuildsFromRealSparseCheckoutWithoutHostileParentImports()
     {
@@ -36,7 +33,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         })
         {
             var setup = await RunProcessAsync("git", args);
-            Assert.True(setup.ExitCode == 0, setup.Output);
+            Assert.IsTrue(setup.ExitCode == 0, setup.Output);
         }
         var hostile = Directory.CreateDirectory(Path.Combine(_workspace.Path, "hostile")).FullName;
         await File.WriteAllTextAsync(
@@ -59,27 +56,27 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         })
         {
             var setup = await RunProcessAsync("git", args);
-            Assert.True(setup.ExitCode == 0, setup.Output);
+            Assert.IsTrue(setup.ExitCode == 0, setup.Output);
         }
         var project = Path.Combine(checkout, "tools", "AnalyzeCiFailure", "AnalyzeCiFailure.csproj");
         var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
         var restore = await RunProcessAsync(dotnet, ["restore", project, "--verbosity", "quiet"], workingDirectory: checkout);
-        Assert.True(restore.ExitCode == 0, restore.Output);
+        Assert.IsTrue(restore.ExitCode == 0, restore.Output);
         var build = await RunProcessAsync(dotnet, ["build", project, "--no-restore", "--configuration", "Release", "--verbosity", "quiet"], workingDirectory: checkout);
-        Assert.True(build.ExitCode == 0, build.Output);
+        Assert.IsTrue(build.ExitCode == 0, build.Output);
         var run = await RunProcessAsync(
             dotnet,
             [Path.Combine(checkout, "tools", "AnalyzeCiFailure", "bin", "Release", "net11.0", "AnalyzeCiFailure.dll")],
             environment: new Dictionary<string, string> { ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1" },
             workingDirectory: checkout);
-        Assert.Equal(2, run.ExitCode);
+        Assert.AreEqual(2, run.ExitCode);
         Assert.Contains("Required command was not provided.", run.Output, StringComparison.Ordinal);
         Assert.Contains("Usage:", run.Output, StringComparison.Ordinal);
 
         var results = await WritePreparationFixtureAsync();
         await File.WriteAllTextAsync(Path.Combine(results, "00001.trx"), "<TestRun><Results/></TestRun>");
         var parsed = await RunPreparationAsync();
-        Assert.True(parsed.ExitCode == 0, parsed.Output);
+        Assert.IsTrue(parsed.ExitCode == 0, parsed.Output);
         var evidenceDirectory = EvidenceDirectory;
         foreach (var source in Directory.GetFiles(evidenceDirectory, "*", SearchOption.AllDirectories))
         {
@@ -95,13 +92,13 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
             [Path.Combine(checkout, "tools", "AnalyzeCiFailure", "bin", "Release", "net11.0", "AnalyzeCiFailure.dll"),
                 "replay", "--evidence-dir", Path.Combine(checkout, "ci-failure-analysis/evidence"), "--working-dir", checkout],
             workingDirectory: checkout);
-        Assert.True(preparation.ExitCode == 0, preparation.Output);
+        Assert.IsTrue(preparation.ExitCode == 0, preparation.Output);
         var replayDirectory = ReadNamedPath(preparation.Output, "replay_dir");
         Assert.Contains(
             "## Prior Causes (from memory branch)",
             await File.ReadAllTextAsync(Path.Combine(replayDirectory, "analysis-summary.md")),
             StringComparison.Ordinal);
-        Assert.Equal(
+        Assert.AreEqual(
             "Copied input summary must not satisfy the sparse replay assertion.",
             await File.ReadAllTextAsync(Path.Combine(checkout, "ci-failure-analysis/evidence", "analysis-summary.md")));
     }

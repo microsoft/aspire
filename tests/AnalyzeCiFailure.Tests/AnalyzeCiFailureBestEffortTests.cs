@@ -4,16 +4,15 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks retained partial results and cumulative work budgets across failed acquisitions.</summary>
 public sealed partial class AnalyzeCiFailurePreparationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void ConfirmedRunnerLossCannotBecomeRepositoryBreakageWithoutObservedTests(bool runnerLost)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.Main);
@@ -35,14 +34,14 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         };
         if (runnerLost)
         {
-            var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
+            var error = Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
             Assert.Contains("confirmed runner-loss", error.Message, StringComparison.Ordinal);
             return;
         }
-        Assert.Equal(AnalysisVerdict.MainRepositoryBreakage, AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire").Report.Verdict);
+        Assert.AreEqual(AnalysisVerdict.MainRepositoryBreakage, AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire").Report.Verdict);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MalformedFileDoesNotDiscardTheOtherReportsInItsArtifact()
     {
         var root = Path.Combine(_workspace.Path, "partial-results");
@@ -58,20 +57,20 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         var failures = TestFailureReader.ConsolidateFailures(
             TestFailureReader.ReadAvailable(root, evidence.Jobs, [artifact], problems.Add, reportNonTestFailure: (_, _) => { }));
-        Assert.Equal(["Tests.First", "Tests.Last"], failures.Select(failure => failure.Name));
-        Assert.Contains("00002.trx", Assert.Single(problems), StringComparison.Ordinal);
+        Assert.AreSequenceEqual(["Tests.First", "Tests.Last"], failures.Select(failure => failure.Name));
+        Assert.Contains("00002.trx", Assert.ContainsSingle(problems), StringComparison.Ordinal);
         var partial = evidence with
         {
             TestEvidence = evidence.TestEvidence with { State = EvidenceState.Unavailable, Failures = failures },
         };
         var reloaded = TransientJson.Read<EvidenceBundle>(TransientJson.Write(partial));
         AnalysisValidator.ValidateBundle(reloaded, "microsoft/aspire");
-        var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(
+        var error = Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(
             reloaded, AnalyzeCiFailureFixtures.CreateInfrastructureProposal(reloaded), "microsoft/aspire"));
         Assert.Contains("publication and reruns are not authorized", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FailedExtractionsConsumeTheSharedExpansionBudget()
     {
         var archivePath = Path.Combine(_workspace.Path, "failed-expansion.zip");
@@ -82,21 +81,21 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         }
         long remaining = 10;
 
-        Assert.Throws<ValidationException>(() => TestResultArchiveExtractor.ExtractTracked(
+        Assert.ThrowsExactly<ValidationException>(() => TestResultArchiveExtractor.ExtractTracked(
             archivePath,
             Path.Combine(_workspace.Path, "first"),
             remaining,
             expectedBytes: null,
             format: "trx",
             count => remaining -= count));
-        Assert.Equal(2, remaining);
-        Assert.Throws<ValidationException>(() => TestResultArchiveExtractor.ExtractTracked(
+        Assert.AreEqual(2, remaining);
+        Assert.ThrowsExactly<ValidationException>(() => TestResultArchiveExtractor.ExtractTracked(
             archivePath,
             Path.Combine(_workspace.Path, "second"),
             remaining,
             expectedBytes: null,
             format: "trx",
             count => remaining -= count));
-        Assert.Equal(-1, remaining);
+        Assert.AreEqual(-1, remaining);
     }
 }

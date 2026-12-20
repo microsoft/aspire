@@ -7,86 +7,77 @@ using System.Reflection;
 namespace Aspire.Dashboard.Components.Tests;
 
 /// <summary>
-/// Apply this attribute to your test method to replace the
-/// <see cref="Thread.CurrentThread" /> <see cref="CultureInfo.CurrentCulture" /> and
-/// <see cref="CultureInfo.CurrentUICulture" /> with another culture.
+/// Apply this attribute to a test class or method to replace <see cref="CultureInfo.CurrentCulture" />
+/// and <see cref="CultureInfo.CurrentUICulture" /> with another culture while the test runs.
 /// </summary>
+/// <remarks>
+/// MSTest has no before/after test attribute hook, so <see cref="Shared.DashboardTestContext" /> applies
+/// this attribute from its <c>[TestInitialize]</c> method. A method-level attribute wins over a class-level one.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
-public class UseCultureAttribute : BeforeAfterTestAttribute
+public sealed class UseCultureAttribute : Attribute
 {
     private readonly Lazy<CultureInfo> _culture;
     private readonly Lazy<CultureInfo> _uiCulture;
 
-    private CultureInfo? _originalCulture;
-    private CultureInfo? _originalUICulture;
-
     /// <summary>
-    /// Replaces the culture and UI culture of the current thread with
-    /// <paramref name="culture" />
+    /// Replaces the culture and UI culture with <paramref name="culture" />.
     /// </summary>
     /// <param name="culture">The name of the culture.</param>
-    /// <remarks>
-    /// <para>
-    /// This constructor overload uses <paramref name="culture" /> for both
-    /// <see cref="Culture" /> and <see cref="UICulture" />.
-    /// </para>
-    /// </remarks>
     public UseCultureAttribute(string culture)
         : this(culture, culture) { }
 
     /// <summary>
-    /// Replaces the culture and UI culture of the current thread with
-    /// <paramref name="culture" /> and <paramref name="uiCulture" />
+    /// Replaces the culture and UI culture with <paramref name="culture" /> and <paramref name="uiCulture" />.
     /// </summary>
     /// <param name="culture">The name of the culture.</param>
     /// <param name="uiCulture">The name of the UI culture.</param>
     public UseCultureAttribute(string culture, string uiCulture)
     {
-        this._culture = new Lazy<CultureInfo>(() => new CultureInfo(culture, false));
-        this._uiCulture = new Lazy<CultureInfo>(() => new CultureInfo(uiCulture, false));
+        _culture = new Lazy<CultureInfo>(() => new CultureInfo(culture, false));
+        _uiCulture = new Lazy<CultureInfo>(() => new CultureInfo(uiCulture, false));
     }
 
     /// <summary>
     /// Gets the culture.
     /// </summary>
-    public CultureInfo Culture { get { return _culture.Value; } }
+    public CultureInfo Culture => _culture.Value;
 
     /// <summary>
     /// Gets the UI culture.
     /// </summary>
-    public CultureInfo UICulture { get { return _uiCulture.Value; } }
+    public CultureInfo UICulture => _uiCulture.Value;
 
     /// <summary>
-    /// Stores the current <see cref="Thread.CurrentPrincipal" />
-    /// <see cref="CultureInfo.CurrentCulture" /> and <see cref="CultureInfo.CurrentUICulture" />
-    /// and replaces them with the new cultures defined in the constructor.
+    /// Applies the attribute declared on <paramref name="testMethod" /> or, failing that, on
+    /// <paramref name="testClass" />. Disposing the result restores the previous cultures.
     /// </summary>
-    /// <param name="methodUnderTest">The method under test</param>
-    /// <param name="test">The current <see cref="IXunitTest"/></param>
-    public override void Before(MethodInfo methodUnderTest, IXunitTest test)
+    internal static IDisposable? Apply(Type testClass, MethodInfo? testMethod)
     {
-        _originalCulture = Thread.CurrentThread.CurrentCulture;
-        _originalUICulture = Thread.CurrentThread.CurrentUICulture;
-
-        Thread.CurrentThread.CurrentCulture = Culture;
-        Thread.CurrentThread.CurrentUICulture = UICulture;
-
-        CultureInfo.CurrentCulture.ClearCachedData();
-        CultureInfo.CurrentUICulture.ClearCachedData();
+        var attribute = testMethod?.GetCustomAttribute<UseCultureAttribute>(inherit: true)
+            ?? testClass.GetCustomAttribute<UseCultureAttribute>(inherit: true);
+        return attribute is null ? null : new CultureScope(attribute.Culture, attribute.UICulture);
     }
 
-    /// <summary>
-    /// Restores the original <see cref="CultureInfo.CurrentCulture" /> and
-    /// <see cref="CultureInfo.CurrentUICulture" /> to <see cref="Thread.CurrentPrincipal" />
-    /// </summary>
-    /// <param name="methodUnderTest">The method under test</param>
-    /// <param name="test">The current <see cref="IXunitTest"/></param>
-    public override void After(MethodInfo methodUnderTest, IXunitTest test)
+    private sealed class CultureScope : IDisposable
     {
-        Thread.CurrentThread.CurrentCulture = _originalCulture!;
-        Thread.CurrentThread.CurrentUICulture = _originalUICulture!;
+        private readonly CultureInfo _originalCulture = CultureInfo.CurrentCulture;
+        private readonly CultureInfo _originalUICulture = CultureInfo.CurrentUICulture;
 
-        CultureInfo.CurrentCulture.ClearCachedData();
-        CultureInfo.CurrentUICulture.ClearCachedData();
+        public CultureScope(CultureInfo culture, CultureInfo uiCulture)
+        {
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = uiCulture;
+            CultureInfo.CurrentCulture.ClearCachedData();
+            CultureInfo.CurrentUICulture.ClearCachedData();
+        }
+
+        public void Dispose()
+        {
+            CultureInfo.CurrentCulture = _originalCulture;
+            CultureInfo.CurrentUICulture = _originalUICulture;
+            CultureInfo.CurrentCulture.ClearCachedData();
+            CultureInfo.CurrentUICulture.ClearCachedData();
+        }
     }
 }

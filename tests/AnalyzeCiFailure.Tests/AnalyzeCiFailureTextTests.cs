@@ -4,16 +4,16 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks diagnostic redaction, Unicode limits and inert rendering of untrusted text.</summary>
+[TestClass]
 public sealed class AnalyzeCiFailureTextTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void LongNonSecretPrefixesAreSanitizedWithinTheProcessingBudget(bool metadata)
     {
         var text = string.Concat(Enumerable.Repeat("a-", 10000));
@@ -25,31 +25,31 @@ public sealed class AnalyzeCiFailureTextTests
             : AnalyzeCiFailure.DiagnosticTextSanitizer.Sanitize(text, limit: 4000);
         var elapsed = Stopwatch.GetElapsedTime(started);
 
-        Assert.Equal(string.Concat(Enumerable.Repeat("a-", 2000)), sanitized);
-        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"Sanitizing 20,000 characters took {elapsed}.");
+        Assert.AreEqual(string.Concat(Enumerable.Repeat("a-", 2000)), sanitized);
+        Assert.IsTrue(elapsed < TimeSpan.FromSeconds(5), $"Sanitizing 20,000 characters took {elapsed}.");
     }
 
-    [Theory]
-    [InlineData("{prefix}token=secret", "{prefix}token=[REDACTED]")]
-    [InlineData("{prefix}token='secret'", "{prefix}token='[REDACTED]'")]
-    [InlineData("{prefix}token=\"secret\"", "{prefix}token=\"[REDACTED]\"")]
-    [InlineData("\"{prefix}token\": \"secret\"", "\"{prefix}token\": \"[REDACTED]\"")]
-    [InlineData("'{prefix}token': 'secret'", "'{prefix}token': '[REDACTED]'")]
-    [InlineData("{prefix}ConnectionString=Server=db;Password=secret", "{prefix}ConnectionString=[REDACTED]")]
-    [InlineData("{prefix}ConnectionString='Server=db;Password=secret'", "{prefix}ConnectionString='[REDACTED]'")]
-    [InlineData("{prefix}ConnectionStrings__db=\"Server=db;Password=secret\"", "{prefix}ConnectionStrings__db=\"[REDACTED]\"")]
-    [InlineData("{prefix}ConnectionStrings__db=Server=db;Password=secret", "{prefix}ConnectionStrings__db=[REDACTED]")]
+    [TestMethod]
+    [DataRow("{prefix}token=secret", "{prefix}token=[REDACTED]")]
+    [DataRow("{prefix}token='secret'", "{prefix}token='[REDACTED]'")]
+    [DataRow("{prefix}token=\"secret\"", "{prefix}token=\"[REDACTED]\"")]
+    [DataRow("\"{prefix}token\": \"secret\"", "\"{prefix}token\": \"[REDACTED]\"")]
+    [DataRow("'{prefix}token': 'secret'", "'{prefix}token': '[REDACTED]'")]
+    [DataRow("{prefix}ConnectionString=Server=db;Password=secret", "{prefix}ConnectionString=[REDACTED]")]
+    [DataRow("{prefix}ConnectionString='Server=db;Password=secret'", "{prefix}ConnectionString='[REDACTED]'")]
+    [DataRow("{prefix}ConnectionStrings__db=\"Server=db;Password=secret\"", "{prefix}ConnectionStrings__db=\"[REDACTED]\"")]
+    [DataRow("{prefix}ConnectionStrings__db=Server=db;Password=secret", "{prefix}ConnectionStrings__db=[REDACTED]")]
     public void LongSettingPrefixesDoNotWeakenSecretRedaction(string input, string expected)
     {
         var prefix = new string('a', 500) + "_";
         input = input.Replace("{prefix}", prefix, StringComparison.Ordinal);
         expected = expected.Replace("{prefix}", prefix, StringComparison.Ordinal);
 
-        Assert.Equal(expected, AnalyzeCiFailure.DiagnosticTextSanitizer.Sanitize(input));
-        Assert.Equal(expected, AnalyzeCiFailure.DiagnosticTextSanitizer.SanitizeRunMetadata(input, int.MaxValue));
+        Assert.AreEqual(expected, AnalyzeCiFailure.DiagnosticTextSanitizer.Sanitize(input));
+        Assert.AreEqual(expected, AnalyzeCiFailure.DiagnosticTextSanitizer.SanitizeRunMetadata(input, int.MaxValue));
     }
 
-    [Fact]
+    [TestMethod]
     public void FocusedLogsPrioritizeActualAssertionsOverPassingTestsAndGenericNoise()
     {
         var noise = string.Join('\n', Enumerable.Range(1, count: 250).Select(index =>
@@ -60,12 +60,12 @@ public sealed class AnalyzeCiFailureTextTests
         Assert.Contains("AssertionError: early failure", focused, StringComparison.Ordinal);
         Assert.Contains("AssertionError [ERR_ASSERTION]: Lock holder failed: signal=SIGTERM", focused, StringComparison.Ordinal);
         Assert.Contains("null !== 0", focused, StringComparison.Ordinal);
-        Assert.True(focused.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length <= 150);
+        Assert.IsTrue(focused.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length <= 150);
     }
 
-    [Theory]
-    [InlineData("AssertionError [ERR_ASSERTION]: web entered FailedToStart")]
-    [InlineData("AssertionError: web entered FailedToStart")]
+    [TestMethod]
+    [DataRow("AssertionError [ERR_ASSERTION]: web entered FailedToStart")]
+    [DataRow("AssertionError: web entered FailedToStart")]
     public void FocusedLogsRetainNodeAssertionBeforeTheFinalExitAnnotation(string assertion)
     {
         var log = $"""
@@ -87,7 +87,7 @@ public sealed class AnalyzeCiFailureTextTests
 
         var focused = AnalyzeCiFailure.WorkflowRunEvidenceCollector.FocusLogs(log);
 
-        Assert.Equal(
+        Assert.AreEqual(
             $"""
             1-setup
             2-before assertion
@@ -107,62 +107,62 @@ public sealed class AnalyzeCiFailureTextTests
             focused);
     }
 
-    [Theory]
-    [InlineData("Fix ConnectionString: preserve named configuration", "Fix ConnectionString: [REDACTED]", "Fix ConnectionString: preserve named configuration")]
-    [InlineData("ConnectionString=Server=db;Password=secret", "ConnectionString=[REDACTED]", "ConnectionString=[REDACTED]")]
-    [InlineData("ConnectionStrings__db='Server=db;Password=secret'", "ConnectionStrings__db='[REDACTED]'", "ConnectionStrings__db='[REDACTED]'")]
-    [InlineData("\"ConnectionStrings\": \"Server=db\"", "\"ConnectionStrings\": \"[REDACTED]\"", "\"ConnectionStrings\": \"[REDACTED]\"")]
+    [TestMethod]
+    [DataRow("Fix ConnectionString: preserve named configuration", "Fix ConnectionString: [REDACTED]", "Fix ConnectionString: preserve named configuration")]
+    [DataRow("ConnectionString=Server=db;Password=secret", "ConnectionString=[REDACTED]", "ConnectionString=[REDACTED]")]
+    [DataRow("ConnectionStrings__db='Server=db;Password=secret'", "ConnectionStrings__db='[REDACTED]'", "ConnectionStrings__db='[REDACTED]'")]
+    [DataRow("\"ConnectionStrings\": \"Server=db\"", "\"ConnectionStrings\": \"[REDACTED]\"", "\"ConnectionStrings\": \"[REDACTED]\"")]
     public void DiagnosticTextAndRunMetadataPreserveTheirConnectionStringPolicies(string input, string diagnostic, string metadata)
     {
-        Assert.Equal(diagnostic, AnalyzeCiFailure.DiagnosticTextSanitizer.Sanitize(input));
-        Assert.Equal(metadata, AnalyzeCiFailure.DiagnosticTextSanitizer.SanitizeRunMetadata(input, int.MaxValue));
+        Assert.AreEqual(diagnostic, AnalyzeCiFailure.DiagnosticTextSanitizer.Sanitize(input));
+        Assert.AreEqual(metadata, AnalyzeCiFailure.DiagnosticTextSanitizer.SanitizeRunMetadata(input, int.MaxValue));
     }
 
-    [Theory]
-    [InlineData(null, "null")]
-    [InlineData("null", "null")]
-    [InlineData("\"\"", "")]
-    [InlineData("\"null\"", "null")]
-    [InlineData("\"line\\n\\\"quoted\\\"\\\\tail\"", "line\n\"quoted\"\\tail")]
-    [InlineData("\"\\u003cT\\u003e\"", "<T>")]
-    [InlineData("\"\\uD83D\\uDE00\"", "\U0001f600")]
-    [InlineData("10.0", "10.0")]
-    [InlineData("1e1", "1e1")]
-    [InlineData("9007199254740993", "9007199254740993")]
-    [InlineData("123.000000000000000001", "123.000000000000000001")]
-    [InlineData("1e-400", "1e-400")]
-    [InlineData("true", "true")]
-    [InlineData("false", "false")]
-    [InlineData("""[1,"text",false,null]""", """[1,"text",false,null]""")]
-    [InlineData("""{ "x": [1, true, null], "s": "text" }""", """{"x":[1,true,null],"s":"text"}""")]
+    [TestMethod]
+    [DataRow(null, "null")]
+    [DataRow("null", "null")]
+    [DataRow("\"\"", "")]
+    [DataRow("\"null\"", "null")]
+    [DataRow("\"line\\n\\\"quoted\\\"\\\\tail\"", "line\n\"quoted\"\\tail")]
+    [DataRow("\"\\u003cT\\u003e\"", "<T>")]
+    [DataRow("\"\\uD83D\\uDE00\"", "\U0001f600")]
+    [DataRow("10.0", "10.0")]
+    [DataRow("1e1", "1e1")]
+    [DataRow("9007199254740993", "9007199254740993")]
+    [DataRow("123.000000000000000001", "123.000000000000000001")]
+    [DataRow("1e-400", "1e-400")]
+    [DataRow("true", "true")]
+    [DataRow("false", "false")]
+    [DataRow("""[1,"text",false,null]""", """[1,"text",false,null]""")]
+    [DataRow("""{ "x": [1, true, null], "s": "text" }""", """{"x":[1,true,null],"s":"text"}""")]
     public void ValueTextDecodesStringsAndPreservesOtherJsonRepresentations(string? json, string expected)
     {
         var node = json is null ? null : AnalyzeCiFailure.CiFailureJson.Parse(json);
 
-        Assert.Equal(expected, AnalyzeCiFailure.CiFailureJson.GetValueText(node));
+        Assert.AreEqual(expected, AnalyzeCiFailure.CiFailureJson.GetValueText(node));
     }
 
-    [Fact]
+    [TestMethod]
     public void ValueTextPreservesTheJsonRepresentationOfNonStringBackedValues()
     {
         var node = JsonValue.Create('x');
 
-        Assert.Equal("\"x\"", AnalyzeCiFailure.CiFailureJson.GetValueText(node));
+        Assert.AreEqual("\"x\"", AnalyzeCiFailure.CiFailureJson.GetValueText(node));
     }
 
-    [Theory]
-    [InlineData(null, "")]
-    [InlineData("null", "")]
-    [InlineData("false", "")]
-    [InlineData("\"false\"", "false")]
-    [InlineData("\"null\"", "null")]
-    [InlineData("\"\"", "")]
-    [InlineData("\"value\\u0000\\n\"", "value\0\n")]
-    [InlineData("true", "true")]
-    [InlineData("0", "0")]
-    [InlineData("1e1", "1e1")]
-    [InlineData("[]", "[]")]
-    [InlineData("""{"value":false}""", """{"value":false}""")]
+    [TestMethod]
+    [DataRow(null, "")]
+    [DataRow("null", "")]
+    [DataRow("false", "")]
+    [DataRow("\"false\"", "false")]
+    [DataRow("\"null\"", "null")]
+    [DataRow("\"\"", "")]
+    [DataRow("\"value\\u0000\\n\"", "value\0\n")]
+    [DataRow("true", "true")]
+    [DataRow("0", "0")]
+    [DataRow("1e1", "1e1")]
+    [DataRow("[]", "[]")]
+    [DataRow("""{"value":false}""", """{"value":false}""")]
     public void RequiredReasonTextRejectsMissingNullAndNonStringValues(string? json, string expected)
     {
         var value = json is null ? null : JsonNode.Parse(json);
@@ -173,92 +173,92 @@ public sealed class AnalyzeCiFailureTextTests
         }
         if (value?.GetValueKind() == JsonValueKind.String)
         {
-            Assert.Equal(expected, AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.ProposedJobDecision>(document.ToJsonString()).Reason);
+            Assert.AreEqual(expected, AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.ProposedJobDecision>(document.ToJsonString()).Reason);
         }
         else
         {
-            Assert.Throws<AnalyzeCiFailure.ValidationException>(() =>
+            Assert.ThrowsExactly<AnalyzeCiFailure.ValidationException>(() =>
                 AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.ProposedJobDecision>(document.ToJsonString()));
         }
     }
 
-    [Theory]
-    [InlineData("main\0\n\n", "main")]
-    [InlineData("ma\0in", "main")]
-    [InlineData("\0flaky-test\n", "flaky-test")]
-    [InlineData("n\0ull\n", "null")]
-    [InlineData(" main \n", " main ")]
-    [InlineData("main\r\n", "main\r")]
-    [InlineData("main\t", "main\t")]
-    [InlineData("main\nmiddle\n", "main\nmiddle")]
-    [InlineData("", "")]
+    [TestMethod]
+    [DataRow("main\0\n\n", "main")]
+    [DataRow("ma\0in", "main")]
+    [DataRow("\0flaky-test\n", "flaky-test")]
+    [DataRow("n\0ull\n", "null")]
+    [DataRow(" main \n", " main ")]
+    [DataRow("main\r\n", "main\r")]
+    [DataRow("main\t", "main\t")]
+    [DataRow("main\nmiddle\n", "main\nmiddle")]
+    [DataRow("", "")]
     public void IdentityFieldsDoNotStripControlsOrCoerceNullText(string text, string formerlyNormalized)
     {
         var node = JsonValue.Create(text);
 
-        Assert.Equal(text, AnalyzeCiFailure.CiFailureJson.GetValueText(node));
+        Assert.AreEqual(text, AnalyzeCiFailure.CiFailureJson.GetValueText(node));
         if (formerlyNormalized == "null")
         {
-            Assert.Throws<AnalyzeCiFailure.ValidationException>(() => AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.CollectedSubjectPr>(
+            Assert.ThrowsExactly<AnalyzeCiFailure.ValidationException>(() => AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.CollectedSubjectPr>(
                 new JsonObject { ["number"] = "42", ["metadata"] = text }.ToJsonString()));
         }
         else
         {
-            Assert.False(formerlyNormalized == "flaky-test"
+            Assert.IsFalse(formerlyNormalized == "flaky-test"
                 ? AnalyzeCiFailure.CiFailureJson.TryReadEnum<AnalyzeCiFailure.AnalysisVerdict>(text, out _)
                 : AnalyzeCiFailure.CiFailureJson.TryReadEnum<AnalyzeCiFailure.RunScope>(text, out _));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void DurableValueTextTranslatesMalformedUnicode()
     {
         var node = JsonNode.Parse("\"bad\\ud800\"");
 
-        var exception = Assert.Throws<JsonException>(() => AnalyzeCiFailure.CiFailureJson.GetValueText(node));
+        var exception = Assert.ThrowsExactly<JsonException>(() => AnalyzeCiFailure.CiFailureJson.GetValueText(node));
 
-        Assert.Equal("JSON contains malformed Unicode text", exception.Message);
+        Assert.AreEqual("JSON contains malformed Unicode text", exception.Message);
     }
 
-    [Theory]
-    [InlineData(500, 500, true)]
-    [InlineData(501, 500, false)]
-    [InlineData(238, 238, true)]
-    [InlineData(239, 238, false)]
+    [TestMethod]
+    [DataRow(500, 500, true)]
+    [DataRow(501, 500, false)]
+    [DataRow(238, 238, true)]
+    [DataRow(239, 238, false)]
     public void TextLimitsCountUnicodeCodePoints(int count, int limit, bool expected)
     {
         var text = string.Concat(Enumerable.Repeat("\U0001f600", count));
 
-        Assert.Equal(expected, AnalyzeCiFailure.CiFailureJson.Safe(JsonValue.Create(text), limit));
+        Assert.AreEqual(expected, AnalyzeCiFailure.CiFailureJson.Safe(JsonValue.Create(text), limit));
     }
 
-    [Theory]
-    [InlineData("\u0001")]
-    [InlineData("\u200b")]
-    [InlineData("\u2028")]
-    [InlineData("\u2029")]
-    [InlineData("\ufe00")]
-    [InlineData("\U000e0041")]
-    [InlineData("\U000e0100")]
-    [InlineData("\U000e01ef")]
+    [TestMethod]
+    [DataRow("\u0001")]
+    [DataRow("\u200b")]
+    [DataRow("\u2028")]
+    [DataRow("\u2029")]
+    [DataRow("\ufe00")]
+    [DataRow("\U000e0041")]
+    [DataRow("\U000e0100")]
+    [DataRow("\U000e01ef")]
     public void RawTextRuleRejectsInvisibleCodePoints(string character)
     {
         // Entry sanitization strips these characters. Exercise the independent rule before
         // sanitization to catch supplementary-plane format/variation-selector regressions.
         var text = JsonValue.Create("before" + character + "after");
 
-        Assert.False(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500));
-        Assert.False(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500, multiline: true));
+        Assert.IsFalse(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500));
+        Assert.IsFalse(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500, multiline: true));
     }
 
-    [Theory]
-    [InlineData("\t")]
-    [InlineData("\n")]
+    [TestMethod]
+    [DataRow("\t")]
+    [DataRow("\n")]
     public void OnlyMultilineFieldsAllowTabAndNewline(string character)
     {
         var text = JsonValue.Create("before" + character + "after");
 
-        Assert.False(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500));
-        Assert.True(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500, multiline: true));
+        Assert.IsFalse(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500));
+        Assert.IsTrue(AnalyzeCiFailure.CiFailureJson.Safe(text, max: 500, multiline: true));
     }
 }

@@ -4,13 +4,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests;
 
+[TestClass]
 public class RoutedComponentTrimmingTests
 {
-    [Fact]
+    [TestMethod]
     public void RoutedComponents_PreserveRuntimeActivatedMembers()
     {
         const DynamicallyAccessedMemberTypes requiredMembers =
@@ -34,7 +34,7 @@ public class RoutedComponentTrimmingTests
             .Where(type => type.IsDefined(typeof(RouteAttribute), inherit: false))
             .ToList();
 
-        Assert.NotEmpty(routedComponents);
-        Assert.All(routedComponents, component => Assert.Contains(component, preservedTypes));
+        Assert.IsNotEmpty(routedComponents);
+        AssertEx.All(routedComponents, component => Assert.Contains(component, preservedTypes));
     }
 }

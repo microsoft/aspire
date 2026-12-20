@@ -66,9 +66,14 @@
     <PackageReference Include="@(AspireProjectOrPackageReference)" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(IncludeTestPackages)' == 'true'">
+  <ItemGroup Condition="'$(IncludeTestPackages)' == 'true' and '$(UseMSTest)' != 'true'">
     <Using Include="Xunit.v3" />
   </ItemGroup>
+
+  <!-- MSTest projects (UseMSTest=true) depend on eng/Xunit3/MSTest.targets, which is only available in repository builds. -->
+  <Target Name="_ErrorOnMSTestOutsideOfRepo" BeforeTargets="Build" Condition="'$(UseMSTest)' == 'true' and '$(TestsRunningOutsideOfRepo)' == 'true'">
+    <Error Text="MSTest projects (UseMSTest=true) cannot be built outside of the repository." />
+  </Target>
 
   <ItemGroup Condition="'$(TestsRunningOutsideOfRepo)' == 'true' and '$(RepoRoot)' == '' and '$(IncludeTestPackages)' == 'true'" Label="Test packages">
     <!-- in-repo-builds use Arcade which adds these package references for test projects implicitly.

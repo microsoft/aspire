@@ -5,41 +5,41 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 using static AnalyzeCiFailure.ValidationRules;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises evidence coverage, cause compatibility and attribution validation rules.</summary>
+[TestClass]
 public sealed class AnalyzeCiFailureRuleTests
 {
-    [Theory]
-    [InlineData("main", "", null, false)]
-    [InlineData("pull-request", "42", "42", false)]
-    [InlineData("pull-request", "42", null, true)]
-    [InlineData("pull-request", "", null, true)]
+    [TestMethod]
+    [DataRow("main", "", null, false)]
+    [DataRow("pull-request", "42", "42", false)]
+    [DataRow("pull-request", "42", null, true)]
+    [DataRow("pull-request", "", null, true)]
     public void TrustedRunIdentityAcceptsMatchingRunAndSubject(string scope, string prNumbers, string? subject, bool explicitlyNull)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(CiFailureJson.ReadEnum<RunScope>(scope, "Invalid scope"));
         evidence = evidence with { SubjectPr = prNumbers.Length == 0 ? null : evidence.SubjectPr };
         var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
         var accepted = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-        Assert.Equal(prNumbers, accepted.Run.PrNumbers);
-        Assert.Equal(AnalysisVerdict.TransientInfrastructure, accepted.Report.Verdict);
-        Assert.Equal(evidence.SubjectPr?.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), subject ?? (explicitlyNull && prNumbers.Length > 0 ? prNumbers : null));
+        Assert.AreEqual(prNumbers, accepted.Run.PrNumbers);
+        Assert.AreEqual(AnalysisVerdict.TransientInfrastructure, accepted.Report.Verdict);
+        Assert.AreEqual(evidence.SubjectPr?.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), subject ?? (explicitlyNull && prNumbers.Length > 0 ? prNumbers : null));
     }
 
-    [Theory]
-    [InlineData("metadata-id")]
-    [InlineData("url")]
-    [InlineData("run-id")]
-    [InlineData("scope")]
-    [InlineData("main-subject")]
-    [InlineData("ambiguous-subject")]
-    [InlineData("wrong-subject")]
-    [InlineData("missing-subject")]
-    [InlineData("repository")]
-    [InlineData("attempt")]
+    [TestMethod]
+    [DataRow("metadata-id")]
+    [DataRow("url")]
+    [DataRow("run-id")]
+    [DataRow("scope")]
+    [DataRow("main-subject")]
+    [DataRow("ambiguous-subject")]
+    [DataRow("wrong-subject")]
+    [DataRow("missing-subject")]
+    [DataRow("repository")]
+    [DataRow("attempt")]
     public void RunIdentityRejectsReboundOrAmbiguousIdentity(string scenario)
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
@@ -59,13 +59,13 @@ public sealed class AnalyzeCiFailureRuleTests
             case "repository": decisions["run"]!["repository"] = "other/repository"; break;
             case "attempt": decisions["run"]!["attempt"] = 2; break;
         }
-        Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(
+        Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(
             TransientJson.Read<EvidenceBundle>(facts.ToJsonString()),
             TransientJson.Read<AnalysisProposal>(decisions.ToJsonString()),
             "microsoft/aspire"));
     }
 
-    [Fact]
+    [TestMethod]
     public void JobCoverageAcceptsEveryTrustedIdInAnyOrderWithDuplicateJobNames()
     {
         var analysis = Analysis("code-issue", [Job("2", "code-issue"), Job("1", "code-issue")]);
@@ -73,11 +73,11 @@ public sealed class AnalyzeCiFailureRuleTests
         RequireExactJobCoverage(analysis, [TrustedJob("1", "Tests"), TrustedJob("2", "Tests")], Run("pull-request"));
     }
 
-    [Theory]
-    [InlineData("omitted")]
-    [InlineData("duplicate")]
-    [InlineData("unknown")]
-    [InlineData("serialized-number")]
+    [TestMethod]
+    [DataRow("omitted")]
+    [DataRow("duplicate")]
+    [DataRow("unknown")]
+    [DataRow("serialized-number")]
     public void JobCoverageRejectsMissingDuplicateUnknownOrRespelledIds(string scenario)
     {
         ImmutableArray<AnalysisJob> reported = scenario switch
@@ -88,43 +88,43 @@ public sealed class AnalyzeCiFailureRuleTests
             _ => [Job("1", "code-issue"), Job("2.0", "code-issue")],
         };
 
-        var error = Assert.Throws<ValidationException>(() => RequireExactJobCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireExactJobCoverage(
             Analysis("code-issue", reported),
             [TrustedJob("1", "Tests"), TrustedJob("2", "Build")],
             Run("pull-request")));
 
-        Assert.Equal("Analysis failed-job IDs do not match the trusted failed jobs", error.Message);
+        Assert.AreEqual("Analysis failed-job IDs do not match the trusted failed jobs", error.Message);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("unrecognized")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("unrecognized")]
     public void JobCoverageRequiresRecognizedNonemptyClassifications(string classification)
     {
         ImmutableArray<AnalysisJob> jobs = classification.Length == 0 ? [] : [Job("1", classification)];
 
-        var error = Assert.Throws<ValidationException>(() => RequireExactJobCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireExactJobCoverage(
             Analysis("mixed", jobs),
             [TrustedJob("1", "Tests")],
             Run("pull-request")));
 
-        Assert.Equal("Analysis must classify every failed job with a recognized classification", error.Message);
+        Assert.AreEqual("Analysis must classify every failed job with a recognized classification", error.Message);
     }
 
-    [Theory]
-    [InlineData("main", "code-issue")]
-    [InlineData("pull-request", "main-repository-breakage")]
+    [TestMethod]
+    [DataRow("main", "code-issue")]
+    [DataRow("pull-request", "main-repository-breakage")]
     public void JobCoverageRejectsClassificationFromTheOtherScope(string scope, string classification)
     {
-        var error = Assert.Throws<ValidationException>(() => RequireExactJobCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireExactJobCoverage(
             Analysis("mixed", [Job("1", classification)]),
             [TrustedJob("1", "Tests")],
             Run(scope)));
 
-        Assert.Equal($"Analysis contains a failed-job classification that is not permitted for run scope {scope}", error.Message);
+        Assert.AreEqual($"Analysis contains a failed-job classification that is not permitted for run scope {scope}", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void TestCoverageAcceptsExactParameterizedNamesAndJobPairsInAnyOrder()
     {
         var analysis = Analysis(
@@ -141,14 +141,14 @@ public sealed class AnalyzeCiFailureRuleTests
         RequireExactTestCoverage(analysis, collected, [TrustedJob("1", "Linux"), TrustedJob("2", "Windows")]);
     }
 
-    [Theory]
-    [InlineData("omitted")]
-    [InlineData("duplicate")]
-    [InlineData("swapped")]
-    [InlineData("parameter-changed")]
-    [InlineData("unknown-job")]
-    [InlineData("duplicate-trusted")]
-    [InlineData("missing-job-id")]
+    [TestMethod]
+    [DataRow("omitted")]
+    [DataRow("duplicate")]
+    [DataRow("swapped")]
+    [DataRow("parameter-changed")]
+    [DataRow("unknown-job")]
+    [DataRow("duplicate-trusted")]
+    [DataRow("missing-job-id")]
     public void TestCoverageRejectsAnythingOtherThanExactUniqueTrustedPairs(string scenario)
     {
         ImmutableArray<AnalysisTest> tests = [Test("Suite.Test(1)", "Linux"), Test("Suite.Test(2)", "Windows", jobId: 2)];
@@ -165,21 +165,21 @@ public sealed class AnalyzeCiFailureRuleTests
             case "missing-job-id": tests = [tests[0] with { JobId = null }, tests[1]]; break;
         }
 
-        var error = Assert.Throws<ValidationException>(() => RequireExactTestCoverage(Analysis("flaky-test", [], tests), collected, jobs));
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireExactTestCoverage(Analysis("flaky-test", [], tests), collected, jobs));
 
-        Assert.Equal("Analysis failed_tests do not match trusted test failure evidence", error.Message);
+        Assert.AreEqual("Analysis failed_tests do not match trusted test failure evidence", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void TestCoverageAcceptsNoReportedTestsWhenNoneAreTrusted()
     {
         RequireExactTestCoverage(Analysis("code-issue", [Job("1", "code-issue")]), [], [TrustedJob("1", "Build")]);
     }
 
-    [Theory]
-    [InlineData("empty-jobs")]
-    [InlineData("duplicate-jobs")]
-    [InlineData("infra-test-observations")]
+    [TestMethod]
+    [DataRow("empty-jobs")]
+    [DataRow("duplicate-jobs")]
+    [DataRow("infra-test-observations")]
     public void CauseFieldsRejectMissingOrDuplicateJobsAndInfraTestIdentity(string scenario)
     {
         var cause = scenario switch
@@ -189,15 +189,15 @@ public sealed class AnalyzeCiFailureRuleTests
             _ => Cause("infra", "infra-failure", "", ["1"]) with { Tests = [new TestObservation("Suite.Test(1)", NormalizedJsonNumber.Parse("1"))] },
         };
 
-        var error = Assert.Throws<ValidationException>(() => RequireCauseFields(cause));
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireCauseFields(cause));
 
-        Assert.Equal("Cause infra.json contains unsupported or publisher-owned fields", error.Message);
+        Assert.AreEqual("Cause infra.json contains unsupported or publisher-owned fields", error.Message);
     }
 
-    [Theory]
-    [InlineData("pull-request", "transient-infra", "infra-failure")]
-    [InlineData("main", "main-repository-breakage", "main-repository-breakage")]
-    [InlineData("pull-request", "flaky-test", "flaky-test")]
+    [TestMethod]
+    [DataRow("pull-request", "transient-infra", "infra-failure")]
+    [DataRow("main", "main-repository-breakage", "main-repository-breakage")]
+    [DataRow("pull-request", "flaky-test", "flaky-test")]
     public void CauseCompatibilityAcceptsMatchingClassificationAndScope(string scope, string classification, string type)
     {
         var cause = Cause("cause", type, "", ["1"]);
@@ -207,24 +207,24 @@ public sealed class AnalyzeCiFailureRuleTests
         ValidateCauseCompatibility(cause, analysis, [TrustedJob("1", "Tests")], Run(scope));
     }
 
-    [Theory]
-    [InlineData("infra-failure", "code-issue", "1")]
-    [InlineData("infra-failure", "flaky-test", "1")]
-    [InlineData("main-repository-breakage", "transient-infra", "1")]
-    [InlineData("flaky-test", "code-issue", "1")]
-    [InlineData("flaky-test", "main-repository-breakage", "1")]
-    [InlineData("infra-failure", "transient-infra", "2")]
+    [TestMethod]
+    [DataRow("infra-failure", "code-issue", "1")]
+    [DataRow("infra-failure", "flaky-test", "1")]
+    [DataRow("main-repository-breakage", "transient-infra", "1")]
+    [DataRow("flaky-test", "code-issue", "1")]
+    [DataRow("flaky-test", "main-repository-breakage", "1")]
+    [DataRow("infra-failure", "transient-infra", "2")]
     public void CausesCannotReferenceUnknownOrIncompatibleJobs(string type, string classification, string causeJob)
     {
         var cause = Cause("cause", type, "", [causeJob]);
         var analysis = Analysis("mixed", [Job("1", classification)], causeIds: ["cause"]);
 
-        var error = Assert.Throws<ValidationException>(() => ValidateCauseCompatibility(cause, analysis, [TrustedJob("1", "Tests")], Run("main")));
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateCauseCompatibility(cause, analysis, [TrustedJob("1", "Tests")], Run("main")));
 
-        Assert.Equal("Cause cause.json references an unknown or incompatible failed job", error.Message);
+        Assert.AreEqual("Cause cause.json references an unknown or incompatible failed job", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void FlakyCauseCannotUseTransientEvidenceFromAnotherJob()
     {
         var analysis = Analysis(
@@ -233,92 +233,92 @@ public sealed class AnalyzeCiFailureRuleTests
             [Test("Suite.Test(1)", "Windows", jobId: 2)],
             ["flaky"]);
 
-        var error = Assert.Throws<ValidationException>(() => ValidateCauseCompatibility(
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateCauseCompatibility(
             Cause("flaky", "flaky-test", "Suite.Test(1)", ["1"]),
             analysis,
             [TrustedJob("1", "Linux"), TrustedJob("2", "Windows")],
             Run("pull-request")));
 
-        Assert.Equal("Cause flaky.json references an unknown or incompatible failed job", error.Message);
+        Assert.AreEqual("Cause flaky.json references an unknown or incompatible failed job", error.Message);
     }
 
-    [Theory]
-    [InlineData("main-repository-breakage", "pull-request")]
-    [InlineData("code-issue", "main")]
-    [InlineData("unknown", "main")]
+    [TestMethod]
+    [DataRow("main-repository-breakage", "pull-request")]
+    [DataRow("code-issue", "main")]
+    [DataRow("unknown", "main")]
     public void CausesCannotUseTypesOutsideTheirRunScope(string type, string scope)
     {
         var cause = Cause("cause", type, "", ["1"]);
         var analysis = Analysis("mixed", [Job("1", "main-repository-breakage")], causeIds: ["cause"]);
 
-        var error = Assert.Throws<ValidationException>(() => ValidateCauseCompatibility(cause, analysis, [TrustedJob("1", "Tests")], Run(scope)));
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateCauseCompatibility(cause, analysis, [TrustedJob("1", "Tests")], Run(scope)));
 
         var displayedType = type is "code-issue" or "unknown" ? "0" : type;
-        Assert.Equal($"Cause cause.json type {displayedType} is not permitted for run scope {scope}", error.Message);
+        Assert.AreEqual($"Cause cause.json type {displayedType} is not permitted for run scope {scope}", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void EveryCauseMustBeReferencedByTheSummary()
     {
-        var error = Assert.Throws<ValidationException>(() => ValidateCauseCompatibility(
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateCauseCompatibility(
             Cause("infra", "infra-failure", "", ["1"]),
             Analysis("transient-infra", [Job("1", "transient-infra")]),
             [TrustedJob("1", "Build")],
             Run("main")));
 
-        Assert.Equal("Cause infra.json is not referenced by the analysis summary", error.Message);
+        Assert.AreEqual("Cause infra.json is not referenced by the analysis summary", error.Message);
     }
 
-    [Theory]
-    [InlineData("flaky-test", "Suite.Test(1)", "Suite.Test(1)")]
-    [InlineData("flaky-test", "Suite.Test(1)", "Suite.Test(2)")]
-    [InlineData("flaky-test", "Suite.Test(1)", "")]
-    [InlineData("infra-failure", "", "legacy-name")]
-    [InlineData("main-repository-breakage", "current-pattern", "old-pattern")]
+    [TestMethod]
+    [DataRow("flaky-test", "Suite.Test(1)", "Suite.Test(1)")]
+    [DataRow("flaky-test", "Suite.Test(1)", "Suite.Test(2)")]
+    [DataRow("flaky-test", "Suite.Test(1)", "")]
+    [DataRow("infra-failure", "", "legacy-name")]
+    [DataRow("main-repository-breakage", "current-pattern", "old-pattern")]
     public void StoredCauseIdentityChecksTypeNotDescriptiveLegacyLabel(string type, string currentTest, string priorTest)
     {
         RequireUnchangedCauseType(Cause("cause", type, currentTest, ["1"]), new StoredCauseIdentity(Value<CauseType>(type), priorTest));
     }
 
-    [Theory]
-    [InlineData("infra-failure", "Suite.Test(1)", "Cause cause.json cannot change type from infra-failure to flaky-test")]
+    [TestMethod]
+    [DataRow("infra-failure", "Suite.Test(1)", "Cause cause.json cannot change type from infra-failure to flaky-test")]
     public void StoredCauseIdentityRejectsTypeChanges(string priorType, string priorTest, string message)
     {
-        var error = Assert.Throws<ValidationException>(() => RequireUnchangedCauseType(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireUnchangedCauseType(
             Cause("cause", "flaky-test", "Suite.Test(1)", ["1"]),
             new StoredCauseIdentity(Value<CauseType>(priorType), priorTest)));
 
-        Assert.Equal(message, error.Message);
+        Assert.AreEqual(message, error.Message);
     }
 
-    [Theory]
-    [InlineData("main", "main-repository-breakage")]
-    [InlineData("pull-request", "code-issue")]
-    [InlineData("main", "transient-infra")]
-    [InlineData("pull-request", "flaky-test")]
-    [InlineData("main", "mixed")]
+    [TestMethod]
+    [DataRow("main", "main-repository-breakage")]
+    [DataRow("pull-request", "code-issue")]
+    [DataRow("main", "transient-infra")]
+    [DataRow("pull-request", "flaky-test")]
+    [DataRow("main", "mixed")]
     public void VerdictMayUseTheRunScopesClassifications(string scope, string verdict)
     {
         RequirePermittedVerdict(Analysis(verdict, []), Run(scope));
     }
 
-    [Theory]
-    [InlineData("main", "code-issue")]
-    [InlineData("pull-request", "main-repository-breakage")]
-    [InlineData("unknown", "mixed")]
-    [InlineData("main", "unknown")]
+    [TestMethod]
+    [DataRow("main", "code-issue")]
+    [DataRow("pull-request", "main-repository-breakage")]
+    [DataRow("unknown", "mixed")]
+    [DataRow("main", "unknown")]
     public void VerdictCannotUseAnotherScopeOrUnknownClassification(string scope, string verdict)
     {
-        var error = Assert.Throws<ValidationException>(() => RequirePermittedVerdict(Analysis(verdict, []), Run(scope)));
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequirePermittedVerdict(Analysis(verdict, []), Run(scope)));
 
         var displayedVerdict = verdict == "unknown" ? "0" : verdict;
         var displayedScope = scope == "unknown" ? "0" : scope;
-        Assert.Equal($"Verdict {displayedVerdict} is not permitted for run scope {displayedScope}", error.Message);
+        Assert.AreEqual($"Verdict {displayedVerdict} is not permitted for run scope {displayedScope}", error.Message);
     }
 
-    [Theory]
-    [InlineData("main", "main-repository-breakage")]
-    [InlineData("pull-request", "code-issue")]
+    [TestMethod]
+    [DataRow("main", "main-repository-breakage")]
+    [DataRow("pull-request", "code-issue")]
     public void MixedVerdictAcceptsDeterministicAndFlakyFailuresWithinOneJob(string scope, string classification)
     {
         ImmutableArray<FailureCause> causes = scope == "main"
@@ -340,20 +340,20 @@ public sealed class AnalyzeCiFailureRuleTests
         RequireCauseCoverage(analysis, causes);
     }
 
-    [Theory]
-    [InlineData("main", "main-repository-breakage", "A mixed verdict for main requires a main-breakage job and cause plus transient job or test evidence and cause")]
-    [InlineData("pull-request", "code-issue", "A mixed verdict for a pull request requires a code-issue job plus transient job or test evidence and a transient cause")]
+    [TestMethod]
+    [DataRow("main", "main-repository-breakage", "A mixed verdict for main requires a main-breakage job and cause plus transient job or test evidence and cause")]
+    [DataRow("pull-request", "code-issue", "A mixed verdict for a pull request requires a code-issue job plus transient job or test evidence and a transient cause")]
     public void MixedVerdictRequiresTransientEvidenceAndCause(string scope, string classification, string message)
     {
         var analysis = Analysis("mixed", [Job("1", classification)]);
         ImmutableArray<FailureCause> causes = scope == "main" ? [Cause("main", "main-repository-breakage", "", ["1"])] : [];
 
-        var error = Assert.Throws<ValidationException>(() => ValidateVerdict(analysis, causes, Run(scope)));
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateVerdict(analysis, causes, Run(scope)));
 
-        Assert.Equal(message, error.Message);
+        Assert.AreEqual(message, error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void CodeIssueVerdictAcceptsZeroCauses()
     {
         var analysis = Analysis("code-issue", [Job("1", "code-issue")], [Test("Suite.Test(1)", "Tests", "code-issue")]);
@@ -362,10 +362,10 @@ public sealed class AnalyzeCiFailureRuleTests
         RequireCauseCoverage(analysis, []);
     }
 
-    [Theory]
-    [InlineData("transient-infra", "infra-failure")]
-    [InlineData("flaky-test", "flaky-test")]
-    [InlineData("main-repository-breakage", "main-repository-breakage")]
+    [TestMethod]
+    [DataRow("transient-infra", "infra-failure")]
+    [DataRow("flaky-test", "flaky-test")]
+    [DataRow("main-repository-breakage", "main-repository-breakage")]
     public void SingleClassificationVerdictAcceptsMatchingJobsAndCauses(string classification, string type)
     {
         ValidateVerdict(
@@ -374,7 +374,7 @@ public sealed class AnalyzeCiFailureRuleTests
             Run("main"));
     }
 
-    [Fact]
+    [TestMethod]
     public void FlakyVerdictAllowsInfrastructureFailuresAlongsideFlakyFailures()
     {
         ValidateVerdict(
@@ -383,10 +383,10 @@ public sealed class AnalyzeCiFailureRuleTests
             Run("pull-request"));
     }
 
-    [Theory]
-    [InlineData("missing-infra-cause")]
-    [InlineData("extra-flaky-cause")]
-    [InlineData("extra-main-cause")]
+    [TestMethod]
+    [DataRow("missing-infra-cause")]
+    [DataRow("extra-flaky-cause")]
+    [DataRow("extra-main-cause")]
     public void PersistedCauseTypesMustAgreeWithObservedClassifications(string scenario)
     {
         var analysis = scenario == "missing-infra-cause"
@@ -399,52 +399,52 @@ public sealed class AnalyzeCiFailureRuleTests
             _ => [Cause("infra", "infra-failure", "", ["2"]), Cause("main", "main-repository-breakage", "", ["1"])],
         };
 
-        var error = Assert.Throws<ValidationException>(() => ValidateVerdict(analysis, causes, Run("pull-request")));
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateVerdict(analysis, causes, Run("pull-request")));
 
-        Assert.Equal("Failed-job classifications and persisted cause types do not match", error.Message);
+        Assert.AreEqual("Failed-job classifications and persisted cause types do not match", error.Message);
     }
 
-    [Theory]
-    [InlineData("transient-infra", "A transient-infra verdict requires every failed job and cause to be an infrastructure failure")]
-    [InlineData("flaky-test", "A flaky-test verdict requires at least one flaky job, only transient failed jobs, and only transient causes")]
-    [InlineData("main-repository-breakage", "A main-repository-breakage verdict requires every failed job and cause to be a main repository breakage")]
+    [TestMethod]
+    [DataRow("transient-infra", "A transient-infra verdict requires every failed job and cause to be an infrastructure failure")]
+    [DataRow("flaky-test", "A flaky-test verdict requires at least one flaky job, only transient failed jobs, and only transient causes")]
+    [DataRow("main-repository-breakage", "A main-repository-breakage verdict requires every failed job and cause to be a main repository breakage")]
     public void PersistedFailureVerdictsCannotHaveZeroCauses(string classification, string message)
     {
-        var error = Assert.Throws<ValidationException>(() => ValidateVerdict(
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateVerdict(
             Analysis(classification, [Job("1", classification)]),
             [],
             Run("main")));
 
-        Assert.Equal(message, error.Message);
+        Assert.AreEqual(message, error.Message);
     }
 
-    [Theory]
-    [InlineData("transient-infra", "code-issue")]
-    [InlineData("flaky-test", "code-issue")]
-    [InlineData("code-issue", "flaky")]
-    [InlineData("main-repository-breakage", "flaky")]
+    [TestMethod]
+    [DataRow("transient-infra", "code-issue")]
+    [DataRow("flaky-test", "code-issue")]
+    [DataRow("code-issue", "flaky")]
+    [DataRow("main-repository-breakage", "flaky")]
     public void VerdictRejectsContradictoryTestClassifications(string verdict, string testClassification)
     {
-        var error = Assert.Throws<ValidationException>(() => ValidateVerdict(
+        var error = Assert.ThrowsExactly<ValidationException>(() => ValidateVerdict(
             Analysis(verdict, [Job("1", verdict)], [Test("Suite.Test(1)", "Tests", testClassification)]),
             [],
             Run("main")));
 
-        Assert.Equal($"Analysis failed_tests are incompatible with verdict {verdict}", error.Message);
+        Assert.AreEqual($"Analysis failed_tests are incompatible with verdict {verdict}", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void DecisionProposalRejectsRepeatedCauseIds()
     {
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
         var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
         proposal = proposal with { Causes = [proposal.Causes[0], proposal.Causes[0]] };
-        var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
+        var error = Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
 
-        Assert.Equal("Cause IDs must be unique within the proposal.", error.Message);
+        Assert.AreEqual("Cause IDs must be unique within the proposal.", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void FlakyCoverageAllowsDuplicateJobNamesAndMultipleMatchingCauses()
     {
         ImmutableArray<FailedJob> jobs = [TrustedJob("1", "Tests"), TrustedJob("2", "Tests")];
@@ -468,92 +468,92 @@ public sealed class AnalyzeCiFailureRuleTests
         RequireCauseCoverage(analysis, causes);
     }
 
-    [Theory]
-    [InlineData("transient-infra", "infra-failure")]
-    [InlineData("flaky-test", "flaky-test")]
-    [InlineData("main-repository-breakage", "main-repository-breakage")]
+    [TestMethod]
+    [DataRow("transient-infra", "infra-failure")]
+    [DataRow("flaky-test", "flaky-test")]
+    [DataRow("main-repository-breakage", "main-repository-breakage")]
     public void EveryPersistedFailedJobRequiresItsOwnMatchingCause(string classification, string type)
     {
         var analysis = Analysis("mixed", [Job("1", classification), Job("2", classification)]);
-        var error = Assert.Throws<ValidationException>(() => RequireCauseCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireCauseCoverage(
             analysis,
             [Cause("cause", type, "", ["1"])]));
 
-        Assert.Equal("Every transient, flaky, and main-breakage failed job must be covered by a matching cause", error.Message);
+        Assert.AreEqual("Every transient, flaky, and main-breakage failed job must be covered by a matching cause", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void FlakyCauseRequiresExactParameterizedTestIdentity()
     {
-        var error = Assert.Throws<ValidationException>(() => RequireCauseCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireCauseCoverage(
             Analysis("flaky-test", [Job("1", "flaky-test")], [Test("Suite.Test(1)", "Tests")]),
             [Cause("flaky", "flaky-test", "Suite.Test(2)", ["1"])]));
 
-        Assert.Equal("Cause test observation must reference a validated flaky test in its trusted job", error.Message);
+        Assert.AreEqual("Cause test observation must reference a validated flaky test in its trusted job", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void FlakyCauseCannotRebindTestToAnotherFailedJob()
     {
-        var error = Assert.Throws<ValidationException>(() => RequireCauseCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireCauseCoverage(
             Analysis("mixed", [Job("1", "code-issue"), Job("2", "code-issue")], [Test("Suite.Test(1)", "Windows", jobId: 2)]),
             [Cause("flaky", "flaky-test", "Suite.Test(1)", ["1"])]));
 
-        Assert.Equal("Cause test observation must reference a validated flaky test in its trusted job", error.Message);
+        Assert.AreEqual("Cause test observation must reference a validated flaky test in its trusted job", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void EveryFlakyTestJobPairRequiresAtLeastOneMatchingCause()
     {
-        var error = Assert.Throws<ValidationException>(() => RequireCauseCoverage(
+        var error = Assert.ThrowsExactly<ValidationException>(() => RequireCauseCoverage(
             Analysis(
                 "mixed",
                 [Job("1", "code-issue"), Job("2", "code-issue")],
                 [Test("Suite.Test(1)", "Linux"), Test("Suite.Test(1)", "Windows", jobId: 2)]),
             [Cause("flaky", "flaky-test", "Suite.Test(1)", ["1"])]));
 
-        Assert.Equal("Every flaky test and job observation must be covered by a matching cause", error.Message);
+        Assert.AreEqual("Every flaky test and job observation must be covered by a matching cause", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void ZeroCauseCoverageRetainsTheExistingNoCauseTestJoin()
     {
         // Verdict validation rejects a mixed/flaky proposal without causes separately.
         RequireCauseCoverage(Analysis("mixed", [Job("1", "code-issue")], [Test("Suite.Test(1)", "Tests")]), []);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(9)]
-    [InlineData(10)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(9)]
+    [DataRow(10)]
     public void IndividualPublicationHandlesCountsThroughTen(int causeCount)
     {
-        Assert.False(UsesAggregatePublication(causeCount));
+        Assert.IsFalse(UsesAggregatePublication(causeCount));
     }
 
-    [Theory]
-    [InlineData(11)]
-    [InlineData(12)]
+    [TestMethod]
+    [DataRow(11)]
+    [DataRow(12)]
     public void AggregatePublicationHandlesCountsAboveTen(int causeCount)
     {
-        Assert.True(UsesAggregatePublication(causeCount));
+        Assert.IsTrue(UsesAggregatePublication(causeCount));
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(64999)]
-    [InlineData(65000)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(64999)]
+    [DataRow(65000)]
     public void CommentBudgetAcceptsUpTo65000RenderedBytes(int bytes)
     {
         RequireCommentBudget(bytes);
     }
 
-    [Theory]
-    [InlineData(null, "Unable to render the PR comment during validation")]
-    [InlineData(65001, "Rendered PR comment exceeds the 65000-byte publication budget")]
+    [TestMethod]
+    [DataRow(null, "Unable to render the PR comment during validation")]
+    [DataRow(65001, "Rendered PR comment exceeds the 65000-byte publication budget")]
     public void CommentBudgetRejectsRenderFailureOrOversize(int? bytes, string message)
     {
-        Assert.Equal(message, Assert.Throws<ValidationException>(() => RequireCommentBudget(bytes)).Message);
+        Assert.AreEqual(message, Assert.ThrowsExactly<ValidationException>(() => RequireCommentBudget(bytes)).Message);
     }
 
     private static ValidatedRun Run(string scope) => new(Value<RunScope>(scope), "https://github.com/microsoft/aspire/actions/runs/123", scope == "main" ? "" : "42");

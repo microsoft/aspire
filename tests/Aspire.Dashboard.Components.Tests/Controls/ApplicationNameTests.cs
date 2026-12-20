@@ -11,14 +11,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
 using IConfiguration = Microsoft.Extensions.Configuration.IConfiguration;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class ApplicationNameTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Render_DashboardClientDisabled_Success()
     {
         // Arrange
@@ -31,7 +31,7 @@ public class ApplicationNameTests : DashboardTestContext
         cut.MarkupMatches("Aspire");
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_With_Args()
     {
         // Arrange
@@ -49,7 +49,7 @@ public class ApplicationNameTests : DashboardTestContext
         cut.MarkupMatches("Localized:Aspire traces (Hello World)");
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_DashboardClientEnabled_HtmlInName_Success()
     {
         // Arrange

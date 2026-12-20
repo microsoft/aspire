@@ -7,9 +7,12 @@ using System.IO.Pipes;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayActivationTests
 {
-    [Fact]
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
     public async Task RepeatedStartsRestoreTheExistingInstanceAndWaitForUiAcknowledgement()
     {
         var name = PipeName();
@@ -24,16 +27,16 @@ public class TrayActivationTests
         }, _ => Task.CompletedTask, UnexpectedStop);
         await using var lifetime = server.ConfigureAwait(true);
 
-        var first = TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.False(first.IsCompleted);
+        var first = TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        Assert.IsFalse(first.IsCompleted);
         restored.SetResult();
-        await first.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        await TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
-        Assert.Equal(2, Volatile.Read(ref calls));
+        await first.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        await TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
+        Assert.AreEqual(2, Volatile.Read(ref calls));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FailedNativeRestorationIsNotReportedAsSuccess()
     {
         var name = PipeName();
@@ -41,12 +44,12 @@ public class TrayActivationTests
             _ => Task.CompletedTask, UnexpectedStop);
         await using var lifetime = server.ConfigureAwait(true);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken));
-        Assert.Equal("The running tray could not restore its icon.", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken));
+        Assert.AreEqual("The running tray could not restore its icon.", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UnsupportedRequestsAreRejectedWithoutTouchingTheUi()
     {
         var name = PipeName();
@@ -59,25 +62,25 @@ public class TrayActivationTests
         await using var lifetime = server.ConfigureAwait(true);
         using (var client = ConnectClient(name))
         {
-            await client.ConnectAsync(TestContext.Current.CancellationToken);
-            await client.WriteAsync(new byte[] { 99 }, TestContext.Current.CancellationToken);
+            await client.ConnectAsync(TestContext.CancellationToken);
+            await client.WriteAsync(new byte[] { 99 }, TestContext.CancellationToken);
             var response = new byte[13];
-            await client.ReadExactlyAsync(response, TestContext.Current.CancellationToken);
-            Assert.Equal(0, response[0]);
+            await client.ReadExactlyAsync(response, TestContext.CancellationToken);
+            Assert.AreEqual(0, response[0]);
             using var process = Process.GetCurrentProcess();
-            Assert.Equal(process.Id, BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(1)));
-            Assert.Equal(process.StartTime.ToUniversalTime().Ticks, BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(5)));
+            Assert.AreEqual(process.Id, BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(1)));
+            Assert.AreEqual(process.StartTime.ToUniversalTime().Ticks, BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(5)));
             if (OperatingSystem.IsWindows())
             {
-                await client.WriteAsync(new byte[] { 1 }, TestContext.Current.CancellationToken);
+                await client.WriteAsync(new byte[] { 1 }, TestContext.CancellationToken);
             }
         }
-        Assert.Equal(0, Volatile.Read(ref calls));
-        await TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
-        Assert.Equal(1, Volatile.Read(ref calls));
+        Assert.AreEqual(0, Volatile.Read(ref calls));
+        await TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
+        Assert.AreEqual(1, Volatile.Read(ref calls));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AClientThatDisconnectsWithoutARequestDoesNotBreakTheListener()
     {
         var name = PipeName();
@@ -85,13 +88,13 @@ public class TrayActivationTests
         await using var lifetime = server.ConfigureAwait(true);
         using (var client = ConnectClient(name))
         {
-            await client.ConnectAsync(TestContext.Current.CancellationToken);
+            await client.ConnectAsync(TestContext.CancellationToken);
         }
 
-        await TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
+        await TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ASlowClientCannotKeepTheOnlyConnectionForever()
     {
         var name = PipeName();
@@ -103,16 +106,16 @@ public class TrayActivationTests
         }, _ => Task.CompletedTask, UnexpectedStop, TimeSpan.FromSeconds(1));
         await using var lifetime = server.ConfigureAwait(true);
         using var stalled = ConnectClient(name);
-        await stalled.ConnectAsync(TestContext.Current.CancellationToken);
+        await stalled.ConnectAsync(TestContext.CancellationToken);
         var buffer = new byte[1];
-        Assert.Equal(0, await stalled.ReadAsync(buffer, TestContext.Current.CancellationToken));
-        Assert.Equal(0, Volatile.Read(ref calls));
+        Assert.AreEqual(0, await stalled.ReadAsync(buffer, TestContext.CancellationToken));
+        Assert.AreEqual(0, Volatile.Read(ref calls));
 
-        await TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
-        Assert.Equal(1, Volatile.Read(ref calls));
+        await TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
+        Assert.AreEqual(1, Volatile.Read(ref calls));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ShutdownCancelsAnActivationWaitingForTheUi()
     {
         var name = PipeName();
@@ -130,36 +133,36 @@ public class TrayActivationTests
                 cancelled.TrySetResult();
             }
         }, _ => Task.CompletedTask, UnexpectedStop);
-        var request = TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
+        var request = TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         }
         finally
         {
             await server.DisposeAsync();
         }
-        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        await Assert.ThrowsAnyAsync<IOException>(() => request);
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        await Assert.ThrowsAsync<IOException>(() => request);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingListenerHonorsCancellationInsteadOfStartingAnotherTray()
     {
         using var cancellation = new CancellationTokenSource();
         var request = TrayActivation.ShowExistingAsync(PipeName(), cancellation.Token);
         await cancellation.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => request);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ListenerCanShutDownWithoutAnyClients()
     {
         var server = new TrayActivation(PipeName(), _ => Task.CompletedTask, _ => Task.CompletedTask, UnexpectedStop);
-        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReadinessWaitsForTheUiWithoutRestoringPlacement()
     {
         var name = PipeName();
@@ -177,17 +180,17 @@ public class TrayActivationTests
         }, UnexpectedStop);
         await using var lifetime = server.ConfigureAwait(true);
 
-        var request = TrayActivation.WaitUntilReadyAsync(name, TestContext.Current.CancellationToken);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.False(request.IsCompleted);
+        var request = TrayActivation.WaitUntilReadyAsync(name, TestContext.CancellationToken);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        Assert.IsFalse(request.IsCompleted);
         ready.SetResult();
-        var identity = await request.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var identity = await request.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         using var process = Process.GetCurrentProcess();
-        Assert.Equal(new(process.Id, process.StartTime.ToUniversalTime().Ticks), identity);
-        Assert.False(restored);
+        Assert.AreEqual(new(process.Id, process.StartTime.ToUniversalTime().Ticks), identity);
+        Assert.IsFalse(restored);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task StopReturnsTheExactTrayIdentityAndRequestsQuit()
     {
         var name = PipeName();
@@ -200,14 +203,14 @@ public class TrayActivationTests
         }, _ => Task.CompletedTask, () => stopped.TrySetResult());
         await using var lifetime = server.ConfigureAwait(true);
 
-        var identity = await TrayActivation.StopExistingAsync(name, TestContext.Current.CancellationToken);
-        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var identity = await TrayActivation.StopExistingAsync(name, TestContext.CancellationToken);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         using var process = Process.GetCurrentProcess();
-        Assert.Equal(new(process.Id, process.StartTime.ToUniversalTime().Ticks), identity);
-        Assert.False(restored);
+        Assert.AreEqual(new(process.Id, process.StartTime.ToUniversalTime().Ticks), identity);
+        Assert.IsFalse(restored);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AFailedReadinessCheckDoesNotRequestQuit()
     {
         var name = PipeName();
@@ -216,13 +219,13 @@ public class TrayActivationTests
             _ => throw new InvalidOperationException("UI unavailable."), () => stopped = true);
         await using var lifetime = server.ConfigureAwait(true);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            TrayActivation.StopExistingAsync(name, TestContext.Current.CancellationToken));
-        Assert.Equal("The running tray could not accept the stop request.", error.Message);
-        Assert.False(stopped);
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            TrayActivation.StopExistingAsync(name, TestContext.CancellationToken));
+        Assert.AreEqual("The running tray could not accept the stop request.", error.Message);
+        Assert.IsFalse(stopped);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task StopAcknowledgementSurvivesImmediateListenerShutdown()
     {
         var name = PipeName();
@@ -232,13 +235,13 @@ public class TrayActivationTests
         var shutdown = ShutdownAsync();
         try
         {
-            var identity = await TrayActivation.StopExistingAsync(name, TestContext.Current.CancellationToken);
-            Assert.Equal(Environment.ProcessId, identity.ProcessId);
+            var identity = await TrayActivation.StopExistingAsync(name, TestContext.CancellationToken);
+            Assert.AreEqual(Environment.ProcessId, identity.ProcessId);
         }
         finally
         {
             quit.TrySetResult();
-            await shutdown.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await shutdown.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         }
 
         async Task ShutdownAsync()
@@ -248,40 +251,40 @@ public class TrayActivationTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnInvalidProcessIdentityIsRejected()
     {
         var name = PipeName();
         using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var request = TrayActivation.StopExistingAsync(name, TestContext.Current.CancellationToken);
-        await server.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+        var request = TrayActivation.StopExistingAsync(name, TestContext.CancellationToken);
+        await server.WaitForConnectionAsync(TestContext.CancellationToken);
         var command = new byte[1];
-        await server.ReadExactlyAsync(command, TestContext.Current.CancellationToken);
-        Assert.Equal(2, command[0]);
+        await server.ReadExactlyAsync(command, TestContext.CancellationToken);
+        Assert.AreEqual(2, command[0]);
         var response = new byte[13];
         response[0] = 1;
-        await server.WriteAsync(response, TestContext.Current.CancellationToken);
+        await server.WriteAsync(response, TestContext.CancellationToken);
         if (OperatingSystem.IsWindows())
         {
             // The Windows control protocol requires the peer to consume the [1] reply
             // acknowledgement; otherwise the client can block before validating the identity.
             var acknowledgement = new byte[1];
-            await server.ReadExactlyAsync(acknowledgement, TestContext.Current.CancellationToken);
-            Assert.Equal(1, acknowledgement[0]);
+            await server.ReadExactlyAsync(acknowledgement, TestContext.CancellationToken);
+            Assert.AreEqual(1, acknowledgement[0]);
         }
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => request);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => request);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExitWaitNeverTargetsAReusedProcessId()
     {
         using var process = Process.GetCurrentProcess();
         var identity = new TrayProcessIdentity(process.Id, process.StartTime.ToUniversalTime().Ticks + 1);
-        await identity.WaitForExitAsync(TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.False(process.HasExited);
+        await identity.WaitForExitAsync(TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        Assert.IsFalse(process.HasExited);
     }
 
     private static void UnexpectedStop() => throw new InvalidOperationException("Unexpected stop request.");

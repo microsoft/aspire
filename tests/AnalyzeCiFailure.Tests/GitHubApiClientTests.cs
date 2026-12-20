@@ -5,16 +5,16 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Aspire.TestTools;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises authentication, pagination, redirects, bounded streaming and non-replayed mutations.</summary>
+[TestClass]
 public sealed class GitHubApiClientTests
 {
     private static readonly Uri s_api = new("https://api.github.com/");
 
-    [Fact]
+    [TestMethod]
     public async Task TokenIsLazyAndResolvedOnceAcrossConcurrentRequests()
     {
         var tokenCalls = 0;
@@ -22,8 +22,8 @@ public sealed class GitHubApiClientTests
         {
             if (request.RequestUri!.AbsolutePath != "/")
             {
-                Assert.Equal("Bearer example-token", request.Headers.Authorization?.ToString());
-                Assert.Equal("application/vnd.github+json", Assert.Single(request.Headers.Accept).MediaType);
+                Assert.AreEqual("Bearer example-token", request.Headers.Authorization?.ToString());
+                Assert.AreEqual("application/vnd.github+json", Assert.ContainsSingle(request.Headers.Accept).MediaType);
             }
             return Task.FromResult(GitHubHttpMessageHandler.Json("{}"));
         });
@@ -36,15 +36,15 @@ public sealed class GitHubApiClientTests
             return Task.FromResult("example-token");
         },
             s_api);
-        Assert.Equal(0, tokenCalls);
+        Assert.AreEqual(0, tokenCalls);
         await Task.WhenAll(Enumerable.Range(start: 0, count: 5).Select(_ => client.GetJsonAsync("repos/a/b", default)));
-        Assert.Equal(1, tokenCalls);
+        Assert.AreEqual(1, tokenCalls);
         client.Dispose();
         using var response = await http.GetAsync(s_api);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PaginationPreservesRawShortPagesAndComparisonMetadata()
     {
         var calls = 0;
@@ -60,13 +60,13 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var pages = await client.GetPagesAsync("compare?per_page=100", default);
-        Assert.Equal(2, pages.Count);
-        Assert.Equal("ahead", pages[0]!["status"]!.GetValue<string>());
-        Assert.Equal("one", pages[0]!["commits"]![0]!["sha"]!.GetValue<string>());
-        Assert.Empty(pages[1]!["commits"]!.AsArray());
+        Assert.AreEqual(2, pages.Count);
+        Assert.AreEqual("ahead", pages[0]!["status"]!.GetValue<string>());
+        Assert.AreEqual("one", pages[0]!["commits"]![0]!["sha"]!.GetValue<string>());
+        Assert.IsEmpty(pages[1]!["commits"]!.AsArray());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RelativePaginationLinksResolveAgainstCurrentPage()
     {
         var paths = new List<string>();
@@ -82,23 +82,23 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        Assert.Equal(3, (await client.GetPagesAsync("start", default)).Count);
-        Assert.Equal(["/start", "/nested/page", "/nested/final"], paths);
+        Assert.AreEqual(3, (await client.GetPagesAsync("start", default)).Count);
+        Assert.AreSequenceEqual(["/start", "/nested/page", "/nested/final"], paths);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TokenProviderFailuresHaveSanitizedRequestContext()
     {
         using var handler = new GitHubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send."));
         using var http = new HttpClient(handler);
         var cause = new InvalidOperationException("sensitive provider details");
         using var client = new GitHubApiClient(http, _ => Task.FromException<string>(cause), s_api);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("repos/a/b?token=secret", default));
-        Assert.Equal("GET /repos/a/b: authentication failed.", error.Message);
-        Assert.Same(cause, error.InnerException);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("repos/a/b?token=secret", default));
+        Assert.AreEqual("GET /repos/a/b: authentication failed.", error.Message);
+        Assert.AreSame(cause, error.InnerException);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CanceledWaiterDoesNotPoisonSharedTokenLookup()
     {
         var tokenCalls = 0;
@@ -116,29 +116,29 @@ public sealed class GitHubApiClientTests
         using var cancellation = new CancellationTokenSource();
         var canceled = client.GetJsonAsync("first", cancellation.Token);
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => canceled);
         credential.SetResult("example-token");
-        Assert.NotNull(await client.GetJsonAsync("second", default));
-        Assert.Equal(1, tokenCalls);
+        Assert.IsNotNull(await client.GetJsonAsync("second", default));
+        Assert.AreEqual(1, tokenCalls);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("example-token\r\nInjected: secret")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("example-token\r\nInjected: secret")]
     public async Task InvalidTokensDoNotReachTransport(string token)
     {
         using var handler = new GitHubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send."));
         using var http = new HttpClient(handler);
         using var client = new GitHubApiClient(http, _ => Task.FromResult(token), s_api);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal("GET /start: authentication failed.", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual("GET /start: authentication failed.", error.Message);
     }
 
-    [Theory]
-    [InlineData("""<https://elsewhere.invalid/page?secret=value>; rel="next" """, 1)]
-    [InlineData("""<https://api.github.com/start>; rel="next" """, 1)]
-    [InlineData("""<http://api.github.com/page>; rel="next" """, 1)]
-    [InlineData("""not-a-link; rel="next" """, 1)]
+    [TestMethod]
+    [DataRow("""<https://elsewhere.invalid/page?secret=value>; rel="next" """, 1)]
+    [DataRow("""<https://api.github.com/start>; rel="next" """, 1)]
+    [DataRow("""<http://api.github.com/page>; rel="next" """, 1)]
+    [DataRow("""not-a-link; rel="next" """, 1)]
     public async Task PaginationRejectsUnsafeOrCyclicLinks(string link, int expectedCalls)
     {
         var calls = 0;
@@ -149,12 +149,12 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
         Assert.StartsWith("GET /start:", error.Message, StringComparison.Ordinal);
-        Assert.Equal(expectedCalls, calls);
+        Assert.AreEqual(expectedCalls, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PaginationHasFinitePageBudgetEvenForUniqueLinks()
     {
         var calls = 0;
@@ -170,12 +170,12 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
-        Assert.Equal("GET /start: pagination exceeds the 1000-page limit.", error.Message);
-        Assert.Equal(1000, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
+        Assert.AreEqual("GET /start: pagination exceeds the 1000-page limit.", error.Message);
+        Assert.AreEqual(1000, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PaginationHasAggregateByteBudget()
     {
         var calls = 0;
@@ -190,14 +190,14 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
-        Assert.Equal("GET /start: response exceeds the 0-byte limit.", error.Message);
-        Assert.Equal(2, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
+        Assert.AreEqual("GET /start: response exceeds the 0-byte limit.", error.Message);
+        Assert.AreEqual(2, calls);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(7)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(7)]
     public async Task PaginationStopsReadingAtRemainingBudgetPlusDetectionByte(int remainingBytes)
     {
         var calls = 0;
@@ -213,17 +213,17 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        await Assert.ThrowsAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
-        Assert.Equal(remainingBytes + 1, secondPage.BytesRead);
-        Assert.Equal(2, calls);
+        await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetPagesAsync("start", default));
+        Assert.AreEqual(remainingBytes + 1, secondPage.BytesRead);
+        Assert.AreEqual(2, calls);
     }
 
-    [Theory]
-    [InlineData(502)]
-    [InlineData(503)]
-    [InlineData(504)]
-    [InlineData(429)]
-    [InlineData(403)]
+    [TestMethod]
+    [DataRow(502)]
+    [DataRow(503)]
+    [DataRow(504)]
+    [DataRow(429)]
+    [DataRow(403)]
     public async Task RetryableReadStatusRetriesBoundedly(int status)
     {
         var calls = 0;
@@ -238,11 +238,11 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        Assert.True((await client.GetJsonAsync("start", default))!["ok"]!.GetValue<bool>());
-        Assert.Equal(2, calls);
+        Assert.IsTrue((await client.GetJsonAsync("start", default))!["ok"]!.GetValue<bool>());
+        Assert.AreEqual(2, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RetryBudgetIsFiniteAndStatusIsPreserved()
     {
         var calls = 0;
@@ -255,13 +255,13 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start?token=sensitive", default));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, error.StatusCode);
-        Assert.Equal("GET /start: HTTP 503. [Retry-After=0]", error.Message);
-        Assert.Equal(3, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start?token=sensitive", default));
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, error.StatusCode);
+        Assert.AreEqual("GET /start: HTTP 503. [Retry-After=0]", error.Message);
+        Assert.AreEqual(3, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RateLimitFailureIncludesNormalizedAllowlistedMetadata()
     {
         var calls = 0;
@@ -279,13 +279,13 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start?token=sensitive", default));
-        Assert.Equal("GET /start: HTTP 403. [rate limited; X-RateLimit-Remaining=0; X-RateLimit-Reset=9223372036854775807; Retry-After=3600; X-GitHub-Request-Id=ABCD:0123:EF45]", error.Message);
-        Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start?token=sensitive", default));
+        Assert.AreEqual("GET /start: HTTP 403. [rate limited; X-RateLimit-Remaining=0; X-RateLimit-Reset=9223372036854775807; Retry-After=3600; X-GitHub-Request-Id=ABCD:0123:EF45]", error.Message);
+        Assert.AreEqual(HttpStatusCode.Forbidden, error.StatusCode);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PositiveRemainingQuotaDoesNotLabelForbiddenAsRateLimited()
     {
         using var handler = new GitHubHttpMessageHandler((_, _) =>
@@ -297,11 +297,11 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal("GET /start: HTTP 403. [X-RateLimit-Remaining=4801; X-RateLimit-Reset=1700000000]", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual("GET /start: HTTP 403. [X-RateLimit-Remaining=4801; X-RateLimit-Reset=1700000000]", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RetryAfterDateIsReportedAsNumericUnixTimeWithoutMutationRetry()
     {
         var calls = 0;
@@ -314,13 +314,13 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() =>
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() =>
             client.SendAsync(HttpMethod.Post, "rerun", body: null, HttpStatusCode.Created, default));
-        Assert.Equal("POST /rerun: HTTP 403. [rate limited; Retry-After-Unix=784111777]", error.Message);
-        Assert.Equal(1, calls);
+        Assert.AreEqual("POST /rerun: HTTP 403. [rate limited; Retry-After-Unix=784111777]", error.Message);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FutureRetryAfterDateFailsWithoutRetryingBeforeServerDeadline()
     {
         var retryAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
@@ -334,14 +334,14 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal($"GET /start: HTTP 403. [rate limited; Retry-After-Unix={retryAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)}]", error.Message);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual($"GET /start: HTTP 403. [rate limited; Retry-After-Unix={retryAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)}]", error.Message);
+        Assert.AreEqual(1, calls);
     }
 
-    [Theory]
-    [InlineData(33, 2)]
-    [InlineData(32, 4)]
+    [TestMethod]
+    [DataRow(33, 2)]
+    [DataRow(32, 4)]
     public async Task RequestIdLengthAndGroupBoundsExcludeOversizedValues(int groupSize, int groupCount)
     {
         using var handler = new GitHubHttpMessageHandler((_, _) =>
@@ -352,16 +352,16 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal("GET /start: HTTP 403.", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual("GET /start: HTTP 403.", error.Message);
     }
 
-    [Theory]
-    [InlineData("-1")]
-    [InlineData("https://private.invalid/?signature=secret")]
-    [InlineData("1234567890123456789012345678901234567890")]
-    [InlineData("12\r\nToken: secret")]
-    [InlineData("12, 34")]
+    [TestMethod]
+    [DataRow("-1")]
+    [DataRow("https://private.invalid/?signature=secret")]
+    [DataRow("1234567890123456789012345678901234567890")]
+    [DataRow("12\r\nToken: secret")]
+    [DataRow("12, 34")]
     public async Task HostileHeaderValuesNeverEnterDiagnostics(string value)
     {
         var calls = 0;
@@ -379,12 +379,12 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start?token=sensitive", default));
-        Assert.Equal("GET /start: HTTP 403.", error.Message);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start?token=sensitive", default));
+        Assert.AreEqual("GET /start: HTTP 403.", error.Message);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AmbiguousRepeatedHeaderValuesAreExcluded()
     {
         var calls = 0;
@@ -400,14 +400,14 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal("GET /start: HTTP 403.", error.Message);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual("GET /start: HTTP 403.", error.Message);
+        Assert.AreEqual(1, calls);
     }
 
-    [Theory]
-    [InlineData(401)]
-    [InlineData(403)]
+    [TestMethod]
+    [DataRow(401)]
+    [DataRow(403)]
     public async Task AuthenticationAndOrdinaryForbiddenFailuresDoNotRetry(int status)
     {
         var calls = 0;
@@ -418,11 +418,11 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal(1, calls);
+        await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExhaustedRateLimitResetHeaderAllowsReadRetry()
     {
         var calls = 0;
@@ -441,11 +441,11 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        Assert.NotNull(await client.GetJsonAsync("start", default));
-        Assert.Equal(2, calls);
+        Assert.IsNotNull(await client.GetJsonAsync("start", default));
+        Assert.AreEqual(2, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CancellationInterruptsRetryAfterDelay()
     {
         using var cancellation = new CancellationTokenSource();
@@ -464,14 +464,14 @@ public sealed class GitHubApiClientTests
         var pending = client.GetJsonAsync("start", cancellation.Token);
         await received.Task;
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
-        Assert.Equal(1, calls);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
+        Assert.AreEqual(1, calls);
     }
 
-    [Theory]
-    [InlineData("retry-after")]
-    [InlineData("reset")]
-    [InlineData("unspecified")]
+    [TestMethod]
+    [DataRow("retry-after")]
+    [DataRow("reset")]
+    [DataRow("unspecified")]
     public async Task RateLimitWaitBeyondBudgetDoesNotRetryPrematurely(string limit)
     {
         var calls = 0;
@@ -498,17 +498,17 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal(HttpStatusCode.TooManyRequests, error.StatusCode);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, error.StatusCode);
+        Assert.AreEqual(1, calls);
     }
 
-    [Theory]
-    [InlineData("POST", false)]
-    [InlineData("PATCH", false)]
-    [InlineData("PUT", false)]
-    [InlineData("DELETE", false)]
-    [InlineData("POST", true)]
+    [TestMethod]
+    [DataRow("POST", false)]
+    [DataRow("PATCH", false)]
+    [DataRow("PUT", false)]
+    [DataRow("DELETE", false)]
+    [DataRow("POST", true)]
     public async Task MutationIsNeverReplayedAfterFailure(string method, bool lostResponse)
     {
         var calls = 0;
@@ -521,24 +521,24 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() =>
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() =>
             client.SendAsync(new HttpMethod(method), "repos/a/b/rerun", body: null, HttpStatusCode.Created, default));
-        Assert.Equal(1, calls);
+        Assert.AreEqual(1, calls);
         if (lostResponse)
         {
-            Assert.Same(cause, error.InnerException);
-            Assert.Equal($"{method} /repos/a/b/rerun: request failed.", error.Message);
+            Assert.AreSame(cause, error.InnerException);
+            Assert.AreEqual($"{method} /repos/a/b/rerun: request failed.", error.Message);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MutationsSupportJsonAndEmptyCreatedResponses()
     {
         var calls = 0;
         using var handler = new GitHubHttpMessageHandler(async (request, token) =>
         {
-            Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal("""{"title":"issue"}""", await request.Content!.ReadAsStringAsync(token));
+            Assert.AreEqual(HttpMethod.Post, request.Method);
+            Assert.AreEqual("""{"title":"issue"}""", await request.Content!.ReadAsStringAsync(token));
             calls++;
             return new HttpResponseMessage(HttpStatusCode.Created)
             {
@@ -548,12 +548,12 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var json = await client.SendJsonAsync(HttpMethod.Post, "issues", JsonNode.Parse("""{"title":"issue"}"""), HttpStatusCode.Created, default);
-        Assert.Equal(42, json!["number"]!.GetValue<int>());
+        Assert.AreEqual(42, json!["number"]!.GetValue<int>());
         await client.SendAsync(HttpMethod.Post, "rerun", JsonNode.Parse("""{"title":"issue"}"""), HttpStatusCode.Created, default);
-        Assert.Equal(2, calls);
+        Assert.AreEqual(2, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LostMutationBodyIsNotReplayed()
     {
         var calls = 0;
@@ -565,14 +565,14 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() =>
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() =>
             client.SendJsonAsync(HttpMethod.Post, "issues", body: null, HttpStatusCode.Created, default));
-        Assert.Equal("POST /issues: response body could not be read completely.", error.Message);
-        Assert.IsType<IOException>(error.InnerException);
-        Assert.Equal(1, calls);
+        Assert.AreEqual("POST /issues: response body could not be read completely.", error.Message);
+        Assert.IsExactInstanceOfType<IOException>(error.InnerException);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DownloadRedirectDoesNotForwardApiHeadersOrAuthorization()
     {
         var calls = 0;
@@ -581,26 +581,26 @@ public sealed class GitHubApiClientTests
             calls++;
             if (calls == 1)
             {
-                Assert.NotNull(request.Headers.Authorization);
+                Assert.IsNotNull(request.Headers.Authorization);
                 var redirect = new HttpResponseMessage(HttpStatusCode.Found);
                 redirect.Headers.Location = new Uri("https://blob.invalid/log?signature=secret");
                 return Task.FromResult(redirect);
             }
 
-            Assert.Null(request.Headers.Authorization);
-            Assert.Empty(request.Headers.Accept);
-            Assert.False(request.Headers.Contains("X-GitHub-Api-Version"));
+            Assert.IsNull(request.Headers.Authorization);
+            Assert.IsEmpty(request.Headers.Accept);
+            Assert.IsFalse(request.Headers.Contains("X-GitHub-Api-Version"));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("logs") });
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var result = await client.DownloadTextAsync("logs", maximumBytes: 100, default);
-        Assert.Equal("logs", result.Text);
-        Assert.Null(result.Error);
-        Assert.Equal(2, calls);
+        Assert.AreEqual("logs", result.Text);
+        Assert.IsNull(result.Error);
+        Assert.AreEqual(2, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SignedRedirectUrlNeverAppearsInErrors()
     {
         var calls = 0;
@@ -615,14 +615,14 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var result = await client.DownloadTextAsync("repos/a/b/logs?token=secret", maximumBytes: 100, default);
-        Assert.Equal("", result.Text);
-        Assert.Equal("GET /repos/a/b/logs: HTTP 403.", result.Error);
+        Assert.AreEqual("", result.Text);
+        Assert.AreEqual("GET /repos/a/b/logs: HTTP 403.", result.Error);
     }
 
-    [Theory]
-    [InlineData("http://blob.invalid/log")]
-    [InlineData("https://api.github.com/logs")]
-    [InlineData("https://user:password@blob.invalid/log")]
+    [TestMethod]
+    [DataRow("http://blob.invalid/log")]
+    [DataRow("https://api.github.com/logs")]
+    [DataRow("https://user:password@blob.invalid/log")]
     public async Task DownloadsRejectInsecureCredentialedOrCyclicRedirects(string target)
     {
         var calls = 0;
@@ -636,12 +636,12 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var result = await client.DownloadTextAsync("logs", maximumBytes: 100, default);
-        Assert.Equal("", result.Text);
-        Assert.Equal("GET /logs: invalid or cyclic redirect.", result.Error);
-        Assert.Equal(1, calls);
+        Assert.AreEqual("", result.Text);
+        Assert.AreEqual("GET /logs: invalid or cyclic redirect.", result.Error);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NonCyclicRedirectChainHasFiniteBudget()
     {
         var calls = 0;
@@ -655,22 +655,22 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var result = await client.DownloadTextAsync("logs", maximumBytes: 100, default);
-        Assert.Equal("GET /logs: invalid or cyclic redirect.", result.Error);
-        Assert.Equal(6, calls);
+        Assert.AreEqual("GET /logs: invalid or cyclic redirect.", result.Error);
+        Assert.AreEqual(6, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DefaultHeadersAreRejectedBeforeTheyCanLeakAcrossOrigins()
     {
         using var handler = new GitHubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send."));
         using var http = new HttpClient(handler);
         http.DefaultRequestHeaders.Add("Cookie", "sensitive=value");
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
-        Assert.Equal("GET /start: the HTTP client must not have default request headers.", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+        Assert.AreEqual("GET /start: the HTTP client must not have default request headers.", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task JsonDoesNotFollowOffOriginRedirects()
     {
         var calls = 0;
@@ -683,12 +683,12 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("logs", default));
-        Assert.Equal("GET /logs: invalid or cyclic redirect.", error.Message);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("logs", default));
+        Assert.AreEqual("GET /logs: invalid or cyclic redirect.", error.Message);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TextDownloadRetainsPartialBytesWithoutLeakingStreamError()
     {
         var calls = 0;
@@ -702,12 +702,12 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var result = await client.DownloadTextAsync("logs", maximumBytes: 100, default);
-        Assert.Equal("partial logs", result.Text);
-        Assert.Equal("GET /logs: response body could not be read completely.", result.Error);
-        Assert.Equal(1, calls);
+        Assert.AreEqual("partial logs", result.Text);
+        Assert.AreEqual("GET /logs: response body could not be read completely.", result.Error);
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChunkedTextDownloadStopsAtByteLimit()
     {
         using var stream = new GitHubDownloadStream("0123456789");
@@ -716,12 +716,12 @@ public sealed class GitHubApiClientTests
         using var http = new HttpClient(handler);
         using var client = Create(http);
         var result = await client.DownloadTextAsync("logs", maximumBytes: 5, default);
-        Assert.Equal("01234", result.Text);
-        Assert.Equal("GET /logs: response exceeds the 5-byte limit.", result.Error);
-        Assert.Equal(6, stream.BytesRead);
+        Assert.AreEqual("01234", result.Text);
+        Assert.AreEqual("GET /logs: response exceeds the 5-byte limit.", result.Error);
+        Assert.AreEqual(6, stream.BytesRead);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChunkedFileDownloadEnforcesActualByteLimit()
     {
         var directory = Directory.CreateDirectory(Path.Combine(RepoRoot.Path, "artifacts", "github-http-tests", Guid.NewGuid().ToString("N")));
@@ -733,10 +733,10 @@ public sealed class GitHubApiClientTests
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
             using var http = new HttpClient(handler);
             using var client = Create(http);
-            var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 5, default));
-            Assert.Equal("GET /artifact: response exceeds the 5-byte limit.", error.Message);
-            Assert.Equal(6, stream.BytesRead);
-            Assert.Equal("01234", await File.ReadAllTextAsync(path));
+            var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 5, default));
+            Assert.AreEqual("GET /artifact: response exceeds the 5-byte limit.", error.Message);
+            Assert.AreEqual(6, stream.BytesRead);
+            Assert.AreEqual("01234", await File.ReadAllTextAsync(path));
         }
         finally
         {
@@ -744,7 +744,7 @@ public sealed class GitHubApiClientTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FileDownloadReturnsActualCountAndDoesNotClobberExistingOutput()
     {
         var directory = Directory.CreateDirectory(Path.Combine(RepoRoot.Path, "artifacts", "github-http-tests", Guid.NewGuid().ToString("N")));
@@ -755,10 +755,10 @@ public sealed class GitHubApiClientTests
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("artifact") }));
             using var http = new HttpClient(handler);
             using var client = Create(http);
-            Assert.Equal(8, await client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
-            Assert.Equal("artifact", await File.ReadAllTextAsync(path));
-            await Assert.ThrowsAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
-            Assert.Equal("artifact", await File.ReadAllTextAsync(path));
+            Assert.AreEqual(8, await client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
+            Assert.AreEqual("artifact", await File.ReadAllTextAsync(path));
+            await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, default));
+            Assert.AreEqual("artifact", await File.ReadAllTextAsync(path));
         }
         finally
         {
@@ -766,7 +766,7 @@ public sealed class GitHubApiClientTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FileDownloadCancellationRetainsBoundedIncompleteOutput()
     {
         var directory = Directory.CreateDirectory(Path.Combine(RepoRoot.Path, "artifacts", "github-http-tests", Guid.NewGuid().ToString("N")));
@@ -785,8 +785,8 @@ public sealed class GitHubApiClientTests
                 Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
             using var http = new HttpClient(handler);
             using var client = Create(http);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, cancellation.Token));
-            Assert.Equal("partial", await File.ReadAllTextAsync(path));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => client.DownloadFileAsync("artifact", path, maximumBytes: 100, cancellation.Token));
+            Assert.AreEqual("partial", await File.ReadAllTextAsync(path));
         }
         finally
         {
@@ -794,7 +794,7 @@ public sealed class GitHubApiClientTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CallerCancellationWhileReadingBodyPropagates()
     {
         using var cancellation = new CancellationTokenSource();
@@ -809,10 +809,10 @@ public sealed class GitHubApiClientTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DownloadTextAsync("logs", maximumBytes: 100, cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => client.DownloadTextAsync("logs", maximumBytes: 100, cancellation.Token));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CallerCancellationWhileReadingJsonPropagatesWithoutRetry()
     {
         var calls = 0;
@@ -831,11 +831,11 @@ public sealed class GitHubApiClientTests
         });
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetJsonAsync("start", cancellation.Token));
-        Assert.Equal(1, calls);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => client.GetJsonAsync("start", cancellation.Token));
+        Assert.AreEqual(1, calls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task JsonRejectsOversizedChunkedBody()
     {
         using var stream = new GitHubDownloadStream(new string(' ', 16 * 1024 * 1024 + 1));
@@ -843,31 +843,31 @@ public sealed class GitHubApiClientTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("large", default));
-        Assert.Equal("GET /large: response exceeds the 16777216-byte limit.", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("large", default));
+        Assert.AreEqual("GET /large: response exceeds the 16777216-byte limit.", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidJsonPreservesCauseButNotResponseBody()
     {
         using var handler = new GitHubHttpMessageHandler((_, _) => Task.FromResult(GitHubHttpMessageHandler.Json("secret invalid json")));
         using var http = new HttpClient(handler);
         using var client = Create(http);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("invalid?signature=secret", default));
-        Assert.Equal("GET /invalid: invalid JSON response.", error.Message);
-        Assert.IsAssignableFrom<System.Text.Json.JsonException>(error.InnerException);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync("invalid?signature=secret", default));
+        Assert.AreEqual("GET /invalid: invalid JSON response.", error.Message);
+        Assert.IsInstanceOfType<System.Text.Json.JsonException>(error.InnerException);
     }
 
-    [Theory]
-    [InlineData("https://elsewhere.invalid/private?secret=value")]
-    [InlineData("//elsewhere.invalid/private")]
+    [TestMethod]
+    [DataRow("https://elsewhere.invalid/private?secret=value")]
+    [DataRow("//elsewhere.invalid/private")]
     public async Task OffOriginEndpointsAreRejectedBeforeResolvingToken(string endpoint)
     {
         using var handler = new GitHubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send."));
         using var http = new HttpClient(handler);
         using var client = new GitHubApiClient(http, _ => throw new InvalidOperationException("Must not authenticate."), s_api);
-        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync(endpoint, default));
-        Assert.Equal("GET: endpoint must use the configured HTTPS API origin.", error.Message);
+        var error = await Assert.ThrowsExactlyAsync<GitHubApiException>(() => client.GetJsonAsync(endpoint, default));
+        Assert.AreEqual("GET: endpoint must use the configured HTTPS API origin.", error.Message);
     }
 
     private static GitHubApiClient Create(HttpClient http) => new(http, _ => Task.FromResult("example-token"), s_api);

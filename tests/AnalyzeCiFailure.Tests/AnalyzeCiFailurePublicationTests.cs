@@ -3,15 +3,14 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises fresh destination checks and the retry, comment and check run decisions for PR and main publication.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass]
+public sealed partial class AnalyzeCiFailurePublicationTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task MalformedIssueInventoryCannotAuthorizePublication()
     {
@@ -20,26 +19,26 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("expected an object", result.Output, StringComparison.Ordinal);
-        Assert.Empty(PublicationMutations);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")));
+        Assert.IsEmpty(PublicationMutations);
+        Assert.IsFalse(File.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")));
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(1, branch.ExitCode);
+        Assert.AreEqual(1, branch.ExitCode);
     }
 
-    [Theory]
-    [InlineData("invalid/repository/name", "2026-10-26T12:00:00Z", "Invalid publication repository")]
-    [InlineData("microsoft/aspire", "not-a-date", "Invalid observation timestamp")]
+    [TestMethod]
+    [DataRow("invalid/repository/name", "2026-10-26T12:00:00Z", "Invalid publication repository")]
+    [DataRow("microsoft/aspire", "not-a-date", "Invalid observation timestamp")]
     public void PublisherRejectsInvalidArgumentsDuringConstruction(string repository, string observedAt, string message)
     {
         var memoryDirectory = Path.Combine(_workspace.Path, "memory-repo");
         var github = CreateGitHubClient();
 
-        var error = Assert.Throws<AnalyzeCiFailure.ValidationException>(() =>
+        var error = Assert.ThrowsExactly<AnalyzeCiFailure.ValidationException>(() =>
             new AnalyzeCiFailure.AnalysisPublisher(
                 _workspace.Path,
                 Path.Combine(_workspace.Path, "analysis"),
@@ -50,19 +49,19 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 github,
                 github));
 
-        Assert.Equal(message, error.Message);
-        Assert.False(Directory.Exists(memoryDirectory));
+        Assert.AreEqual(message, error.Message);
+        Assert.IsFalse(Directory.Exists(memoryDirectory));
     }
 
-    [Theory]
-    [InlineData("valid")]
-    [InlineData("wrong-job")]
-    [InlineData("wrong-test-in-flaky-job")]
-    [InlineData("uncovered-flaky-observation")]
-    [InlineData("valid-shared-cause")]
-    [InlineData("legacy-valid")]
-    [InlineData("legacy-wrong-job")]
-    [InlineData("legacy-missing-numeric-identity")]
+    [TestMethod]
+    [DataRow("valid")]
+    [DataRow("wrong-job")]
+    [DataRow("wrong-test-in-flaky-job")]
+    [DataRow("uncovered-flaky-observation")]
+    [DataRow("valid-shared-cause")]
+    [DataRow("legacy-valid")]
+    [DataRow("legacy-wrong-job")]
+    [DataRow("legacy-missing-numeric-identity")]
     public async Task CauseReferencesBindNumericJobsRatherThanSharedDisplayNames(string scenario)
     {
         var wrongJob = scenario is "wrong-job" or "wrong-test-in-flaky-job" or "legacy-wrong-job";
@@ -126,7 +125,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunValidationAsync();
 
-        Assert.Equal(scenario is "valid" or "valid-shared-cause" or "legacy-valid" ? 0 : 1, result.ExitCode);
+        Assert.AreEqual(scenario is "valid" or "valid-shared-cause" or "legacy-valid" ? 0 : 1, result.ExitCode);
         if (wrongJob)
         {
             Assert.Contains(
@@ -145,17 +144,17 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         }
     }
 
-    [Theory]
-    [InlineData("duplicate", false)]
-    [InlineData("duplicate", true)]
-    [InlineData("locked", false)]
-    [InlineData("locked", true)]
-    [InlineData("lookup-failure", false)]
-    [InlineData("lookup-failure", true)]
-    [InlineData("mismatched-detail", false)]
-    [InlineData("mismatched-detail", true)]
-    [InlineData("invalid-detail", false)]
-    [InlineData("invalid-detail", true)]
+    [TestMethod]
+    [DataRow("duplicate", false)]
+    [DataRow("duplicate", true)]
+    [DataRow("locked", false)]
+    [DataRow("locked", true)]
+    [DataRow("lookup-failure", false)]
+    [DataRow("lookup-failure", true)]
+    [DataRow("mismatched-detail", false)]
+    [DataRow("mismatched-detail", true)]
+    [DataRow("invalid-detail", false)]
+    [DataRow("invalid-detail", true)]
     [RequiresTools(["git"])]
     public async Task PublicationRejectsInvalidFreshIssueDestinationBeforeAnyHistoryPush(string scenario, bool storedLink)
     {
@@ -189,7 +188,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync(history, ExistingGroupedIssue);
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains(
             scenario switch
             {
@@ -200,32 +199,32 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             },
             result.Output,
             StringComparison.Ordinal);
-        Assert.Empty(PublicationMutations);
+        Assert.IsEmpty(PublicationMutations);
         Assert.Contains("GET /repos/microsoft/aspire/issues/77", PublicationCalls);
         var remote = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(_publicationHistoryBefore, remote);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")));
+        Assert.AreEqual(_publicationHistoryBefore, remote);
+        Assert.IsFalse(File.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")));
     }
 
-    [Theory]
-    [InlineData("shadow")]
-    [InlineData("retry")]
-    [InlineData("existing")]
-    [InlineData("closed")]
-    [InlineData("no-subject")]
+    [TestMethod]
+    [DataRow("shadow")]
+    [DataRow("retry")]
+    [DataRow("existing")]
+    [DataRow("closed")]
+    [DataRow("no-subject")]
     // A newer attempt owns the outcome, so a "skipped" check run must not hide its decision.
-    [InlineData("superseded")]
-    [InlineData("superseded-no-subject")]
-    [InlineData("superseded-closed")]
-    [InlineData("superseded-locked")]
-    [InlineData("code-issue")]
-    [InlineData("tracked")]
-    [InlineData("tracked-closed")]
-    [InlineData("title-unavailable")]
-    [InlineData("title-timeout")]
+    [DataRow("superseded")]
+    [DataRow("superseded-no-subject")]
+    [DataRow("superseded-closed")]
+    [DataRow("superseded-locked")]
+    [DataRow("code-issue")]
+    [DataRow("tracked")]
+    [DataRow("tracked-closed")]
+    [DataRow("title-unavailable")]
+    [DataRow("title-timeout")]
     [RequiresTools(["git"])]
     public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
@@ -297,7 +296,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: scenario == "shadow" ? "shadow" : "enforce");
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var calls = PublicationCalls.Where(call => !call.StartsWith("GET /repos/microsoft/aspire/issues?", StringComparison.Ordinal));
         const string runLookup = "GET /repos/microsoft/aspire/actions/runs/123";
         string[] lookups =
@@ -322,7 +321,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             "existing" => [.. lookups, rerun, commentLookup, "PATCH /repos/microsoft/aspire/issues/comments/99", checkRun],
             _ => [.. lookups, commentLookup, createComment, checkRun],
         };
-        Assert.Equal(expected, calls);
+        Assert.AreSequenceEqual(expected, calls);
         if (superseded)
         {
             Assert.Contains("run attempt advanced from 1 to 2", result.Output, StringComparison.Ordinal);
@@ -330,7 +329,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         else if (scenario != "shadow")
         {
             var output = GetCheckRun()["output"]!;
-            Assert.Equal(
+            Assert.AreEqual(
                 scenario switch
                 {
                     "closed" or "tracked-closed" => "Test failures: skipped retry and comment: PR #42 is closed or locked",
@@ -341,7 +340,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 output["title"]!.GetValue<string>());
             if (scenario == "retry")
             {
-                Assert.Equal(
+                Assert.AreEqual(
                     """
                     - Verdict: Test failures
                     - Attempt: 1
@@ -359,7 +358,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         }
         var comment = scenario switch
         {
-            "existing" => Assert.Single(PublicationMutations, request => request["method"]!.GetValue<string>() == "PATCH")["body"]!["body"]!.GetValue<string>(),
+            "existing" => Assert.ContainsSingle(request => request["method"]!.GetValue<string>() == "PATCH", PublicationMutations)["body"]!["body"]!.GetValue<string>(),
             "retry" or "code-issue" or "tracked" or "title-unavailable" or "title-timeout"
                 => await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
             _ => null,
@@ -396,13 +395,13 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(1, branch.ExitCode);
+        Assert.AreEqual(1, branch.ExitCode);
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
     [RequiresTools(["git"])]
     public async Task MainInfrastructurePublicationRecordsCausesOnlyAfterTheLastRetry(int attempt)
     {
@@ -410,12 +409,12 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var retried = attempt <= AnalyzeCiFailure.CiRetryPolicy.MaxMainRetries;
         var calls = PublicationCalls.Where(call => !call.StartsWith("GET /repos/microsoft/aspire/issues?", StringComparison.Ordinal));
         if (retried)
         {
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 [
                     "GET /repos/microsoft/aspire/actions/runs/123",
                     "GET /repos/microsoft/aspire/git/ref/heads/main",
@@ -426,7 +425,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         }
         else
         {
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 ["POST /repos/microsoft/aspire/issues", "POST /repos/microsoft/aspire/check-runs"],
                 calls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
         }
@@ -437,12 +436,12 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         var summary = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary"));
         Assert.Contains(decision, summary, StringComparison.Ordinal);
         var checkRun = GetCheckRun();
-        Assert.Equal("Analyze CI failure", checkRun["name"]!.GetValue<string>());
-        Assert.Equal("main-head", checkRun["head_sha"]!.GetValue<string>());
-        Assert.Equal("completed", checkRun["status"]!.GetValue<string>());
-        Assert.Equal("success", checkRun["conclusion"]!.GetValue<string>());
-        Assert.Equal("https://github.com/microsoft/aspire/actions/runs/456", checkRun["details_url"]!.GetValue<string>());
-        Assert.Equal(
+        Assert.AreEqual("Analyze CI failure", checkRun["name"]!.GetValue<string>());
+        Assert.AreEqual("main-head", checkRun["head_sha"]!.GetValue<string>());
+        Assert.AreEqual("completed", checkRun["status"]!.GetValue<string>());
+        Assert.AreEqual("success", checkRun["conclusion"]!.GetValue<string>());
+        Assert.AreEqual("https://github.com/microsoft/aspire/actions/runs/456", checkRun["details_url"]!.GetValue<string>());
+        Assert.AreEqual(
             $"- Verdict: Transient infrastructure failure\n- Attempt: {attempt}\n{decision}\n" +
             $"Analyzed failed run: https://github.com/microsoft/aspire/actions/runs/123 (attempt {attempt})\n\n" +
             "Analysis run: https://github.com/microsoft/aspire/actions/runs/456\n",
@@ -451,13 +450,13 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(retried ? 1 : 0, branch.ExitCode);
+        Assert.AreEqual(retried ? 1 : 0, branch.ExitCode);
     }
 
-    [Theory]
-    [InlineData(true, 1)]
-    [InlineData(true, CiRetryPolicy.MaxMainRetries + 1)]
-    [InlineData(false, 1)]
+    [TestMethod]
+    [DataRow(true, 1)]
+    [DataRow(true, CiRetryPolicy.MaxMainRetries + 1)]
+    [DataRow(false, 1)]
     [RequiresTools(["git"])]
     public async Task MainPublicationDoesNotRecordCausesForASupersededAttempt(bool infrastructure, int attempt)
     {
@@ -475,8 +474,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
-        Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], PublicationCalls);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
+        Assert.AreSequenceEqual(["GET /repos/microsoft/aspire/actions/runs/123"], PublicationCalls);
         var decision = infrastructure && attempt <= CiRetryPolicy.MaxMainRetries ? "retry skipped" : "publication skipped";
         Assert.Contains(
             $"- Decision: {decision}: run attempt advanced from {attempt} to {attempt + 1}\n- Causes: not recorded because the run attempt is superseded\n",
@@ -486,10 +485,10 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(1, branch.ExitCode);
+        Assert.AreEqual(1, branch.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task MainInfrastructurePublicationRecordsCausesWhenTheRerunIsRejected()
     {
@@ -498,21 +497,21 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.AreNotEqual(0, result.ExitCode);
         Assert.Contains("Unable to request rerun", result.Output, StringComparison.Ordinal);
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/issues", "POST /repos/microsoft/aspire/check-runs"],
             PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
-        Assert.Equal("Transient infrastructure failure: retry not completed; see the analysis run", GetCheckRun()["output"]!["title"]!.GetValue<string>());
+        Assert.AreEqual("Transient infrastructure failure: retry not completed; see the analysis run", GetCheckRun()["output"]!["title"]!.GetValue<string>());
         Assert.Contains("- Cause issue: https://github.com/microsoft/aspire/issues/77\n", GetCheckRun()["output"]!["summary"]!.GetValue<string>(), StringComparison.Ordinal);
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal(0, branch.ExitCode);
+        Assert.AreEqual(0, branch.ExitCode);
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task MainPublicationSucceedsWhenTheCheckRunIsRejected()
     {
@@ -521,16 +520,16 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         Assert.Contains("::warning::Unable to create the Analyze CI failure check run for ", result.Output, StringComparison.Ordinal);
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/check-runs"],
             PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("app-token")]
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("app-token")]
     [RequiresTools(["git"])]
     public async Task MainPublicationCreatesTheCheckRunWithTheChecksTokenWhenProvided(string checksToken)
     {
@@ -539,8 +538,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
-        Assert.Equal(
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
+        Assert.AreSequenceEqual(
             [
                 "POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs fixture-token",
                 $"POST /repos/microsoft/aspire/check-runs {(checksToken.Length == 0 ? "fixture-token" : checksToken)}",
@@ -548,9 +547,9 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             PublicationMutations.Select(request => $"{request["method"]} {request["path"]} {request["token"]}"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     [RequiresTools(["git"])]
     public async Task FinalPullRequestReportChecksActionabilityAfterIssueTitleLookup(bool pushDuringLookup)
     {
@@ -571,19 +570,19 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.AreEqual(0, result.ExitCode);
         const string pull = "GET /repos/microsoft/aspire/pulls/42";
         const string run = "GET /repos/microsoft/aspire/actions/runs/123";
         const string checkRun = "POST /repos/microsoft/aspire/check-runs";
         string[] checks = ["GET /repos/microsoft/aspire/issues/456", pull, run];
         if (pushDuringLookup)
         {
-            Assert.Equal([.. checks, checkRun], PublicationCalls);
+            Assert.AreSequenceEqual([.. checks, checkRun], PublicationCalls);
             Assert.Contains("PR #42 has newer commits than the analyzed run", result.Output, StringComparison.Ordinal);
         }
         else
         {
-            Assert.Equal([.. checks, "GET /repos/microsoft/aspire/issues/42/comments?per_page=100", "POST /repos/microsoft/aspire/issues/42/comments", checkRun],
+            Assert.AreSequenceEqual([.. checks, "GET /repos/microsoft/aspire/issues/42/comments?per_page=100", "POST /repos/microsoft/aspire/issues/42/comments", checkRun],
                 PublicationCalls);
             var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
             Assert.Contains("**Cause:** [Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456)", comment, StringComparison.Ordinal);
@@ -601,5 +600,5 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     }
 
     private JsonObject GetCheckRun()
-        => Assert.Single(PublicationMutations, request => request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/check-runs")["body"]!.AsObject();
+        => Assert.ContainsSingle(request => request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/check-runs", PublicationMutations)["body"]!.AsObject();
 }

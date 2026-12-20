@@ -11,18 +11,18 @@ using Bunit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public sealed class TelemetryHelpDialogTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
     public void Render_OnlyEnabledEndpointsAreInMarkdownTable(bool grpc, bool http)
     {
         TelemetryHelpSetupHelpers.SetupDialogs(this, new OtlpEndpointInfo(
@@ -39,31 +39,31 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
         {
             expected.Add(("OTLP/HTTP", "http://localhost:4318"));
         }
-        Assert.Equal(expected, cut.FindAll(".markdown-container tbody tr").Select(row =>
+        Assert.AreSequenceEqual(expected, cut.FindAll(".markdown-container tbody tr").Select(row =>
             (row.Children[0].TextContent, row.Children[1].TextContent)));
-        Assert.Equal(expected.Select(endpoint => endpoint.Endpoint), cut.FindAll("td code").Select(code => code.TextContent));
-        Assert.Equal(grpc || http ? ["Protocol", "Dashboard endpoint"] : [], cut.FindAll("th").Select(header => header.TextContent));
-        Assert.Equal(grpc || http ? 1 : 0, cut.FindAll("table").Count);
-        Assert.Equal(!(grpc || http), cut.Markup.Contains(Resources.Dialogs.TelemetryHelpNoEndpointsDescription, StringComparison.Ordinal));
-        Assert.Equal(
+        Assert.AreSequenceEqual(expected.Select(endpoint => endpoint.Endpoint), cut.FindAll("td code").Select(code => code.TextContent));
+        Assert.AreSequenceEqual(grpc || http ? ["Protocol", "Dashboard endpoint"] : [], cut.FindAll("th").Select(header => header.TextContent));
+        Assert.AreEqual(grpc || http ? 1 : 0, cut.FindAll("table").Count);
+        Assert.AreEqual(!(grpc || http), cut.Markup.Contains(Resources.Dialogs.TelemetryHelpNoEndpointsDescription, StringComparison.Ordinal));
+        Assert.AreSequenceEqual(
             [
                 "https://aka.ms/aspire/otlp-spec",
                 "https://aka.ms/aspire/dashboard-send-telemetry",
                 "https://aka.ms/aspire/dashboard-manage-data"
             ],
             cut.FindAll("a").Select(link => link.GetAttribute("href")));
-        Assert.Equal("Connect your app to the dashboard", cut.Find("a[href='https://aka.ms/aspire/dashboard-send-telemetry']").TextContent);
-        Assert.All(cut.FindAll("a"), link =>
+        Assert.AreEqual("Connect your app to the dashboard", cut.Find("a[href='https://aka.ms/aspire/dashboard-send-telemetry']").TextContent);
+        AssertEx.All(cut.FindAll("a"), link =>
         {
-            Assert.Equal("noopener noreferrer nofollow", link.GetAttribute("rel"));
-            Assert.Equal("_blank", link.GetAttribute("target"));
+            Assert.AreEqual("noopener noreferrer nofollow", link.GetAttribute("rel"));
+            Assert.AreEqual("_blank", link.GetAttribute("target"));
         });
     }
 
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData("false", false)]
-    [InlineData("true", true)]
+    [TestMethod]
+    [DataRow(null, false)]
+    [DataRow("false", false)]
+    [DataRow("true", true)]
     public void Render_ContainerGuidanceRequiresContainerConfiguration(string? value, bool expectedGuidance)
     {
         TelemetryHelpSetupHelpers.SetupDialogs(this);
@@ -71,15 +71,15 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
 
         var cut = Render<TelemetryHelpDialog>();
 
-        Assert.Equal(expectedGuidance ? 1 : 0, cut.FindAll(".markdown-container p")
+        Assert.AreEqual(expectedGuidance ? 1 : 0, cut.FindAll(".markdown-container p")
             .Count(paragraph => paragraph.TextContent == "The dashboard is running in a container. Access it from the host using port forwarding."));
     }
 
-    [Theory]
-    [InlineData(OtlpAuthMode.Unsecured, true, null)]
-    [InlineData(OtlpAuthMode.ApiKey, true, nameof(Resources.Dialogs.TelemetryHelpApiKeyDescription))]
-    [InlineData(OtlpAuthMode.ClientCertificate, true, nameof(Resources.Dialogs.TelemetryHelpCertificateDescription))]
-    [InlineData(OtlpAuthMode.ApiKey, false, null)]
+    [TestMethod]
+    [DataRow(OtlpAuthMode.Unsecured, true, null)]
+    [DataRow(OtlpAuthMode.ApiKey, true, nameof(Resources.Dialogs.TelemetryHelpApiKeyDescription))]
+    [DataRow(OtlpAuthMode.ClientCertificate, true, nameof(Resources.Dialogs.TelemetryHelpCertificateDescription))]
+    [DataRow(OtlpAuthMode.ApiKey, false, null)]
     public void Render_AuthenticationGuidanceNeverIncludesSecrets(OtlpAuthMode mode, bool hasEndpoint, string? resourceName)
     {
         const string primarySecret = "primary-secret-never-render";
@@ -96,18 +96,18 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
 
         var cut = Render<TelemetryHelpDialog>();
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             resourceName is null ? [] : new[] { Resources.Dialogs.ResourceManager.GetString(resourceName) },
             cut.FindAll(".markdown-container p").Select(paragraph => paragraph.TextContent)
                 .Where(text => text == Resources.Dialogs.TelemetryHelpApiKeyDescription || text == Resources.Dialogs.TelemetryHelpCertificateDescription));
-        Assert.False(cut.Markup.Contains(primarySecret, StringComparison.Ordinal));
-        Assert.False(cut.Markup.Contains(secondarySecret, StringComparison.Ordinal));
+        Assert.IsFalse(cut.Markup.Contains(primarySecret, StringComparison.Ordinal));
+        Assert.IsFalse(cut.Markup.Contains(secondarySecret, StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
+    [TestMethod]
+    [DataRow(false, false, true)]
+    [DataRow(true, false, false)]
+    [DataRow(false, true, false)]
     public async Task Render_ImportRespectsConfigurationAndReadOnlyState(bool disabled, bool readOnly, bool expectedButton)
     {
         TelemetryHelpSetupHelpers.SetupDialogs(this, configure: options => options.UI.DisableImport = disabled);
@@ -115,14 +115,14 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
 
         var cut = Render<TelemetryHelpDialog>();
 
-        Assert.Equal(expectedButton ? 1 : 0, cut.FindAll(".telemetry-import-button").Count);
-        Assert.Equal(expectedButton ? 1 : 0, cut.FindAll("a[href='https://aka.ms/aspire/dashboard-manage-data']").Count);
-        Assert.Equal(
+        Assert.AreEqual(expectedButton ? 1 : 0, cut.FindAll(".telemetry-import-button").Count);
+        Assert.AreEqual(expectedButton ? 1 : 0, cut.FindAll("a[href='https://aka.ms/aspire/dashboard-manage-data']").Count);
+        Assert.AreSequenceEqual(
             expectedButton ? ["📡 Send telemetry from your app", "📥 Import telemetry from a file"] : ["📡 Send telemetry from your app"],
             cut.FindAll(".markdown-container h5").Select(heading => heading.TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Import_OpensManageDataWithoutClosingHelp()
     {
         var service = TelemetryHelpSetupHelpers.SetupDialogs(this);
@@ -136,11 +136,11 @@ public sealed class TelemetryHelpDialogTests : DashboardTestContext
 
         await cut.Find(".telemetry-import-button").ClickAsync(new());
 
-        Assert.False(helpInstance.Result.IsCompleted);
-        Assert.NotSame(helpInstance, service.LastInstance);
-        Assert.Equal(Resources.Dialogs.ManageDataDialogTitle, service.LastInstance!.Options.Header.Title);
+        Assert.IsFalse(helpInstance.Result.IsCompleted);
+        Assert.AreNotSame(helpInstance, service.LastInstance);
+        Assert.AreEqual(Resources.Dialogs.ManageDataDialogTitle, service.LastInstance!.Options.Header.Title);
         await service.LastInstance.CloseAsync();
-        Assert.False(helpInstance.Result.IsCompleted);
+        Assert.IsFalse(helpInstance.Result.IsCompleted);
         await helpReference.CloseAsync();
     }
 }

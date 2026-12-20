@@ -4,16 +4,15 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using AnalyzeCiFailure;
-using VerifyXunit;
-using Xunit;
 using static AnalyzeCiFailure.ValidationRules;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks how verdict rules compose across combinations of job and test classifications.</summary>
-public sealed class AnalyzeCiFailureVerdictMatrixTests
+[TestClass, UsesVerify]
+public sealed partial class AnalyzeCiFailureVerdictMatrixTests
 {
-    [Fact]
+    [TestMethod]
     public async Task CompleteRulesHaveOneAcceptedVerdictForEachSupportedDecisionShape()
     {
         var results = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
@@ -109,7 +108,7 @@ public sealed class AnalyzeCiFailureVerdictMatrixTests
                                     // An empty set means none of the verdicts satisfied this combination of rules.
                                 }
                             }
-                            Assert.True(accepted.Count <= 1, $"{scope}/{first}/{second}/{testClass}/{overlap}: {string.Join(", ", accepted)}");
+                            Assert.IsTrue(accepted.Count <= 1, $"{scope}/{first}/{second}/{testClass}/{overlap}: {string.Join(", ", accepted)}");
                             results[$"{scope}/{first}/{second?.ToString() ?? "none"}/{testClass?.ToString() ?? "none"}/overlap={overlap}"] = accepted.ToArray();
                         }
                     }
@@ -117,11 +116,11 @@ public sealed class AnalyzeCiFailureVerdictMatrixTests
             }
         }
 
-        Assert.Contains(results.Values, values => values.SequenceEqual(["mixed"]));
-        Assert.Contains(results.Values, values => values.SequenceEqual(["transient-infra"]));
-        Assert.Contains(results.Values, values => values.SequenceEqual(["flaky-test"]));
-        Assert.Contains(results.Values, values => values.SequenceEqual(["code-issue"]));
-        Assert.Contains(results.Values, values => values.SequenceEqual(["main-repository-breakage"]));
+        Assert.Contains(values => values.SequenceEqual(["mixed"]), results.Values);
+        Assert.Contains(values => values.SequenceEqual(["transient-infra"]), results.Values);
+        Assert.Contains(values => values.SequenceEqual(["flaky-test"]), results.Values);
+        Assert.Contains(values => values.SequenceEqual(["code-issue"]), results.Values);
+        Assert.Contains(values => values.SequenceEqual(["main-repository-breakage"]), results.Values);
         await Verifier.Verify(JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }), "json")
             .UseDirectory("Snapshots");
     }

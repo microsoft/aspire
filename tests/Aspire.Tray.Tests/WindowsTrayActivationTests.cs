@@ -6,11 +6,14 @@ using System.Runtime.Versioning;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class WindowsTrayActivationTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     public static bool SupportsWindows => OperatingSystem.IsWindows();
 
-    [Fact(Skip = "The acknowledgement protects Windows pipe buffers.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayActivationTests), nameof(SupportsWindows), IgnoreMessage = "The acknowledgement protects Windows pipe buffers.")]
     [SupportedOSPlatform("windows")]
     public async Task InvalidAcknowledgementDoesNotStopTheTrayOrDisableSubsequentRequests()
     {
@@ -21,25 +24,25 @@ public class WindowsTrayActivationTests
         using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
         {
-            await client.ConnectAsync(TestContext.Current.CancellationToken);
-            await client.WriteAsync(new byte[] { 2 }, TestContext.Current.CancellationToken);
+            await client.ConnectAsync(TestContext.CancellationToken);
+            await client.WriteAsync(new byte[] { 2 }, TestContext.CancellationToken);
             var response = new byte[13];
-            await client.ReadExactlyAsync(response, TestContext.Current.CancellationToken);
-            Assert.Equal(1, response[0]);
-            await client.WriteAsync(new byte[] { 0 }, TestContext.Current.CancellationToken);
+            await client.ReadExactlyAsync(response, TestContext.CancellationToken);
+            Assert.AreEqual(1, response[0]);
+            await client.WriteAsync(new byte[] { 0 }, TestContext.CancellationToken);
             // EOF acknowledges that the server handled this invalid client before reconnecting.
-            Assert.Equal(0, await client.ReadAsync(new byte[1], TestContext.Current.CancellationToken));
+            Assert.AreEqual(0, await client.ReadAsync(new byte[1], TestContext.CancellationToken));
         }
 
-        Assert.False(quit.Task.IsCompleted);
-        var restored = await TrayActivation.ShowExistingAsync(name, TestContext.Current.CancellationToken);
-        Assert.Equal(Environment.ProcessId, restored.ProcessId);
-        var stopped = await TrayActivation.StopExistingAsync(name, TestContext.Current.CancellationToken);
-        Assert.Equal(restored, stopped);
-        await quit.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.IsFalse(quit.Task.IsCompleted);
+        var restored = await TrayActivation.ShowExistingAsync(name, TestContext.CancellationToken);
+        Assert.AreEqual(Environment.ProcessId, restored.ProcessId);
+        var stopped = await TrayActivation.StopExistingAsync(name, TestContext.CancellationToken);
+        Assert.AreEqual(restored, stopped);
+        await quit.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
     }
 
-    [Fact(Skip = "The acknowledgement protects Windows pipe buffers.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayActivationTests), nameof(SupportsWindows), IgnoreMessage = "The acknowledgement protects Windows pipe buffers.")]
     [SupportedOSPlatform("windows")]
     public async Task StopWaitsForTheClientToConsumeTheProcessIdentityBeforeQuitting()
     {
@@ -49,18 +52,18 @@ public class WindowsTrayActivationTests
             _ => Task.CompletedTask, () => quit.TrySetResult());
         using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        await client.ConnectAsync(TestContext.Current.CancellationToken);
-        await client.WriteAsync(new byte[] { 2 }, TestContext.Current.CancellationToken);
+        await client.ConnectAsync(TestContext.CancellationToken);
+        await client.WriteAsync(new byte[] { 2 }, TestContext.CancellationToken);
         var response = new byte[13];
-        await client.ReadExactlyAsync(response, TestContext.Current.CancellationToken);
-        Assert.Equal(1, response[0]);
-        Assert.False(quit.Task.IsCompleted);
+        await client.ReadExactlyAsync(response, TestContext.CancellationToken);
+        Assert.AreEqual(1, response[0]);
+        Assert.IsFalse(quit.Task.IsCompleted);
 
-        await client.WriteAsync(new byte[] { 1 }, TestContext.Current.CancellationToken);
-        await quit.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await client.WriteAsync(new byte[] { 1 }, TestContext.CancellationToken);
+        await quit.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
     }
 
-    [Fact(Skip = "The acknowledgement protects Windows pipe buffers.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayActivationTests), nameof(SupportsWindows), IgnoreMessage = "The acknowledgement protects Windows pipe buffers.")]
     [SupportedOSPlatform("windows")]
     public async Task ShutdownCancelsAClientThatNeverAcknowledgesTheReply()
     {
@@ -72,14 +75,14 @@ public class WindowsTrayActivationTests
         {
             using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await client.ConnectAsync(TestContext.Current.CancellationToken);
-            await client.WriteAsync(new byte[] { 2 }, TestContext.Current.CancellationToken);
+            await client.ConnectAsync(TestContext.CancellationToken);
+            await client.WriteAsync(new byte[] { 2 }, TestContext.CancellationToken);
             var response = new byte[13];
-            await client.ReadExactlyAsync(response, TestContext.Current.CancellationToken);
-            Assert.Equal(1, response[0]);
-            await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await client.ReadExactlyAsync(response, TestContext.CancellationToken);
+            Assert.AreEqual(1, response[0]);
+            await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
             server = null;
-            Assert.False(stopped);
+            Assert.IsFalse(stopped);
         }
         finally
         {

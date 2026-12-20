@@ -1,5 +1,11 @@
 <Project>
-  <ItemGroup>
+  <!--
+    Arcade imports this file for every test project through TestRunnerName=Xunit3 (set in
+    Aspire.RepoTesting.props). Projects that set UseMSTest=true get MSTest on Microsoft.Testing.Platform
+    instead of xUnit v3. The runner is selected with a separate property because CI overrides
+    TestRunnerName globally to generate runsheets.
+  -->
+  <ItemGroup Condition="'$(UseMSTest)' != 'true'">
     <PackageVersion Include="xunit.v3.mtp-v2" Version="$(XunitV3Version)" />
     <PackageVersion Include="xunit.v3.runner.console" Version="$(XunitV3Version)" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="$(XunitRunnerVisualStudioVersion)" />
@@ -17,6 +23,8 @@
     <PackageReference Include="Microsoft.Testing.Extensions.CrashDump" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
   </ItemGroup>
+
+  <Import Project="MSTest.targets" Condition="'$(UseMSTest)' == 'true'" />
 
   <Import Project="Microsoft.Testing.Platform.targets" />
 </Project>

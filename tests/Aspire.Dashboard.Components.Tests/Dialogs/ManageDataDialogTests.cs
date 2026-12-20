@@ -22,17 +22,17 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Trace.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public sealed class ManageDataDialogTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("/resources", true)]
-    [InlineData("/legacy/resources", false)]
+    [TestMethod]
+    [DataRow("/resources", true)]
+    [DataRow("/legacy/resources", false)]
     public void Render_PersistentContainerIndicatorMatchesExperience(string location, bool modern)
     {
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -51,16 +51,16 @@ public sealed class ManageDataDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var names = cut.FindComponents<ResourceNameDisplay>();
-            Assert.Equal(2, names.Count);
+            Assert.AreEqual(2, names.Count);
             var persistent = names.Single(name => name.Instance.Resource.Name == "persistent");
             var ordinary = names.Single(name => name.Instance.Resource.Name == "ordinary");
-            Assert.Equal(modern ? 1 : 0, persistent.FindAll(".persistent-container-badge").Count);
-            Assert.Equal(modern ? 0 : 1, persistent.FindAll(".persistent-container-icon").Count);
-            Assert.Empty(ordinary.FindAll(".persistent-container-badge, .persistent-container-icon"));
+            Assert.AreEqual(modern ? 1 : 0, persistent.FindAll(".persistent-container-badge").Count);
+            Assert.AreEqual(modern ? 0 : 1, persistent.FindAll(".persistent-container-icon").Count);
+            Assert.IsEmpty(ordinary.FindAll(".persistent-container-badge, .persistent-container-icon"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_SelectionControlsExposeAccessibleNamesCheckboxRoleAndState()
     {
         var basketResource = ModelTestHelpers.CreateResource(
@@ -79,11 +79,11 @@ public sealed class ManageDataDialogTests : DashboardTestContext
         SetupManageDataDialogServices(dashboardClient);
 
         var cut = Render<ManageDataDialog>(parameters => parameters.Add(dialog => dialog.Virtualize, false));
-        Assert.Single(cut.FindComponents<FluentDialogBody>());
+        Assert.ContainsSingle(cut.FindComponents<FluentDialogBody>());
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation => invocation.Identifier == "initializeIconCheckboxKeyboard");
+            Assert.Contains(invocation => invocation.Identifier == "initializeIconCheckboxKeyboard", JSInterop.Invocations);
             AssertSelectionCheckboxCount(cut, 3);
             AssertSelectionCheckbox(cut, "All data", "true");
             AssertSelectionCheckbox(cut, "Basket service", "true");
@@ -165,7 +165,7 @@ public sealed class ManageDataDialogTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IconCheckbox_CompletesKeyboardInitializationAndCleansUpOnDispose()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -179,10 +179,10 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
         // Cleanup only runs after initialization completed, so this proves the setup returns a result
         // instead of leaving the invocation pending until bUnit faults it after DefaultWaitTimeout.
-        Assert.Contains(JSInterop.Invocations, invocation => invocation.Identifier == "disposeIconCheckboxKeyboard");
+        Assert.Contains(invocation => invocation.Identifier == "disposeIconCheckboxKeyboard", JSInterop.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IconCheckbox_DoesNotInvokeClickWhenDisabled()
     {
         var clickCount = 0;
@@ -197,15 +197,15 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
         var checkbox = cut.Find("[role='checkbox']");
 
-        Assert.Equal("true", checkbox.GetAttribute("aria-disabled"));
+        Assert.AreEqual("true", checkbox.GetAttribute("aria-disabled"));
         await cut.InvokeAsync(() => checkbox.Click());
 
-        Assert.Equal(0, clickCount);
+        Assert.AreEqual(0, clickCount);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Render_ClearedSignals_PrunesSelectionsAndSupportsRemovingEmptyResource(bool dashboardClientIsReadOnly)
     {
         var dashboardClient = new TestDashboardClient(isEnabled: false, initialResources: [], isReadOnly: dashboardClientIsReadOnly);
@@ -249,7 +249,7 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(repository.GetResources());
+            Assert.ContainsSingle(repository.GetResources());
             AssertSelectionCheckboxCount(cut, 2);
             AssertSelectionCheckbox(cut, "orphan", "true");
         });
@@ -273,11 +273,11 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(repository.GetResources());
+            Assert.ContainsSingle(repository.GetResources());
             AssertSelectionCheckboxCount(cut, 2);
             AssertSelectionCheckbox(cut, "orphan", "false");
             AssertNoButtonHasAccessibleName(cut, "Structured logs");
-            Assert.Single(cut.FindAll(".empty-data"));
+            Assert.ContainsSingle(cut.FindAll(".empty-data"));
             AssertButtonDisabled(cut, "Export selected", expectedDisabled: true);
             AssertButtonDisabled(cut, "Remove selected", expectedDisabled: true);
         });
@@ -292,10 +292,10 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
         cut.Find("fluent-button[aria-label='Remove selected']").Click();
 
-        cut.WaitForAssertion(() => Assert.Empty(repository.GetResources()));
+        cut.WaitForAssertion(() => Assert.IsEmpty(repository.GetResources()));
     }
 
-    [Fact]
+    [TestMethod]
     public void RemoveSelected_ConsoleLogs_ClearsPersistenceAndUpdatesFilter()
     {
         var resource = ModelTestHelpers.CreateResource(
@@ -316,11 +316,11 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var clearedConsoleLogs = Assert.Single(dashboardClient.ClearedConsoleLogs);
-            Assert.Collection(
+            var clearedConsoleLogs = Assert.ContainsSingle(dashboardClient.ClearedConsoleLogs);
+            AssertEx.Collection(
                 clearedConsoleLogs.ResourceNames,
-                resourceName => Assert.Equal("api", resourceName));
-            Assert.Equal(clearedConsoleLogs.ClearDate, Services.GetRequiredService<ConsoleLogsManager>().GetFilterDate("api"));
+                resourceName => Assert.AreEqual("api", resourceName));
+            Assert.AreEqual(clearedConsoleLogs.ClearDate, Services.GetRequiredService<ConsoleLogsManager>().GetFilterDate("api"));
         });
     }
 
@@ -359,7 +359,7 @@ public sealed class ManageDataDialogTests : DashboardTestContext
             {
                 var toggleButtons = cut.FindAll("fluent-button[aria-label='Toggle nesting']");
 
-                Assert.Equal(expectedCount, toggleButtons.Count);
+                Assert.AreEqual(expectedCount, toggleButtons.Count);
 
                 toggleButtons[i].Click();
             });
@@ -381,50 +381,50 @@ public sealed class ManageDataDialogTests : DashboardTestContext
 
     private static IElement AssertSelectionCheckbox(IRenderedComponent<ManageDataDialog> cut, string accessibleName, string ariaChecked)
     {
-        var checkbox = Assert.Single(GetSelectionCheckboxes(cut), checkbox => ElementHasAccessibleName(checkbox, accessibleName));
+        var checkbox = Assert.ContainsSingle(checkbox => ElementHasAccessibleName(checkbox, accessibleName), GetSelectionCheckboxes(cut));
 
-        Assert.Equal("span", checkbox.LocalName);
-        Assert.Equal("checkbox", checkbox.GetAttribute("role"));
-        Assert.Equal(ariaChecked, checkbox.GetAttribute("aria-checked"));
-        Assert.Equal("0", checkbox.GetAttribute("tabindex"));
-        Assert.Empty(checkbox.QuerySelectorAll("fluent-button"));
+        Assert.AreEqual("span", checkbox.LocalName);
+        Assert.AreEqual("checkbox", checkbox.GetAttribute("role"));
+        Assert.AreEqual(ariaChecked, checkbox.GetAttribute("aria-checked"));
+        Assert.AreEqual("0", checkbox.GetAttribute("tabindex"));
+        Assert.IsEmpty(checkbox.QuerySelectorAll("fluent-button"));
 
         return checkbox;
     }
 
     private static void AssertSelectionCheckboxCount(IRenderedComponent<ManageDataDialog> cut, int expectedCount)
     {
-        Assert.Empty(cut.FindAll("fluent-button[role='checkbox']"));
-        Assert.Equal(expectedCount, GetSelectionCheckboxes(cut).Count);
+        Assert.IsEmpty(cut.FindAll("fluent-button[role='checkbox']"));
+        Assert.AreEqual(expectedCount, GetSelectionCheckboxes(cut).Count);
     }
 
     private static void AssertSelectionCheckboxesHaveNoActionLabels(IRenderedComponent<ManageDataDialog> cut)
     {
-        Assert.DoesNotContain(GetSelectionCheckboxes(cut), checkbox =>
+        Assert.DoesNotContain(checkbox =>
         {
             var accessibleName = checkbox.GetAttribute("aria-label");
 
             return accessibleName is not null &&
                 (accessibleName.StartsWith("Select ", StringComparison.Ordinal) ||
                  accessibleName.StartsWith("Deselect ", StringComparison.Ordinal));
-        });
+        }, GetSelectionCheckboxes(cut));
     }
 
     private static void AssertNoSelectionCheckboxHasAccessibleName(IRenderedComponent<ManageDataDialog> cut, string accessibleName) =>
-        Assert.DoesNotContain(GetSelectionCheckboxes(cut), checkbox => ElementHasAccessibleName(checkbox, accessibleName));
+        Assert.DoesNotContain(checkbox => ElementHasAccessibleName(checkbox, accessibleName), GetSelectionCheckboxes(cut));
 
     private static void AssertNoButtonHasAccessibleName(IRenderedComponent<ManageDataDialog> cut, string accessibleName) =>
         Assert.DoesNotContain(
-            cut.FindAll("fluent-button"),
             element =>
                 string.Equals(element.GetAttribute("data-tooltip"), accessibleName, StringComparison.Ordinal) ||
-                string.Equals(element.GetAttribute("aria-label"), accessibleName, StringComparison.Ordinal));
+                string.Equals(element.GetAttribute("aria-label"), accessibleName, StringComparison.Ordinal),
+            cut.FindAll("fluent-button"));
 
     private static void AssertButtonDisabled(IRenderedComponent<ManageDataDialog> cut, string accessibleName, bool expectedDisabled)
     {
         var button = cut.Find($"fluent-button[aria-label='{accessibleName}']");
 
-        Assert.Equal(expectedDisabled, button.HasAttribute("disabled"));
+        Assert.AreEqual(expectedDisabled, button.HasAttribute("disabled"));
     }
 
     private static bool ElementHasAccessibleName(IElement element, string accessibleName) =>

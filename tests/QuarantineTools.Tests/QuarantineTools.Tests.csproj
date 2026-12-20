@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsTestProject>true</IsTestProject>
+    <UseMSTest>true</UseMSTest>
+    <!-- Tests are independent; see MSTestParallelizeMethods in eng/Xunit3/MSTest.targets. -->
+    <MSTestParallelizeMethods>true</MSTestParallelizeMethods>
 
     <RunOnGithubActionsLinux>true</RunOnGithubActionsLinux>
     <RunOnGithubActionsWindows>false</RunOnGithubActionsWindows>
@@ -18,8 +21,6 @@
   <ItemGroup>
     <!-- Roslyn for syntax parsing/manipulation -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <PackageReference Include="xunit.v3.extensibility.core" />
-    <PackageReference Include="xunit.v3.assert" />
   </ItemGroup>
 
 </Project>

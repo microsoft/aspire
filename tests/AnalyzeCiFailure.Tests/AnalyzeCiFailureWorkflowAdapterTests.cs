@@ -3,18 +3,18 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks workflow completion, output and rerun adapters against explicit environment inputs.</summary>
+[TestClass]
 public sealed class AnalyzeCiFailureWorkflowAdapterTests
 {
-    [Theory]
-    [InlineData("Tests / No-package tests / Infrastructure (ubuntu-latest)", false, "logs-Infrastructure-ubuntu-latest", "Trx", "Required")]
-    [InlineData("Custom / Other (windows-latest)", true, "logs-Other-windows-latest", "Trx", "Required")]
-    [InlineData("Tests / VS Code extension E2E (Linux, debug)", false, "extension-e2e-diagnostics-linux-x64-debug-attempt2", "Mocha", "OptionalDiagnostics")]
-    [InlineData("VS Code extension E2E (Windows, browser)", false, "extension-e2e-diagnostics-win-x64-browser-attempt2", "Mocha", "OptionalDiagnostics")]
+    [TestMethod]
+    [DataRow("Tests / No-package tests / Infrastructure (ubuntu-latest)", false, "logs-Infrastructure-ubuntu-latest", "Trx", "Required")]
+    [DataRow("Custom / Other (windows-latest)", true, "logs-Other-windows-latest", "Trx", "Required")]
+    [DataRow("Tests / VS Code extension E2E (Linux, debug)", false, "extension-e2e-diagnostics-linux-x64-debug-attempt2", "Mocha", "OptionalDiagnostics")]
+    [DataRow("VS Code extension E2E (Windows, browser)", false, "extension-e2e-diagnostics-win-x64-browser-attempt2", "Mocha", "OptionalDiagnostics")]
     public void DefaultAdapterDescribesTestProducer(
         string name,
         bool uploadStep,
@@ -32,21 +32,21 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             }),
         };
 
-        var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        var plan = Assert.ContainsSingle(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
 
-        Assert.NotNull(plan);
-        Assert.Equal(name, plan.JobName);
-        Assert.Equal(artifact, plan.ArtifactName);
-        Assert.Equal(format, plan.Format.ToString());
-        Assert.Equal(policy, plan.EvidencePolicy.ToString());
+        Assert.IsNotNull(plan);
+        Assert.AreEqual(name, plan.JobName);
+        Assert.AreEqual(artifact, plan.ArtifactName);
+        Assert.AreEqual(format, plan.Format.ToString());
+        Assert.AreEqual(policy, plan.EvidencePolicy.ToString());
     }
 
-    [Theory]
-    [InlineData("cancelled", "completed", "failure", "RequiredForInterruptedExecution")]
-    [InlineData("timed_out", "completed", "failure", "RequiredForInterruptedExecution")]
-    [InlineData("success", "completed", "failure", "OptionalDiagnostics")]
-    [InlineData("success", "in_progress", "failure", "RequiredForInterruptedExecution")]
-    [InlineData("cancelled", "completed", "success", "RequiredForInterruptedExecution")]
+    [TestMethod]
+    [DataRow("cancelled", "completed", "failure", "RequiredForInterruptedExecution")]
+    [DataRow("timed_out", "completed", "failure", "RequiredForInterruptedExecution")]
+    [DataRow("success", "completed", "failure", "OptionalDiagnostics")]
+    [DataRow("success", "in_progress", "failure", "RequiredForInterruptedExecution")]
+    [DataRow("cancelled", "completed", "success", "RequiredForInterruptedExecution")]
     public void DefaultAdapterSeparatesInterruptedTestsFromFailedCleanup(
         string conclusion,
         string status,
@@ -59,17 +59,17 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
               {"name":"Post cleanup","conclusion":"{{cleanup}}"}]}
             """)!.AsObject();
 
-        var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        var plan = Assert.ContainsSingle(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
 
-        Assert.NotNull(plan);
-        Assert.Equal(expected, plan.EvidencePolicy.ToString());
+        Assert.IsNotNull(plan);
+        Assert.AreEqual(expected, plan.EvidencePolicy.ToString());
     }
 
-    [Theory]
-    [InlineData("skipped", "skipped", "OptionalDiagnostics")]
-    [InlineData("skipped", "failure", "Required")]
-    [InlineData("success", "skipped", "Required")]
-    [InlineData("skipped", null, "Required")]
+    [TestMethod]
+    [DataRow("skipped", "skipped", "OptionalDiagnostics")]
+    [DataRow("skipped", "failure", "Required")]
+    [DataRow("success", "skipped", "Required")]
+    [DataRow("skipped", null, "Required")]
     public void DefaultAdapterMakesLogsOptionalWhenTestsNeverRan(string nugetTests, string? tests, string expected)
     {
         var job = new JsonObject
@@ -82,33 +82,33 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
                 new JsonObject { ["name"] = "Upload logs, and test results", ["conclusion"] = "success" }),
         };
 
-        var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        var plan = Assert.ContainsSingle(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
 
-        Assert.Equal("logs-Hosting-windows-latest", plan.ArtifactName);
-        Assert.Equal(expected, plan.EvidencePolicy.ToString());
+        Assert.AreEqual("logs-Hosting-windows-latest", plan.ArtifactName);
+        Assert.AreEqual(expected, plan.EvidencePolicy.ToString());
     }
 
-    [Theory]
-    [InlineData("Build")]
-    [InlineData("Unrelated tests (ubuntu-latest)")]
+    [TestMethod]
+    [DataRow("Build")]
+    [DataRow("Unrelated tests (ubuntu-latest)")]
     public void DefaultAdapterDoesNotInventTestArtifacts(string name)
-        => Assert.Empty(new AspireCiWorkflowConventions().DescribeTestArtifacts(
+        => Assert.IsEmpty(new AspireCiWorkflowConventions().DescribeTestArtifacts(
             new JsonObject { ["name"] = name },
             runAttempt: 2));
 
-    [Theory]
-    [InlineData("Tests / No-package tests / malformed")]
-    [InlineData("Tests / VS Code extension E2E (unknown, debug)")]
+    [TestMethod]
+    [DataRow("Tests / No-package tests / malformed")]
+    [DataRow("Tests / VS Code extension E2E (unknown, debug)")]
     public void DefaultAdapterRejectsMalformedRecognizedJobs(string name)
-        => Assert.Throws<ValidationException>(() => new AspireCiWorkflowConventions().DescribeTestArtifacts(
+        => Assert.ThrowsExactly<ValidationException>(() => new AspireCiWorkflowConventions().DescribeTestArtifacts(
             new JsonObject { ["name"] = name },
             runAttempt: 2));
 
-    [Theory]
-    [InlineData("Final Results", "", true)]
-    [InlineData("Gate", "Check dependent jobs failed", true)]
-    [InlineData("Gate", "Fail if any of the dependent jobs failed", true)]
-    [InlineData("Build", "Build", false)]
+    [TestMethod]
+    [DataRow("Final Results", "", true)]
+    [DataRow("Gate", "Check dependent jobs failed", true)]
+    [DataRow("Gate", "Fail if any of the dependent jobs failed", true)]
+    [DataRow("Build", "Build", false)]
     public void DefaultAdapterRecognizesAggregationWithoutDroppingRealFailures(string name, string step, bool expected)
     {
         var job = new JsonObject
@@ -117,12 +117,12 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             ["steps"] = new JsonArray(new JsonObject { ["name"] = step, ["conclusion"] = "failure" }),
         };
 
-        Assert.Equal(expected, new AspireCiWorkflowConventions().IsAggregationJob(job));
+        Assert.AreEqual(expected, new AspireCiWorkflowConventions().IsAggregationJob(job));
     }
 
-    [Theory]
-    [InlineData("Trx", "OptionalDiagnostics", false)]
-    [InlineData("Mocha", "Required", true)]
+    [TestMethod]
+    [DataRow("Trx", "OptionalDiagnostics", false)]
+    [DataRow("Mocha", "Required", true)]
     public void MissingArtifactPolicyDoesNotComeFromResultFormat(string format, string policy, bool rejects)
     {
         var plan = new TestArtifactExpectation(
@@ -132,7 +132,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             Enum.Parse<TestEvidencePolicy>(policy));
         if (rejects)
         {
-            Assert.Throws<ValidationException>(() => TestResultArtifacts.Select(
+            Assert.ThrowsExactly<ValidationException>(() => TestResultArtifacts.Select(
                 [],
                 [plan],
                 "2026-09-04T12:00:00Z",
@@ -140,7 +140,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         }
         else
         {
-            Assert.Empty(TestResultArtifacts.Select(
+            Assert.IsEmpty(TestResultArtifacts.Select(
                 [],
                 [plan],
                 "2026-09-04T12:00:00Z",
@@ -148,7 +148,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void RequiredMochaReservesBudgetBeforeOptionalTrx()
     {
         var artifacts = TestResultArtifacts.ReadArtifacts(JsonNode.Parse("""
@@ -169,12 +169,12 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             maxArtifacts: 1,
             maxTotalBytes: 10);
 
-        Assert.Equal("Required", Assert.Single(selected).JobName);
+        Assert.AreEqual("Required", Assert.ContainsSingle(selected).JobName);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void SpareCapacityPrioritizesNeededResultsOverOptionalDiagnostics(bool reverse)
     {
         var artifacts = TestResultArtifacts.ReadArtifacts(JsonNode.Parse("""
@@ -199,12 +199,12 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             maxArtifacts: 1,
             maxTotalBytes: 10);
 
-        Assert.Equal("Z interrupted", Assert.Single(selected).JobName);
+        Assert.AreEqual("Z interrupted", Assert.ContainsSingle(selected).JobName);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void UndefinedConventionValuesCannotRelaxArtifactRequirements(bool invalidFormat)
     {
         var plan = new TestArtifactExpectation(
@@ -213,16 +213,16 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             invalidFormat ? (TestArtifactFormat)99 : TestArtifactFormat.Trx,
             invalidFormat ? TestEvidencePolicy.Required : (TestEvidencePolicy)99);
 
-        var error = Assert.Throws<ValidationException>(() => TestResultArtifacts.Select(
+        var error = Assert.ThrowsExactly<ValidationException>(() => TestResultArtifacts.Select(
             [],
             [plan],
             "2026-09-04T12:00:00Z",
             "2026-09-04T12:02:00Z"));
 
-        Assert.Equal("Workflow conventions returned an invalid test artifact plan: job='Tests' artifact='results'", error.Message);
+        Assert.AreEqual("Workflow conventions returned an invalid test artifact plan: job='Tests' artifact='results'", error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void MissingArtifactDiagnosticsKeepContextBoundedAndRedacted()
     {
         var plan = new TestArtifactExpectation(
@@ -231,7 +231,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
             TestArtifactFormat.Trx,
             TestEvidencePolicy.Required);
 
-        var error = Assert.Throws<ValidationException>(() => TestResultArtifacts.Select(
+        var error = Assert.ThrowsExactly<ValidationException>(() => TestResultArtifacts.Select(
             [],
             [plan],
             "2026-09-04T12:00:00Z",
@@ -239,7 +239,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
 
         Assert.Contains("token=[REDACTED]", error.Message, StringComparison.Ordinal);
         Assert.Contains("artifact=", error.Message, StringComparison.Ordinal);
-        Assert.Single(error.Message.Split('\n'));
-        Assert.InRange(error.Message.Length, 1, 500);
+        Assert.ContainsSingle(error.Message.Split('\n'));
+        Assert.IsInRange(1, 500, error.Message.Length);
     }
 }

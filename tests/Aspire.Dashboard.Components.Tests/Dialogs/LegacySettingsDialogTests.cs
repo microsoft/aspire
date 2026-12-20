@@ -5,14 +5,14 @@ using Aspire.Dashboard.Components.Legacy.Dialogs;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Bunit;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public sealed class LegacySettingsDialogTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task DashboardExperience_UsesRadioOptionsWithoutIcons()
     {
         var themeManager = new ThemeManager(new TestThemeResolver());
@@ -22,18 +22,18 @@ public sealed class LegacySettingsDialogTests : DashboardTestContext
 
         var cut = Render<LegacySettingsDialog>();
 
-        Assert.Empty(cut.FindAll(".icon-toggle"));
-        Assert.Collection(
+        Assert.IsEmpty(cut.FindAll(".icon-toggle"));
+        AssertEx.Collection(
             cut.FindAll(".legacy-dashboard-experience-select fluent-radio[role='radio']"),
             radio =>
             {
-                Assert.Equal("modern", radio.GetAttribute("value"));
-                Assert.Equal("false", radio.GetAttribute("aria-checked"));
+                Assert.AreEqual("modern", radio.GetAttribute("value"));
+                Assert.AreEqual("false", radio.GetAttribute("aria-checked"));
             },
             radio =>
             {
-                Assert.Equal("legacy", radio.GetAttribute("value"));
-                Assert.Equal("true", radio.GetAttribute("aria-checked"));
+                Assert.AreEqual("legacy", radio.GetAttribute("value"));
+                Assert.AreEqual("true", radio.GetAttribute("aria-checked"));
             });
         Assert.Contains("New dashboard", cut.Find(".legacy-dashboard-experience-select").ParentElement!.TextContent);
         Assert.Contains("Previous dashboard", cut.Find(".legacy-dashboard-experience-select").ParentElement!.TextContent);

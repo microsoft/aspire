@@ -4,15 +4,15 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Xunit;
 using System.Text.RegularExpressions;
 
 namespace QuarantineTools.Tests;
 
+[TestClass]
 public class QuarantineScriptTests
 {
-    [Theory]
-    [InlineData(
+    [TestMethod]
+    [DataRow(
         """
         namespace N1.N2;
         using Xunit;
@@ -23,7 +23,7 @@ public class QuarantineScriptTests
         """,
         "N1.N2.C.M",
         "https://github.com/microsoft/aspire/issues/1")]
-    [InlineData(
+    [DataRow(
         """
         namespace N1.N2
         {
@@ -47,7 +47,7 @@ public class QuarantineScriptTests
         Assert.Contains("[Fact]", updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void Quarantine_IsIdempotent_DoesNotDuplicateOrChangeReason()
     {
         const string originalUrl = "https://github.com/microsoft/aspire/issues/100";
@@ -65,12 +65,12 @@ public class QuarantineScriptTests
 
         var updated = Quarantine("N.C.M", newUrl, code);
         var count = Regex.Matches(updated, "QuarantinedTest").Count;
-        Assert.Equal(1, count);
+        Assert.AreEqual(1, count);
         Assert.Contains(originalUrl, updated);
         Assert.DoesNotContain(newUrl, updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void Unquarantine_RemovesAttribute_WhenPresent()
     {
         const string code = """
@@ -88,27 +88,27 @@ public class QuarantineScriptTests
         var root = tree.GetCompilationUnitRoot();
         var method = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "M");
         var updated = RemoveQuarantinedAttribute(method, out var removed);
-        Assert.True(removed);
+        Assert.IsTrue(removed);
         var newRoot = root.ReplaceNode(method, updated);
         var text = newRoot.ToFullString();
         Assert.DoesNotContain("QuarantinedTest", text);
         Assert.Contains("[Fact]", text);
     }
 
-    [Theory]
-    [InlineData("http://example.com/issue/1", true)]
-    [InlineData("https://github.com/microsoft/aspire/issues/123", true)]
-    [InlineData("ftp://example.com/issue/1", false)]
-    [InlineData("www.github.com/issue/1", false)]
-    [InlineData("/relative/path", false)]
-    [InlineData("", false)]
+    [TestMethod]
+    [DataRow("http://example.com/issue/1", true)]
+    [DataRow("https://github.com/microsoft/aspire/issues/123", true)]
+    [DataRow("ftp://example.com/issue/1", false)]
+    [DataRow("www.github.com/issue/1", false)]
+    [DataRow("/relative/path", false)]
+    [DataRow("", false)]
     public void UrlValidation_Works(string url, bool expected)
     {
         var result = IsHttpUrl(url);
-        Assert.Equal(expected, result);
+        Assert.AreEqual(expected, result);
     }
 
-    [Fact]
+    [TestMethod]
     public void Quarantine_AddsUsingDirective_WhenMissing()
     {
         const string code = """
@@ -122,7 +122,7 @@ public class QuarantineScriptTests
         Assert.Contains("[QuarantinedTest(\"https://github.com/microsoft/aspire/issues/500\")]", updated);
     }
 
-    [Fact]
+    [TestMethod]
     public void Unquarantine_RemovesUsingDirective_WhenNoAttributesRemain()
     {
         const string code = """
@@ -140,7 +140,7 @@ public class QuarantineScriptTests
         var root = tree.GetCompilationUnitRoot();
         var method = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.ValueText == "M");
         var updatedMethod = RemoveQuarantinedAttribute(method, out var removed);
-        Assert.True(removed);
+        Assert.IsTrue(removed);
         var newRoot = root.ReplaceNode(method, updatedMethod);
         // After removal, simulate the same cleanup as the tool would
         bool anyQuarantinedLeft = newRoot.DescendantNodes().OfType<AttributeSyntax>().Any(IsQuarantinedAttribute);
@@ -152,7 +152,7 @@ public class QuarantineScriptTests
         Assert.DoesNotContain("using Aspire.TestUtilities;", text);
     }
 
-    [Fact]
+    [TestMethod]
     public void Multiple_Targets_AreMatched_ByEnclosingNamesAndMethod()
     {
         const string code = """
@@ -174,7 +174,7 @@ public class QuarantineScriptTests
         Assert.DoesNotContain("QuarantinedTest", bM.ToFullString());
     }
 
-    [Fact]
+    [TestMethod]
     public void Multiple_Targets_SameFile_UsingDirective_AddedOnce()
     {
         const string code = """
@@ -191,15 +191,15 @@ public class QuarantineScriptTests
         var norm = NormalizeNewlines(updated2);
     // Only one using should be present
         var count = Regex.Matches(norm, "using Aspire.TestUtilities;").Count;
-        Assert.Equal(1, count);
+        Assert.AreEqual(1, count);
     // Both methods should be quarantined (ignore indentation)
     var rx1 = new Regex(@"\[QuarantinedTest\(""https://github.com/microsoft/aspire/issues/11""\)\]\n\s*public void M1\(\)", RegexOptions.Multiline);
     var rx2 = new Regex(@"\[QuarantinedTest\(""https://github.com/microsoft/aspire/issues/11""\)\]\n\s*public void M2\(\)", RegexOptions.Multiline);
-    Assert.True(rx1.IsMatch(norm), $"Expected to match M1 pattern, but did not.\nPattern: {rx1}\nText:\n{norm}");
-    Assert.True(rx2.IsMatch(norm), $"Expected to match M2 pattern, but did not.\nPattern: {rx2}\nText:\n{norm}");
+    Assert.IsTrue(rx1.IsMatch(norm), $"Expected to match M1 pattern, but did not.\nPattern: {rx1}\nText:\n{norm}");
+    Assert.IsTrue(rx2.IsMatch(norm), $"Expected to match M2 pattern, but did not.\nPattern: {rx2}\nText:\n{norm}");
     }
 
-    [Fact]
+    [TestMethod]
     public void Quarantine_DoesNotInsertBlankLine_BetweenAttributes()
     {
         const string code = """
@@ -214,9 +214,9 @@ public class QuarantineScriptTests
         var updated = Quarantine("N.C.M", "https://github.com/microsoft/aspire/issues/99", code);
         var norm = NormalizeNewlines(updated);
     // Ensure there is no blank line between [Fact] and [QuarantinedTest]
-    Assert.DoesNotMatch(new Regex(@"\[Fact\]\n\s*\n\s*\[QuarantinedTest", RegexOptions.Multiline), norm);
+    Assert.DoesNotMatchRegex(new Regex(@"\[Fact\]\n\s*\n\s*\[QuarantinedTest", RegexOptions.Multiline), norm);
     // But [Fact] followed by [QuarantinedTest(...)] on the next line should exist (ignore indentation)
-    Assert.Matches(new Regex(@"\[Fact\]\n\s+\[QuarantinedTest\(""https://github.com/microsoft/aspire/issues/99""\)\]", RegexOptions.Multiline), norm);
+    Assert.MatchesRegex(new Regex(@"\[Fact\]\n\s+\[QuarantinedTest\(""https://github.com/microsoft/aspire/issues/99""\)\]", RegexOptions.Multiline), norm);
     }
 
     private static string Quarantine(string fullMethodName, string issueUrl, string code)

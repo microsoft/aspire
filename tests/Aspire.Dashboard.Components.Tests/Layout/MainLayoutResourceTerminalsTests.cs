@@ -12,17 +12,16 @@ using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
 public partial class MainLayoutTests
 {
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task TerminalsShortcut_RequiresLiveResourceService(bool isEnabled, bool isReadOnly)
     {
         var client = new TestDashboardClient(isEnabled: isEnabled,
@@ -38,17 +37,17 @@ public partial class MainLayoutTests
         var navigationManager = Services.GetRequiredService<NavigationManager>();
         var initialUri = navigationManager.Uri;
         var expectedAvailable = isEnabled && !isReadOnly;
-        cut.WaitForAssertion(() => Assert.Equal(expectedAvailable, shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
+        cut.WaitForAssertion(() => Assert.AreEqual(expectedAvailable, shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
 
         await cut.InvokeAsync(() => cut.Instance.OnPageKeyDownAsync(AspireKeyboardShortcut.GoToTerminals));
 
-        Assert.Equal(expectedAvailable ? navigationManager.ToAbsoluteUri(DashboardUrls.TerminalsUrl()).AbsoluteUri : initialUri,
+        Assert.AreEqual(expectedAvailable ? navigationManager.ToAbsoluteUri(DashboardUrls.TerminalsUrl()).AbsoluteUri : initialUri,
             navigationManager.Uri);
     }
 
-    [Theory]
-    [InlineData("/terminals")]
-    [InlineData("/terminals/resource/shell")]
+    [TestMethod]
+    [DataRow("/terminals")]
+    [DataRow("/terminals/resource/shell")]
     public async Task MobileNavigation_OnTerminalPage_OnlyResourceTerminalIsCurrent(string url)
     {
         var client = new TestDashboardClient(isEnabled: true,
@@ -60,20 +59,20 @@ public partial class MainLayoutTests
             new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false)));
         var terminalTitle = Resources.TerminalStrings.TerminalTitle;
         cut.Instance.SetPageNavMenuEntries(() => [new("terminal", terminalTitle, () => Task.CompletedTask, IsActive: true)]);
-        cut.WaitForAssertion(() => Assert.True(Services.GetRequiredService<ShortcutManager>().IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
+        cut.WaitForAssertion(() => Assert.IsTrue(Services.GetRequiredService<ShortcutManager>().IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
 
         await cut.InvokeAsync(() => cut.Find($"#{MainLayout.NavigationButtonId}").Click());
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [terminalTitle, Resources.Layout.MainLayoutHelp, Resources.Layout.MainLayoutLaunchNotifications, Resources.Layout.MainLayoutLaunchSettings],
             cut.FindAll("fluent-menu-item").Select(item => item.GetAttribute("data-tooltip")));
-        var currentItem = Assert.Single(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
-        Assert.Equal(terminalTitle, currentItem.TextContent.Trim());
+        var currentItem = Assert.ContainsSingle(cut.FindAll("""fluent-menu-item[aria-current="page"]"""));
+        Assert.AreEqual(terminalTitle, currentItem.TextContent.Trim());
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task ResourceTerminalsNavigation_RunSwitchCancelsAndRestartsAvailabilityWatch(bool isDesktop)
     {
         var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -89,27 +88,27 @@ public partial class MainLayoutTests
             new("historical", DashboardRunStore.SchemaVersion, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, true, "TestApp", string.Empty, false)
         ]);
         SetupMainLayoutServices(dashboardRunStore: runStore, dashboardClient: client);
-        var selection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        var selection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
         selection.OnSelectRun = runId => client.IsReadOnly = runId is not null;
         var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
             new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false)));
         var shortcuts = Services.GetRequiredService<ShortcutManager>();
-        cut.WaitForAssertion(() => Assert.True(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
-        Assert.Equal(1, client.ResourceSubscriptionCount);
+        cut.WaitForAssertion(() => Assert.IsTrue(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
+        Assert.AreEqual(1, client.ResourceSubscriptionCount);
         await cut.InvokeAsync(() => cut.Instance.SwitchDashboardRunAsync("historical"));
         await disposed.Task.WaitAsync(DefaultWaitTimeout);
-        Assert.False(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals));
-        Assert.Empty(cut.FindComponents<NavigationAvailabilityProvider>());
+        Assert.IsFalse(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals));
+        Assert.IsEmpty(cut.FindComponents<NavigationAvailabilityProvider>());
         await cut.InvokeAsync(() => cut.Instance.SwitchDashboardRunAsync(null));
-        cut.WaitForAssertion(() => Assert.True(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
-        Assert.Equal(2, client.ResourceSubscriptionCount);
+        cut.WaitForAssertion(() => Assert.IsTrue(shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals)));
+        Assert.AreEqual(2, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    [DataRow(false, true)]
     public async Task ResourceTerminalsNavigation_TracksCapabilitiesIncludingHiddenResources(bool isDesktop, bool hidden)
     {
         var updates = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -137,15 +136,15 @@ public partial class MainLayoutTests
 
         void AssertNavigation(bool expected)
         {
-            Assert.Equal(expected, cut.Instance.SubscribedShortcuts.Contains(AspireKeyboardShortcut.GoToTerminals));
-            Assert.Equal(expected, shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals));
+            Assert.AreEqual(expected, cut.Instance.SubscribedShortcuts.Contains(AspireKeyboardShortcut.GoToTerminals));
+            Assert.AreEqual(expected, shortcuts.IsShortcutAvailable(AspireKeyboardShortcut.GoToTerminals));
         }
 
         async Task AssertShortcutNavigationAsync(bool expected)
         {
             await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.MetricsUrl()));
             await cut.InvokeAsync(() => shortcuts.OnGlobalKeyDown(AspireKeyboardShortcut.GoToTerminals));
-            Assert.Equal(
+            Assert.AreEqual(
                 navigationManager.ToAbsoluteUri(expected ? DashboardUrls.TerminalsUrl() : DashboardUrls.MetricsUrl()).AbsoluteUri,
                 navigationManager.Uri);
         }

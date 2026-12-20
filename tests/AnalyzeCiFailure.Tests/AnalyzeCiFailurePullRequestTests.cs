@@ -8,58 +8,58 @@ using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
 using Aspire.TestTools;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks pull-request retry decisions, live-state guards, comment upserts, and the unpublished-analysis fallback.</summary>
-public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass]
+public sealed partial class AnalyzeCiFailurePullRequestTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData("PullRequest", "TransientInfrastructure", 1, true)]
-    [InlineData("PullRequest", "TransientInfrastructure", 2, true)]
-    [InlineData("PullRequest", "TransientInfrastructure", 3, false)]
-    [InlineData("PullRequest", "FlakyTest", 1, true)]
-    [InlineData("PullRequest", "FlakyTest", 2, true)]
-    [InlineData("PullRequest", "FlakyTest", 3, false)]
-    [InlineData("PullRequest", "CodeIssue", 1, false)]
-    [InlineData("PullRequest", "CodeIssue", 3, false)]
-    [InlineData("PullRequest", "Mixed", 1, false)]
-    [InlineData("Main", "TransientInfrastructure", 1, true)]
-    [InlineData("Main", "TransientInfrastructure", 2, true)]
-    [InlineData("Main", "TransientInfrastructure", 3, false)]
-    [InlineData("Main", "FlakyTest", 1, false)]
-    [InlineData("Main", "MainRepositoryBreakage", 1, false)]
-    [InlineData("Main", "Mixed", 1, false)]
+    [TestMethod]
+    [DataRow("PullRequest", "TransientInfrastructure", 1, true)]
+    [DataRow("PullRequest", "TransientInfrastructure", 2, true)]
+    [DataRow("PullRequest", "TransientInfrastructure", 3, false)]
+    [DataRow("PullRequest", "FlakyTest", 1, true)]
+    [DataRow("PullRequest", "FlakyTest", 2, true)]
+    [DataRow("PullRequest", "FlakyTest", 3, false)]
+    [DataRow("PullRequest", "CodeIssue", 1, false)]
+    [DataRow("PullRequest", "CodeIssue", 3, false)]
+    [DataRow("PullRequest", "Mixed", 1, false)]
+    [DataRow("Main", "TransientInfrastructure", 1, true)]
+    [DataRow("Main", "TransientInfrastructure", 2, true)]
+    [DataRow("Main", "TransientInfrastructure", 3, false)]
+    [DataRow("Main", "FlakyTest", 1, false)]
+    [DataRow("Main", "MainRepositoryBreakage", 1, false)]
+    [DataRow("Main", "Mixed", 1, false)]
     public void CiRetryPolicyRetriesOnlyTransientFailuresWithinTheBudget(string scope, string verdict, int attempt, bool retry)
     {
         var decision = CiRetryPolicy.Decide(Enum.Parse<RunScope>(scope), Enum.Parse<AnalysisVerdict>(verdict), attempt);
 
-        Assert.Equal(retry, decision.Retry);
-        Assert.Equal(retry ? attempt : 0, decision.RetryNumber);
-        Assert.NotEmpty(decision.Reason);
+        Assert.AreEqual(retry, decision.Retry);
+        Assert.AreEqual(retry ? attempt : 0, decision.RetryNumber);
+        Assert.IsNotEmpty(decision.Reason);
     }
 
-    [Theory]
-    [InlineData("enforce", true)]
-    [InlineData(" Enforce ", true)]
-    [InlineData("shadow", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
+    [TestMethod]
+    [DataRow("enforce", true)]
+    [DataRow(" Enforce ", true)]
+    [DataRow("shadow", false)]
+    [DataRow("", false)]
+    [DataRow(null, false)]
     public void PullRequestAnalysisModeEnforcesOnlyTheExplicitValue(string? value, bool enforced)
-        => Assert.Equal(enforced, PullRequestAnalysisMode.IsEnforced(value));
+        => Assert.AreEqual(enforced, PullRequestAnalysisMode.IsEnforced(value));
 
-    [Theory]
-    [InlineData("fresh", null)]
-    [InlineData("closed", "closed or locked")]
-    [InlineData("locked", "closed or locked")]
-    [InlineData("advanced", "attempt advanced from 1 to 2")]
-    [InlineData("in-progress", "no longer a completed failure")]
-    [InlineData("new-commits", "newer commits")]
-    [InlineData("other-workflow", "belongs to workflow '.github/workflows/other.yml', not '.github/workflows/ci.yml'")]
-    [InlineData("earlier-attempt-passed", "already passed CI in attempt 1 of run 123")]
+    [TestMethod]
+    [DataRow("fresh", null)]
+    [DataRow("closed", "closed or locked")]
+    [DataRow("locked", "closed or locked")]
+    [DataRow("advanced", "attempt advanced from 1 to 2")]
+    [DataRow("in-progress", "no longer a completed failure")]
+    [DataRow("new-commits", "newer commits")]
+    [DataRow("other-workflow", "belongs to workflow '.github/workflows/other.yml', not '.github/workflows/ci.yml'")]
+    [DataRow("earlier-attempt-passed", "already passed CI in attempt 1 of run 123")]
     // Another run passing at the same commit may have selected fewer tests, so it never suppresses this run.
-    [InlineData("other-run-passed", null)]
+    [DataRow("other-run-passed", null)]
     public async Task PullRequestEffectsSkipStaleRunAttempts(string scenario, string? expected)
     {
         var attempt = scenario is "advanced" or "earlier-attempt-passed" ? 2 : 1;
@@ -84,24 +84,24 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
 
         if (expected is null)
         {
-            Assert.Null(reason);
+            Assert.IsNull(reason);
         }
         else
         {
-            Assert.NotNull(reason);
+            Assert.IsNotNull(reason);
             Assert.Contains(expected, reason.Description, StringComparison.Ordinal);
-            Assert.Equal(scenario == "advanced", reason.Superseded);
+            Assert.AreEqual(scenario == "advanced", reason.Superseded);
         }
     }
 
-    [Theory]
-    [InlineData("fresh", null)]
-    [InlineData("advanced", "attempt advanced from 1 to 2")]
-    [InlineData("in-progress", "no longer a completed failure")]
-    [InlineData("other-workflow", "belongs to workflow '.github/workflows/other.yml'")]
-    [InlineData("pull-request", "not a push to main")]
-    [InlineData("other-branch", "not a push to main")]
-    [InlineData("main-moved", "main moved from A to B")]
+    [TestMethod]
+    [DataRow("fresh", null)]
+    [DataRow("advanced", "attempt advanced from 1 to 2")]
+    [DataRow("in-progress", "no longer a completed failure")]
+    [DataRow("other-workflow", "belongs to workflow '.github/workflows/other.yml'")]
+    [DataRow("pull-request", "not a push to main")]
+    [DataRow("other-branch", "not a push to main")]
+    [DataRow("main-moved", "main moved from A to B")]
     public async Task MainBranchEffectsSkipStaleRunAttempts(string scenario, string? expected)
     {
         var github = CreateMainGitHub(scenario);
@@ -110,25 +110,25 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
 
         if (expected is null)
         {
-            Assert.Null(reason);
+            Assert.IsNull(reason);
         }
         else
         {
-            Assert.NotNull(reason);
+            Assert.IsNotNull(reason);
             Assert.Contains(expected, reason.Reason.Description, StringComparison.Ordinal);
-            Assert.Equal(scenario == "advanced", reason.Reason.Superseded);
-            Assert.Equal(scenario == "main-moved", reason.RecordCauses);
+            Assert.AreEqual(scenario == "advanced", reason.Reason.Superseded);
+            Assert.AreEqual(scenario == "main-moved", reason.RecordCauses);
         }
     }
 
-    [Theory]
-    [InlineData("TransientInfrastructure", 1, "fresh", true, false, "retried failed jobs (retry 1 of 2)")]
-    [InlineData("TransientInfrastructure", 2, "fresh", true, false, "retried failed jobs (retry 2 of 2)")]
-    [InlineData("TransientInfrastructure", 3, "fresh", false, true, "not retried:")]
-    [InlineData("FlakyTest", 1, "fresh", false, true, "not retried:")]
-    [InlineData("Mixed", 1, "fresh", false, true, "not retried:")]
-    [InlineData("TransientInfrastructure", 1, "main-moved", false, true, "retry skipped: main moved from A to B")]
-    [InlineData("TransientInfrastructure", 1, "advanced", false, false, "retry skipped: run attempt advanced from 1 to 2")]
+    [TestMethod]
+    [DataRow("TransientInfrastructure", 1, "fresh", true, false, "retried failed jobs (retry 1 of 2)")]
+    [DataRow("TransientInfrastructure", 2, "fresh", true, false, "retried failed jobs (retry 2 of 2)")]
+    [DataRow("TransientInfrastructure", 3, "fresh", false, true, "not retried:")]
+    [DataRow("FlakyTest", 1, "fresh", false, true, "not retried:")]
+    [DataRow("Mixed", 1, "fresh", false, true, "not retried:")]
+    [DataRow("TransientInfrastructure", 1, "main-moved", false, true, "retry skipped: main moved from A to B")]
+    [DataRow("TransientInfrastructure", 1, "advanced", false, false, "retry skipped: run attempt advanced from 1 to 2")]
     public async Task MainBranchRetriesOnlyFreshTransientInfrastructureFailures(
         string verdict, int attempt, string scenario, bool rerun, bool recordCauses, string decision)
     {
@@ -137,23 +137,23 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         var result = await github.CreateMainEffects().RetryAsync(
             MainRun with { Attempt = attempt }, Enum.Parse<AnalysisVerdict>(verdict), CancellationToken.None);
 
-        Assert.Equal(rerun, result.Retried);
-        Assert.Equal(scenario == "advanced", result.Superseded);
-        Assert.Equal(recordCauses, result.RecordCauses);
+        Assert.AreEqual(rerun, result.Retried);
+        Assert.AreEqual(scenario == "advanced", result.Superseded);
+        Assert.AreEqual(recordCauses, result.RecordCauses);
         Assert.StartsWith(decision, result.Description, StringComparison.Ordinal);
-        Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
+        Assert.AreEqual(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
         if (!rerun && result.Description.StartsWith("not retried", StringComparison.Ordinal))
         {
-            Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], github.Requests);
+            Assert.AreSequenceEqual(["GET /repos/microsoft/aspire/actions/runs/123"], github.Requests);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MainBranchRetryFailsWhenGitHubRejectsTheRerun()
     {
         var github = new FakePullRequestGitHub { RunEvent = "push", RunHeadBranch = "main", FailRerun = true };
 
-        var error = await Assert.ThrowsAsync<ValidationException>(() => github.CreateMainEffects().RetryAsync(
+        var error = await Assert.ThrowsExactlyAsync<ValidationException>(() => github.CreateMainEffects().RetryAsync(
             MainRun, AnalysisVerdict.TransientInfrastructure, CancellationToken.None));
 
         Assert.Contains("Unable to request rerun", error.Message, StringComparison.Ordinal);
@@ -171,13 +171,13 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         MainHead = scenario == "main-moved" ? "B" : "A",
     };
 
-    [Theory]
-    [InlineData("none", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
-    [InlineData("bot", 1, "PATCH /repos/microsoft/aspire/issues/comments/7", "1=reported/code-issue")]
-    [InlineData("bot", 2, "PATCH /repos/microsoft/aspire/issues/comments/7", "1=retried/flaky-test,2=reported/code-issue")]
-    [InlineData("legacy", 2, "PATCH /repos/microsoft/aspire/issues/comments/7", "2=reported/code-issue")]
-    [InlineData("human", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
-    [InlineData("other-run", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
+    [TestMethod]
+    [DataRow("none", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
+    [DataRow("bot", 1, "PATCH /repos/microsoft/aspire/issues/comments/7", "1=reported/code-issue")]
+    [DataRow("bot", 2, "PATCH /repos/microsoft/aspire/issues/comments/7", "1=retried/flaky-test,2=reported/code-issue")]
+    [DataRow("legacy", 2, "PATCH /repos/microsoft/aspire/issues/comments/7", "2=reported/code-issue")]
+    [DataRow("human", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
+    [DataRow("other-run", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
     public async Task PullRequestCommentIsOnePerRunAndRecordsEachAttempt(string existing, int attempt, string mutation, string attempts)
     {
         var run = FakePullRequestGitHub.Run with { Attempt = attempt };
@@ -196,15 +196,15 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
 
         var url = await github.CreateEffects().UpsertCommentAsync(run, "Report body\n", AttemptOutcome.Reported, AnalysisVerdict.CodeIssue);
 
-        Assert.Equal(["GET /repos/microsoft/aspire/issues/42/comments", mutation], github.Requests);
+        Assert.AreSequenceEqual(["GET /repos/microsoft/aspire/issues/42/comments", mutation], github.Requests);
         var (history, body) = PullRequestComment.Parse(123, github.CommentBody!);
-        Assert.Equal("Report body\n", body);
-        Assert.Equal(attempts, string.Join(',', history.Select(record => $"{record.Attempt}={record.Outcome.ToString().ToLowerInvariant()}" +
+        Assert.AreEqual("Report body\n", body);
+        Assert.AreEqual(attempts, string.Join(',', history.Select(record => $"{record.Attempt}={record.Outcome.ToString().ToLowerInvariant()}" +
             (record.Verdict is { } verdict ? "/" + CiFailureJson.EnumText(verdict) : ""))));
-        Assert.Equal($"https://github.com/microsoft/aspire/pull/42#issuecomment-{(mutation.StartsWith("PATCH", StringComparison.Ordinal) ? 7 : 100)}", url);
+        Assert.AreEqual($"https://github.com/microsoft/aspire/pull/42#issuecomment-{(mutation.StartsWith("PATCH", StringComparison.Ordinal) ? 7 : 100)}", url);
     }
 
-    [Fact]
+    [TestMethod]
     public void PullRequestCommentRoundTripsItsHistoryAndDiscardsTamperedHistory()
     {
         const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
@@ -214,7 +214,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
             [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), new(2, AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)],
             "Heading\n\nDetails\n");
 
-        Assert.Equal(
+        Assert.AreEqual(
             """
             <!-- analyze-ci-failure run:123 -->
             <!-- analyze-ci-failure attempts:1=retried/flaky-test,2=reported/code-issue -->
@@ -227,32 +227,32 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
             """.ReplaceLineEndings("\n"),
             text);
         var (history, body) = PullRequestComment.Parse(123, text.ReplaceLineEndings("\r\n"));
-        Assert.Equal<AttemptRecord>(
+        Assert.AreSequenceEqual(
             [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), new(2, AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)],
             history);
-        Assert.Equal("Heading\n\nDetails\n", body);
-        Assert.Equal(([], null), PullRequestComment.Parse(456, text));
-        Assert.Equal(([], null), PullRequestComment.Parse(123, PullRequestComment.Marker(123) + "\nHeading\n"));
+        Assert.AreEqual("Heading\n\nDetails\n", body);
+        Assert.AreEqual(([], null), PullRequestComment.Parse(456, text));
+        Assert.AreEqual(([], null), PullRequestComment.Parse(123, PullRequestComment.Marker(123) + "\nHeading\n"));
         var unanalyzedRetry = text.Replace("1=retried/flaky-test", "1=retried", StringComparison.Ordinal);
-        Assert.Equal<AttemptRecord>(
+        Assert.AreSequenceEqual(
             [new(1, AttemptOutcome.Retried), new(2, AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)],
             PullRequestComment.Parse(123, unanalyzedRetry).History);
         foreach (var tampered in new[] { "2=reported", "2=passed/code-issue", "2=unavailable/code-issue", "2=retried/bogus", "2=unknown", "0=passed", "2=passed,x" })
         {
             var (tamperedHistory, tamperedBody) = PullRequestComment.Parse(123, text.Replace("2=reported/code-issue", tampered, StringComparison.Ordinal));
-            Assert.Empty(tamperedHistory);
-            Assert.Equal("Heading\n\nDetails\n", tamperedBody);
+            Assert.IsEmpty(tamperedHistory);
+            Assert.AreEqual("Heading\n\nDetails\n", tamperedBody);
         }
     }
 
     // "R" stands for the run URL to keep the expected footers readable.
-    [Theory]
-    [InlineData("1=retried", "[Failed CI run (attempt 1)](R/attempts/1) · [Retry (attempt 2)](R/attempts/2)")]
-    [InlineData("1=retried,2=retried", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2) · [Retry (attempt 3)](R/attempts/3)")]
-    [InlineData("1=retried,2=reported", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2)")]
-    [InlineData("1=retried,2=unavailable", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2)")]
-    [InlineData("1=retried,2=retried,3=passed", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2) · [Passed CI run (attempt 3)](R/attempts/3)")]
-    [InlineData("1=retried,4=passed", "[Failed CI run (attempt 1)](R/attempts/1) · [Passed CI run (attempt 4)](R/attempts/4)")]
+    [TestMethod]
+    [DataRow("1=retried", "[Failed CI run (attempt 1)](R/attempts/1) · [Retry (attempt 2)](R/attempts/2)")]
+    [DataRow("1=retried,2=retried", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2) · [Retry (attempt 3)](R/attempts/3)")]
+    [DataRow("1=retried,2=reported", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2)")]
+    [DataRow("1=retried,2=unavailable", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2)")]
+    [DataRow("1=retried,2=retried,3=passed", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2) · [Passed CI run (attempt 3)](R/attempts/3)")]
+    [DataRow("1=retried,4=passed", "[Failed CI run (attempt 1)](R/attempts/1) · [Passed CI run (attempt 4)](R/attempts/4)")]
     public void PullRequestCommentFooterLinksFailedAttemptsThenTheRetryOrPassedAttempt(string attempts, string footer)
     {
         const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
@@ -273,16 +273,16 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
             StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("passed", "PATCH")]
-    [InlineData("shadow", "none")]
-    [InlineData("first-attempt", "none")]
-    [InlineData("failed", "none")]
-    [InlineData("advanced", "none")]
-    [InlineData("closed", "none")]
-    [InlineData("no-comment", "none")]
-    [InlineData("already-marked", "none")]
-    [InlineData("rerun-after-pass", "none")]
+    [TestMethod]
+    [DataRow("passed", "PATCH")]
+    [DataRow("shadow", "none")]
+    [DataRow("first-attempt", "none")]
+    [DataRow("failed", "none")]
+    [DataRow("advanced", "none")]
+    [DataRow("closed", "none")]
+    [DataRow("no-comment", "none")]
+    [DataRow("already-marked", "none")]
+    [DataRow("rerun-after-pass", "none")]
     public async Task PullRequestRetryPassedMarksOnlyAnalyzedRunsThatPassedOnALaterAttempt(string scenario, string expected)
     {
         const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
@@ -315,15 +315,15 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         using var api = github.CreateApi();
         var exitCode = await PullRequestRetryPassed.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
 
-        Assert.Equal(0, exitCode);
-        Assert.Equal(
+        Assert.AreEqual(0, exitCode);
+        Assert.AreSequenceEqual(
             expected == "PATCH" ? ["PATCH /repos/microsoft/aspire/issues/comments/7"] : [],
             github.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)));
         if (expected == "PATCH")
         {
             var (updated, body) = PullRequestComment.Parse(123, github.CommentBody!);
-            Assert.Equal<AttemptRecord>([.. history, new(3, AttemptOutcome.Passed)], updated);
-            Assert.Equal(
+            Assert.AreSequenceEqual([.. history, new(3, AttemptOutcome.Passed)], updated);
+            Assert.AreEqual(
                 "✅ **CI Failure Analysis: Retry Passed**\n\n[Attempt 3](https://github.com/microsoft/aspire/actions/runs/123/attempts/3) passed. " +
                     "The earlier failure is summarized below.\n\nSummary\n",
                 body);
@@ -336,29 +336,29 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
     private static JsonObject CreateCommitRun(long id, string headSha, string? conclusion)
         => new() { ["id"] = id, ["head_sha"] = headSha, ["conclusion"] = conclusion };
 
-    [Fact]
+    [TestMethod]
     public void PlainTextNeutralizesMarkdownMentionsReferencesAndLinksInAgentText()
     {
         var text = MarkdownFormatting.PlainText(
             "Hi @user,\n\n see #123 and GH-5 at https://evil.example or www.evil.example <img src=x> *bold* [x](y) `Code.Name` ok");
 
-        Assert.Equal(
+        Assert.AreEqual(
             "Hi \\@\u200Buser\\, see \\#\u200B123 and GH\\-\u200B5 at https\\:\u200B\\/\\/evil\\.example or www\u200B\\.evil\\.example " +
                 "\\<img src\\=x\\> \\*bold\\* \\[x\\]\\(y\\) ` Code.Name ` ok",
             text);
     }
 
-    [Theory]
-    [InlineData("enforce", "pull-request", "42", 1, "none", "retry")]
-    [InlineData("enforce", "pull-request", "42", 2, "none", "retry")]
-    [InlineData("enforce", "", "", 1, "none", "retry")]
-    [InlineData("enforce", "pull-request", "42", 3, "none", "comment")]
-    [InlineData("enforce", "pull-request", "", 3, "none", "comment")]
-    [InlineData("enforce", "", "", 3, "none", "comment")]
-    [InlineData("enforce", "pull-request", "42", 1, "attempt", "none")]
-    [InlineData("enforce", "pull-request", "42", 2, "earlier-attempt", "retry")]
-    [InlineData("shadow", "pull-request", "42", 1, "none", "none")]
-    [InlineData("enforce", "main", "", 1, "none", "none")]
+    [TestMethod]
+    [DataRow("enforce", "pull-request", "42", 1, "none", "retry")]
+    [DataRow("enforce", "pull-request", "42", 2, "none", "retry")]
+    [DataRow("enforce", "", "", 1, "none", "retry")]
+    [DataRow("enforce", "pull-request", "42", 3, "none", "comment")]
+    [DataRow("enforce", "pull-request", "", 3, "none", "comment")]
+    [DataRow("enforce", "", "", 3, "none", "comment")]
+    [DataRow("enforce", "pull-request", "42", 1, "attempt", "none")]
+    [DataRow("enforce", "pull-request", "42", 2, "earlier-attempt", "retry")]
+    [DataRow("shadow", "pull-request", "42", 1, "none", "none")]
+    [DataRow("enforce", "main", "", 1, "none", "none")]
     public async Task PullRequestFallbackRetriesUndecidedRunsWithinTheBudgetAndReportsThemAfterwardInEnforceMode(
         string mode, string scope, string prNumbers, int attempt, string commented, string expected)
     {
@@ -379,10 +379,10 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         using var api = github.CreateApi();
         var exitCode = await PullRequestFallback.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
 
-        Assert.Equal(0, exitCode);
+        Assert.AreEqual(0, exitCode);
         var mutations = github.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)).ToList();
         var commentMutation = commented == "earlier-attempt" ? "PATCH /repos/microsoft/aspire/issues/comments/7" : "POST /repos/microsoft/aspire/issues/42/comments";
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             expected switch
             {
                 "retry" => ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", commentMutation],
@@ -394,10 +394,10 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         {
             var (history, body) = PullRequestComment.Parse(123, github.CommentBody!);
             var record = expected == "retry" ? new AttemptRecord(attempt, AttemptOutcome.Retried) : new AttemptRecord(attempt, AttemptOutcome.Unavailable);
-            Assert.Equal<AttemptRecord>(
+            Assert.AreSequenceEqual(
                 commented == "earlier-attempt" ? [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), record] : [record],
                 history);
-            Assert.Equal(
+            Assert.AreEqual(
                 "⚠️ **CI Failure Analysis: Analysis Unavailable**\n\nThe CI build failed, but the automated failure analysis did not complete.\n\n" +
                     (expected == "retry"
                         ? $"The failed jobs were retried automatically (retry {attempt} of 2).\n\n"
@@ -414,20 +414,20 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
                 "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
                 .. FakePullRequestGitHub.CommitPassedRequests(attempt),
             ];
-            Assert.Equal(
+            Assert.AreSequenceEqual(
                 expectedLookups,
                 github.Requests.Take(expectedLookups.Length));
             if (expected == "retry")
             {
-                Assert.Equal("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", github.Requests[expectedLookups.Length]);
+                Assert.AreEqual("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", github.Requests[expectedLookups.Length]);
             }
         }
     }
 
-    [Theory]
-    [InlineData("pull_request", 1)]
-    [InlineData("pull_request", 3)]
-    [InlineData("push", 1)]
+    [TestMethod]
+    [DataRow("pull_request", 1)]
+    [DataRow("pull_request", 3)]
+    [DataRow("push", 1)]
     public async Task PullRequestFallbackWithAnUnresolvableSubjectPullRequestNeitherRetriesNorReports(string runEvent, int attempt)
     {
         var github = new FakePullRequestGitHub { RunAttempt = attempt, RunEvent = runEvent, RunPullRequests = [] };
@@ -436,16 +436,16 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         using var api = github.CreateApi();
         var exitCode = await PullRequestFallback.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
 
-        Assert.Equal(0, exitCode);
-        Assert.Equal(
+        Assert.AreEqual(0, exitCode);
+        Assert.AreSequenceEqual(
             runEvent == "push"
                 ? ["GET /repos/microsoft/aspire/actions/runs/123"]
                 : ["GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/commits/A/pulls"],
             github.Requests);
-        Assert.Null(github.CommentBody);
+        Assert.IsNull(github.CommentBody);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PullRequestFallbackNeitherRetriesNorReportsRunsOfOtherWorkflows()
     {
         // Collection rejects another workflow's run before resolving its PR, so the fallback recovers the PR itself.
@@ -455,17 +455,17 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         using var api = github.CreateApi();
         var exitCode = await PullRequestFallback.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
 
-        Assert.Equal(0, exitCode);
-        Assert.Equal(
+        Assert.AreEqual(0, exitCode);
+        Assert.AreSequenceEqual(
             [
                 "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/issues/42/comments",
                 "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
             ],
             github.Requests);
-        Assert.Null(github.CommentBody);
+        Assert.IsNull(github.CommentBody);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PullRequestFallbackSkipsStaleRunsAndDoesNotCommentWhenTheRerunFails()
     {
         var environment = CreateFallbackEnvironment("enforce", "pull-request", "42", attempt: 1);
@@ -475,15 +475,15 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         using var closedApi = closed.CreateApi();
         using var failingApi = failing.CreateApi();
         var closedExit = await PullRequestFallback.RunAsync("microsoft/aspire", closedApi, name => environment.GetValueOrDefault(name), CancellationToken.None);
-        await Assert.ThrowsAsync<ValidationException>(
+        await Assert.ThrowsExactlyAsync<ValidationException>(
             () => PullRequestFallback.RunAsync("microsoft/aspire", failingApi, name => environment.GetValueOrDefault(name), CancellationToken.None));
 
-        Assert.Equal(0, closedExit);
-        Assert.Equal(
+        Assert.AreEqual(0, closedExit);
+        Assert.AreSequenceEqual(
             ["GET /repos/microsoft/aspire/issues/42/comments", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123"],
             closed.Requests);
-        Assert.Equal("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", failing.Requests[^1]);
-        Assert.Null(failing.CommentBody);
+        Assert.AreEqual("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", failing.Requests[^1]);
+        Assert.IsNull(failing.CommentBody);
     }
 
     private static Dictionary<string, string> CreateFallbackEnvironment(string mode, string scope, string prNumbers, int attempt) => new()
@@ -494,7 +494,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         ["RUN_ATTEMPT"] = attempt.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["PR_NUMBERS"] = prNumbers,
     };
-    [Fact]
+    [TestMethod]
     public void ErrorExcerptsAreKeptOnlyWhenEveryLineOccursInCapturedJobDiagnostics()
     {
         var paths = new EvidencePaths(Path.Combine(_workspace.Path, "excerpt-evidence"));
@@ -532,15 +532,15 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
 
         var excerpts = ReportDetails.VerifyErrorExcerpts(paths, proposal);
 
-        Assert.Collection(
+        AssertEx.Collection(
             excerpts.OrderBy(pair => pair.Key),
-            pair => Assert.Equal(
+            pair => Assert.AreEqual(
                 new KeyValuePair<long, string>(1, "src/App.cs(10,5): error CS0103: The name 'x' does not exist\n\nBuild FAILED."),
                 pair),
-            pair => Assert.Equal(new KeyValuePair<long, string>(2, "Process completed with exit code 1."), pair));
+            pair => Assert.AreEqual(new KeyValuePair<long, string>(2, "Process completed with exit code 1."), pair));
     }
 
-    [Fact]
+    [TestMethod]
     public void CauseOccurrencesAreReadMostRecentFirstAndMalformedOccurrencesAreDropped()
     {
         var paths = new EvidencePaths(Path.Combine(_workspace.Path, "occurrence-evidence"));
@@ -563,10 +563,10 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
 
         var occurrences = ReportDetails.ReadCauseOccurrences(paths, causes, "microsoft/aspire");
 
-        var (id, value) = Assert.Single(occurrences);
-        Assert.Equal("known-flake", id);
-        Assert.Equal(4, value.Total);
-        Assert.Equal<CauseOccurrenceRow>(
+        var (id, value) = Assert.ContainsSingle(occurrences);
+        Assert.AreEqual("known-flake", id);
+        Assert.AreEqual(4, value.Total);
+        Assert.AreSequenceEqual(
             [
                 new CauseOccurrenceRow("2026-05-03T10:00:00Z", "300", "https://github.com/microsoft/aspire/actions/runs/300", "Tests | Windows", "#42"),
                 new CauseOccurrenceRow("2026-05-01T10:00:00Z", "100", "https://github.com/microsoft/aspire/actions/runs/100", "Tests / Linux", "main"),

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
@@ -387,7 +386,18 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             DimensionCursors = cursors,
             DimensionFilters = dimensionFilters
         }, cancellationToken).ConfigureAwait(false);
-        Debug.Assert(refreshedInstrument is not null);
+
+        // The instrument can be removed (for example, telemetry is cleared) between reading its summary above and
+        // querying its data, so handle a missing instrument the same way as a missing summary.
+        if (refreshedInstrument is null)
+        {
+            Logger.LogDebug(
+                "Instrument was removed while loading its data. ResourceKey: {ResourceKey}, MeterName: {MeterName}, InstrumentName: {InstrumentName}",
+                resourceKey,
+                meterName,
+                instrumentName);
+            return (updateVersion, Instrument: null);
+        }
 
         lock (_instrumentUpdateLock)
         {

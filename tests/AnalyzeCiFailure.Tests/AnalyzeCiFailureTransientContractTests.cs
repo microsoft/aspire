@@ -4,16 +4,16 @@
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies strict versioned-contract decoding, required fields and canonical wire values.</summary>
+[TestClass]
 public sealed class AnalyzeCiFailureTransientContractTests
 {
-    [Theory]
-    [InlineData("transient-infra", true)]
-    [InlineData("code-issue", false)]
+    [TestMethod]
+    [DataRow("transient-infra", true)]
+    [DataRow("code-issue", false)]
     public void InfrastructureFixtureFailuresRetainTestInventoryWithoutInventingFlakiness(string classification, bool accepted)
     {
         var evidence = CreateEvidence();
@@ -42,21 +42,21 @@ public sealed class AnalyzeCiFailureTransientContractTests
 
         if (!accepted)
         {
-            Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
+            Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
             return;
         }
 
         var analysis = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
 
-        Assert.Equal(AnalysisVerdict.TransientInfrastructure, analysis.Report.Verdict);
-        Assert.Equal("transient-infra", CiFailureJson.EnumText(Assert.Single(analysis.Report.Tests).Classification!.Value));
-        Assert.Equal("Fixture container cannot start on the runner kernel.", analysis.Report.Tests[0].Error);
-        Assert.Equal(CauseType.InfrastructureFailure, Assert.Single(analysis.Causes).Type);
+        Assert.AreEqual(AnalysisVerdict.TransientInfrastructure, analysis.Report.Verdict);
+        Assert.AreEqual("transient-infra", CiFailureJson.EnumText(Assert.ContainsSingle(analysis.Report.Tests).Classification!.Value));
+        Assert.AreEqual("Fixture container cannot start on the runner kernel.", analysis.Report.Tests[0].Error);
+        Assert.AreEqual(CauseType.InfrastructureFailure, Assert.ContainsSingle(analysis.Causes).Type);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void PureValidationDoesNotMutateAcceptedOrRejectedInputs(bool reject)
     {
         var evidence = CreateEvidence();
@@ -71,19 +71,19 @@ public sealed class AnalyzeCiFailureTransientContractTests
         {
             if (reject)
             {
-                Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
+                Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
             }
             else
             {
                 var accepted = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-                Assert.Equal(AnalysisVerdict.CodeIssue, accepted.Report.Verdict);
+                Assert.AreEqual(AnalysisVerdict.CodeIssue, accepted.Report.Verdict);
             }
         }
-        Assert.Equal(originalEvidence, TransientJson.Write(evidence));
-        Assert.Equal(originalProposal, TransientJson.Write(proposal));
+        Assert.AreEqual(originalEvidence, TransientJson.Write(evidence));
+        Assert.AreEqual(originalProposal, TransientJson.Write(proposal));
     }
 
-    [Fact]
+    [TestMethod]
     public void DecisionOnlyProposalBindsCollectedDiagnosticsWithoutCopyingThem()
     {
         var evidence = CreateEvidence() with
@@ -110,23 +110,23 @@ public sealed class AnalyzeCiFailureTransientContractTests
             Tests = [new ProposedTestDecision { Ref = "test-1", Classification = TestClassification.CodeIssue, Reason = "Deterministic" }],
         };
         var accepted = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-        var test = Assert.Single(accepted.Report.Tests);
-        Assert.Equal("Collected error", test.Error);
-        Assert.Equal("Collected frame", test.StackTrace);
-        Assert.Equal("00001.trx", test.ResultFile);
-        Assert.Null(test.ObservationId);
-        Assert.Equal("stdout", test.StandardOutput);
-        Assert.Equal("stderr", test.StandardError);
+        var test = Assert.ContainsSingle(accepted.Report.Tests);
+        Assert.AreEqual("Collected error", test.Error);
+        Assert.AreEqual("Collected frame", test.StackTrace);
+        Assert.AreEqual("00001.trx", test.ResultFile);
+        Assert.IsNull(test.ObservationId);
+        Assert.AreEqual("stdout", test.StandardOutput);
+        Assert.AreEqual("stderr", test.StandardError);
     }
 
-    [Theory]
-    [InlineData("repository")]
-    [InlineData("run")]
-    [InlineData("attempt")]
-    [InlineData("version")]
-    [InlineData("duplicate-job")]
-    [InlineData("omitted-job")]
-    [InlineData("unknown-test")]
+    [TestMethod]
+    [DataRow("repository")]
+    [DataRow("run")]
+    [DataRow("attempt")]
+    [DataRow("version")]
+    [DataRow("duplicate-job")]
+    [DataRow("omitted-job")]
+    [DataRow("unknown-test")]
     public void PureValidationRejectsReboundIdentityAndIncompleteCoverage(string scenario)
     {
         var evidence = CreateEvidence();
@@ -143,10 +143,10 @@ public sealed class AnalyzeCiFailureTransientContractTests
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
 
-        Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
+        Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
     }
 
-    [Fact]
+    [TestMethod]
     public void PureValidationExplainsIncompleteTestInventoryWithoutCopyingUntrustedNames()
     {
         var evidence = CreateEvidence();
@@ -170,15 +170,15 @@ public sealed class AnalyzeCiFailureTransientContractTests
             }).ToImmutableArray(),
         };
 
-        var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
+        var error = Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
 
-        Assert.Equal(
+        Assert.AreEqual(
             "Analysis failed_tests do not match trusted test failure evidence (expected=81, proposed=3); " +
             "classify every collected test reference exactly once without unknown or duplicate references.",
             error.Message);
     }
 
-    [Fact]
+    [TestMethod]
     public void PureValidationSanitizesCopiesOfReasonsWithoutRewritingProposal()
     {
         var evidence = CreateEvidence();
@@ -188,12 +188,12 @@ public sealed class AnalyzeCiFailureTransientContractTests
 
         var accepted = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
 
-        Assert.Equal(reason, proposal.Jobs[0].Reason);
+        Assert.AreEqual(reason, proposal.Jobs[0].Reason);
         Assert.StartsWith("token=[REDACTED]; ", accepted.Report.Jobs[0].Reason);
-        Assert.Equal(500, accepted.Report.Jobs[0].Reason!.Length);
+        Assert.AreEqual(500, accepted.Report.Jobs[0].Reason!.Length);
     }
 
-    [Fact]
+    [TestMethod]
     public void PureValidationDerivesInfrastructureVerdictFromNewCause()
     {
         var evidence = CreateEvidence();
@@ -211,20 +211,20 @@ public sealed class AnalyzeCiFailureTransientContractTests
             ],
         };
         var accepted = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-        Assert.Equal(AnalysisVerdict.TransientInfrastructure, accepted.Report.Verdict);
-        Assert.False(Assert.Single(accepted.Causes).IsExistingProposal);
-        Assert.Equal("runner-lost", accepted.Causes[0].Definition!.Id);
+        Assert.AreEqual(AnalysisVerdict.TransientInfrastructure, accepted.Report.Verdict);
+        Assert.IsFalse(Assert.ContainsSingle(accepted.Causes).IsExistingProposal);
+        Assert.AreEqual("runner-lost", accepted.Causes[0].Definition!.Id);
 
         var known = evidence with { PriorCauseIdentities = [new PriorCauseIdentity { Id = "runner-lost", Type = CauseType.InfrastructureFailure }] };
-        Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(known, proposal, "microsoft/aspire"));
+        Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(known, proposal, "microsoft/aspire"));
         var existingProposal = proposal with
         {
             Causes = [new ExistingCauseProposal { Id = "runner-lost", JobIds = [9007199254740992], TestRefs = [], Reason = "Same runner failure" }],
         };
         var reused = AnalysisValidator.Validate(known, existingProposal, "microsoft/aspire");
-        Assert.True(Assert.Single(reused.Causes).IsExistingProposal);
-        Assert.Null(reused.Causes[0].Definition);
-        Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, existingProposal, "microsoft/aspire"));
+        Assert.IsTrue(Assert.ContainsSingle(reused.Causes).IsExistingProposal);
+        Assert.IsNull(reused.Causes[0].Definition);
+        Assert.ThrowsExactly<ValidationException>(() => AnalysisValidator.Validate(evidence, existingProposal, "microsoft/aspire"));
     }
 
     internal static EvidenceBundle CreateEvidence() => new()
@@ -250,54 +250,54 @@ public sealed class AnalyzeCiFailureTransientContractTests
         "tests":[],"causes":[]}
         """;
 
-    [Fact]
+    [TestMethod]
     public void StrictProposalPreservesAdjacentLargeIdentifiers()
     {
         var proposal = TransientJson.Read<AnalysisProposal>(Proposal);
-        Assert.Equal(9007199254740993, proposal.Run.Id);
-        Assert.Equal(9007199254740992, Assert.Single(proposal.Jobs).JobId);
-        Assert.Equal(proposal, TransientJson.Read<AnalysisProposal>(TransientJson.Write(proposal)) with { Jobs = proposal.Jobs, Tests = proposal.Tests, Causes = proposal.Causes });
+        Assert.AreEqual(9007199254740993, proposal.Run.Id);
+        Assert.AreEqual(9007199254740992, Assert.ContainsSingle(proposal.Jobs).JobId);
+        Assert.AreEqual(proposal, TransientJson.Read<AnalysisProposal>(TransientJson.Write(proposal)) with { Jobs = proposal.Jobs, Tests = proposal.Tests, Causes = proposal.Causes });
     }
 
-    [Theory]
-    [InlineData("0")]
-    [InlineData("01")]
-    [InlineData("+1")]
-    [InlineData("-1")]
-    [InlineData(" 1")]
-    [InlineData("1.0")]
-    [InlineData("1e1")]
-    [InlineData("9223372036854775808")]
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("01")]
+    [DataRow("+1")]
+    [DataRow("-1")]
+    [DataRow(" 1")]
+    [DataRow("1.0")]
+    [DataRow("1e1")]
+    [DataRow("9223372036854775808")]
     public void CanonicalIdentifiersRejectNoncanonicalOrOverflowingValues(string id)
     {
-        Assert.Throws<ValidationException>(() => TransientJson.ParseId(id));
+        Assert.ThrowsExactly<ValidationException>(() => TransientJson.ParseId(id));
     }
 
-    [Theory]
-    [InlineData("\"schema_version\":1", "\"schema_version\":1,\"schema_version\":1")]
-    [InlineData("\"schema_version\":1", "\"schema_version\":2")]
-    [InlineData("\"schema_version\":1", "\"schema_version\":1,\"schema_versio\\u006e\":1")]
-    [InlineData("\"tests\":[]", "\"tests\":null")]
-    [InlineData("\"tests\":[],", "")]
-    [InlineData("\"causes\":[]", "\"causes\":[],\"verdict\":\"code-issue\"")]
-    [InlineData("\"code-issue\"", "\"CODE-ISSUE\"")]
-    [InlineData("\"id\":\"9007199254740993\"", "\"id\":9007199254740993")]
-    [InlineData("\"attempt\":1", "\"attempt\":1.0")]
-    [InlineData("\"attempt\":1", "\"attempt\":0")]
-    [InlineData("\"attempt\":1", "\"attempt\":-1")]
-    [InlineData("\"attempt\":1", "\"attempt\":2147483648")]
-    [InlineData("\"Deterministic\"", "\"bad\\ud800\"")]
+    [TestMethod]
+    [DataRow("\"schema_version\":1", "\"schema_version\":1,\"schema_version\":1")]
+    [DataRow("\"schema_version\":1", "\"schema_version\":2")]
+    [DataRow("\"schema_version\":1", "\"schema_version\":1,\"schema_versio\\u006e\":1")]
+    [DataRow("\"tests\":[]", "\"tests\":null")]
+    [DataRow("\"tests\":[],", "")]
+    [DataRow("\"causes\":[]", "\"causes\":[],\"verdict\":\"code-issue\"")]
+    [DataRow("\"code-issue\"", "\"CODE-ISSUE\"")]
+    [DataRow("\"id\":\"9007199254740993\"", "\"id\":9007199254740993")]
+    [DataRow("\"attempt\":1", "\"attempt\":1.0")]
+    [DataRow("\"attempt\":1", "\"attempt\":0")]
+    [DataRow("\"attempt\":1", "\"attempt\":-1")]
+    [DataRow("\"attempt\":1", "\"attempt\":2147483648")]
+    [DataRow("\"Deterministic\"", "\"bad\\ud800\"")]
     public void StrictProposalRejectsAmbiguousOrUnsupportedShapes(string original, string replacement)
     {
-        Assert.Throws<ValidationException>(() => TransientJson.Read<AnalysisProposal>(Proposal.Replace(original, replacement, StringComparison.Ordinal)));
+        Assert.ThrowsExactly<ValidationException>(() => TransientJson.Read<AnalysisProposal>(Proposal.Replace(original, replacement, StringComparison.Ordinal)));
     }
 
-    [Fact]
+    [TestMethod]
     public void UnknownPropertyErrorsDoNotExposeSecretValuesOrWorkflowCommands()
     {
         var text = Proposal.Replace("\"causes\":[]", "\"causes\":[],\"token=contract-secret\\n::error::injected\":true", StringComparison.Ordinal);
-        var error = Assert.Throws<ValidationException>(() => TransientJson.Read<AnalysisProposal>(text));
-        Assert.False(error.Message.Contains("contract-secret", StringComparison.Ordinal));
-        Assert.False(error.Message.Contains('\n'));
+        var error = Assert.ThrowsExactly<ValidationException>(() => TransientJson.Read<AnalysisProposal>(text));
+        Assert.IsFalse(error.Message.Contains("contract-secret", StringComparison.Ordinal));
+        Assert.IsFalse(error.Message.Contains('\n'));
     }
 }

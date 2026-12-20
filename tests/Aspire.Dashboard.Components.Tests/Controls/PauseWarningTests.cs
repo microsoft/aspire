@@ -9,18 +9,18 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class PauseWarningTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(TimeFormat.TwelveHour, 5, "5 minutes ago", "12:54:59 AM")]
-    [InlineData(TimeFormat.TwentyFourHour, 5, "5 minutes ago", "0:54:59")]
-    [InlineData(TimeFormat.TwelveHour, 65, "1h ago", "12/20/2025 11:54:59 PM")]
-    [InlineData(TimeFormat.TwentyFourHour, 65, "1h ago", "12/20/2025 23:54:59")]
+    [TestMethod]
+    [DataRow(TimeFormat.TwelveHour, 5, "5 minutes ago", "12:54:59 AM")]
+    [DataRow(TimeFormat.TwentyFourHour, 5, "5 minutes ago", "0:54:59")]
+    [DataRow(TimeFormat.TwelveHour, 65, "1h ago", "12/20/2025 11:54:59 PM")]
+    [DataRow(TimeFormat.TwentyFourHour, 65, "1h ago", "12/20/2025 23:54:59")]
     public void Render_ShowsRelativeAgeAndAbsoluteTimeInTooltip(TimeFormat timeFormat, int minutes, string relativeAge, string absoluteTime)
     {
         // Fake timers so the 30s age refresh does not schedule real wall-clock callbacks in unit tests.
@@ -39,13 +39,13 @@ public class PauseWarningTests : DashboardTestContext
 
         var root = cut.Find(".pause-warning");
 
-        Assert.Equal(["class", "data-tooltip"], root.Attributes.Select(attribute => attribute.Name).Order());
-        Assert.Equal($"Structured logs capture paused {relativeAge}", cut.Find(".pause-warning-message").TextContent.Trim());
-        Assert.Equal("Structured logs capture paused", cut.Find(".pause-warning-title").TextContent.Trim());
-        Assert.Equal($"Structured logs capture paused {absoluteTime}", root.GetAttribute("data-tooltip"), ignoreWhiteSpaceDifferences: true);
+        Assert.AreSequenceEqual(["class", "data-tooltip"], root.Attributes.Select(attribute => attribute.Name).Order());
+        Assert.AreEqual($"Structured logs capture paused {relativeAge}", cut.Find(".pause-warning-message").TextContent.Trim());
+        Assert.AreEqual("Structured logs capture paused", cut.Find(".pause-warning-title").TextContent.Trim());
+        AssertEx.AreEqual($"Structured logs capture paused {absoluteTime}", root.GetAttribute("data-tooltip"), ignoreWhiteSpaceDifferences: true);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_RefreshesRelativeAgeWhilePaused()
     {
         var timers = new FakeTimeProvider();
@@ -60,15 +60,15 @@ public class PauseWarningTests : DashboardTestContext
             builder.Add(p => p.CaptureType, "Structured logs");
         });
 
-        Assert.Equal("Structured logs capture paused now", cut.Find(".pause-warning-message").TextContent.Trim());
+        Assert.AreEqual("Structured logs capture paused now", cut.Find(".pause-warning-message").TextContent.Trim());
 
         timeProvider.UtcNow += TimeSpan.FromMinutes(1);
         timers.Advance(TimeSpan.FromMinutes(1));
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Structured logs capture paused 1 minute ago", cut.Find(".pause-warning-message").TextContent.Trim());
-            Assert.Equal("Structured logs capture paused 12:59:59 AM", cut.Find(".pause-warning").GetAttribute("data-tooltip"), ignoreWhiteSpaceDifferences: true);
+            Assert.AreEqual("Structured logs capture paused 1 minute ago", cut.Find(".pause-warning-message").TextContent.Trim());
+            AssertEx.AreEqual("Structured logs capture paused 12:59:59 AM", cut.Find(".pause-warning").GetAttribute("data-tooltip"), ignoreWhiteSpaceDifferences: true);
         });
     }
 }

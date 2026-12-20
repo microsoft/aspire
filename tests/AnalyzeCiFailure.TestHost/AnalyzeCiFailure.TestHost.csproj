@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
     <IsTestProject>false</IsTestProject>
     <IsTestUtilityProject>true</IsTestUtilityProject>
+    <!-- The host only fakes CLI processes; it must not pin a test framework for the tests that launch it. -->
+    <IncludeTestUtilities>false</IncludeTestUtilities>
+    <IncludeTestPackages>false</IncludeTestPackages>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj" />

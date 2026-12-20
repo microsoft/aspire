@@ -12,26 +12,26 @@ using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Proto.Logs.V1;
-using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 public class NavigationAvailabilityProviderTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
     public void DisabledOrHistorical_DoesNotSubscribe(bool enabled, bool readOnly)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         var client = new TestDashboardClient(isEnabled: enabled, isReadOnly: readOnly);
         Services.AddSingleton<IDashboardClient>(client);
         var cut = Render<NavigationAvailabilityProvider>(builder => builder.Add(p => p.AvailabilityChanged, _ => { }));
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisposalDuringConnection_CancelsWithoutStartingWatch()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -41,10 +41,10 @@ public class NavigationAvailabilityProviderTests : DashboardTestContext
         var cut = Render<NavigationAvailabilityProvider>(builder => builder.Add(p => p.AvailabilityChanged, _ => { }));
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         connected.SetResult();
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsParametersAndTelemetrySourcesOnceTheAppModelIsLoaded()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -60,17 +60,17 @@ public class NavigationAvailabilityProviderTests : DashboardTestContext
 
         Render<NavigationAvailabilityProvider>(builder => builder.Add(p => p.AvailabilityChanged, availability => reported.Writer.TryWrite(availability)));
 
-        Assert.Equal(
+        Assert.AreEqual(
             new NavigationAvailability(HasResourceTerminals: false, HasParameters: false, HasTelemetrySources: false),
             await reported.Reader.ReadAsync().AsTask().WaitAsync(DefaultWaitTimeout));
 
         await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("secret", resourceType: KnownResourceTypes.Parameter))]);
-        Assert.Equal(
+        Assert.AreEqual(
             new NavigationAvailability(HasResourceTerminals: false, HasParameters: true, HasTelemetrySources: false),
             await reported.Reader.ReadAsync().AsTask().WaitAsync(DefaultWaitTimeout));
 
         await AddTelemetryAsync("browser");
-        Assert.Equal(
+        Assert.AreEqual(
             new NavigationAvailability(HasResourceTerminals: false, HasParameters: true, HasTelemetrySources: true),
             await reported.Reader.ReadAsync().AsTask().WaitAsync(DefaultWaitTimeout));
     }

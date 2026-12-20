@@ -5,37 +5,38 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayIconStatusTests
 {
-    [Fact]
+    [TestMethod]
     public void NothingRunningShowsThePlainLogo()
     {
-        Assert.Equal(TrayIconStatus.Idle, TrayIconStatusRules.Get(TrayPanelSamples.Empty()));
-        Assert.False(TrayIconStatusRules.HasBadge(TrayIconStatus.Idle));
-        Assert.False(TrayIconStatusRules.IsDimmed(TrayIconStatus.Idle));
+        Assert.AreEqual(TrayIconStatus.Idle, TrayIconStatusRules.Get(TrayPanelSamples.Empty()));
+        Assert.IsFalse(TrayIconStatusRules.HasBadge(TrayIconStatus.Idle));
+        Assert.IsFalse(TrayIconStatusRules.IsDimmed(TrayIconStatus.Idle));
     }
 
-    [Fact]
+    [TestMethod]
     public void HealthyRunningAppHostsShowTheRunningBadge()
     {
         var state = new TrayViewState(DiscoveryState.Live,
             [TrayPanelSamples.Running("/src/A/A.AppHost.csproj", 1), TrayPanelSamples.Running("/src/B/B.AppHost.csproj", 2, AppHostHealth.Unknown)], "");
 
-        Assert.Equal(TrayIconStatus.Running, TrayIconStatusRules.Get(state));
-        Assert.True(TrayIconStatusRules.HasBadge(TrayIconStatus.Running));
+        Assert.AreEqual(TrayIconStatus.Running, TrayIconStatusRules.Get(state));
+        Assert.IsTrue(TrayIconStatusRules.HasBadge(TrayIconStatus.Running));
     }
 
-    [Theory]
-    [InlineData((int)AppHostHealth.Warning)]
-    [InlineData((int)AppHostHealth.Unhealthy)]
+    [TestMethod]
+    [DataRow((int)AppHostHealth.Warning)]
+    [DataRow((int)AppHostHealth.Unhealthy)]
     public void UnhealthyResourcesShowTheAttentionBadge(int health)
     {
         var state = new TrayViewState(DiscoveryState.Live, [TrayPanelSamples.Running("/src/A/A.AppHost.csproj", 1, (AppHostHealth)health)], "");
 
-        Assert.Equal(TrayIconStatus.Attention, TrayIconStatusRules.Get(state));
+        Assert.AreEqual(TrayIconStatus.Attention, TrayIconStatusRules.Get(state));
     }
 
-    [Fact]
+    [TestMethod]
     public void ActionErrorsAndNoticesShowTheAttentionBadgeWhileAppHostsRun()
     {
         var running = TrayPanelSamples.Running("/src/A/A.AppHost.csproj", 1);
@@ -43,22 +44,22 @@ public class TrayIconStatusTests
         var notice = new TrayViewState(DiscoveryState.Live, [running], "") { Notice = "Unable to save AppHost history." };
         var noticeWhileIdle = new TrayViewState(DiscoveryState.Live, [], "") { Notice = "Unable to save AppHost history." };
 
-        Assert.Equal(TrayIconStatus.Attention, TrayIconStatusRules.Get(failedStop));
-        Assert.Equal(TrayIconStatus.Attention, TrayIconStatusRules.Get(notice));
-        Assert.Equal(TrayIconStatus.Idle, TrayIconStatusRules.Get(noticeWhileIdle));
+        Assert.AreEqual(TrayIconStatus.Attention, TrayIconStatusRules.Get(failedStop));
+        Assert.AreEqual(TrayIconStatus.Attention, TrayIconStatusRules.Get(notice));
+        Assert.AreEqual(TrayIconStatus.Idle, TrayIconStatusRules.Get(noticeWhileIdle));
     }
 
-    [Fact]
+    [TestMethod]
     public void StartingAppHostsShowTheStartingBadge()
     {
         var state = new TrayViewState(DiscoveryState.Live, [TrayPanelSamples.Offline("/src/A/A.cs", starting: true)], "");
 
-        Assert.Equal(TrayIconStatus.Starting, TrayIconStatusRules.Get(state));
-        Assert.True(TrayIconStatusRules.HasBadge(TrayIconStatus.Starting));
-        Assert.False(TrayIconStatusRules.IsDimmed(TrayIconStatus.Starting));
+        Assert.AreEqual(TrayIconStatus.Starting, TrayIconStatusRules.Get(state));
+        Assert.IsTrue(TrayIconStatusRules.HasBadge(TrayIconStatus.Starting));
+        Assert.IsFalse(TrayIconStatusRules.IsDimmed(TrayIconStatus.Starting));
     }
 
-    [Fact]
+    [TestMethod]
     public void TooltipIncludesStartingBadgeWhenAnotherAppHostIsStopping()
     {
         var state = new TrayViewState(DiscoveryState.Live,
@@ -68,23 +69,23 @@ public class TrayIconStatusTests
         };
         var status = TrayIconStatusRules.Get(state);
 
-        Assert.Equal(TrayIconStatus.Starting, status);
-        Assert.Equal("Aspire\nAppHosts starting\nStopping 1 AppHost...", TrayIconStatusRules.FormatTooltip(status, state.Status));
-        Assert.Equal("Aspire\nNo AppHosts running", TrayIconStatusRules.FormatTooltip(TrayIconStatus.Idle, "No AppHosts running"));
+        Assert.AreEqual(TrayIconStatus.Starting, status);
+        Assert.AreEqual("Aspire\nAppHosts starting\nStopping 1 AppHost...", TrayIconStatusRules.FormatTooltip(status, state.Status));
+        Assert.AreEqual("Aspire\nNo AppHosts running", TrayIconStatusRules.FormatTooltip(TrayIconStatus.Idle, "No AppHosts running"));
     }
 
-    [Theory]
-    [InlineData((int)DiscoveryState.Connecting, (int)TrayIconStatus.Connecting)]
-    [InlineData((int)DiscoveryState.Disconnected, (int)TrayIconStatus.Unavailable)]
-    [InlineData((int)DiscoveryState.Incompatible, (int)TrayIconStatus.Unavailable)]
-    [InlineData((int)DiscoveryState.LimitExceeded, (int)TrayIconStatus.Unavailable)]
+    [TestMethod]
+    [DataRow((int)DiscoveryState.Connecting, (int)TrayIconStatus.Connecting)]
+    [DataRow((int)DiscoveryState.Disconnected, (int)TrayIconStatus.Unavailable)]
+    [DataRow((int)DiscoveryState.Incompatible, (int)TrayIconStatus.Unavailable)]
+    [DataRow((int)DiscoveryState.LimitExceeded, (int)TrayIconStatus.Unavailable)]
     public void DiscoveryProblemsDimTheLogoWithoutABadge(int discovery, int expected)
     {
         var state = new TrayViewState((DiscoveryState)discovery, [TrayPanelSamples.Running("/src/A/A.AppHost.csproj", 1)], "");
         var status = TrayIconStatusRules.Get(state);
 
-        Assert.Equal((TrayIconStatus)expected, status);
-        Assert.True(TrayIconStatusRules.IsDimmed(status));
-        Assert.False(TrayIconStatusRules.HasBadge(status));
+        Assert.AreEqual((TrayIconStatus)expected, status);
+        Assert.IsTrue(TrayIconStatusRules.IsDimmed(status));
+        Assert.IsFalse(TrayIconStatusRules.HasBadge(status));
     }
 }

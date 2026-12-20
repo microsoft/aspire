@@ -17,28 +17,28 @@ using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourcesLayoutHomeTests : DashboardTestContext
 {
     // A tab's content is a page scoped by the resource list beside it, not a pane over the table, so no page has a
     // close button. The table is the home page, reached from the application name or by expanding the list. Escape,
     // which used to press the close button, still leads there from every page (see ResourcesLayout.razor.js).
-    [Theory]
-    [InlineData("/resources")]
-    [InlineData("/resources/api")]
-    [InlineData("/resources/api?terminal=true")]
-    [InlineData("/resources?resource=api&resource=cache")]
-    [InlineData("/terminals/resource/api")]
-    [InlineData("/consolelogs")]
-    [InlineData("/consolelogs/resource/api")]
-    [InlineData("/structuredlogs/resource/api?logLevel=Error")]
-    [InlineData("/traces?type=server")]
-    [InlineData("/traces/detail/missing?resource=api&type=server&filters=example&spanId=span")]
-    [InlineData("/metrics/resource/api/meter/Test/instrument/Requests?duration=30")]
+    [TestMethod]
+    [DataRow("/resources")]
+    [DataRow("/resources/api")]
+    [DataRow("/resources/api?terminal=true")]
+    [DataRow("/resources?resource=api&resource=cache")]
+    [DataRow("/terminals/resource/api")]
+    [DataRow("/consolelogs")]
+    [DataRow("/consolelogs/resource/api")]
+    [DataRow("/structuredlogs/resource/api?logLevel=Error")]
+    [DataRow("/traces?type=server")]
+    [DataRow("/traces/detail/missing?resource=api&type=server&filters=example&spanId=span")]
+    [DataRow("/metrics/resource/api/meter/Test/instrument/Requests?duration=30")]
     public void Pages_HaveNoCloseButtonAndEscapeGoesHome(string url)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -47,21 +47,21 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
-        Assert.Empty(cut.FindAll(".resource-header-controls .detail-page-close"));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal("true", cut.Find(".resources-layout").GetAttribute("data-escape-home"));
+        Assert.IsEmpty(cut.FindAll(".resource-header-controls .detail-page-close"));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.AreEqual("true", cut.Find(".resources-layout").GetAttribute("data-escape-home"));
     }
 
     // Escape goes home only where there's a table to go to and it isn't already showing or loading. On a narrow layout
     // the list is a drawer that Escape closes, and without the resource service "/" redirects to the telemetry overview.
-    [Theory]
-    [InlineData("home")]
-    [InlineData("narrow")]
-    [InlineData("no-resource-service")]
-    [InlineData("home-loading")]
+    [TestMethod]
+    [DataRow("home")]
+    [DataRow("narrow")]
+    [DataRow("no-resource-service")]
+    [DataRow("home-loading")]
     public async Task EscapeHome_IsOffWhereItWouldNotReachTheTable(string scenario)
     {
         var viewport = new ViewportInformation(IsDesktop: scenario != "narrow", IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -77,20 +77,20 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             _ => "/resources/api"
         });
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
         if (scenario == "home-loading")
         {
-            Assert.Equal("true", cut.Find(".resources-layout").GetAttribute("data-escape-home"));
+            Assert.AreEqual("true", cut.Find(".resources-layout").GetAttribute("data-escape-home"));
             // What the brand does before it navigates home (see MainLayout.GoToAllResourcesAsync).
             await cut.InvokeAsync(cut.Instance.OnHomeNavigationStarting);
         }
 
-        Assert.Null(cut.Find(".resources-layout").GetAttribute("data-escape-home"));
+        Assert.IsNull(cut.Find(".resources-layout").GetAttribute("data-escape-home"));
     }
 
-    [Theory]
-    [InlineData("/")]
-    [InlineData("/?unrelated=value")]
+    [TestMethod]
+    [DataRow("/")]
+    [DataRow("/?unrelated=value")]
     public void Home_ShowsTheResourceListAsTheFullPageTable(string url)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -101,21 +101,21 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         navigation.NavigateTo(url);
         var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.True(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal(["api", "cache"], cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsTrue(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.AreSequenceEqual(["api", "cache"], cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")));
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
         // The table isn't one of the tabs, so none is shown selected.
-        Assert.Empty(header.FindAll(".resources-tab-header [aria-current]"));
+        Assert.IsEmpty(header.FindAll(".resources-tab-header [aria-current]"));
         // Home has its own URL. It doesn't redirect to the overview.
-        Assert.Equal(url.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.AreEqual(url.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void Home_DoesNotRestoreTheRememberedSelection(bool isDesktop)
     {
         var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -130,19 +130,19 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         // The overview restores the last selection when it's entered without one. Home lists every resource and has
         // no selection of its own, so it stays where it is.
-        Assert.Equal(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Equal(isDesktop, cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.AreEqual(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.AreEqual(isDesktop, cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         // A narrow layout has no room for the table, so home opens the list as its drawer.
-        Assert.Equal(!isDesktop, cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        Assert.AreEqual(!isDesktop, cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
     }
 
     // Resizing across the breakpoint keeps the user on "/": the table becomes the open drawer and back again.
-    [Fact]
+    [TestMethod]
     public void Home_SwitchesBetweenTableAndOpenDrawerWhenTheViewportChanges()
     {
         var desktop = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -153,27 +153,27 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/");
         var cut = Render<CascadingValue<ViewportInformation>>(p => p.Add(v => v.Value, desktop).AddChildContent<ResourcesLayout>());
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
 
         cut.Render(p => p.Add(v => v.Value, narrow).AddChildContent<ResourcesLayout>());
-        Assert.Equal(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.False(cut.Find(".resource-pane").HasAttribute("hidden"));
-        Assert.Equal(["api", "cache"], cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")));
+        Assert.AreEqual(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsFalse(cut.Find(".resource-pane").HasAttribute("hidden"));
+        Assert.AreSequenceEqual(["api", "cache"], cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")));
         // On home the drawer is the page, so there's nothing beneath it to close to.
-        Assert.Empty(cut.FindAll($"[aria-label='{Resources.Layout.ResourcePaneClose}']"));
+        Assert.IsEmpty(cut.FindAll($"[aria-label='{Resources.Layout.ResourcePaneClose}']"));
 
         cut.Render(p => p.Add(v => v.Value, desktop).AddChildContent<ResourcesLayout>());
-        Assert.Equal(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.AreEqual(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
     }
 
     // A narrow layout has no tab strip: home and the views are listed in the main navigation menu. Home is current
     // while the drawer shows the resource list. Overview opens the overview of all resources, and Home goes back.
-    [Fact]
+    [TestMethod]
     public async Task NarrowHome_NavMenuSelectsHomeAndOverviewOpensTheOverview()
     {
         var desktop = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -185,38 +185,38 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         navigation.NavigateTo("/");
         var cut = Render<CascadingValue<ViewportInformation>>(p => p.Add(v => v.Value, desktop).AddChildContent<ResourcesLayout>());
         var layout = cut.FindComponent<ResourcesLayout>();
-        cut.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(layout.Instance.IsLoaded));
 
         cut.Render(p => p.Add(v => v.Value, narrow).AddChildContent<ResourcesLayout>());
-        Assert.Empty(cut.FindAll(".resources-tab-header"));
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.Equal("true", cut.Find(".resources-layout").GetAttribute("data-list-home"));
-        Assert.Equal(
+        Assert.IsEmpty(cut.FindAll(".resources-tab-header"));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.AreEqual("true", cut.Find(".resources-layout").GetAttribute("data-list-home"));
+        Assert.AreSequenceEqual(
             [Resources.Layout.ResourceTabHome, Resources.Layout.ResourceTabOverview, Resources.Layout.NavMenuConsoleLogsTab,
                 Resources.StructuredLogs.StructuredLogsHeader, Resources.Layout.NavMenuTracesTab, Resources.Layout.NavMenuMetricsTab],
             layout.Instance.GetMobileNavMenuEntries().Select(e => e.Text));
-        Assert.Equal([Resources.Layout.ResourceTabHome], GetActiveEntries());
-        Assert.Equal(ResourceTab.Overview, layout.Instance.CurrentTab);
+        Assert.AreSequenceEqual([Resources.Layout.ResourceTabHome], GetActiveEntries());
+        Assert.AreEqual(ResourceTab.Overview, layout.Instance.CurrentTab);
 
         // Choosing the current tab opens its content.
         await cut.InvokeAsync(GetEntry(Resources.Layout.ResourceTabOverview).OnClick);
         cut.Render(p => p.Add(v => v.Value, narrow).AddChildContent<ResourcesLayout>());
-        Assert.Equal("resources", navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.Null(cut.Find(".resources-layout").GetAttribute("data-list-home"));
-        Assert.Equal([Resources.Layout.ResourceTabOverview], GetActiveEntries());
+        Assert.AreEqual("resources", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsNull(cut.Find(".resources-layout").GetAttribute("data-list-home"));
+        Assert.AreSequenceEqual([Resources.Layout.ResourceTabOverview], GetActiveEntries());
 
         await cut.InvokeAsync(GetEntry(Resources.Layout.ResourceTabHome).OnClick);
         cut.Render(p => p.Add(v => v.Value, narrow).AddChildContent<ResourcesLayout>());
-        Assert.Equal(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.Equal([Resources.Layout.ResourceTabHome], GetActiveEntries());
+        Assert.AreEqual(string.Empty, navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.AreSequenceEqual([Resources.Layout.ResourceTabHome], GetActiveEntries());
 
         MobileNavMenuEntry GetEntry(string text) => layout.Instance.GetMobileNavMenuEntries().Single(e => e.Text == text);
         IEnumerable<string> GetActiveEntries() => layout.Instance.GetMobileNavMenuEntries().Where(e => e.IsActive).Select(e => e.Text);
     }
 
-    [Fact]
+    [TestMethod]
     public void Home_HasNoListControls()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -225,20 +225,20 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         // The table isn't a list beside a page, so there's nothing to hide or dock. It's left by choosing a row,
         // "All resources" or a tab, and reached from the brand in the header.
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.Empty(cut.FindAll(".resource-pane-toggle-button"));
-        Assert.Equal(["resourcePaneFilterButton", "resourcePaneGroupingButton"],
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsEmpty(cut.FindAll(".resource-pane-toggle-button"));
+        Assert.AreSequenceEqual(["resourcePaneFilterButton", "resourcePaneGroupingButton"],
             cut.FindAll(".resource-pane-head fluent-button").Select(button => button.Id));
     }
 
-    [Theory]
-    [InlineData("/resources")]
-    [InlineData("/resources/api")]
-    [InlineData("/traces/resource/api?type=server")]
+    [TestMethod]
+    [DataRow("/resources")]
+    [DataRow("/resources/api")]
+    [DataRow("/traces/resource/api?type=server")]
     public void DockedList_IsHiddenFromThePageTitleRow(string url)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -247,16 +247,16 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         // The one control for the docked list's width is the toggle beside the page title. The list's head only
         // filters and groups.
-        Assert.NotNull(Assert.Single(cut.FindAll(".resource-pane-toggle-button")).Closest(".resource-header-row"));
-        Assert.Equal(["resourcePaneFilterButton", "resourcePaneGroupingButton"],
+        Assert.IsNotNull(Assert.ContainsSingle(cut.FindAll(".resource-pane-toggle-button")).Closest(".resource-header-row"));
+        Assert.AreSequenceEqual(["resourcePaneFilterButton", "resourcePaneGroupingButton"],
             cut.FindAll(".resource-pane-head fluent-button").Select(button => button.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Home_SelectingARowOpensItsOverviewBesideTheDockedList()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -266,19 +266,19 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         cut.Find(".resource-row[data-resource-name='cache'] .resource-row-link").Click();
         cut.Render();
         await cut.InvokeAsync(() => cut.Instance.CompletePaneSelectionReveal(navigation.Uri));
 
-        Assert.Equal("resources/cache", navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.AreEqual("resources/cache", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.AreSequenceEqual(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Home_AllResourcesRowOpensTheOverviewOfAllResources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -288,19 +288,19 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.True(cut.Find(".resource-content").HasAttribute("inert"));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
+        Assert.IsTrue(cut.Find(".resource-content").HasAttribute("inert"));
 
         await cut.Find(".resource-row-all .resource-row-link").ClickAsync();
         cut.Render();
 
-        Assert.Equal("resources", navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.AreEqual("resources", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CurrentTab_ChosenWhileHomeIsLoadingOpensForAllResources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -311,27 +311,27 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         navigation.NavigateTo("/resources/api");
         var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         // What the brand does before it navigates home (see MainLayout.GoToAllResourcesAsync).
         await cut.InvokeAsync(cut.Instance.OnHomeNavigationStarting);
-        Assert.Equal("true", cut.Find(".resources-layout").GetAttribute("data-home-pending"));
+        Assert.AreEqual("true", cut.Find(".resources-layout").GetAttribute("data-home-pending"));
         await header.Find("#tab-Overview").ClickAsync(new MouseEventArgs());
-        Assert.Equal("resources/api", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.AreEqual("resources/api", navigation.ToBaseRelativePath(navigation.Uri));
 
         navigation.NavigateTo("/");
         cut.Render();
 
         // The overview opens for home's selection, every resource, rather than the table staying open.
-        cut.WaitForAssertion(() => Assert.Equal("resources", navigation.ToBaseRelativePath(navigation.Uri)));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.Null(cut.Find(".resources-layout").GetAttribute("data-home-pending"));
+        cut.WaitForAssertion(() => Assert.AreEqual("resources", navigation.ToBaseRelativePath(navigation.Uri)));
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsNull(cut.Find(".resources-layout").GetAttribute("data-home-pending"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task TabMenu_ChoiceWhileHomeIsLoadingOpensForAllResources(bool homeLandsFirst)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -341,7 +341,7 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/api");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         // The overflow and compact menus are built for the selection they're opened with, here "api".
         var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
@@ -360,44 +360,44 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         {
             // Home is still loading: the choice waits for it, then opens for home's selection.
             await cut.InvokeAsync(console.OnClick!);
-            Assert.Equal("resources/api", navigation.ToBaseRelativePath(navigation.Uri));
+            Assert.AreEqual("resources/api", navigation.ToBaseRelativePath(navigation.Uri));
             navigation.NavigateTo("/");
             cut.Render();
         }
 
-        cut.WaitForAssertion(() => Assert.Equal("consolelogs", navigation.ToBaseRelativePath(navigation.Uri)));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
+        cut.WaitForAssertion(() => Assert.AreEqual("consolelogs", navigation.ToBaseRelativePath(navigation.Uri)));
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
     }
 
-    [Theory]
-    [InlineData("row", true)]
-    [InlineData("all", true)]
-    [InlineData("navigation", true)]
-    [InlineData("tab", true)]
-    [InlineData("row", false)]
-    [InlineData("all", false)]
-    [InlineData("navigation", false)]
-    [InlineData("tab", false)]
+    [TestMethod]
+    [DataRow("row", true)]
+    [DataRow("all", true)]
+    [DataRow("navigation", true)]
+    [DataRow("tab", true)]
+    [DataRow("row", false)]
+    [DataRow("all", false)]
+    [DataRow("navigation", false)]
+    [DataRow("tab", false)]
     public async Task Home_LeavingPreservesSidebarCollapsePreference(string exit, bool collapsed)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache")],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        var storage = Assert.IsExactInstanceOfType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         await storage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneCollapsed, collapsed);
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/api");
         var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.Equal(collapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
+        Assert.AreEqual(collapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
 
         navigation.NavigateTo("/");
         cut.Render();
         // Home shows the full list regardless of the sidebar preference.
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
 
         switch (exit)
         {
@@ -417,17 +417,17 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         cut.Render();
 
         var saved = await storage.GetUnprotectedAsync<bool>(BrowserStorageKeys.ResourcePaneCollapsed);
-        Assert.True(saved.Success);
-        Assert.Equal(collapsed, saved.Value);
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-        Assert.Equal(collapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
+        Assert.IsTrue(saved.Success);
+        Assert.AreEqual(collapsed, saved.Value);
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.AreEqual(collapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
     }
 
-    [Theory]
-    [InlineData("/resources")]
-    [InlineData("/structuredlogs")]
-    [InlineData("/traces?resource=api")]
-    [InlineData("/traces/detail/missing")]
+    [TestMethod]
+    [DataRow("/resources")]
+    [DataRow("/structuredlogs")]
+    [DataRow("/traces?resource=api")]
+    [DataRow("/traces/detail/missing")]
     public void Home_NavigatingToAPageOpensItsContent(string nextUrl)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -437,37 +437,37 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
 
         navigation.NavigateTo(nextUrl);
         cut.Render();
 
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
 
         // Going back to home, for example with the browser's back button, shows the table again.
         navigation.NavigateTo("/");
         cut.Render();
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
     }
 
-    [Theory]
-    [InlineData("/resources", "/resources")]
-    [InlineData("/resources/api", "/resources")]
-    [InlineData("/consolelogs", "/consolelogs")]
-    [InlineData("/structuredlogs", "/structuredlogs")]
-    [InlineData("/traces", "/traces")]
-    [InlineData("/traces/detail/missing", "/traces")]
-    [InlineData("/Traces/Detail/missing", "/traces")]
-    [InlineData("/metrics", "/metrics")]
-    [InlineData("/metrics?meter=Test&duration=30", "/metrics")]
-    [InlineData("/metrics?meter=Test&instrument=Requests&duration=30", "/metrics")]
-    [InlineData("/metrics/resource/api/meter/Test", "/metrics")]
-    [InlineData("/metrics/resource/api/meter/Test/instrument/Requests", "/metrics")]
-    [InlineData("/traces?type=server", "/traces?type=server")]
-    [InlineData("/structuredlogs?logLevel=Error", "/structuredlogs?logLevel=Error")]
-    [InlineData("/metrics?duration=30", "/metrics?duration=30")]
+    [TestMethod]
+    [DataRow("/resources", "/resources")]
+    [DataRow("/resources/api", "/resources")]
+    [DataRow("/consolelogs", "/consolelogs")]
+    [DataRow("/structuredlogs", "/structuredlogs")]
+    [DataRow("/traces", "/traces")]
+    [DataRow("/traces/detail/missing", "/traces")]
+    [DataRow("/Traces/Detail/missing", "/traces")]
+    [DataRow("/metrics", "/metrics")]
+    [DataRow("/metrics?meter=Test&duration=30", "/metrics")]
+    [DataRow("/metrics?meter=Test&instrument=Requests&duration=30", "/metrics")]
+    [DataRow("/metrics/resource/api/meter/Test", "/metrics")]
+    [DataRow("/metrics/resource/api/meter/Test/instrument/Requests", "/metrics")]
+    [DataRow("/traces?type=server", "/traces?type=server")]
+    [DataRow("/structuredlogs?logLevel=Error", "/structuredlogs?logLevel=Error")]
+    [DataRow("/metrics?duration=30", "/metrics?duration=30")]
     public async Task ResourceDropdown_OpensAndClosesDrawer(string url, string expectedDestination)
     {
         var viewport = new ViewportInformation(IsDesktop: false, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -477,31 +477,31 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(url);
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         // On a narrow layout the list is a drawer opened from the page title, so it has no docking toggle.
-        Assert.Empty(cut.FindAll(".resource-pane-toggle-button"));
-        Assert.True(cut.Find(".resource-pane").HasAttribute("hidden"));
+        Assert.IsEmpty(cut.FindAll(".resource-pane-toggle-button"));
+        Assert.IsTrue(cut.Find(".resource-pane").HasAttribute("hidden"));
         await cut.Find(".resource-picker").ClickAsync();
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.True(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.False(cut.Find(".resource-pane").HasAttribute("hidden"));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsTrue(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.IsFalse(cut.Find(".resource-pane").HasAttribute("hidden"));
 
         await cut.Find($"[aria-label='{Resources.Layout.ResourcePaneClose}']").ClickAsync();
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal(url.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.AreEqual(url.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
 
         await cut.Find(".resource-picker").ClickAsync();
         await cut.Find(".resource-row-all .resource-row-link").ClickAsync();
         cut.Render();
-        Assert.Equal(expectedDestination.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
-        Assert.Empty(cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.AreEqual(expectedDestination.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.IsEmpty(cut.Instance.SelectedResourceNames);
+        Assert.IsFalse(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ViewportChange_SwitchesBetweenListToggleAndResourceDropdown()
     {
         var desktop = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -511,19 +511,19 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
         var cut = Render<CascadingValue<ViewportInformation>>(p => p.Add(v => v.Value, desktop).AddChildContent<ResourcesLayout>());
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
-        Assert.Single(cut.FindAll(".resource-pane-toggle-button"));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.FindComponent<ResourcesLayout>().Instance.IsLoaded));
+        Assert.ContainsSingle(cut.FindAll(".resource-pane-toggle-button"));
 
         cut.Render(p => p.Add(v => v.Value, mobile).AddChildContent<ResourcesLayout>());
-        Assert.Empty(cut.FindAll(".resource-pane-toggle-button"));
+        Assert.IsEmpty(cut.FindAll(".resource-pane-toggle-button"));
         await cut.Find(".resource-picker").ClickAsync();
-        Assert.True(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
+        Assert.IsTrue(cut.Find(".resources-layout").ClassList.Contains("drawer-open"));
         cut.Render(p => p.Add(v => v.Value, desktop).AddChildContent<ResourcesLayout>());
-        Assert.Single(cut.FindAll(".resource-pane-toggle-button"));
-        Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
+        Assert.ContainsSingle(cut.FindAll(".resource-pane-toggle-button"));
+        Assert.IsFalse(cut.Find(".resource-content").HasAttribute("inert"));
     }
 
-    [Fact]
+    [TestMethod]
     public void TraceLinks_CarrySelectionAndListFiltersToNewTabs()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -533,16 +533,16 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/traces?resource=api&resource=cache&type=server&filters=example");
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.IsLoaded));
 
         navigation.NavigateTo(cut.Instance.GetTraceDetailUrl("trace", "span"));
         cut.Render();
 
-        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
-        Assert.Equal("/traces?resource=api&resource=cache&type=server&filters=example", cut.Instance.DetailParentUrl);
+        Assert.AreSequenceEqual(["api", "cache"], cut.Instance.SelectedResourceNames);
+        Assert.AreEqual("/traces?resource=api&resource=cache&type=server&filters=example", cut.Instance.DetailParentUrl);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TraceActionsViewDetails_CarriesSelectionAndListFilters()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -552,7 +552,7 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/traces?resource=api&resource=cache&type=server&filters=example");
         var layout = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+        layout.WaitForAssertion(() => Assert.IsTrue(layout.Instance.IsLoaded));
 
         var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
         var summary = new TraceSummary
@@ -571,11 +571,11 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
             .Add(a => a.Summary, summary)
             .AddCascadingValue(layout.Instance));
 
-        var viewDetails = Assert.Single(actions.FindComponent<AspireMenuButton>().Instance.ItemsProvider(),
-            item => item.Text == Resources.ControlsStrings.ActionViewDetailsText);
+        var viewDetails = Assert.ContainsSingle(item => item.Text == Resources.ControlsStrings.ActionViewDetailsText,
+            actions.FindComponent<AspireMenuButton>().Instance.ItemsProvider());
         await actions.InvokeAsync(viewDetails.OnClick!);
 
-        Assert.Equal(navigation.ToAbsoluteUri(layout.Instance.GetTraceDetailUrl("trace")).AbsoluteUri, navigation.Uri);
-        Assert.Equal("traces/detail/trace?resource=api&resource=cache&type=server&filters=example", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.AreEqual(navigation.ToAbsoluteUri(layout.Instance.GetTraceDetailUrl("trace")).AbsoluteUri, navigation.Uri);
+        Assert.AreEqual("traces/detail/trace?resource=api&resource=cache&type=server&filters=example", navigation.ToBaseRelativePath(navigation.Uri));
     }
 }

@@ -11,17 +11,17 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public sealed class SettingsDialogTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task Render_TelemetryNoticeFollowsConfiguredEnablement(bool enabled)
     {
         var themeManager = new ThemeManager(new TestThemeResolver());
@@ -32,10 +32,10 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         var cut = Render<SettingsDialog>();
 
-        Assert.Equal(enabled ? 1 : 0, cut.FindAll("a[href='https://aka.ms/aspire/dashboard-microsoft-collected-telemetry']").Count);
+        Assert.AreEqual(enabled ? 1 : 0, cut.FindAll("a[href='https://aka.ms/aspire/dashboard-microsoft-collected-telemetry']").Count);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_ThemeAndTimeFormatIconsUseLocalizedResources()
     {
         var themeManager = new ThemeManager(new TestThemeResolver());
@@ -46,12 +46,12 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         var cut = Render<SettingsDialog>();
 
-        Assert.Equal(GetExpectedIconLabels(), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
-        Assert.IsType<Icons.Regular.Size20.DataUsage>(
+        Assert.AreSequenceEqual(GetExpectedIconLabels(), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
+        Assert.IsExactInstanceOfType<Icons.Regular.Size20.DataUsage>(
             cut.FindComponent<IconToggleGroup<GroupOverview>>().Instance.Options.Single(option => option.Value == GroupOverview.Summary).Icon);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_GraphDisabled_OffersOnlySummary()
     {
         var themeManager = new ThemeManager(new TestThemeResolver());
@@ -63,11 +63,11 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         var cut = Render<SettingsDialog>();
 
-        Assert.Equal(GetExpectedIconLabels().Where(label => label != "Graph"),
+        Assert.AreSequenceEqual(GetExpectedIconLabels().Where(label => label != "Graph"),
             cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_Standalone_HidesGroupOverview()
     {
         var themeManager = new ThemeManager(new TestThemeResolver());
@@ -78,11 +78,11 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         var cut = Render<SettingsDialog>();
 
-        Assert.Equal(GetExpectedIconLabels(includeGroupOverview: false), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
-        Assert.Empty(cut.FindComponents<IconToggleGroup<GroupOverview>>());
+        Assert.AreSequenceEqual(GetExpectedIconLabels(includeGroupOverview: false), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
+        Assert.IsEmpty(cut.FindComponents<IconToggleGroup<GroupOverview>>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ViewPreferences_LoadStoredValuesAndApplyAndStoreChanges()
     {
         var themeManager = new ThemeManager(new TestThemeResolver());
@@ -105,26 +105,26 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         var cut = Render<SettingsDialog>();
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".icon-toggle-current")));
-        Assert.Equal(GetExpectedIconLabels(), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
-        Assert.Equal(["System", "Compact", "Summary", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
-        Assert.Equal(GetExpectedIconLabels(), cut.FindAll(".icon-toggle-option-text").Select(e => e.TextContent));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".icon-toggle-current")));
+        Assert.AreSequenceEqual(GetExpectedIconLabels(), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
+        Assert.AreSequenceEqual(["System", "Compact", "Summary", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
+        Assert.AreSequenceEqual(GetExpectedIconLabels(), cut.FindAll(".icon-toggle-option-text").Select(e => e.TextContent));
 
         await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Dark']").Click());
         await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Comfortable']").Click());
         await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Graph']").Click());
 
-        Assert.Equal(ResourceListDensity.Comfortable, preferences.Density);
-        Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
-        Assert.Equal(ThemeManager.ThemeSettingDark, themeManager.SelectedTheme);
-        Assert.Equal("Comfortable", stored[BrowserStorageKeys.ResourceListDensity]);
-        Assert.Equal("Graph", stored[BrowserStorageKeys.GroupOverview]);
-        Assert.Equal(["Dark", "Comfortable", "Graph", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
+        Assert.AreEqual(ResourceListDensity.Comfortable, preferences.Density);
+        Assert.AreEqual(GroupOverview.Graph, preferences.GroupOverview);
+        Assert.AreEqual(ThemeManager.ThemeSettingDark, themeManager.SelectedTheme);
+        Assert.AreEqual("Comfortable", stored[BrowserStorageKeys.ResourceListDensity]);
+        Assert.AreEqual("Graph", stored[BrowserStorageKeys.GroupOverview]);
+        Assert.AreSequenceEqual(["Dark", "Comfortable", "Graph", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
     }
 
-    [Theory]
-    [InlineData("modern")]
-    [InlineData("legacy")]
+    [TestMethod]
+    [DataRow("modern")]
+    [DataRow("legacy")]
     public async Task SwitchDashboardExperience_UsesExperienceRoot(string experience)
     {
         var expectedExperience = experience == "legacy" && DashboardExperienceComponents.IsLegacyAvailable ? "legacy" : "modern";
@@ -138,9 +138,9 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.SwitchDashboardExperienceAsync(experience));
 
-        var invocation = Assert.Single(JSInterop.Invocations["setDashboardExperience"]);
-        Assert.Equal(expectedExperience, invocation.Arguments[0]);
-        Assert.Equal(expectedPath, invocation.Arguments[1]);
+        var invocation = Assert.ContainsSingle(JSInterop.Invocations["setDashboardExperience"]);
+        Assert.AreEqual(expectedExperience, invocation.Arguments[0]);
+        Assert.AreEqual(expectedPath, invocation.Arguments[1]);
     }
 
     private static IReadOnlyList<string> GetExpectedIconLabels(bool includeGroupOverview = true)

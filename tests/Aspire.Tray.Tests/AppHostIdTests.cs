@@ -3,20 +3,21 @@
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class AppHostIdTests
 {
-    [Fact]
+    [TestMethod]
     public void IdentityPreservesTheSourcePathCasing()
     {
         var path = Path.GetFullPath(Path.Combine("MyWorktree", "Shop.AppHost", "AppHost.cs"));
         var host = new AppHostInfo(path, 42, null) { ProcessStartTimeUnixMilliseconds = 1000 };
 
-        Assert.Equal(path, host.Id.AppHostPath);
-        Assert.Equal(42, host.Id.AppHostPid);
-        Assert.Equal(1000, host.Id.ProcessStartTimeUnixMilliseconds);
+        Assert.AreEqual(path, host.Id.AppHostPath);
+        Assert.AreEqual(42, host.Id.AppHostPid);
+        Assert.AreEqual(1000, host.Id.ProcessStartTimeUnixMilliseconds);
     }
 
-    [Fact]
+    [TestMethod]
     public void EqualityAndHashCollectionsUsePlatformPathSemantics()
     {
         var path = Path.GetFullPath(Path.Combine("MyWorktree", "Shop.AppHost", "AppHost.cs"));
@@ -26,38 +27,38 @@ public class AppHostIdTests
         var ids = new HashSet<AppHostId> { first, other };
         var values = new Dictionary<AppHostId, string> { [first] = "original" };
 
-        Assert.Equal(windows, first == other);
-        Assert.Equal(!windows, first != other);
-        Assert.Equal(windows, first.Equals((object)other));
-        Assert.Equal(windows ? 1 : 2, ids.Count);
-        Assert.Equal(windows, values.TryGetValue(other, out var value));
+        Assert.AreEqual(windows, first == other);
+        Assert.AreEqual(!windows, first != other);
+        Assert.AreEqual(windows, first.Equals((object)other));
+        Assert.AreEqual(windows ? 1 : 2, ids.Count);
+        Assert.AreEqual(windows, values.TryGetValue(other, out var value));
         if (windows)
         {
-            Assert.Equal(first.GetHashCode(), other.GetHashCode());
-            Assert.Equal("original", value);
+            Assert.AreEqual(first.GetHashCode(), other.GetHashCode());
+            Assert.AreEqual("original", value);
         }
-        Assert.Equal(path, first.AppHostPath);
+        Assert.AreEqual(path, first.AppHostPath);
     }
 
-    [Theory]
-    [InlineData(43, 1000L)]
-    [InlineData(42, 1001L)]
-    [InlineData(42, null)]
+    [TestMethod]
+    [DataRow(43, 1000L)]
+    [DataRow(42, 1001L)]
+    [DataRow(42, null)]
     public void EqualityStillRequiresTheExactProcessLifetime(int pid, long? startedAt)
     {
         var first = new AppHostId(Path.GetFullPath("AppHost.cs"), 42, 1000);
         var other = first with { AppHostPid = pid, ProcessStartTimeUnixMilliseconds = startedAt };
 
-        Assert.NotEqual(first, other);
-        Assert.True(new HashSet<AppHostId> { first }.Add(other));
+        Assert.AreNotEqual(first, other);
+        Assert.IsTrue(new HashSet<AppHostId> { first }.Add(other));
     }
 
-    [Fact]
+    [TestMethod]
     public void DefaultIdentityCanBeUsedAsAHashKey()
     {
         var values = new Dictionary<AppHostId, string> { [default] = "unbound" };
 
-        Assert.Equal("unbound", values[default]);
-        Assert.NotEqual(default, new AppHostId("", 0, null));
+        Assert.AreEqual("unbound", values[default]);
+        Assert.AreNotEqual(default, new AppHostId("", 0, null));
     }
 }

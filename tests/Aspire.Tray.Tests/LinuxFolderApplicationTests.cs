@@ -7,26 +7,27 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class LinuxFolderApplicationTests
 {
     public static bool SupportsLinux => OperatingSystem.IsLinux();
 
-    [Theory]
-    [InlineData("code", "Visual Studio Code", "", "--")]
-    [InlineData("code-insiders", "Visual Studio Code - Insiders", "", "--")]
-    [InlineData("codium", "VSCodium", "", "--")]
-    [InlineData("rider", "Rider", "", "")]
-    [InlineData("subl", "Sublime Text", "", "--")]
-    [InlineData("gnome-terminal", "GNOME Terminal", "", "--working-directory")]
-    [InlineData("kgx", "GNOME Console", "", "--working-directory")]
-    [InlineData("ptyxis", "Ptyxis", "--new-window", "--working-directory")]
-    [InlineData("konsole", "Konsole", "", "--workdir")]
-    [InlineData("xfce4-terminal", "Xfce Terminal", "", "--working-directory")]
-    [InlineData("kitty", "Kitty", "", "--directory")]
-    [InlineData("alacritty", "Alacritty", "", "--working-directory")]
-    [InlineData("foot", "Foot", "", "--working-directory")]
-    [InlineData("wezterm", "WezTerm", "start", "--cwd")]
-    [InlineData("ghostty", "Ghostty", "", "--working-directory=")]
+    [TestMethod]
+    [DataRow("code", "Visual Studio Code", "", "--")]
+    [DataRow("code-insiders", "Visual Studio Code - Insiders", "", "--")]
+    [DataRow("codium", "VSCodium", "", "--")]
+    [DataRow("rider", "Rider", "", "")]
+    [DataRow("subl", "Sublime Text", "", "--")]
+    [DataRow("gnome-terminal", "GNOME Terminal", "", "--working-directory")]
+    [DataRow("kgx", "GNOME Console", "", "--working-directory")]
+    [DataRow("ptyxis", "Ptyxis", "--new-window", "--working-directory")]
+    [DataRow("konsole", "Konsole", "", "--workdir")]
+    [DataRow("xfce4-terminal", "Xfce Terminal", "", "--working-directory")]
+    [DataRow("kitty", "Kitty", "", "--directory")]
+    [DataRow("alacritty", "Alacritty", "", "--working-directory")]
+    [DataRow("foot", "Foot", "", "--working-directory")]
+    [DataRow("wezterm", "WezTerm", "start", "--cwd")]
+    [DataRow("ghostty", "Ghostty", "", "--working-directory=")]
     public void DiscoveredApplicationsPassTheFolderAsData(string command, string title, string prefix, string option)
     {
         using var directory = new TestTrayStateDirectory();
@@ -37,13 +38,13 @@ public class LinuxFolderApplicationTests
         }
         var folder = Path.GetDirectoryName(directory.CreateAppHost("project 'quotes' & $var; %20 #/apphost.cs"))!;
 
-        var application = Assert.Single(LinuxFolderApplication.Discover(Path.GetDirectoryName(executable)!));
+        var application = Assert.ContainsSingle(LinuxFolderApplication.Discover(Path.GetDirectoryName(executable)!));
         var start = application.CreateStartInfo(folder);
 
-        Assert.Equal(title, application.Title);
-        Assert.Equal(executable, start.FileName);
-        Assert.Equal(folder, start.WorkingDirectory);
-        Assert.False(start.UseShellExecute);
+        Assert.AreEqual(title, application.Title);
+        Assert.AreEqual(executable, start.FileName);
+        Assert.AreEqual(folder, start.WorkingDirectory);
+        Assert.IsFalse(start.UseShellExecute);
         List<string> expected = [];
         if (prefix.Length > 0)
         {
@@ -61,11 +62,11 @@ public class LinuxFolderApplicationTests
             }
             expected.Add(folder);
         }
-        Assert.Equal(expected, start.ArgumentList);
-        Assert.Throws<DirectoryNotFoundException>(() => application.CreateStartInfo(Path.Combine(folder, "missing")));
+        Assert.AreSequenceEqual(expected, start.ArgumentList);
+        Assert.ThrowsExactly<DirectoryNotFoundException>(() => application.CreateStartInfo(Path.Combine(folder, "missing")));
     }
 
-    [Fact(Skip = "Uses Linux executable permissions.", SkipUnless = nameof(SupportsLinux))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(LinuxFolderApplicationTests), nameof(SupportsLinux), IgnoreMessage = "Uses Linux executable permissions.")]
     [SupportedOSPlatform("linux")]
     public void DiscoveryIgnoresRelativeAndNonExecutableEntriesAndKeepsPathPriority()
     {
@@ -83,11 +84,11 @@ public class LinuxFolderApplicationTests
 
         var applications = LinuxFolderApplication.Discover(path);
 
-        Assert.Equal([first, terminal], applications.Select(application => application.Executable));
-        Assert.Empty(LinuxFolderApplication.Discover(""));
+        Assert.AreSequenceEqual([first, terminal], applications.Select(application => application.Executable));
+        Assert.IsEmpty(LinuxFolderApplication.Discover(""));
     }
 
-    [Fact(Skip = "Runs an isolated Unix executable.", SkipUnless = nameof(SupportsLinux))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(LinuxFolderApplicationTests), nameof(SupportsLinux), IgnoreMessage = "Runs an isolated Unix executable.")]
     [SupportedOSPlatform("linux")]
     public async Task TerminalLaunchPreservesSpecialCharactersWithoutShellExpansion()
     {
@@ -96,13 +97,13 @@ public class LinuxFolderApplicationTests
         File.WriteAllText(executable, "#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$@\" > arguments.txt\n");
         File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var folder = Path.GetDirectoryName(directory.CreateAppHost("project $(echo expanded); 'quotes' & %20 #/apphost.cs"))!;
-        var application = Assert.Single(LinuxFolderApplication.Discover(Path.GetDirectoryName(executable)!));
+        var application = Assert.ContainsSingle(LinuxFolderApplication.Discover(Path.GetDirectoryName(executable)!));
 
         using var process = Process.Start(application.CreateStartInfo(folder))!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await process.WaitForExitAsync(timeout.Token);
 
-        Assert.Equal(0, process.ExitCode);
-        Assert.Equal([folder, "--working-directory", folder], File.ReadAllLines(Path.Combine(folder, "arguments.txt")));
+        Assert.AreEqual(0, process.ExitCode);
+        Assert.AreSequenceEqual([folder, "--working-directory", folder], File.ReadAllLines(Path.Combine(folder, "arguments.txt")));
     }
 }

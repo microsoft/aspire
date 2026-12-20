@@ -3,20 +3,19 @@
 
 using AnalyzeCiFailure;
 using System.Text.Json;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies published Markdown layouts and literal-safe template substitution.</summary>
-public sealed class AnalyzeCiFailureTemplateTests
+[TestClass, UsesVerify]
+public sealed partial class AnalyzeCiFailureTemplateTests
 {
-    [Theory]
-    [InlineData("TransientInfrastructure")]
-    [InlineData("FlakyTest")]
-    [InlineData("UnmatchedFlakyTest")]
-    [InlineData("CodeIssue")]
-    [InlineData("Mixed")]
+    [TestMethod]
+    [DataRow("TransientInfrastructure")]
+    [DataRow("FlakyTest")]
+    [DataRow("UnmatchedFlakyTest")]
+    [DataRow("CodeIssue")]
+    [DataRow("Mixed")]
     public async Task VerdictCommentsRetainTheirPublishedLayout(string verdict)
     {
         var id = JsonSerializer.SerializeToElement(value: 123);
@@ -61,9 +60,9 @@ public sealed class AnalyzeCiFailureTemplateTests
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(verdict);
     }
 
-    [Theory]
-    [InlineData("Network timeout while running `dotnet restore`.")]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow("Network timeout while running `dotnet restore`.")]
+    [DataRow(null)]
     public async Task RetryCommentRetainsItsPublishedLayout(string? summary)
     {
         var id = JsonSerializer.SerializeToElement(value: 123);
@@ -89,9 +88,9 @@ public sealed class AnalyzeCiFailureTemplateTests
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(summary is null ? "NoSummary" : "Summary");
     }
 
-    [Theory]
-    [InlineData(true, "Cause")]
-    [InlineData(false, "Partial cause")]
+    [TestMethod]
+    [DataRow(true, "Cause")]
+    [DataRow(false, "Partial cause")]
     public void RetryCommentListsUniqueLinkedCauseNumbersBelowSummary(bool allTracked, string label)
     {
         var report = new AnalysisReport
@@ -115,7 +114,7 @@ public sealed class AnalyzeCiFailureTemplateTests
         var body = PrCommentRenderer.RenderRetry(
             report, [], "https://github.com/microsoft/aspire/actions/runs/123", details, retryNumber: 1);
 
-        Assert.Equal(
+        Assert.AreEqual(
             $$"""
             **Summary**: ` Tests.Connect ` timed out\
             **{{label}}:** [\[CI Failure\] Debugger timeout (#456)](https://github.com/microsoft/aspire/issues/456), [Socket timeout (#789)](https://github.com/microsoft/aspire/issues/789)
@@ -123,9 +122,9 @@ public sealed class AnalyzeCiFailureTemplateTests
             body.Split("\n\n")[1]);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task FlakyRetryCommentWithoutSummaryStatesWhetherAllCausesAreTracked(bool allTracked)
     {
         var id = JsonSerializer.SerializeToElement(value: 123);
@@ -161,10 +160,10 @@ public sealed class AnalyzeCiFailureTemplateTests
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(allTracked ? "Tracked" : "Unmatched");
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public void TestFailureCauseMatchIncludesInfrastructureCausesOnlyForJobsWithFailedTests(bool hasInfrastructureTest, bool infrastructureCauseTracked)
     {
         const long infrastructureJob = 123;
@@ -211,7 +210,7 @@ public sealed class AnalyzeCiFailureTemplateTests
         };
 
         var analysis = AnalysisValidator.Validate(evidence, proposal, evidence.Run.Repository);
-        Assert.Equal(AnalysisVerdict.FlakyTest, analysis.Report.Verdict);
+        Assert.AreEqual(AnalysisVerdict.FlakyTest, analysis.Report.Verdict);
         var details = PrCommentDetails.From(analysis, "");
         var retry = PrCommentRenderer.RenderRetry(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, details, retryNumber: 1);
         var final = PrCommentRenderer.RenderFinalReport(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url, details);
@@ -219,8 +218,8 @@ public sealed class AnalyzeCiFailureTemplateTests
         var expected = hasInfrastructureTest && !infrastructureCauseTracked
             ? "At least one suspected test failure cause did not match a tracked cause."
             : "All suspected test failure causes match previously tracked causes.";
-        Assert.Equal(expected, retry.Split("\n\n")[1]);
-        Assert.Equal(expected, final.Split("\n\n")[1]);
+        Assert.AreEqual(expected, retry.Split("\n\n")[1]);
+        Assert.AreEqual(expected, final.Split("\n\n")[1]);
     }
 
     private static CauseOccurrences SampleOccurrences => new(Total: 3,
@@ -229,7 +228,7 @@ public sealed class AnalyzeCiFailureTemplateTests
         new CauseOccurrenceRow("2026-05-10T08:00:00Z", "456", "https://github.com/microsoft/aspire/actions/runs/456", "Tests / Windows", "#100"),
     ]);
 
-    [Fact]
+    [TestMethod]
     public async Task TestsLinkToTheirJobByIdAndKeepDiagnosticsWithoutAnErrorMessage()
     {
         var first = JsonSerializer.SerializeToElement(value: 1);
@@ -271,7 +270,7 @@ public sealed class AnalyzeCiFailureTemplateTests
         await Verifier.Verify(body, "md").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AnalysisUnavailableCommentRetainsItsPublishedLayout()
     {
         var body = PrCommentRenderer.RenderAnalysisUnavailable(
@@ -280,7 +279,7 @@ public sealed class AnalyzeCiFailureTemplateTests
         await Verifier.Verify(body, "md").UseDirectory("Snapshots");
     }
 
-    [Fact]
+    [TestMethod]
     public void SubstitutedTextIsNotInterpretedAsAnotherPlaceholder()
     {
         var result = MarkdownTemplate.Render(
@@ -293,13 +292,13 @@ public sealed class AnalyzeCiFailureTemplateTests
         Assert.Contains("The Microsoft compiler reported an error. Please fix the issue", result, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("missing-template")]
-    [InlineData("missing-value")]
-    [InlineData("unused-value")]
+    [TestMethod]
+    [DataRow("missing-template")]
+    [DataRow("missing-value")]
+    [DataRow("unused-value")]
     public void InvalidTemplateBindingsFailExplicitly(string scenario)
     {
-        Assert.Throws<InvalidOperationException>(() => scenario switch
+        Assert.ThrowsExactly<InvalidOperationException>(() => scenario switch
         {
             "missing-template" => MarkdownTemplate.Render("NotAnEmbeddedTemplate"),
             "missing-value" => MarkdownTemplate.Render("CommentCodeIssue"),

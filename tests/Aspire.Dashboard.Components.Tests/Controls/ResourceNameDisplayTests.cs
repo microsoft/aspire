@@ -8,21 +8,21 @@ using Bunit;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceNameDisplayTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData("/resources", "Persistent", true, false)]
-    [InlineData("/resources", "Session", false, false)]
-    [InlineData("/resources", null, false, false)]
-    [InlineData("/resources", "Unknown", false, false)]
-    [InlineData("/legacy/resources", "Persistent", false, true)]
-    [InlineData("/legacy/resources", "Session", false, false)]
-    [InlineData("/legacy/resources", null, false, false)]
+    [TestMethod]
+    [DataRow("/resources", "Persistent", true, false)]
+    [DataRow("/resources", "Session", false, false)]
+    [DataRow("/resources", null, false, false)]
+    [DataRow("/resources", "Unknown", false, false)]
+    [DataRow("/legacy/resources", "Persistent", false, true)]
+    [DataRow("/legacy/resources", "Session", false, false)]
+    [DataRow("/legacy/resources", null, false, false)]
     public void Render_OnlyModernPersistentContainerGetsInfinityBadge(string location, string? lifetime, bool expectedBadge, bool expectedPin)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -38,22 +38,22 @@ public class ResourceNameDisplayTests : DashboardTestContext
             .Add(p => p.FilterText, "")
             .Add(p => p.ShowHiddenIndicator, false));
 
-        Assert.Equal("cache", cut.Find(".resource-name-text").TextContent);
-        Assert.Single(cut.FindAll(".resource-icon"));
-        Assert.Equal(expectedBadge ? 1 : 0, cut.FindAll(".modern-resource-icon .persistent-container-badge").Count);
-        Assert.Equal(expectedPin ? 1 : 0, cut.FindAll(".persistent-container-icon").Count);
+        Assert.AreEqual("cache", cut.Find(".resource-name-text").TextContent);
+        Assert.ContainsSingle(cut.FindAll(".resource-icon"));
+        Assert.AreEqual(expectedBadge ? 1 : 0, cut.FindAll(".modern-resource-icon .persistent-container-badge").Count);
+        Assert.AreEqual(expectedPin ? 1 : 0, cut.FindAll(".persistent-container-icon").Count);
         if (expectedBadge)
         {
             var badge = cut.Find(".persistent-container-badge");
             const string description = "This container is persistent and won't be stopped when the app host is shut down.";
-            Assert.Equal("img", badge.GetAttribute("role"));
-            Assert.Equal(description, badge.GetAttribute("aria-label"));
-            Assert.Equal(description, badge.GetAttribute("data-tooltip"));
-            Assert.Equal("true", badge.QuerySelector("svg")!.GetAttribute("aria-hidden"));
+            Assert.AreEqual("img", badge.GetAttribute("role"));
+            Assert.AreEqual(description, badge.GetAttribute("aria-label"));
+            Assert.AreEqual(description, badge.GetAttribute("data-tooltip"));
+            Assert.AreEqual("true", badge.QuerySelector("svg")!.GetAttribute("aria-hidden"));
         }
         if (location.StartsWith("/legacy", StringComparison.Ordinal))
         {
-            Assert.Empty(cut.FindAll(".modern-resource-icon"));
+            Assert.IsEmpty(cut.FindAll(".modern-resource-icon"));
         }
     }
 }

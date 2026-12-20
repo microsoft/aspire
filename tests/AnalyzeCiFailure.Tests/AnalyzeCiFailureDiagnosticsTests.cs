@@ -3,71 +3,70 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies bounded diagnostics, progress events and preserved publication receipts.</summary>
-public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
+[TestClass]
+public sealed partial class AnalyzeCiFailureDiagnosticsTests(TestContext output) : AnalyzeCiFailureScenario(output)
 {
-    [Fact]
+    [TestMethod]
     public async Task FailedLogAcquisitionSurvivesFocusingAndCreatesOptionalProblem()
     {
         var result = await RunCollectionAsync("failed-noisy-logs", useWorkflowAdapter: true);
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         Assert.Contains("Unable to fetch complete logs for job 77", result.Output, StringComparison.Ordinal);
         var outcome = TransientJson.Read<AnalysisOutcome>(File.ReadAllText(Path.Combine(EvidenceDirectory, "collection-outcome.json")));
-        Assert.Equal("ready", outcome.Status);
+        Assert.AreEqual("ready", outcome.Status);
         Assert.Contains(
-            outcome.Problems,
             problem => problem.Stage == "logs" &&
-            problem.Message.Contains("GET /repos/microsoft/aspire/actions/jobs/77/logs: response body could not be read completely.", StringComparison.Ordinal));
+            problem.Message.Contains("GET /repos/microsoft/aspire/actions/jobs/77/logs: response body could not be read completely.", StringComparison.Ordinal),
+            outcome.Problems);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
-        var log = Assert.Single(summary["events"]!.AsArray(), item => item!["action"]!.GetValue<string>() == "job-log")!;
-        Assert.Equal("partial", log["result"]!.GetValue<string>());
-        Assert.Equal(300, log["detail"]!["source_lines"]!.GetValue<int>());
-        Assert.Equal(150, log["detail"]!["retained_lines"]!.GetValue<int>());
-        Assert.True(log["detail"]!["truncated"]!.GetValue<bool>());
-        Assert.True(File.Exists(Path.Combine(RecoveryDirectory("collection"), "manifest.json")));
+        var log = Assert.ContainsSingle(item => item!["action"]!.GetValue<string>() == "job-log", summary["events"]!.AsArray())!;
+        Assert.AreEqual("partial", log["result"]!.GetValue<string>());
+        Assert.AreEqual(300, log["detail"]!["source_lines"]!.GetValue<int>());
+        Assert.AreEqual(150, log["detail"]!["retained_lines"]!.GetValue<int>());
+        Assert.IsTrue(log["detail"]!["truncated"]!.GetValue<bool>());
+        Assert.IsTrue(File.Exists(Path.Combine(RecoveryDirectory("collection"), "manifest.json")));
         Assert.Contains("response body could not be read completely", File.ReadAllText(Path.Combine(EvidenceDirectory, "diagnostics", "job-77.log")), StringComparison.Ordinal);
-        Assert.False(File.ReadAllText(DiagnosticSummary).Contains("collector-secret", StringComparison.Ordinal));
+        Assert.IsFalse(File.ReadAllText(DiagnosticSummary).Contains("collector-secret", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NoWorkSummaryExplainsJobSelectionWithoutAuthorizingPublication()
     {
         var result = await RunCollectionAsync("healthy", useWorkflowAdapter: true);
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
-        Assert.Equal("no-work", summary["status"]!.GetValue<string>());
-        var jobs = Assert.Single(summary["events"]!.AsArray(), item => item!["action"]!.GetValue<string>() == "jobs")!;
-        Assert.Equal("no-actionable-jobs", jobs["result"]!.GetValue<string>());
-        Assert.Equal(0, jobs["detail"]!["actionable"]!.GetValue<int>());
-        Assert.True(jobs["detail"]!["total"]!.GetValue<int>() > 0);
-        Assert.False(File.Exists(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.AreEqual("no-work", summary["status"]!.GetValue<string>());
+        var jobs = Assert.ContainsSingle(item => item!["action"]!.GetValue<string>() == "jobs", summary["events"]!.AsArray())!;
+        Assert.AreEqual("no-actionable-jobs", jobs["result"]!.GetValue<string>());
+        Assert.AreEqual(0, jobs["detail"]!["actionable"]!.GetValue<int>());
+        Assert.IsTrue(jobs["detail"]!["total"]!.GetValue<int>() > 0);
+        Assert.IsFalse(File.Exists(Path.Combine(EvidenceDirectory, "evidence.json")));
         Assert.Contains(
             "diagnostics_dir=" + Path.GetDirectoryName(DiagnosticSummary),
             File.ReadAllLines(Path.Combine(_workspace.Path, "workflow-output")));
     }
 
-    [Theory]
-    [InlineData("ambiguous", "ambiguous")]
-    [InlineData("fork-wrong-sha", "head-sha-mismatch")]
+    [TestMethod]
+    [DataRow("ambiguous", "ambiguous")]
+    [DataRow("fork-wrong-sha", "head-sha-mismatch")]
     public async Task SubjectPrResolutionReasonSurvivesReadyCollection(string scenario, string reason)
     {
         var result = await RunCollectionAsync(scenario);
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
         Assert.Contains(
-            summary["events"]!.AsArray(),
-            item => item!["action"]!.GetValue<string>() == "subject-pr" && item["result"]!.GetValue<string>() == reason);
+            item => item!["action"]!.GetValue<string>() == "subject-pr" && item["result"]!.GetValue<string>() == reason,
+            summary["events"]!.AsArray());
     }
 
-    [Fact]
+    [TestMethod]
     [RequiresTools(["git"])]
     public async Task PartialPublicationRetainsConfirmedIssueUrlAfterDefaultScratchDisposal()
     {
@@ -80,28 +79,28 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
             "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")],
             createGitHubClient: () => CreatePublicationGitHubClient());
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
-        Assert.Equal("failed", summary["status"]!.GetValue<string>());
+        Assert.AreEqual("failed", summary["status"]!.GetValue<string>());
         Assert.Contains(
-            summary["receipts"]!.AsArray(),
             receipt =>
             receipt!["action"]!.GetValue<string>() == "issue-create" && receipt["result"]!.GetValue<string>() == "confirmed" &&
-            receipt["detail"]!["url"]!.GetValue<string>() == "https://github.com/microsoft/aspire/issues/77");
+            receipt["detail"]!["url"]!.GetValue<string>() == "https://github.com/microsoft/aspire/issues/77",
+            summary["receipts"]!.AsArray());
         Assert.Contains(
-            summary["receipts"]!.AsArray(),
             receipt =>
-            receipt!["action"]!.GetValue<string>() == "issue-create" && receipt["result"]!.GetValue<string>() == "unknown");
+            receipt!["action"]!.GetValue<string>() == "issue-create" && receipt["result"]!.GetValue<string>() == "unknown",
+            summary["receipts"]!.AsArray());
         var recovery = JsonNode.Parse(File.ReadAllText(Path.Combine(RecoveryDirectory("publication"), "manifest.json")))!;
         Assert.Contains(
-            recovery["receipts"]!.AsArray(),
             receipt =>
             receipt!["action"]!.GetValue<string>() == "issue-create" && receipt["detail"]!["url"]?.GetValue<string>() ==
-                "https://github.com/microsoft/aspire/issues/77");
-        Assert.False(Directory.Exists(Path.Combine(_invocationDirectory!, "scratch")), result.Output);
+                "https://github.com/microsoft/aspire/issues/77",
+            recovery["receipts"]!.AsArray());
+        Assert.IsFalse(Directory.Exists(Path.Combine(_invocationDirectory!, "scratch")), result.Output);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RecoveryFailureUpdatesFinalOutcomeAndDiagnosticSummary()
     {
         using var invocation = new AnalysisInvocation();
@@ -109,7 +108,7 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
         Directory.CreateDirectory(Path.Combine(invocation.RootDirectory, "recovery"));
         await File.WriteAllTextAsync(invocation.RecoveryDirectory("collection"), "not a directory");
 
-        await Assert.ThrowsAsync<ValidationException>(() => AnalyzeCiFailure.EvidencePreparation.CollectEvidenceAndPrepareAnalysisAsync(
+        await Assert.ThrowsExactlyAsync<ValidationException>(() => AnalyzeCiFailure.EvidencePreparation.CollectEvidenceAndPrepareAnalysisAsync(
             _workspace.Path,
             "microsoft/aspire",
             invocation,
@@ -119,28 +118,28 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
             CancellationToken.None));
 
         var outcome = TransientJson.Read<AnalysisOutcome>(File.ReadAllText(invocation.Evidence.Outcome));
-        Assert.Contains(outcome.Problems, problem => problem.Stage == "recovery");
-        Assert.All(outcome.Problems, problem => Assert.NotEqual("cleanup", problem.Stage));
+        Assert.Contains(problem => problem.Stage == "recovery", outcome.Problems);
+        AssertEx.All(outcome.Problems, problem => Assert.AreNotEqual("cleanup", problem.Stage));
         var summary = JsonNode.Parse(File.ReadAllText(Path.Combine(invocation.RootDirectory, "diagnostics", "summary.json")))!;
-        Assert.Equal("failed", summary["status"]!.GetValue<string>());
-        Assert.Contains(summary["outcome"]!["problems"]!.AsArray(), problem => problem!["stage"]!.GetValue<string>() == "recovery");
+        Assert.AreEqual("failed", summary["status"]!.GetValue<string>());
+        Assert.Contains(problem => problem!["stage"]!.GetValue<string>() == "recovery", summary["outcome"]!["problems"]!.AsArray());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidReplayRetainsExceptionRecoveryWithoutChangingInput()
     {
         var input = Directory.CreateDirectory(Path.Combine(_workspace.Path, "invalid-replay")).FullName;
         await File.WriteAllTextAsync(Path.Combine(input, "evidence.json"), "{}");
         var result = await RunCommandAsync(["replay", "--evidence-dir", input]);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal("{}", File.ReadAllText(Path.Combine(input, "evidence.json")));
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.AreEqual("{}", File.ReadAllText(Path.Combine(input, "evidence.json")));
         var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(RecoveryDirectory("replay"), "manifest.json")))!;
-        Assert.NotNull(manifest["exception"]!["type"]);
-        Assert.Equal("failed", JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!["status"]!.GetValue<string>());
+        Assert.IsNotNull(manifest["exception"]!["type"]);
+        Assert.AreEqual("failed", JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!["status"]!.GetValue<string>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MalformedRetryPatternsWarnWithoutBlockingUsableEvidence()
     {
         Directory.CreateDirectory(Path.Combine(_workspace.Path, "eng"));
@@ -148,33 +147,33 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
 
         var result = await RunCollectionAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         Assert.Contains("Unable to parse retry patterns", result.Output, StringComparison.Ordinal);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
-        Assert.Contains(summary["outcome"]!["problems"]!.AsArray(), problem => problem!["stage"]!.GetValue<string>() == "retry-patterns");
+        Assert.Contains(problem => problem!["stage"]!.GetValue<string>() == "retry-patterns", summary["outcome"]!["problems"]!.AsArray());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SuccessfulPublicationRetainsReceiptsAndStageDurations()
     {
         await WriteGroupedFixtureAsync();
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
-        Assert.Equal("published", summary["status"]!.GetValue<string>());
+        Assert.AreEqual("published", summary["status"]!.GetValue<string>());
         Assert.Contains(
-            summary["receipts"]!.AsArray(),
             receipt =>
             receipt!["action"]!.GetValue<string>() == "history-push" && receipt["result"]!.GetValue<string>() == "confirmed" &&
-            receipt["detail"]!["commit"]!.GetValue<string>().Length == 40);
-        Assert.All(
+            receipt["detail"]!["commit"]!.GetValue<string>().Length == 40,
+            summary["receipts"]!.AsArray());
+        AssertEx.All(
             summary["events"]!.AsArray().Where(item => item!["action"]!.GetValue<string>() == "stage"),
-            item => Assert.True(item!["detail"]!["duration_ms"]!.GetValue<long>() >= 0));
+            item => Assert.IsTrue(item!["detail"]!["duration_ms"]!.GetValue<long>() >= 0));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DiagnosticSummaryLimitsRemainValidJsonAndPreserveReceiptPriority()
     {
         using var invocation = new AnalysisInvocation();
@@ -189,14 +188,14 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
 
         var text = File.ReadAllText(Path.Combine(invocation.DiagnosticsDirectory, "summary.json"));
         var summary = JsonNode.Parse(text)!;
-        Assert.Equal(1024, summary["events"]!.AsArray().Count);
-        Assert.True(summary["omitted_entries"]!.GetValue<int>() >= 76);
-        Assert.Equal("confirmed", Assert.Single(summary["receipts"]!.AsArray())!["result"]!.GetValue<string>());
-        Assert.False(text.Contains("private-value", StringComparison.Ordinal));
-        Assert.True(System.Text.Encoding.UTF8.GetByteCount(text) <= AnalysisDiagnostics.MaximumFileBytes);
+        Assert.AreEqual(1024, summary["events"]!.AsArray().Count);
+        Assert.IsTrue(summary["omitted_entries"]!.GetValue<int>() >= 76);
+        Assert.AreEqual("confirmed", Assert.ContainsSingle(summary["receipts"]!.AsArray())!["result"]!.GetValue<string>());
+        Assert.IsFalse(text.Contains("private-value", StringComparison.Ordinal));
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(text) <= AnalysisDiagnostics.MaximumFileBytes);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DiagnosticSummaryByteBudgetIncludesUnicodeProblems()
     {
         using var invocation = new AnalysisInvocation();
@@ -212,15 +211,15 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
 
         var text = File.ReadAllText(Path.Combine(invocation.DiagnosticsDirectory, "summary.json"));
         var summary = JsonNode.Parse(text)!;
-        Assert.True(System.Text.Encoding.UTF8.GetByteCount(text) <= AnalysisDiagnostics.MaximumFileBytes);
-        Assert.True(summary["omitted_problems"]!.GetValue<int>() > 0);
-        Assert.Single(summary["receipts"]!.AsArray());
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(text) <= AnalysisDiagnostics.MaximumFileBytes);
+        Assert.IsTrue(summary["omitted_problems"]!.GetValue<int>() > 0);
+        Assert.ContainsSingle(summary["receipts"]!.AsArray());
     }
 
-    [Theory]
-    [InlineData("not a comment URL")]
-    [InlineData("https://github.com/other/repository/pull/42#issuecomment-123")]
-    [InlineData("https://github.com/microsoft/aspire/pull/43#issuecomment-123")]
+    [TestMethod]
+    [DataRow("not a comment URL")]
+    [DataRow("https://github.com/other/repository/pull/42#issuecomment-123")]
+    [DataRow("https://github.com/microsoft/aspire/pull/43#issuecomment-123")]
     public async Task UnrecognizedCommentCreationResponseIsRecordedAsUnknown(string response)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
@@ -228,16 +227,16 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
 
         var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         Assert.Contains("canonical comment URL", result.Output, StringComparison.Ordinal);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
         Assert.Contains(
-            summary["receipts"]!.AsArray(),
             receipt =>
-            receipt!["action"]!.GetValue<string>() == "pr-comment-create" && receipt["result"]!.GetValue<string>() == "unknown");
+            receipt!["action"]!.GetValue<string>() == "pr-comment-create" && receipt["result"]!.GetValue<string>() == "unknown",
+            summary["receipts"]!.AsArray());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OutputFailurePreservesEarlierCollectionException()
     {
         using var invocation = new AnalysisInvocation();
@@ -253,9 +252,9 @@ public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper o
             output,
             CancellationToken.None);
 
-        Assert.Equal(1, exitCode);
+        Assert.AreEqual(1, exitCode);
         var summary = JsonNode.Parse(File.ReadAllText(Path.Combine(invocation.DiagnosticsDirectory, "summary.json")))!;
-        Assert.Equal("original history failure", summary["exception"]!["message"]!.GetValue<string>());
-        Assert.Contains(summary["outcome"]!["problems"]!.AsArray(), problem => problem!["stage"]!.GetValue<string>() == "workflow-output");
+        Assert.AreEqual("original history failure", summary["exception"]!["message"]!.GetValue<string>());
+        Assert.Contains(problem => problem!["stage"]!.GetValue<string>() == "workflow-output", summary["outcome"]!["problems"]!.AsArray());
     }
 }

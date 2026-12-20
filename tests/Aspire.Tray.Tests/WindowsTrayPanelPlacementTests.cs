@@ -3,9 +3,10 @@
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class WindowsTrayPanelPlacementTests
 {
-    [Fact]
+    [TestMethod]
     public void OverflowIconPlacementKeepsTheIconVisibleAboveThePanel()
     {
         var workarea = new PanelRect(0, 0, 1920, 1080);
@@ -13,11 +14,11 @@ public class WindowsTrayPanelPlacementTests
 
         var panel = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, icon, 360, 500, 12);
 
-        Assert.True(workarea.Contains(panel));
-        Assert.Equal(icon.Y - 12, panel.Bottom);
+        Assert.IsTrue(workarea.Contains(panel));
+        Assert.AreEqual(icon.Y - 12, panel.Bottom);
     }
 
-    [Fact]
+    [TestMethod]
     public void OverflowIconPlacementUsesTheSpaceBelowWhenThereIsNotRoomAbove()
     {
         var workarea = new PanelRect(0, 0, 1200, 900);
@@ -25,11 +26,11 @@ public class WindowsTrayPanelPlacementTests
 
         var panel = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, icon, 360, 500, 12);
 
-        Assert.True(workarea.Contains(panel));
-        Assert.Equal(icon.Bottom + 12, panel.Y);
+        Assert.IsTrue(workarea.Contains(panel));
+        Assert.AreEqual(icon.Bottom + 12, panel.Y);
     }
 
-    [Fact]
+    [TestMethod]
     public void OverflowIconPlacementUsesAnAdjacentSideWhenThereIsNotRoomAboveOrBelow()
     {
         var workarea = new PanelRect(0, 0, 1200, 900);
@@ -37,11 +38,11 @@ public class WindowsTrayPanelPlacementTests
 
         var panel = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, icon, 360, 500, 12);
 
-        Assert.True(workarea.Contains(panel));
-        Assert.False(panel.IntersectsWith(icon));
+        Assert.IsTrue(workarea.Contains(panel));
+        Assert.IsFalse(panel.IntersectsWith(icon));
     }
 
-    [Fact]
+    [TestMethod]
     public void OverflowIconPlacementLimitsAnOversizedPanelToKeepTheIconVisible()
     {
         var workarea = new PanelRect(0, 0, 1024, 720);
@@ -51,8 +52,8 @@ public class WindowsTrayPanelPlacementTests
 
         var panel = WindowsTrayPanelPlacement.PlaceAboveAnchor(workarea, icon, 720, maximumHeight, margin);
 
-        Assert.Equal(552, maximumHeight);
-        Assert.True(workarea.Contains(panel));
-        Assert.False(panel.IntersectsWith(icon));
+        Assert.AreEqual(552, maximumHeight);
+        Assert.IsTrue(workarea.Contains(panel));
+        Assert.IsFalse(panel.IntersectsWith(icon));
     }
 }

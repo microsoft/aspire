@@ -13,14 +13,14 @@ using Aspire.Dashboard.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceOverviewTerminalTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Recording_DoesNotMountTerminalAndShowsConsole()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -41,14 +41,14 @@ public class ResourceOverviewTerminalTests : DashboardTestContext
             builder.CloseComponent();
         }));
 
-        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("#overview-console-title")));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Empty(cut.FindAll(".overview-terminal-card"));
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(cut.FindAll("#overview-console-title")));
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.IsEmpty(cut.FindAll(".overview-terminal-card"));
     }
 
-    [Theory]
-    [InlineData("?pane=tags#output")]
-    [InlineData("?pane=tags&terminal=true#output")]
+    [TestMethod]
+    [DataRow("?pane=tags#output")]
+    [DataRow("?pane=tags&terminal=true#output")]
     public async Task OpenTerminal_UsesDedicatedRouteAndPreservesViewState(string viewState)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -70,18 +70,18 @@ public class ResourceOverviewTerminalTests : DashboardTestContext
             builder.CloseComponent();
         }));
         var page = cut.FindComponent<ResourceOverview>();
-        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<TerminalView>().Instance.Embedded));
-        Assert.Equal(navigation.ToAbsoluteUri(overview).AbsoluteUri, navigation.Uri);
-        Assert.Collection(page.FindAll(".overview-terminal-card .overview-card-actions .overview-card-action"),
-            documentation => Assert.Equal("https://aka.ms/aspire/dashboard-terminal", documentation.GetAttribute("href")),
-            window => Assert.Equal("Open in new window", window.GetAttribute("aria-label")),
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.FindComponent<TerminalView>().Instance.Embedded));
+        Assert.AreEqual(navigation.ToAbsoluteUri(overview).AbsoluteUri, navigation.Uri);
+        AssertEx.Collection(page.FindAll(".overview-terminal-card .overview-card-actions .overview-card-action"),
+            documentation => Assert.AreEqual("https://aka.ms/aspire/dashboard-terminal", documentation.GetAttribute("href")),
+            window => Assert.AreEqual("Open in new window", window.GetAttribute("aria-label")),
             openTerminal =>
             {
-                Assert.Equal("Expand terminal", openTerminal.GetAttribute("aria-label"));
-                Assert.Equal(terminalPage, openTerminal.GetAttribute("href"));
+                Assert.AreEqual("Expand terminal", openTerminal.GetAttribute("aria-label"));
+                Assert.AreEqual(terminalPage, openTerminal.GetAttribute("href"));
             });
-        Assert.All(page.FindAll(".overview-terminal-card .overview-card-actions .overview-card-action svg"),
-            icon => Assert.Contains("fill: currentColor", icon.GetAttribute("style"), StringComparison.Ordinal));
+        AssertEx.All(page.FindAll(".overview-terminal-card .overview-card-actions .overview-card-action svg"),
+            icon => Assert.Contains("fill: currentColor", icon.GetAttribute("style")!, StringComparison.Ordinal));
         await cut.InvokeAsync(() => page.Instance.DisposeAsync().AsTask());
     }
 }

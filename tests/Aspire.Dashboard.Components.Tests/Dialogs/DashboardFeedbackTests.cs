@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Dashboard.Components.Dialogs;
@@ -9,14 +9,14 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
+[TestClass]
 [UseCulture("en-US")]
 public sealed class DashboardFeedbackTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void BuildMarkdown_OmitsUnansweredSections()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -25,7 +25,7 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
 
         var markdown = feedback.BuildMarkdown(loc);
 
-        Assert.Equal(
+        Assert.AreEqual(
             """
             ### Dashboard experience feedback
 
@@ -35,7 +35,7 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
             markdown);
     }
 
-    [Fact]
+    [TestMethod]
     public void BuildMarkdown_IncludesOnlySelectedAndEnteredFeedback()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -53,7 +53,7 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
 
         var markdown = feedback.BuildMarkdown(loc);
 
-        Assert.Equal(
+        Assert.AreEqual(
             """
             ### Dashboard experience feedback
 
@@ -76,7 +76,7 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
             markdown);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CopyAndOpenDiscussion_CopiesConditionalMarkdownAndOpensConfiguredDiscussion()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -92,25 +92,25 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
             .Add(p => p.Content, feedback)
             .AddCascadingValue(CreateDialogInstance()));
 
-        await cut.InvokeAsync(() => Assert.Single(
-            cut.FindAll("fluent-button"),
-            button => button.TextContent.Contains("Continue", StringComparison.Ordinal)).Click());
-        var copyAndOpenButton = Assert.Single(
-            cut.FindAll("fluent-button"),
-            button => button.TextContent.Contains("Copy and open discussion", StringComparison.Ordinal));
+        await cut.InvokeAsync(() => Assert.ContainsSingle(
+            button => button.TextContent.Contains("Continue", StringComparison.Ordinal),
+            cut.FindAll("fluent-button")).Click());
+        var copyAndOpenButton = Assert.ContainsSingle(
+            button => button.TextContent.Contains("Copy and open discussion", StringComparison.Ordinal),
+            cut.FindAll("fluent-button"));
         await cut.InvokeAsync(() => copyAndOpenButton.Click());
 
-        var invocation = Assert.Single(JSInterop.Invocations["copyTextAndOpen"]);
-        var markdown = Assert.IsType<string>(invocation.Arguments[0]);
+        var invocation = Assert.ContainsSingle(JSInterop.Invocations["copyTextAndOpen"]);
+        var markdown = Assert.IsExactInstanceOfType<string>(invocation.Arguments[0]);
         Assert.Contains("A missing workflow.", markdown);
-        var discussionUrl = new Uri(Assert.IsType<string>(invocation.Arguments[1]));
+        var discussionUrl = new Uri(Assert.IsExactInstanceOfType<string>(invocation.Arguments[1]));
         var query = QueryHelpers.ParseQuery(discussionUrl.Query);
-        Assert.Equal("dashboard-feedback", query["category"]);
-        Assert.Equal("[Dashboard feedback] Dashboard experience feedback", query["title"]);
-        Assert.Equal(markdown, query["body"]);
+        Assert.AreEqual("dashboard-feedback", (string?)query["category"]);
+        Assert.AreEqual("[Dashboard feedback] Dashboard experience feedback", (string?)query["title"]);
+        Assert.AreEqual(markdown, (string?)query["body"]);
     }
 
-    [Fact]
+    [TestMethod]
     public void DurationPicker_UsesFluentSelect()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -121,14 +121,14 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
             .Add(p => p.Content, feedback)
             .AddCascadingValue(CreateDialogInstance()));
 
-        Assert.Empty(cut.FindAll("select"));
+        Assert.IsEmpty(cut.FindAll("select"));
         var select = cut.FindComponent<FluentSelect<DashboardFeedbackUsageDuration, DashboardFeedbackUsageDuration>>();
-        Assert.NotNull(select.Find("fluent-dropdown"));
-        Assert.Equal(DashboardFeedbackUsageDuration.NotSpecified, select.Instance.Value);
-        Assert.Equal("How long have you used the new dashboard?", select.Instance.AriaLabel);
+        Assert.IsNotNull(select.Find("fluent-dropdown"));
+        Assert.AreEqual(DashboardFeedbackUsageDuration.NotSpecified, select.Instance.Value);
+        Assert.AreEqual("How long have you used the new dashboard?", select.Instance.AriaLabel);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CopyFailure_DoesNotPreventSwitchingToPreviousDashboard()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -149,18 +149,18 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
             .Add(p => p.Content, feedback)
             .AddCascadingValue(CreateDialogInstance()));
 
-        await cut.InvokeAsync(() => Assert.Single(
-            cut.FindAll("fluent-button"),
-            button => button.TextContent.Contains("Continue", StringComparison.Ordinal)).Click());
-        var copyAndOpenButton = Assert.Single(
-            cut.FindAll("fluent-button"),
-            button => button.TextContent.Contains("Open new discussion and switch", StringComparison.Ordinal));
+        await cut.InvokeAsync(() => Assert.ContainsSingle(
+            button => button.TextContent.Contains("Continue", StringComparison.Ordinal),
+            cut.FindAll("fluent-button")).Click());
+        var copyAndOpenButton = Assert.ContainsSingle(
+            button => button.TextContent.Contains("Open new discussion and switch", StringComparison.Ordinal),
+            cut.FindAll("fluent-button"));
         await cut.InvokeAsync(() => copyAndOpenButton.Click());
 
-        Assert.True(switched);
+        Assert.IsTrue(switched);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SkipAndSwitch_SwitchesWithoutSendingFeedbackAndIsOnlyOfferedWhenSwitching()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -180,17 +180,17 @@ public sealed class DashboardFeedbackTests : DashboardTestContext
             .Add(p => p.Content, feedback)
             .AddCascadingValue(CreateDialogInstance()));
 
-        await cut.InvokeAsync(() => Assert.Single(
-            cut.FindAll("fluent-button"),
-            button => button.TextContent.Contains("Skip and switch", StringComparison.Ordinal)).Click());
+        await cut.InvokeAsync(() => Assert.ContainsSingle(
+            button => button.TextContent.Contains("Skip and switch", StringComparison.Ordinal),
+            cut.FindAll("fluent-button")).Click());
 
-        Assert.True(switched);
-        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "copyTextAndOpen");
+        Assert.IsTrue(switched);
+        Assert.DoesNotContain(i => i.Identifier == "copyTextAndOpen", JSInterop.Invocations);
 
         var feedbackOnly = Render<DashboardFeedbackDialog>(builder => builder
             .Add(p => p.Content, new DashboardFeedback { IsAppHost = true })
             .AddCascadingValue(CreateDialogInstance()));
-        Assert.Equal(["Continue"], feedbackOnly.FindAll(".dashboard-feedback-actions fluent-button").Select(b => b.TextContent.Trim()));
+        Assert.AreSequenceEqual(["Continue"], feedbackOnly.FindAll(".dashboard-feedback-actions fluent-button").Select(b => b.TextContent.Trim()));
     }
 
     private static IDialogInstance CreateDialogInstance()

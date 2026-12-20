@@ -5,25 +5,26 @@ using System.Runtime.Versioning;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class MacSingleInstanceTests
 {
     public static bool SupportsMac => OperatingSystem.IsMacOS();
 
-    [Fact(Skip = "The state directory is macOS-specific.", SkipUnless = nameof(SupportsMac))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacSingleInstanceTests), nameof(SupportsMac), IgnoreMessage = "The state directory is macOS-specific.")]
     [SupportedOSPlatform("macos")]
     public void ControlEndpointUsesTheUserProfileRuntimeDirectory()
     {
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".aspire", "tray", "runtime");
-        Assert.Equal(directory, SingleInstance.DirectoryPath);
-        Assert.Equal(Path.Combine(directory, "control-v1.sock"), SingleInstance.ActivationPipeName);
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        Assert.AreEqual(directory, SingleInstance.DirectoryPath);
+        Assert.AreEqual(Path.Combine(directory, "control-v1.sock"), SingleInstance.ActivationPipeName);
+        Assert.AreEqual(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Library", "Application Support", "Aspire", "Tray"), SingleInstance.LegacyStateDirectoryPath);
     }
 
-    [Theory(Skip = "The lock uses Darwin flock.", SkipUnless = nameof(SupportsMac))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(MacSingleInstanceTests), nameof(SupportsMac), IgnoreMessage = "The lock uses Darwin flock.")]
+    [DataRow(false)]
+    [DataRow(true)]
     [SupportedOSPlatform("macos")]
     public void StateDirectoryIsOwnerOnlyBeforeAcquiringLock(bool directoryExists)
     {
@@ -39,8 +40,8 @@ public class MacSingleInstanceTests
             }
 
             using var lease = SingleInstance.TryAcquire(directory);
-            Assert.NotNull(lease);
-            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(directory));
+            Assert.IsNotNull(lease);
+            Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(directory));
         }
         finally
         {

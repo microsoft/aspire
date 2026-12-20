@@ -4,10 +4,10 @@
 using System.Reflection;
 using Aspire.Localization.Analyzers;
 using Microsoft.CodeAnalysis.Testing;
-using Xunit;
 
 namespace Aspire.Hosting.Analyzers.Tests;
 
+[TestClass]
 public class HardcodedTextAnalyzerTests
 {
     private const string TestSinks = """
@@ -115,7 +115,7 @@ public class HardcodedTextAnalyzerTests
         }
         """;
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsLiteralsPassedToSinkParameters()
     {
         var test = CreateTest("""
@@ -131,7 +131,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IgnoresValuesWithoutHardcodedText()
     {
         var test = CreateTest("""
@@ -160,7 +160,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsTextInComposedStrings()
     {
         var test = CreateTest("""
@@ -215,7 +215,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsPropertyAssignments()
     {
         var test = CreateTest("""
@@ -235,7 +235,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsImplementationsOverridesExtensionsAndConstructors()
     {
         var test = CreateTest("""
@@ -259,7 +259,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task StripsMarkupOnlyForMarkupSinks()
     {
         var test = CreateTest("""
@@ -288,7 +288,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SkipsExcludedFilesAndText()
     {
         var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
@@ -323,7 +323,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsNothingWithoutSinkFile()
     {
         var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
@@ -333,9 +333,9 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("# No sinks configured.")]
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("# No sinks configured.")]
     public async Task ReportModeMarksMissingOrEmptyCatalogAsIncomplete(string? catalog)
     {
         var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
@@ -356,7 +356,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RepositorySinkListReportsHostingCommands()
     {
         var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
@@ -380,7 +380,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RepositorySinkListReportsRootCommandDescriptions()
     {
         // The test compilation doesn't reference System.CommandLine, so declare the members the sink list names.
@@ -409,7 +409,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsHardcodedTextInCollectionSpread()
     {
         var test = CreateTest("""
@@ -422,7 +422,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsOnlySinkTargetsInNestedDeconstruction()
     {
         var test = CreateTest("""
@@ -436,7 +436,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task UsesReceiverTypeToResolveInheritedInterfaceSinks()
     {
         var test = CreateTest("""
@@ -459,7 +459,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task IgnoresMarkupAttributeHolesButReportsVisibleHoles()
     {
         var test = CreateTest("""
@@ -477,7 +477,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsOnlyReturnedTextFromConfiguredMessageFactory()
     {
         var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
@@ -514,7 +514,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReportsTextInsideNestedSinkOnce()
     {
         // The Card is walked for Ui.Panel too, but its caption belongs to the Card constructor.
@@ -531,7 +531,7 @@ public class HardcodedTextAnalyzerTests
         await test.RunAsync();
     }
 
-    [Fact]
+    [TestMethod]
     public void ParseCollectsErrorsAndKeepsHashInText()
     {
         var catalog = HardcodedTextSinkCatalog.Parse("""
@@ -545,7 +545,7 @@ public class HardcodedTextAnalyzerTests
             Sample.Options.Description
             """);
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [
                 "line 2: unknown option 'mark': 'Sample.Ui.Show(message); mark'",
                 "line 3: unbalanced or trailing parentheses: 'Sample.Ui.Show(message'",
@@ -554,19 +554,19 @@ public class HardcodedTextAnalyzerTests
                 "line 6: unknown or empty exclusion: '!nothing here'"
             ],
             catalog.Errors);
-        Assert.True(catalog.IsExcludedText("C#"));
-        Assert.False(catalog.IsExcludedText("C"));
+        Assert.IsTrue(catalog.IsExcludedText("C#"));
+        Assert.IsFalse(catalog.IsExcludedText("C"));
     }
 
-    [Fact]
+    [TestMethod]
     public void RepositorySinkListHasNoErrors()
     {
         var catalog = HardcodedTextSinkCatalog.Parse(File.ReadAllText(GetRepositorySinkFilePath()));
 
-        Assert.Empty(catalog.Errors);
+        Assert.IsEmpty(catalog.Errors);
     }
 
-    [Fact]
+    [TestMethod]
     public void RepositorySinkListHostingEntriesExist()
     {
         // A renamed API would otherwise drop out of the report silently, so check that every Aspire.Hosting
@@ -576,27 +576,27 @@ public class HardcodedTextAnalyzerTests
         const BindingFlags AllMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
         var hostingEntries = catalog.Entries.Where(e => e.TypeName.StartsWith("Aspire.Hosting.", StringComparison.Ordinal)).ToList();
-        Assert.NotEmpty(hostingEntries);
+        Assert.IsNotEmpty(hostingEntries);
 
         foreach (var (typeName, memberName, parameters) in hostingEntries)
         {
             var type = hostingAssembly.GetType(typeName);
-            Assert.True(type is not null, $"Type '{typeName}' wasn't found.");
+            Assert.IsTrue(type is not null, $"Type '{typeName}' wasn't found.");
 
             if (parameters is null)
             {
-                Assert.True(type.GetProperty(memberName, AllMembers) is not null, $"Property '{typeName}.{memberName}' wasn't found.");
+                Assert.IsTrue(type.GetProperty(memberName, AllMembers) is not null, $"Property '{typeName}.{memberName}' wasn't found.");
                 continue;
             }
 
             MethodBase[] methods = memberName == ".ctor"
                 ? type.GetConstructors(AllMembers)
                 : type.GetMethods(AllMembers).Where(m => m.Name == memberName).ToArray();
-            Assert.True(methods.Length > 0, $"Member '{typeName}.{memberName}' wasn't found.");
+            Assert.IsTrue(methods.Length > 0, $"Member '{typeName}.{memberName}' wasn't found.");
 
             foreach (var parameter in parameters)
             {
-                Assert.True(methods.Any(m => m.GetParameters().Any(p => p.Name == parameter)), $"Parameter '{parameter}' wasn't found on '{typeName}.{memberName}'.");
+                Assert.IsTrue(methods.Any(m => m.GetParameters().Any(p => p.Name == parameter)), $"Parameter '{parameter}' wasn't found on '{typeName}.{memberName}'.");
             }
         }
     }

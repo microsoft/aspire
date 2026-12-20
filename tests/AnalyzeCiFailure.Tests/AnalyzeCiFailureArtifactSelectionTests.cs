@@ -4,8 +4,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using VerifyXunit;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
@@ -17,11 +15,11 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     private const string OptionalSelectionJob =
         """{"name":"Run VS Code extension E2E tests / VS Code extension E2E (Linux, debug)","steps":"invalid"}""";
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task TestResultArtifactSelectorProjectsOnlyMatchingMetadata(bool optional, bool valid)
     {
         var name = optional ? "extension-e2e-diagnostics-linux-x64-debug-attempt1" : "logs-Infrastructure-ubuntu-latest";
@@ -38,8 +36,8 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         if (!valid && !optional)
         {
-            var exception = Assert.Throws<ValidationException>(Select);
-            Assert.Equal(
+            var exception = Assert.ThrowsExactly<ValidationException>(Select);
+            Assert.AreEqual(
                 "test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={} size=invalid limit=104857600",
                 exception.Message);
             return;
@@ -48,23 +46,23 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         var selected = Select();
         if (!valid)
         {
-            Assert.Empty(selected);
+            Assert.IsEmpty(selected);
             return;
         }
 
         await Verifier.Verify(selected.ToJsonString() + "\n", "json").UseDirectory("Snapshots").UseParameters(optional, valid);
     }
 
-    [Theory]
-    [InlineData("10.0", "1e1", false)]
-    [InlineData("1e1", "10.0", false)]
-    [InlineData("10.00000000000000001", "1.00000000000000001", false)]
-    [InlineData("10", "1e1", true)]
-    [InlineData("10", "10.0", true)]
-    [InlineData("10.5", "1", false)]
-    [InlineData("10", "1.5", false)]
-    [InlineData("10", "1e-400", false)]
-    [InlineData("10", "10.00000000000000001", false)]
+    [TestMethod]
+    [DataRow("10.0", "1e1", false)]
+    [DataRow("1e1", "10.0", false)]
+    [DataRow("10.00000000000000001", "1.00000000000000001", false)]
+    [DataRow("10", "1e1", true)]
+    [DataRow("10", "10.0", true)]
+    [DataRow("10.5", "1", false)]
+    [DataRow("10", "1.5", false)]
+    [DataRow("10", "1e-400", false)]
+    [DataRow("10", "10.00000000000000001", false)]
     public async Task TestResultArtifactSelectorRejectsNonIntegralIdsAndPreservesBoundedSizeArithmetic(string id, string size, bool accepted)
     {
         JsonArray Select() => SelectArtifactFixture(
@@ -76,23 +74,23 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         if (!accepted)
         {
-            var exception = Assert.Throws<ValidationException>(Select);
-            Assert.Equal($"test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={id} size={size} limit=10", exception.Message);
+            var exception = Assert.ThrowsExactly<ValidationException>(Select);
+            Assert.AreEqual($"test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={id} size={size} limit=10", exception.Message);
             return;
         }
 
         var json = Select().ToJsonString();
         using var selected = JsonDocument.Parse(json);
-        var artifact = Assert.Single(selected.RootElement.EnumerateArray());
-        Assert.Equal(id, artifact.GetProperty("id").GetRawText());
-        Assert.Equal(size, artifact.GetProperty("size_in_bytes").GetRawText());
+        var artifact = Assert.ContainsSingle(selected.RootElement.EnumerateArray());
+        Assert.AreEqual(id, artifact.GetProperty("id").GetRawText());
+        Assert.AreEqual(size, artifact.GetProperty("size_in_bytes").GetRawText());
         await Verifier.Verify(json + "\n", "json").UseDirectory("Snapshots").UseParameters(id, size);
     }
 
-    [Theory]
-    [InlineData("10", "10", false, true)]
-    [InlineData("10", "10", true, true)]
-    [InlineData("9007199254740992", "9007199254740993", false, false)]
+    [TestMethod]
+    [DataRow("10", "10", false, true)]
+    [DataRow("10", "10", true, true)]
+    [DataRow("9007199254740992", "9007199254740993", false, false)]
     public async Task TestResultArtifactSelectorUsesExactNumericDuplicateIdentity(
         string firstId,
         string secondId,
@@ -113,8 +111,8 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         if (duplicate)
         {
-            var exception = Assert.Throws<ValidationException>(Select);
-            Assert.Equal(
+            var exception = Assert.ThrowsExactly<ValidationException>(Select);
+            Assert.AreEqual(
                 optional
                 ? "test result artifact does not identify exactly one failed job: repeated artifact IDs among selected results"
                 : "test result artifact does not identify exactly one failed job: repeated artifact IDs among required results",
@@ -125,19 +123,19 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         await Verifier.Verify(Select().ToJsonString() + "\n", "json").UseDirectory("Snapshots").UseParameters(firstId, secondId);
     }
 
-    [Theory]
-    [InlineData("\"2026-09-04T12:00:00Z\"", "false", false)]
-    [InlineData("\"2026-09-04T12:02:00Z\"", "false", true)]
-    [InlineData("\"2026-09-04T12:02:01Z\"", "false", false)]
-    [InlineData("\"2026-09-04T12:01:invalidZ\"", "false", true)]
-    [InlineData("null", "false", false)]
-    [InlineData("false", "false", false)]
-    [InlineData("\"2026-09-04T12:01:00Z\"", "true", false)]
-    [InlineData("\"2026-09-04T12:01:00Z\"", "", false)]
-    [InlineData("\"2026-09-04T12:01:00Z\"", "null", false)]
-    [InlineData("\"2026-09-04T12:01:00Z\"", "\"false\"", false)]
-    [InlineData("\"2026-09-04T12:01:00Z\"", "0", false)]
-    [InlineData("\"2026-09-04T12:01:00Z\"", "{}", false)]
+    [TestMethod]
+    [DataRow("\"2026-09-04T12:00:00Z\"", "false", false)]
+    [DataRow("\"2026-09-04T12:02:00Z\"", "false", true)]
+    [DataRow("\"2026-09-04T12:02:01Z\"", "false", false)]
+    [DataRow("\"2026-09-04T12:01:invalidZ\"", "false", true)]
+    [DataRow("null", "false", false)]
+    [DataRow("false", "false", false)]
+    [DataRow("\"2026-09-04T12:01:00Z\"", "true", false)]
+    [DataRow("\"2026-09-04T12:01:00Z\"", "", false)]
+    [DataRow("\"2026-09-04T12:01:00Z\"", "null", false)]
+    [DataRow("\"2026-09-04T12:01:00Z\"", "\"false\"", false)]
+    [DataRow("\"2026-09-04T12:01:00Z\"", "0", false)]
+    [DataRow("\"2026-09-04T12:01:00Z\"", "{}", false)]
     public void TestResultArtifactSelectorPreservesOrdinalWindowAndExplicitExpiration(
         string createdAt,
         string expired,
@@ -150,18 +148,18 @@ public sealed partial class AnalyzeCiFailurePreparationTests
 
         if (!accepted)
         {
-            var exception = Assert.Throws<ValidationException>(Select);
-            Assert.Equal("test result artifact is missing for a failed test job: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest'", exception.Message);
+            var exception = Assert.ThrowsExactly<ValidationException>(Select);
+            Assert.AreEqual("test result artifact is missing for a failed test job: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest'", exception.Message);
             return;
         }
 
-        Assert.Equal(10, Assert.Single(Select())!["id"]!.GetValue<int>());
+        Assert.AreEqual(10, Assert.ContainsSingle(Select())!["id"]!.GetValue<int>());
     }
 
-    [Theory]
-    [InlineData(1, 100)]
-    [InlineData(20, 4)]
-    [InlineData(3, 12)]
+    [TestMethod]
+    [DataRow(1, (long)100)]
+    [DataRow(20, (long)4)]
+    [DataRow(3, (long)12)]
     public async Task TestResultArtifactSelectorBudgetsRequiredArtifactsBeforeDeterministicallyOrderedDiagnostics(
         int maxArtifacts,
         long maxTotalBytes)

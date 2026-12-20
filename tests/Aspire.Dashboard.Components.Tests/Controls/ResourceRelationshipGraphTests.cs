@@ -5,22 +5,22 @@ using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceRelationshipGraphTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(true, false, "catalogservice-v", "catalogservice-v")]
-    [InlineData(true, false, "catalogservice-wxarteky", "catalogservice-…")]
-    [InlineData(true, true, "catalogservice-v", "catalogservice-v")]
-    [InlineData(true, true, "catalogservice-wxarteky", "catalogs…xarteky")]
-    [InlineData(false, false, "catalogservice-wxarteky", "catalogservice-wxarteky")]
-    [InlineData(false, false, "catalogservice-production-wxarteky", "catalogservice-producti…")]
-    [InlineData(false, true, "catalogservice-wxarteky", "catalogservice-wxarteky")]
-    [InlineData(false, true, "catalogservice-production-wxarteky", "catalogservi…on-wxarteky")]
+    [TestMethod]
+    [DataRow(true, false, "catalogservice-v", "catalogservice-v")]
+    [DataRow(true, false, "catalogservice-wxarteky", "catalogservice-…")]
+    [DataRow(true, true, "catalogservice-v", "catalogservice-v")]
+    [DataRow(true, true, "catalogservice-wxarteky", "catalogs…xarteky")]
+    [DataRow(false, false, "catalogservice-wxarteky", "catalogservice-wxarteky")]
+    [DataRow(false, false, "catalogservice-production-wxarteky", "catalogservice-producti…")]
+    [DataRow(false, true, "catalogservice-wxarteky", "catalogservice-wxarteky")]
+    [DataRow(false, true, "catalogservice-production-wxarteky", "catalogservi…on-wxarteky")]
     public void Render_LabelsUseAvailableWidthAndOnlyKeepReplicaSuffix(bool hasOutgoing, bool isReplica, string resourceName, string expectedLabel)
     {
         Services.AddLocalization();
@@ -33,8 +33,8 @@ public class ResourceRelationshipGraphTests : DashboardTestContext
             .Add(p => p.Outgoing, outgoing));
 
         var center = cut.Find(".relationship-graph-node.center");
-        Assert.Equal(expectedLabel, center.QuerySelector("text")!.TextContent);
-        Assert.Equal($"{resourceName} (Project)", center.GetAttribute("aria-label"));
-        Assert.Equal($"{resourceName} (Project)", center.GetAttribute("data-tooltip"));
+        Assert.AreEqual(expectedLabel, center.QuerySelector("text")!.TextContent);
+        Assert.AreEqual($"{resourceName} (Project)", center.GetAttribute("aria-label"));
+        Assert.AreEqual($"{resourceName} (Project)", center.GetAttribute("data-tooltip"));
     }
 }

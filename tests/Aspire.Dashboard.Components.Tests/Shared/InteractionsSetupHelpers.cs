@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Assert = Xunit.Assert;
+using Assert = Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
@@ -33,7 +33,7 @@ internal static class InteractionsSetupHelpers
                 builder.Add(p => p.Value, testDialogService!.LastInstance!);
                 builder.AddChildContent<TDialog>(childBuilder =>
                 {
-                    childBuilder.Add(contentParameter, Assert.IsType<TContent>(content));
+                    childBuilder.Add(contentParameter, Assert.IsExactInstanceOfType<TContent>(content));
                 });
             });
             return Task.CompletedTask;

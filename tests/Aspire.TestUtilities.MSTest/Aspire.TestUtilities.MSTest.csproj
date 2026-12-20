@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    MSTest counterpart of Aspire.TestUtilities, referenced by test projects that set UseMSTest=true
+    (see eng/Testing.targets). Framework-neutral helpers are compiled from Aspire.TestUtilities so both
+    variants stay in sync; only the attributes that integrate with the test framework differ.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <IsTestUtilityProject>true</IsTestUtilityProject>
+    <UseMSTest>true</UseMSTest>
+    <RootNamespace>Aspire.TestUtilities</RootNamespace>
+    <DefineConstants>$(DefineConstants);ASPIRE_MSTEST</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest.TestFramework" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aspire.Hosting.Containers.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Aspire.TestUtilities\ActivityListenerHelper.cs" Link="Shared\ActivityListenerHelper.cs" />
+    <Compile Include="..\Aspire.TestUtilities\FileUtil.cs" Link="Shared\FileUtil.cs" />
+    <Compile Include="..\Aspire.TestUtilities\PlatformDetection.cs" Link="Shared\PlatformDetection.cs" />
+    <Compile Include="..\Aspire.TestUtilities\ProcessExtensions.cs" Link="Shared\ProcessExtensions.cs" />
+    <Compile Include="..\Aspire.TestUtilities\RequiresFeatureAttribute.cs" Link="Shared\RequiresFeatureAttribute.cs" />
+    <Compile Include="..\Aspire.TestUtilities\TestcontainersPodmanConfiguration.cs" Link="Shared\TestcontainersPodmanConfiguration.cs" />
+    <Compile Include="..\Aspire.TestUtilities\TestFeature.cs" Link="Shared\TestFeature.cs" />
+    <Compile Include="..\Aspire.TestUtilities\TestLoggerFactory.cs" Link="Shared\TestLoggerFactory.cs" />
+    <Compile Include="..\Aspire.TestUtilities\VerifyInitializer.cs" Link="Shared\VerifyInitializer.cs" />
+    <Compile Include="$(SharedDir)PathLookupHelper.cs" Link="PathLookupHelper.cs" />
+    <Compile Include="$(SharedDir)KnownContainerRuntimes.cs" Link="KnownContainerRuntimes.cs" />
+    <Compile Include="$(SharedDir)X509Certificate2Extensions.cs" Link="Utils\X509Certificate2Extensions.cs" />
+  </ItemGroup>
+
+</Project>

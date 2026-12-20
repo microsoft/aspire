@@ -24,6 +24,7 @@ using Aspire.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Aspire.Tests.Shared.Telemetry;
 using Bunit;
+using Bunit.Extensions.WaitForHelpers;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -35,42 +36,42 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Metrics.V1;
 using Aspire.Tests;
-using Xunit;
 using static Aspire.Dashboard.Components.Pages.Metrics;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class MetricsTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(AspireDataType.StructuredLogs)]
-    [InlineData(AspireDataType.Traces)]
-    [InlineData(AspireDataType.Metrics)]
+    [TestMethod]
+    [DataRow(AspireDataType.StructuredLogs)]
+    [DataRow(AspireDataType.Traces)]
+    [DataRow(AspireDataType.Metrics)]
     public async Task EmptyState_HelpDisappearsAfterAnySignalAndStaysHiddenAfterClear(AspireDataType signal)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var cut = Render<Metrics>(parameters => parameters.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".telemetry-help-button")));
-        Assert.Equal(Resources.Metrics.MetricsSelectAResource, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".telemetry-help-button")));
+        Assert.AreEqual(Resources.Metrics.MetricsSelectAResource, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
 
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await TelemetryHelpSetupHelpers.AddSignalAsync(repository, signal);
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".telemetry-help-button")));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".telemetry-help-button")));
         await repository.ClearStructuredLogsAsync();
         await repository.ClearTracesAsync();
         await repository.ClearMetricsAsync();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".telemetry-empty-content"));
-            Assert.Empty(cut.FindAll(".telemetry-help-button"));
+            Assert.ContainsSingle(cut.FindAll(".telemetry-empty-content"));
+            Assert.IsEmpty(cut.FindAll(".telemetry-help-button"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EmptyState_SelectedResourceWithoutMetrics_ShowsHelp()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -80,15 +81,15 @@ public partial class MetricsTests : DashboardTestContext
 
         var cut = Render<Metrics>(parameters => parameters.AddCascadingValue(viewport));
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".telemetry-help-button")));
-        Assert.Equal(Resources.Metrics.MetricsNoMetricsForResource, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".telemetry-help-button")));
+        Assert.AreEqual(Resources.Metrics.MetricsNoMetricsForResource, cut.Find(".telemetry-empty-content > div").TextContent.Trim());
     }
 
     private static readonly DateTime s_testTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    [Theory]
-    [InlineData(MetricViewKind.Graph)]
-    [InlineData(MetricViewKind.Table)]
+    [TestMethod]
+    [DataRow(MetricViewKind.Graph)]
+    [DataRow(MetricViewKind.Table)]
     public async Task ChartContainer_NoSharedHistogramBounds_ShowsWarningAndCountRemainsAvailable(MetricViewKind view)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -112,7 +113,7 @@ public partial class MetricsTests : DashboardTestContext
         });
         await repository.AddMetricsAsync(new AddContext(),
             [HistogramTestHelpers.CreateMetrics(AggregationTemporality.Delta, first, second)]);
-        var resource = Assert.Single(repository.GetResources());
+        var resource = Assert.ContainsSingle(repository.GetResources());
         var cut = Render<ChartContainer>(builder =>
         {
             builder.Add(component => component.ResourceKey, resource.ResourceKey);
@@ -129,7 +130,7 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
+            Assert.AreEqual(
                 Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
                 cut.Find(".block-warning").TextContent.Trim());
             if (view == MetricViewKind.Graph)
@@ -141,35 +142,35 @@ public partial class MetricsTests : DashboardTestContext
         var instrumentViewModel = view == MetricViewKind.Graph
             ? cut.FindComponent<PlotlyChart>().Instance.InstrumentViewModel
             : cut.FindComponent<MetricTable>().Instance.InstrumentViewModel;
-        Assert.True(instrumentViewModel.HasIncompatibleHistogramBounds);
-        Assert.False(instrumentViewModel.HasOverflow);
+        Assert.IsTrue(instrumentViewModel.HasIncompatibleHistogramBounds);
+        Assert.IsFalse(instrumentViewModel.HasOverflow);
 
         var filters = cut.FindComponent<ChartFilters>();
         await cut.InvokeAsync(() => filters.Instance.ShowCountChanged.InvokeAsync(true));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
+            Assert.AreEqual(
                 Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
                 cut.Find(".block-warning").TextContent.Trim());
             if (view == MetricViewKind.Graph)
             {
-                Assert.True(cut.FindComponent<PlotlyChart>().Instance.InstrumentViewModel.ShowCount);
+                Assert.IsTrue(cut.FindComponent<PlotlyChart>().Instance.InstrumentViewModel.ShowCount);
                 var invocation = JSInterop.Invocations.Last(i => i.Identifier is "initializeChart" or "updateChart");
-                var trace = Assert.Single(Assert.IsAssignableFrom<IEnumerable<PlotlyTrace>>(invocation.Arguments[1]));
-                Assert.Equal("Count", trace.Name);
+                var trace = Assert.ContainsSingle(Assert.IsInstanceOfType<IEnumerable<PlotlyTrace>>(invocation.Arguments[1]));
+                Assert.AreEqual("Count", trace.Name);
                 Assert.Contains(8d, trace.Y);
             }
             else
             {
-                Assert.True(cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowCount);
-                Assert.Equal(["Time", "Count"], cut.FindComponent<MetricTable>().FindAll("th").Select(column => column.TextContent.Trim()));
+                Assert.IsTrue(cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowCount);
+                Assert.AreSequenceEqual(["Time", "Count"], cut.FindComponent<MetricTable>().FindAll("th").Select(column => column.TextContent.Trim()));
             }
         });
 
         await cut.InvokeAsync(() => filters.Instance.ShowCountChanged.InvokeAsync(false));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
+            Assert.AreEqual(
                 Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
                 cut.Find(".block-warning").TextContent.Trim());
             if (view == MetricViewKind.Graph)
@@ -180,45 +181,63 @@ public partial class MetricsTests : DashboardTestContext
 
         var instrument = instrumentViewModel.Instrument;
         var dimensions = instrumentViewModel.MatchedDimensions;
-        Assert.NotNull(instrument);
-        Assert.NotNull(dimensions);
+        Assert.IsNotNull(instrument);
+        Assert.IsNotNull(dimensions);
 
-        timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
-        await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow: true));
-        cut.WaitForAssertion(() =>
+        await PublishOverflowUntilAsync(hasOverflow: true, () =>
         {
-            Assert.True(instrumentViewModel.HasIncompatibleHistogramBounds);
-            Assert.Equal(2, cut.FindAll(".block-warning").Count);
-            Assert.Equal(
+            Assert.IsTrue(instrumentViewModel.HasIncompatibleHistogramBounds);
+            Assert.AreEqual(2, cut.FindAll(".block-warning").Count);
+            Assert.AreEqual(
                 Resources.ControlsStrings.ChartContainerOverflowTitle,
                 cut.Find(".block-warning .title").TextContent);
         });
 
-        timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
-        await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow: false));
-        cut.WaitForAssertion(() => Assert.Equal(
+        await PublishOverflowUntilAsync(hasOverflow: false, () => Assert.AreEqual(
             Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
-            Assert.Single(cut.FindAll(".block-warning")).TextContent.Trim()));
+            Assert.ContainsSingle(cut.FindAll(".block-warning")).TextContent.Trim()));
+
+        // ChartBase throttles tick updates (which refresh the warnings) by BrowserTimeProvider time, and a render left
+        // over from the previous step can consume a newly advanced time window before HasOverflow changes. In the app the
+        // 200 ms tick republishes the data until the throttle lets it through; the clock here only moves when the test
+        // advances it, so republish with an advanced clock until the warnings match.
+        async Task PublishOverflowUntilAsync(bool hasOverflow, Action assertion)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (true)
+            {
+                timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
+                await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow));
+                try
+                {
+                    cut.WaitForAssertion(assertion, TimeSpan.FromSeconds(1));
+                    return;
+                }
+                catch (WaitForFailedException) when (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                }
+            }
+        }
 
         void AssertUnavailablePercentiles()
         {
             var invocation = JSInterop.Invocations.Last(i => i.Identifier is "initializeChart" or "updateChart");
-            var traces = Assert.IsAssignableFrom<IEnumerable<PlotlyTrace>>(invocation.Arguments[1]).ToArray();
-            Assert.Equal(3, traces.Length);
-            Assert.All(traces, trace =>
+            var traces = Assert.IsInstanceOfType<IEnumerable<PlotlyTrace>>(invocation.Arguments[1]).ToArray();
+            Assert.AreEqual(3, traces.Length);
+            AssertEx.All(traces, trace =>
             {
-                Assert.Equal(32, trace.Y.Count);
-                Assert.Equal(trace.X.Count, trace.Y.Count);
-                Assert.All(trace.Y, Assert.Null);
+                Assert.AreEqual(32, trace.Y.Count);
+                Assert.AreEqual(trace.X.Count, trace.Y.Count);
+                AssertEx.All(trace.Y, y => Assert.IsNull(y));
             });
         }
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task ChartContainer_UnavailableHistogramPercentiles_TablePreservesExemplars(bool includeAvailableIntervals, bool onlyShowValueChanges)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -231,7 +250,7 @@ public partial class MetricsTests : DashboardTestContext
         var dialogShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Services.AddSingleton<IDialogService>(new TestDialogService((content, _) =>
         {
-            dialogs.Enqueue(Assert.IsType<ExemplarsDialogViewModel>(content));
+            dialogs.Enqueue(Assert.IsExactInstanceOfType<ExemplarsDialogViewModel>(content));
             dialogShown.TrySetResult();
             return Task.CompletedTask;
         }));
@@ -249,9 +268,9 @@ public partial class MetricsTests : DashboardTestContext
         }
         var addContext = new AddContext();
         await repository.AddMetricsAsync(addContext, [HistogramTestHelpers.CreateMetrics(AggregationTemporality.Delta, [.. points])]);
-        Assert.Equal(0, addContext.FailureCount);
+        Assert.AreEqual(0, addContext.FailureCount);
 
-        var resource = Assert.Single(repository.GetResources());
+        var resource = Assert.ContainsSingle(repository.GetResources());
         var cut = Render<ChartContainer>(builder =>
         {
             builder.Add(component => component.ResourceKey, resource.ResourceKey);
@@ -270,8 +289,8 @@ public partial class MetricsTests : DashboardTestContext
         var instrumentViewModel = table.Instance.InstrumentViewModel;
         cut.WaitForAssertion(() =>
         {
-            Assert.NotNull(instrumentViewModel.Instrument);
-            Assert.NotNull(instrumentViewModel.MatchedDimensions);
+            Assert.IsNotNull(instrumentViewModel.Instrument);
+            Assert.IsNotNull(instrumentViewModel.MatchedDimensions);
         });
         await cut.InvokeAsync(async () =>
         {
@@ -284,16 +303,16 @@ public partial class MetricsTests : DashboardTestContext
         var expectedTime = FormatHelpers.FormatTimeWithOptionalDate(timeProvider, timeProvider.ToLocal(new DateTimeOffset(time.AddSeconds(2))));
         cut.WaitForAssertion(() =>
         {
-            Assert.True(instrumentViewModel.HasIncompatibleHistogramBounds);
-            Assert.Equal(includeAvailableIntervals ? ["1", "2", "1"] : ["2"],
+            Assert.IsTrue(instrumentViewModel.HasIncompatibleHistogramBounds);
+            Assert.AreSequenceEqual(includeAvailableIntervals ? ["1", "2", "1"] : ["2"],
                 table.FindAll("fluent-button").Select(button => button.TextContent.Trim()));
-            Assert.Equal((includeAvailableIntervals ? 3 : 1) * 5, table.FindAll("[role='gridcell']").Count);
-            var button = Assert.Single(table.FindAll("fluent-button"), button => button.TextContent.Trim() == "2");
+            Assert.AreEqual((includeAvailableIntervals ? 3 : 1) * 5, table.FindAll("[role='gridcell']").Count);
+            var button = Assert.ContainsSingle(button => button.TextContent.Trim() == "2", table.FindAll("fluent-button"));
             var row = button.Closest("[role='row']");
-            Assert.NotNull(row);
-            Assert.Equal([expectedTime, "", "", "", "2"], row.QuerySelectorAll("[role='gridcell']").Select(cell => cell.TextContent.Trim()));
-            Assert.All(row.QuerySelectorAll("[role='gridcell']").Skip(1).Take(3),
-                cell => Assert.Equal("empty-data", Assert.Single(cell.Children).ClassName));
+            Assert.IsNotNull(row);
+            Assert.AreSequenceEqual([expectedTime, "", "", "", "2"], row.QuerySelectorAll("[role='gridcell']").Select(cell => cell.TextContent.Trim()));
+            AssertEx.All(row.QuerySelectorAll("[role='gridcell']").Skip(1).Take(3),
+                cell => Assert.AreEqual("empty-data", Assert.ContainsSingle(cell.Children).ClassName));
         });
 
         // Click() only queues the event when the renderer is busy, e.g. with the chart's background update.
@@ -316,11 +335,11 @@ public partial class MetricsTests : DashboardTestContext
             await holdRendererTask.DefaultTimeout();
         }
         await dialogShown.Task.DefaultTimeout();
-        var dialog = Assert.Single(dialogs);
-        Assert.Same(instrumentViewModel.Instrument, dialog.Instrument);
-        Assert.Equal([2d, 22d], dialog.Exemplars.Select(exemplar => exemplar.Value).Order());
+        var dialog = Assert.ContainsSingle(dialogs);
+        Assert.AreSame(instrumentViewModel.Instrument, dialog.Instrument);
+        Assert.AreSequenceEqual([2d, 22d], dialog.Exemplars.Select(exemplar => exemplar.Value).Order());
         var expectedExemplarTime = timeProvider.ToLocalDateTimeOffset(new DateTimeOffset(time.AddMilliseconds(500)));
-        Assert.All(dialog.Exemplars, exemplar => Assert.Equal(expectedExemplarTime, exemplar.Start));
+        AssertEx.All(dialog.Exemplars, exemplar => Assert.AreEqual(expectedExemplarTime, exemplar.Start));
 
         void AddPoints(DateTime start, bool compatibleBounds, double exemplarValue)
         {
@@ -343,9 +362,9 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
+    [TestMethod]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
     public async Task SignalActions_UseTelemetryRepositoryReadOnlyState(bool telemetryRepositoryIsReadOnly, bool dashboardClientIsReadOnly)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -354,11 +373,11 @@ public partial class MetricsTests : DashboardTestContext
 
         var cut = Render<Metrics>(builder => builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
-        Assert.Equal(telemetryRepositoryIsReadOnly, cut.FindComponent<PauseIncomingDataSwitch>().Instance.Disabled);
-        Assert.Equal(telemetryRepositoryIsReadOnly, cut.FindComponent<ClearSignalsButton>().FindComponent<AspireMenuButton>().Instance.Disabled);
+        Assert.AreEqual(telemetryRepositoryIsReadOnly, cut.FindComponent<PauseIncomingDataSwitch>().Instance.Disabled);
+        Assert.AreEqual(telemetryRepositoryIsReadOnly, cut.FindComponent<ClearSignalsButton>().FindComponent<AspireMenuButton>().Instance.Disabled);
     }
 
-    [Fact]
+    [TestMethod]
     public void ResourcesLayout_HidesResourceSelect()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -377,12 +396,12 @@ public partial class MetricsTests : DashboardTestContext
             });
         });
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<ResourceSelect>()));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindComponents<ResourceSelect>()));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task PinButton_OverLimitShowsWarningWithoutPinningAnyResources(bool filledByAnotherTab)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -404,30 +423,30 @@ public partial class MetricsTests : DashboardTestContext
 
         await cut.Find("fluent-button").ClickAsync(new MouseEventArgs());
 
-        var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
-        Assert.Equal(ToastIntent.Warning, toast.Intent);
-        Assert.Equal("Can't pin this metric. The limit is 50 pins per application. Select fewer resources or unpin existing metrics.", toast.Title);
-        cut.WaitForAssertion(() => Assert.Equal(filledByAnotherTab ? "true" : "false", cut.Find("fluent-button").GetAttribute("aria-pressed")));
-        Assert.Equal(savedPins, Services.GetRequiredService<MetricPinStore>().GetPins());
+        var toast = Assert.ContainsSingle(toasts.FindComponents<FluentToast>()).Instance;
+        Assert.AreEqual(ToastIntent.Warning, toast.Intent);
+        Assert.AreEqual("Can't pin this metric. The limit is 50 pins per application. Select fewer resources or unpin existing metrics.", toast.Title);
+        cut.WaitForAssertion(() => Assert.AreEqual(filledByAnotherTab ? "true" : "false", cut.Find("fluent-button").GetAttribute("aria-pressed")));
+        Assert.AreSequenceEqual(savedPins, Services.GetRequiredService<MetricPinStore>().GetPins());
         var stored = await storage.GetAsync<List<MetricPin>>(storageKey);
-        Assert.Equal(filledByAnotherTab, stored.Success);
-        Assert.Equal(savedPins, stored.Value ?? []);
+        Assert.AreEqual(filledByAnotherTab, stored.Success);
+        Assert.AreSequenceEqual(savedPins, stored.Value ?? []);
 
         if (filledByAnotherTab)
         {
             await cut.Find("fluent-button").ClickAsync(new MouseEventArgs());
-            cut.WaitForAssertion(() => Assert.Equal("false", cut.Find("fluent-button").GetAttribute("aria-pressed")));
-            Assert.Equal(savedPins.Take(49), (await storage.GetAsync<List<MetricPin>>(storageKey)).Value);
+            cut.WaitForAssertion(() => Assert.AreEqual("false", cut.Find("fluent-button").GetAttribute("aria-pressed")));
+            Assert.AreSequenceEqual(savedPins.Take(49), (await storage.GetAsync<List<MetricPin>>(storageKey)).Value);
         }
     }
 
-    [Theory]
-    [InlineData("All instruments", "worker", "All instruments")]
-    [InlineData("Pinned", "worker", "Pinned")]
-    [InlineData("Pinned", "cache", "All instruments")]
-    [InlineData("shared-meter", "worker", "shared-meter")]
-    [InlineData("shared-meter", "All resources", "shared-meter")]
-    [InlineData("api-meter", "worker", "All instruments")]
+    [TestMethod]
+    [DataRow("All instruments", "worker", "All instruments")]
+    [DataRow("Pinned", "worker", "Pinned")]
+    [DataRow("Pinned", "cache", "All instruments")]
+    [DataRow("shared-meter", "worker", "shared-meter")]
+    [DataRow("shared-meter", "All resources", "shared-meter")]
+    [DataRow("api-meter", "worker", "All instruments")]
     public async Task ResourcesLayout_ChangingResourcePreservesAvailableMetricGroup(string group, string destination, string expectedGroup)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -455,10 +474,10 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(layout => layout.Body, RenderMetrics(resourceName));
         });
 
-        cut.WaitForAssertion(() => Assert.Equal("All instruments", SelectedGroup()));
+        cut.WaitForAssertion(() => Assert.AreEqual("All instruments", SelectedGroup()));
         await cut.InvokeAsync(() => cut.FindAll(".metric-group")
             .Single(link => link.QuerySelector(".metric-group-name")!.TextContent.Trim() == group).Click());
-        cut.WaitForAssertion(() => Assert.Equal(group, SelectedGroup()));
+        cut.WaitForAssertion(() => Assert.AreEqual(group, SelectedGroup()));
 
         resourceName = destination == "All resources" ? null : destination;
         var selector = resourceName is null ? ".resource-row-all .resource-row-link" : $"[data-resource-name='{resourceName}'] .resource-row-link";
@@ -468,12 +487,12 @@ public partial class MetricsTests : DashboardTestContext
             "Pinned" => DashboardUrls.MetricsUrl(resourceName, duration: 5, pinned: true),
             _ => DashboardUrls.MetricsUrl(resourceName, meter: expectedGroup, duration: 5)
         };
-        cut.WaitForAssertion(() => Assert.Equal(expectedUrl, cut.Find(selector).GetAttribute("href")));
+        cut.WaitForAssertion(() => Assert.AreEqual(expectedUrl, cut.Find(selector).GetAttribute("href")));
         await cut.InvokeAsync(() => cut.Find(selector).Click());
-        Assert.Equal(expectedUrl, new Uri(navigation.Uri).PathAndQuery);
+        Assert.AreEqual(expectedUrl, new Uri(navigation.Uri).PathAndQuery);
 
         cut.Render(builder => builder.Add(layout => layout.Body, RenderMetrics(resourceName)));
-        cut.WaitForAssertion(() => Assert.Equal(expectedGroup, SelectedGroup()));
+        cut.WaitForAssertion(() => Assert.AreEqual(expectedGroup, SelectedGroup()));
 
         string SelectedGroup() => cut.Find(".metric-group[aria-current='page'] .metric-group-name").TextContent.Trim();
 
@@ -503,9 +522,9 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ResourcesLayout_AggregateMetricCard_PreservesSidebarSelection(bool multiSelection)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -552,7 +571,7 @@ public partial class MetricsTests : DashboardTestContext
         });
 
         var page = cut.FindComponent<Metrics>();
-        page.WaitForAssertion(() => Assert.Equal(expectedCardCount, page.FindAll(".meter-card-link").Count));
+        page.WaitForAssertion(() => Assert.AreEqual(expectedCardCount, page.FindAll(".meter-card-link").Count));
         var cardUrl = page.FindAll(".meter-card-link")
             .Single(card => card.QuerySelector(".meter-card-resource")?.GetAttribute("data-tooltip") == "api")
             .GetAttribute("href")!;
@@ -560,42 +579,42 @@ public partial class MetricsTests : DashboardTestContext
         navigationManager.NavigateTo(cardUrl);
 
         var chart = page.WaitForComponent<ChartContainer>();
-        Assert.Equal("api", chart.Instance.ResourceKey.Name);
-        Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
-        Assert.Equal(!multiSelection, cut.Find(".resource-row-all").ClassList.Contains("selected"));
+        Assert.AreEqual("api", chart.Instance.ResourceKey.Name);
+        Assert.AreEqual(multiSelection, cut.Instance.IsMultiSelection);
+        Assert.AreEqual(!multiSelection, cut.Find(".resource-row-all").ClassList.Contains("selected"));
         await cut.InvokeAsync(() => chart.Instance.OnViewChangedAsync(MetricViewKind.Table));
 
         var tableUrl = navigationManager.Uri;
         AssertChartUrl(tableUrl, MetricViewKind.Table.ToString());
-        page.WaitForAssertion(() => Assert.Equal(MetricViewKind.Table, page.Instance.PageViewModel.SelectedViewKind));
+        page.WaitForAssertion(() => Assert.AreEqual(MetricViewKind.Table, page.Instance.PageViewModel.SelectedViewKind));
 
         var groupsUrl = page.Find(".metric-group-all").GetAttribute("href")!;
         navigationManager.NavigateTo(groupsUrl);
-        page.WaitForAssertion(() => Assert.Equal(expectedCardCount, page.FindAll(".meter-card-link").Count));
-        Assert.Equal(selectedResources, HttpUtility.ParseQueryString(navigationManager.ToAbsoluteUri(groupsUrl).Query).GetValues("resource") ?? []);
+        page.WaitForAssertion(() => Assert.AreEqual(expectedCardCount, page.FindAll(".meter-card-link").Count));
+        Assert.AreSequenceEqual(selectedResources, HttpUtility.ParseQueryString(navigationManager.ToAbsoluteUri(groupsUrl).Query).GetValues("resource") ?? []);
 
         navigationManager.NavigateTo(tableUrl);
         page.WaitForComponent<ChartContainer>();
         await SelectResourceAsync("worker", "/metrics/resource/worker?meter=test-meter&instrument=test-instrument&duration=5&view=Table");
-        Assert.Equal("worker", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
+        Assert.AreEqual("worker", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
 
         await SelectResourceAsync("api", "/metrics/resource/api?meter=test-meter&instrument=test-instrument&duration=5&view=Table");
-        Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
+        Assert.AreEqual("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
 
         // Cache reports the same meter but not the same instrument.
         await SelectResourceAsync("cache", "/metrics/resource/cache?duration=5&view=Table");
         page.WaitForAssertion(() =>
         {
-            Assert.Empty(page.FindComponents<ChartContainer>());
-            Assert.Equal("All instruments", page.Find(".metric-group[aria-current='page'] .metric-group-name").TextContent.Trim());
+            Assert.IsEmpty(page.FindComponents<ChartContainer>());
+            Assert.AreEqual("All instruments", page.Find(".metric-group[aria-current='page'] .metric-group-name").TextContent.Trim());
         });
 
         async Task SelectResourceAsync(string resourceName, string expectedUrl)
         {
             var selector = $"[data-resource-name='{resourceName}'] .resource-row-link";
-            cut.WaitForAssertion(() => Assert.Equal(expectedUrl, cut.Find(selector).GetAttribute("href")));
+            cut.WaitForAssertion(() => Assert.AreEqual(expectedUrl, cut.Find(selector).GetAttribute("href")));
             await cut.Find(selector).ClickAsync(new MouseEventArgs());
-            Assert.Equal(expectedUrl, new Uri(navigationManager.Uri).PathAndQuery);
+            Assert.AreEqual(expectedUrl, new Uri(navigationManager.Uri).PathAndQuery);
 
             // The test renderer doesn't have a router to supply the new path parameter.
             routeResourceName = resourceName;
@@ -612,19 +631,19 @@ public partial class MetricsTests : DashboardTestContext
         void AssertChartUrl(string url, string? view)
         {
             var uri = navigationManager.ToAbsoluteUri(url);
-            Assert.Equal("/metrics", uri.AbsolutePath);
+            Assert.AreEqual("/metrics", uri.AbsolutePath);
             var query = HttpUtility.ParseQueryString(uri.Query);
-            Assert.Equal("api", query["chartResource"]);
-            Assert.Equal("test-meter", query["meter"]);
-            Assert.Equal("test-instrument", query["instrument"]);
-            Assert.Equal(view, query["view"]);
-            Assert.Equal(selectedResources, query.GetValues("resource") ?? []);
+            Assert.AreEqual("api", query["chartResource"]);
+            Assert.AreEqual("test-meter", query["meter"]);
+            Assert.AreEqual("test-instrument", query["instrument"]);
+            Assert.AreEqual(view, query["view"]);
+            Assert.AreSequenceEqual(selectedResources, query.GetValues("resource") ?? []);
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task ResourcesLayout_AggregateMetricChart_ClearTargetsChartResourceOnly(bool multiSelection)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -667,35 +686,35 @@ public partial class MetricsTests : DashboardTestContext
             }));
 
         var page = cut.FindComponent<Metrics>();
-        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".meter-card-link").Count));
-        Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll(".meter-card-link").Count));
+        Assert.AreEqual(multiSelection, cut.Instance.IsMultiSelection);
         var chartUrl = page.FindAll(".meter-card-link")
             .Single(link => link.QuerySelector(".meter-card-resource")?.GetAttribute("data-tooltip") == "api")
             .GetAttribute("href")!;
         navigationManager.NavigateTo(chartUrl);
-        Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
+        Assert.AreEqual("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
 
         navigationManager.NavigateTo(page.Find(".metric-group-all").GetAttribute("href")!);
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, page.FindAll(".meter-card-link").Count);
-            Assert.Null(cut.FindComponent<ClearSignalsButton>().Instance.SelectedResource.Id);
+            Assert.AreEqual(2, page.FindAll(".meter-card-link").Count);
+            Assert.IsNull(cut.FindComponent<ClearSignalsButton>().Instance.SelectedResource.Id);
         });
 
         navigationManager.NavigateTo(chartUrl);
-        Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
+        Assert.AreEqual("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
 
         await cut.Find(".clear-button").ClickAsync(new MouseEventArgs());
         var clearItem = cut.WaitForElement("#clear-menu-resource");
-        Assert.False(clearItem.HasAttribute("disabled"));
+        Assert.IsFalse(clearItem.HasAttribute("disabled"));
         await clearItem.TriggerEventAsync("onmenuitemchange", new MenuItemEventArgs { Id = clearItem.Id, Text = clearItem.TextContent });
 
-        Assert.Empty(repository.GetInstrumentSummaries(new ResourceKey("api", null)));
-        var remaining = Assert.Single(repository.GetInstrumentSummaries(new ResourceKey("worker", null)));
-        Assert.Equal(instrument, remaining.Name);
+        Assert.IsEmpty(repository.GetInstrumentSummaries(new ResourceKey("api", null)));
+        var remaining = Assert.ContainsSingle(repository.GetInstrumentSummaries(new ResourceKey("worker", null)));
+        Assert.AreEqual(instrument, remaining.Name);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_MultiSelectionInstrumentChart_ReplicaArrivesWhileOpen_ChangingViewKeepsActiveResource()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -737,13 +756,13 @@ public partial class MetricsTests : DashboardTestContext
         var page = cut.FindComponent<Metrics>();
         page.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsMultiSelection);
-            Assert.Equal("api", page.FindComponent<ChartContainer>().Instance.ResourceKey.Name);
+            Assert.IsTrue(cut.Instance.IsMultiSelection);
+            Assert.AreEqual("api", page.FindComponent<ChartContainer>().Instance.ResourceKey.Name);
         });
 
         // The second replica's telemetry renames the open chart's resource from "api" to "api-a".
         await AddMetricAsync(telemetryRepository, CreateResource(name: "api", instanceId: "b"));
-        page.WaitForAssertion(() => Assert.Equal("api-a", page.Instance.ConvertViewModelToSerializable().ChartResourceName));
+        page.WaitForAssertion(() => Assert.AreEqual("api-a", page.Instance.ConvertViewModelToSerializable().ChartResourceName));
 
         // Build the URL a duration or view change navigates to. The page is rendered with a fixed route resource
         // here, without a router to update it, so the test checks the URL rather than navigating to it.
@@ -756,12 +775,12 @@ public partial class MetricsTests : DashboardTestContext
 
         // The chart stays open for the same replica, under its current name.
         var uri = new Uri(navigationManager.ToAbsoluteUri(url).ToString());
-        Assert.Equal("/metrics", uri.AbsolutePath);
+        Assert.AreEqual("/metrics", uri.AbsolutePath);
         var query = HttpUtility.ParseQueryString(uri.Query);
-        Assert.Equal("api-a", query["chartResource"]);
-        Assert.Equal("test-instrument", query["instrument"]);
-        Assert.Equal(MetricViewKind.Table.ToString(), query["view"]);
-        Assert.Equal(["api-a", "worker"], query.GetValues("resource") ?? []);
+        Assert.AreEqual("api-a", query["chartResource"]);
+        Assert.AreEqual("test-instrument", query["instrument"]);
+        Assert.AreEqual(MetricViewKind.Table.ToString(), query["view"]);
+        Assert.AreSequenceEqual(["api-a", "worker"], query.GetValues("resource") ?? []);
 
         static Task AddMetricAsync(SqliteTelemetryRepository repository, OpenTelemetry.Proto.Resource.V1.Resource resource)
         {
@@ -783,7 +802,7 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResourcesLayout_AllResources_HiddenOnlyMetricsFollowTheVisibilityToggle()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -817,22 +836,22 @@ public partial class MetricsTests : DashboardTestContext
             }));
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.IsLoaded);
-            Assert.Empty(cut.FindComponents<MetricPinButton>());
+            Assert.IsTrue(cut.Instance.IsLoaded);
+            Assert.IsEmpty(cut.FindComponents<MetricPinButton>());
         });
 
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindComponents<MetricPinButton>());
-            Assert.Equal("worker-meter", cut.FindComponent<Metrics>().Instance.PageViewModel.Instruments!.Single().Parent.Name);
+            Assert.ContainsSingle(cut.FindComponents<MetricPinButton>());
+            Assert.AreEqual("worker-meter", cut.FindComponent<Metrics>().Instance.PageViewModel.Instruments!.Single().Parent.Name);
         });
 
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<MetricPinButton>()));
+        cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindComponents<MetricPinButton>()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PinButton_PinsAndUnpinsForEachResourceOfTheSelection()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -869,23 +888,23 @@ public partial class MetricsTests : DashboardTestContext
         var requests = new OtlpInstrumentKey("test-meter", "requests");
 
         // Each selected resource has a card for the instrument, and pinning from one pins it for both, not for app3.
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<MetricPinButton>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponents<MetricPinButton>().Count));
         cut.FindComponents<MetricPinButton>()[0].Find("fluent-button").Click();
-        cut.WaitForAssertion(() => Assert.Equal(["true", "true"], GetPinStates()));
-        Assert.Equal([new MetricPin("app1", "test-meter", "requests"), new MetricPin("app2", "test-meter", "requests")], store.GetPins());
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["true", "true"], GetPinStates()));
+        Assert.AreSequenceEqual([new MetricPin("app1", "test-meter", "requests"), new MetricPin("app2", "test-meter", "requests")], store.GetPins());
 
         // It shows pinned while any of the selected resources has it pinned, and unpinning unpins it for all of them.
         await store.SetPinnedAsync(requests, ["app1"], pinned: false);
-        cut.WaitForAssertion(() => Assert.Equal(["true", "true"], GetPinStates()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["true", "true"], GetPinStates()));
         cut.FindComponents<MetricPinButton>()[1].Find("fluent-button").Click();
-        cut.WaitForAssertion(() => Assert.Equal(["false", "false"], GetPinStates()));
-        Assert.Empty(store.GetPins());
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["false", "false"], GetPinStates()));
+        Assert.IsEmpty(store.GetPins());
 
         IEnumerable<string?> GetPinStates() =>
             cut.FindComponents<MetricPinButton>().Select(button => button.Find("fluent-button").GetAttribute("aria-pressed"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PinButton_PinsForSelectedResourcesThatHaveNotSentTelemetryYet()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -914,15 +933,15 @@ public partial class MetricsTests : DashboardTestContext
         var store = Services.GetRequiredService<MetricPinStore>();
 
         // Only api has the instrument so far, but pinning it pins it for worker too, which is selected.
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<MetricPinButton>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<MetricPinButton>()));
         cut.FindComponent<MetricPinButton>().Find("fluent-button").Click();
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             [new MetricPin("api", "test-meter", "requests"), new MetricPin("worker", "test-meter", "requests")], store.GetPins()));
 
         // So when worker reports it, it's already pinned there.
         await AddRequestsAsync("worker");
-        var worker = Assert.Single(telemetryRepository.GetResourcesByName("worker"));
-        Assert.True(store.IsPinned(Assert.Single(telemetryRepository.GetInstrumentSummaries(worker.ResourceKey))));
+        var worker = Assert.ContainsSingle(telemetryRepository.GetResourcesByName("worker"));
+        Assert.IsTrue(store.IsPinned(Assert.ContainsSingle(telemetryRepository.GetInstrumentSummaries(worker.ResourceKey))));
 
         Task AddRequestsAsync(string serviceName) => telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -941,7 +960,7 @@ public partial class MetricsTests : DashboardTestContext
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChangeResource_MeterAndInstrumentOnNewResource_InstrumentSet()
     {
         await ChangeResourceAndAssertInstrument(
@@ -951,7 +970,7 @@ public partial class MetricsTests : DashboardTestContext
             expectedInstrumentNameAfterChange: "test1");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChangeResource_MeterAndInstrumentNotOnNewResource_MeterOverviewSelected()
     {
         await ChangeResourceAndAssertInstrument(
@@ -961,7 +980,7 @@ public partial class MetricsTests : DashboardTestContext
             expectedInstrumentNameAfterChange: null);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChartContainer_ParametersAndActiveView_OnlyRefreshAndRenderWhenChanged()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -1012,37 +1031,37 @@ public partial class MetricsTests : DashboardTestContext
         });
         cut.WaitForAssertion(() =>
         {
-            var dimensionFilter = Assert.Single(cut.Instance.DimensionFilters);
-            Assert.Equal("GET", Assert.Single(dimensionFilter.SelectedValues).Value);
-            Assert.Single(cut.FindComponents<PlotlyChart>());
-            Assert.Empty(cut.FindComponents<MetricTable>());
+            var dimensionFilter = Assert.ContainsSingle(cut.Instance.DimensionFilters);
+            Assert.AreEqual("GET", Assert.ContainsSingle(dimensionFilter.SelectedValues).Value);
+            Assert.ContainsSingle(cut.FindComponents<PlotlyChart>());
+            Assert.IsEmpty(cut.FindComponents<MetricTable>());
         });
         var activities = new ConcurrentQueue<Activity>();
         using var listener = ActivityListenerHelper.Create(telemetryRepository.SqlActivitySource, onActivityStopped: activities.Enqueue);
 
         cut.Render(builder => builder.Add(component => component.ActiveView, MetricViewKind.Table));
 
-        Assert.Empty(cut.FindComponents<PlotlyChart>());
-        Assert.Single(cut.FindComponents<MetricTable>());
+        Assert.IsEmpty(cut.FindComponents<PlotlyChart>());
+        Assert.ContainsSingle(cut.FindComponents<MetricTable>());
         if (cut.FindAll(".empty-content-cell") is [var emptyContentCell])
         {
-            Assert.Equal("Loading...", emptyContentCell.TextContent.Trim());
+            Assert.AreEqual("Loading...", emptyContentCell.TextContent.Trim());
         }
-        cut.WaitForAssertion(() => Assert.Equal("1",
+        cut.WaitForAssertion(() => Assert.AreEqual("1",
             cut.Find("[role='gridcell']:has([aria-label='Value increased'])").TextContent.Trim()));
-        Assert.Empty(activities);
+        Assert.IsEmpty(activities);
 
         cut.Render(builder => builder.Add(component => component.ActiveView, MetricViewKind.Graph));
 
-        Assert.Single(cut.FindComponents<PlotlyChart>());
-        Assert.Empty(cut.FindComponents<MetricTable>());
-        Assert.Empty(activities);
+        Assert.ContainsSingle(cut.FindComponents<PlotlyChart>());
+        Assert.IsEmpty(cut.FindComponents<MetricTable>());
+        Assert.IsEmpty(activities);
 
         var chartFilters = cut.FindComponent<ChartFilters>().Instance;
         var filterPopover = cut.FindComponent<ChartFilterPopover>().Instance;
         var filterButtonId = cut.Find(".chart-filter-button").Id;
         cut.Find(".chart-filter-button").Click();
-        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened")));
+        cut.WaitForAssertion(() => Assert.AreEqual("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened")));
 
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -1069,33 +1088,33 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.Render(builder => builder.Add(component => component.Duration, TimeSpan.FromMinutes(5)));
 
-        Assert.Empty(activities);
+        Assert.IsEmpty(activities);
 
         cut.Render(builder => builder.Add(component => component.Duration, TimeSpan.FromMinutes(1)));
 
         cut.WaitForAssertion(() =>
         {
-            var updatedFilter = Assert.Single(cut.Instance.DimensionFilters);
-            Assert.Same(chartFilters, cut.FindComponent<ChartFilters>().Instance);
-            Assert.Same(filterPopover, cut.FindComponent<ChartFilterPopover>().Instance);
-            Assert.Equal(filterButtonId, cut.Find(".chart-filter-button").Id);
-            Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
-            Assert.Collection(
+            var updatedFilter = Assert.ContainsSingle(cut.Instance.DimensionFilters);
+            Assert.AreSame(chartFilters, cut.FindComponent<ChartFilters>().Instance);
+            Assert.AreSame(filterPopover, cut.FindComponent<ChartFilterPopover>().Instance);
+            Assert.AreEqual(filterButtonId, cut.Find(".chart-filter-button").Id);
+            Assert.AreEqual("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
+            AssertEx.Collection(
                 updatedFilter.SelectedValues.Select(value => value.Value).Order(),
-                value => Assert.Equal("GET", value),
-                value => Assert.Equal("POST", value));
+                value => Assert.AreEqual("GET", value),
+                value => Assert.AreEqual("POST", value));
 
             var chart = cut.FindComponent<PlotlyChart>();
             var dimensions = chart.Instance.InstrumentViewModel.MatchedDimensions!;
-            Assert.Equal(2, dimensions.Count);
-            Assert.All(dimensions, dimension => Assert.Equal(1, Assert.IsType<MetricValue<long>>(Assert.Single(dimension.Values)).Value));
-            Assert.Contains(activities, activity => ((string?)activity.GetTagItem("db.query.text"))?.Contains("telemetry_metric_points", StringComparison.Ordinal) == true);
+            Assert.AreEqual(2, dimensions.Count);
+            AssertEx.All(dimensions, dimension => Assert.AreEqual(1, Assert.IsExactInstanceOfType<MetricValue<long>>(Assert.ContainsSingle(dimension.Values)).Value));
+            Assert.Contains(activity => ((string?)activity.GetTagItem("db.query.text"))?.Contains("telemetry_metric_points", StringComparison.Ordinal) == true, activities);
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task ChartContainer_Counter_ShowsChangePerIntervalOptionOnlyWhenOffered(bool showOption)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -1139,12 +1158,12 @@ public partial class MetricsTests : DashboardTestContext
         });
 
         cut.WaitForState(() => cut.FindComponents<ChartFilters>().Count == 1);
-        Assert.Equal(showOption, cut.FindComponent<ChartFilters>().Instance.IsCounter);
-        Assert.Equal(showOption ? 1 : 0, cut.FindAll(".counter-change-per-interval-switch").Count);
-        Assert.Equal(!showOption, cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowRunningTotal);
+        Assert.AreEqual(showOption, cut.FindComponent<ChartFilters>().Instance.IsCounter);
+        Assert.AreEqual(showOption ? 1 : 0, cut.FindAll(".counter-change-per-interval-switch").Count);
+        Assert.AreEqual(!showOption, cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowRunningTotal);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChartContainer_InstrumentChanged_TableUpdates()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -1191,7 +1210,7 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForState(() => cut.FindComponents<MetricTable>().Count == 1);
         var table = cut.FindComponent<MetricTable>();
         table.Render();
-        table.WaitForAssertion(() => Assert.Equal("1",
+        table.WaitForAssertion(() => Assert.AreEqual("1",
             table.Find("[role='gridcell']:has([aria-label='Value increased'])").TextContent.Trim()));
 
         cut.Render(builder => builder.Add(component => component.InstrumentName, "instrument-2"));
@@ -1199,14 +1218,14 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var updatedTable = cut.FindComponent<MetricTable>();
-            Assert.Equal("instrument-2", updatedTable.Instance.InstrumentViewModel.Instrument?.Name);
-            Assert.NotEmpty(updatedTable.Instance.InstrumentViewModel.MatchedDimensions!);
+            Assert.AreEqual("instrument-2", updatedTable.Instance.InstrumentViewModel.Instrument?.Name);
+            Assert.IsNotEmpty(updatedTable.Instance.InstrumentViewModel.MatchedDimensions!);
         });
-        cut.WaitForAssertion(() => Assert.Equal("2",
+        cut.WaitForAssertion(() => Assert.AreEqual("2",
             cut.Find("[role='gridcell']:has([aria-label='Value increased'])").TextContent.Trim()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChartContainer_TickUpdate_PreservesComponentCultureAndStopsOnDispose()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -1282,26 +1301,26 @@ public partial class MetricsTests : DashboardTestContext
                 builder.Add(component => component.Resources, [resource]);
             });
 
-            cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<MetricTable>()));
+            cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<MetricTable>()));
             await timeProvider.TimerCreated.Task.DefaultTimeout();
             timeProvider.Advance(TimeSpan.FromSeconds(1));
 
             var started = await activityStarted.Task.WaitAsync(DefaultWaitTimeout);
             var activity = await activityStopped.Task.WaitAsync(DefaultWaitTimeout);
 
-            Assert.Same(started, activity);
-            Assert.Equal(ActivityKind.Internal, activity.Kind);
-            Assert.Null(activity.ParentId);
+            Assert.AreSame(started, activity);
+            Assert.AreEqual(ActivityKind.Internal, activity.Kind);
+            Assert.IsNull(activity.ParentId);
             cut.WaitForAssertion(() =>
             {
-                Assert.Equal("12:59:57 am", cut.Find("[role='gridcell']").TextContent.Trim(), ignoreWhiteSpaceDifferences: true);
+                AssertEx.AreEqual("12:59:57 am", cut.Find("[role='gridcell']").TextContent.Trim(), ignoreWhiteSpaceDifferences: true);
             });
 
             await cut.Instance.DisposeAsync().DefaultTimeout();
             var activityCountAfterDispose = Volatile.Read(ref tickActivityCount);
             timeProvider.Advance(TimeSpan.FromSeconds(10));
 
-            Assert.Equal(activityCountAfterDispose, Volatile.Read(ref tickActivityCount));
+            Assert.AreEqual(activityCountAfterDispose, Volatile.Read(ref tickActivityCount));
         }
         finally
         {
@@ -1309,7 +1328,7 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ChartContainer_TickPublishesAfterInitialFetchLosesRace_RendersInstrument()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -1391,10 +1410,10 @@ public partial class MetricsTests : DashboardTestContext
 
             // The initial fetch must stamp its version before the tick starts, or the tick takes the older
             // version and the race runs the other way.
-            await initialFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
-            await timeProvider.TimerCreated.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
+            await initialFetchStarted.Task.WaitAsync(DefaultWaitTimeout, TestContext.Current!.CancellationToken);
+            await timeProvider.TimerCreated.Task.WaitAsync(DefaultWaitTimeout, TestContext.Current!.CancellationToken);
             timeProvider.Advance(TimeSpan.FromMilliseconds(200));
-            await tickFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
+            await tickFetchStarted.Task.WaitAsync(DefaultWaitTimeout, TestContext.Current!.CancellationToken);
 
             // The markup shows "unable to display" both before and after the initial fetch, so the render count is
             // the only sign that OnParametersSetAsync has finished and rendered without an instrument. Releasing the
@@ -1402,12 +1421,12 @@ public partial class MetricsTests : DashboardTestContext
             var renderCountBeforeInitialFetchCompletes = cut.RenderCount;
             releaseInitialFetch.TrySetResult();
             cut.WaitForState(() => cut.RenderCount > renderCountBeforeInitialFetchCompletes);
-            Assert.Empty(cut.FindAll(".metrics-chart-title h3"));
+            Assert.IsEmpty(cut.FindAll(".metrics-chart-title h3"));
 
             releaseTickFetch.TrySetResult();
 
-            cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
-            Assert.Equal(2, Volatile.Read(ref fetchCount));
+            cut.WaitForAssertion(() => Assert.AreEqual("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
+            Assert.AreEqual(2, Volatile.Read(ref fetchCount));
         }
         finally
         {
@@ -1417,7 +1436,7 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitialLoad_SingleResource_RedirectToResource()
     {
         // Arrange
@@ -1459,11 +1478,11 @@ public partial class MetricsTests : DashboardTestContext
         });
 
         // Assert
-        Assert.NotNull(targetLocationTcs);
-        Assert.Equal("/metrics/resource/TestApp?duration=5", await targetLocationTcs.Task.DefaultTimeout());
+        Assert.IsNotNull(targetLocationTcs);
+        Assert.AreEqual("/metrics/resource/TestApp?duration=5", await targetLocationTcs.Task.DefaultTimeout());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitialLoad_HasSessionState_ShowsAllInstrumentsWithoutRedirect()
     {
         var testSessionStorage = new TestSessionStorage
@@ -1548,15 +1567,15 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("/metrics", new Uri(navigationManager.Uri).PathAndQuery);
-            Assert.Equal("page", cut.Find(".metric-group-all").GetAttribute("aria-current"));
-            Assert.Equal(2, cut.FindComponents<MetricPinButton>().Count);
+            Assert.AreEqual("/metrics", new Uri(navigationManager.Uri).PathAndQuery);
+            Assert.AreEqual("page", cut.Find(".metric-group-all").GetAttribute("aria-current"));
+            Assert.AreEqual(2, cut.FindComponents<MetricPinButton>().Count);
         });
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("test-instrument")]
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("test-instrument")]
     public async Task InitialLoad_RouteSelection_SelectsMeterGroup(string? instrumentName)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -1598,15 +1617,15 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             // The meter's group is selected whether the route opens the meter's cards or one of its instruments.
-            var selectedGroup = Assert.Single(cut.FindAll(".metric-group.selected"));
-            Assert.Equal("test-meter", selectedGroup.QuerySelector(".metric-group-name")!.TextContent);
-            Assert.Equal("page", selectedGroup.GetAttribute("aria-current"));
-            Assert.Equal("test-meter", cut.Instance.PageViewModel.SelectedMeter);
-            Assert.Equal(instrumentName, cut.Instance.PageViewModel.SelectedInstrument?.Name);
+            var selectedGroup = Assert.ContainsSingle(cut.FindAll(".metric-group.selected"));
+            Assert.AreEqual("test-meter", selectedGroup.QuerySelector(".metric-group-name")!.TextContent);
+            Assert.AreEqual("page", selectedGroup.GetAttribute("aria-current"));
+            Assert.AreEqual("test-meter", cut.Instance.PageViewModel.SelectedMeter);
+            Assert.AreEqual(instrumentName, cut.Instance.PageViewModel.SelectedInstrument?.Name);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PauseIncomingData_DisplaysPauseWarningInPageFooter()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -1649,23 +1668,23 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(pauseManager.AreMetricsPaused(out var pausedAt));
+            Assert.IsTrue(pauseManager.AreMetricsPaused(out var pausedAt));
             var pauseWarning = cut.FindComponent<PauseWarning>();
-            Assert.Equal(pausedAt.Value, pauseWarning.Instance.PausedAt);
-            Assert.Equal("Metrics capture paused now", pauseWarning.Find(".pause-warning-message").TextContent.Trim());
-            Assert.Single(cut.Find("footer").QuerySelectorAll(".pause-warning"));
+            Assert.AreEqual(pausedAt.Value, pauseWarning.Instance.PausedAt);
+            Assert.AreEqual("Metrics capture paused now", pauseWarning.Find(".pause-warning-message").TextContent.Trim());
+            Assert.ContainsSingle(cut.Find("footer").QuerySelectorAll(".pause-warning"));
         });
 
         cut.FindComponent<PauseIncomingDataSwitch>().WaitForElement("fluent-button").Click();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.False(pauseManager.AreMetricsPaused(out _));
-            Assert.False(cut.HasComponent<PauseWarning>());
+            Assert.IsFalse(pauseManager.AreMetricsPaused(out _));
+            Assert.IsFalse(cut.HasComponent<PauseWarning>());
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MetricGroups_MetricsAdded_GroupsUpdated()
     {
         // Arrange
@@ -1703,7 +1722,7 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForState(() => cut.Instance.PageViewModel.Instruments?.Count == 1);
 
         // Assert in wait to make sure rendering has caught up to data update.
-        cut.WaitForAssertion(() => Assert.Equal(["test-meter1 1"], GetMetricGroups(cut)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["test-meter1 1"], GetMetricGroups(cut)));
 
         // Act 2
         // New instruments added
@@ -1737,10 +1756,10 @@ public partial class MetricsTests : DashboardTestContext
         // Assert 2
         cut.WaitForState(() => cut.Instance.PageViewModel.Instruments?.Count == 3);
 
-        cut.WaitForAssertion(() => Assert.Equal(["test-meter1 2", "test-meter2 1"], GetMetricGroups(cut)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["test-meter1 2", "test-meter2 1"], GetMetricGroups(cut)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MetricGroups_TextFilter_ShowsMatchesFromEveryMeter()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -1787,7 +1806,7 @@ public partial class MetricsTests : DashboardTestContext
 
         // Show the first meter's cards, so the test covers matches outside the selected group.
         cut.FindAll(".metric-group").Single(g => g.TextContent.Contains("test-meter1")).Click();
-        cut.WaitForAssertion(() => Assert.Equal(["http.request.count", "memory.usage"], GetCardNames(cut)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["http.request.count", "memory.usage"], GetCardNames(cut)));
 
         var filterInput = cut.FindComponents<FluentTextInput>().Single(c => c.Instance.Class == "metric-groups-search");
 
@@ -1795,59 +1814,59 @@ public partial class MetricsTests : DashboardTestContext
         await cut.InvokeAsync(() => filterInput.Instance.ValueChanged.InvokeAsync("  MEMORY  "));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["test-meter1 1"], GetMetricGroups(cut));
-            Assert.Equal(["test-meter1: memory.usage"], GetFilterResults(cut));
-            Assert.Equal("memory", cut.Find(".meter-card-name mark").TextContent);
-            Assert.Empty(cut.FindAll(".metric-group-name mark"));
-            Assert.Empty(cut.FindAll(".metric-group.selected"));
+            Assert.AreSequenceEqual(["test-meter1 1"], GetMetricGroups(cut));
+            Assert.AreSequenceEqual(["test-meter1: memory.usage"], GetFilterResults(cut));
+            Assert.AreEqual("memory", cut.Find(".meter-card-name mark").TextContent);
+            Assert.IsEmpty(cut.FindAll(".metric-group-name mark"));
+            Assert.IsEmpty(cut.FindAll(".metric-group.selected"));
         });
 
         await cut.InvokeAsync(() => filterInput.Instance.ValueChanged.InvokeAsync("MANAGED"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["memory.usage"], GetCardNames(cut));
-            Assert.Equal("managed", cut.Find(".meter-card-description mark").TextContent);
-            Assert.Empty(cut.FindAll(".meter-card-name mark"));
+            Assert.AreSequenceEqual(["memory.usage"], GetCardNames(cut));
+            Assert.AreEqual("managed", cut.Find(".meter-card-description mark").TextContent);
+            Assert.IsEmpty(cut.FindAll(".meter-card-name mark"));
         });
 
         await cut.InvokeAsync(() => filterInput.Instance.ValueChanged.InvokeAsync("METER2"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["queue.length"], GetCardNames(cut));
-            Assert.Equal("meter2", cut.Find(".metric-group-name mark").TextContent);
+            Assert.AreSequenceEqual(["queue.length"], GetCardNames(cut));
+            Assert.AreEqual("meter2", cut.Find(".metric-group-name mark").TextContent);
         });
 
         // A match in another meter than the selected one is shown too.
         await cut.InvokeAsync(() => filterInput.Instance.ValueChanged.InvokeAsync("e"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["test-meter1 2", "test-meter2 1"], GetMetricGroups(cut));
-            Assert.Equal(["test-meter1: http.request.count", "test-meter1: memory.usage", "test-meter2: queue.length"], GetFilterResults(cut));
+            Assert.AreSequenceEqual(["test-meter1 2", "test-meter2 1"], GetMetricGroups(cut));
+            Assert.AreSequenceEqual(["test-meter1: http.request.count", "test-meter1: memory.usage", "test-meter2: queue.length"], GetFilterResults(cut));
         });
 
         // Picking a group narrows the matches to that group.
         cut.FindAll(".metric-group").Single(g => g.TextContent.Contains("test-meter2")).Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".metrics-section-title"));
-            Assert.Equal(["queue.length"], GetCardNames(cut));
-            Assert.Equal("test-meter2", cut.Find(".metric-group.selected .metric-group-name").TextContent);
+            Assert.IsEmpty(cut.FindAll(".metrics-section-title"));
+            Assert.AreSequenceEqual(["queue.length"], GetCardNames(cut));
+            Assert.AreEqual("test-meter2", cut.Find(".metric-group.selected .metric-group-name").TextContent);
         });
 
         await cut.InvokeAsync(() => filterInput.Instance.ValueChanged.InvokeAsync("does-not-exist"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(GetMetricGroups(cut));
-            Assert.Equal("No metrics found", cut.Find(".metric-groups .aspire-pane-message").TextContent.Trim());
-            Assert.Equal("No metrics found", cut.Find(".metrics-content .aspire-pane-message").TextContent.Trim());
+            Assert.IsEmpty(GetMetricGroups(cut));
+            Assert.AreEqual("No metrics found", cut.Find(".metric-groups .aspire-pane-message").TextContent.Trim());
+            Assert.AreEqual("No metrics found", cut.Find(".metrics-content .aspire-pane-message").TextContent.Trim());
         });
 
         // Clearing the filter returns to the selected group.
         await cut.InvokeAsync(() => filterInput.Instance.ValueChanged.InvokeAsync(""));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["queue.length"], GetCardNames(cut));
-            Assert.Empty(cut.FindAll(".metric-group-name mark, .meter-card-name mark, .meter-card-description mark"));
+            Assert.AreSequenceEqual(["queue.length"], GetCardNames(cut));
+            Assert.IsEmpty(cut.FindAll(".metric-group-name mark, .meter-card-name mark, .meter-card-description mark"));
         });
 
         // Each filter result as "<meter>: <instrument>".
@@ -1856,7 +1875,7 @@ public partial class MetricsTests : DashboardTestContext
                 .Select(n => $"{g.QuerySelector(".metrics-section-title")!.TextContent}: {n.TextContent}"))];
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ReadOnly_ChartEndsAtLatestMetricTime()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -1890,18 +1909,18 @@ public partial class MetricsTests : DashboardTestContext
             builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<PlotlyChart>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<PlotlyChart>()));
         var chart = cut.FindComponent<PlotlyChart>().Instance;
         var expectedEndTime = new DateTimeOffset(s_testTime.AddMinutes(2));
-        Assert.Equal(expectedEndTime, chart.DataEndTime);
+        Assert.AreEqual(expectedEndTime, chart.DataEndTime);
         cut.WaitForAssertion(() =>
         {
-            var initializeChart = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "initializeChart");
-            Assert.Equal(chart.TimeProvider.ToLocal(expectedEndTime), Assert.IsType<DateTime>(initializeChart.Arguments[3]));
+            var initializeChart = Assert.ContainsSingle(invocation => invocation.Identifier == "initializeChart", JSInterop.Invocations);
+            Assert.AreEqual(chart.TimeProvider.ToLocal(expectedEndTime), Assert.IsExactInstanceOfType<DateTime>(initializeChart.Arguments[3]));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MeterSelected_ShowsInstrumentCards()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -1943,7 +1962,7 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var cards = cut.FindAll(".meter-card");
-            Assert.Collection(cards,
+            AssertEx.Collection(cards,
                 card => AssertCard(card, "test-instrument-a", sparklineClass: "metric-sparkline-bars"),
                 card => AssertCard(card, "test-instrument-b", sparklineClass: "metric-sparkline-bars"),
                 card => AssertCard(card, "test-instrument-c", sparklineClass: "metric-sparkline-line"));
@@ -1952,12 +1971,12 @@ public partial class MetricsTests : DashboardTestContext
         // Counters (monotonic sums) show bars of the increase per interval; up-down counters show a line.
         static void AssertCard(AngleSharp.Dom.IElement card, string instrumentName, string sparklineClass)
         {
-            Assert.Equal(instrumentName, card.QuerySelector(".meter-card-name")!.TextContent);
-            Assert.Equal(
+            Assert.AreEqual(instrumentName, card.QuerySelector(".meter-card-name")!.TextContent);
+            Assert.AreEqual(
                 DashboardUrls.MetricsUrl(resource: "TestApp", meter: "test-meter", instrument: instrumentName, duration: 5, view: MetricViewKind.Graph.ToString()),
                 card.QuerySelector(".meter-card-link")!.GetAttribute("href"));
-            Assert.NotNull(card.QuerySelector(".meter-card-value-number"));
-            Assert.False(string.IsNullOrEmpty(card.QuerySelector($".{sparklineClass}")!.GetAttribute("d")));
+            Assert.IsNotNull(card.QuerySelector(".meter-card-value-number"));
+            Assert.IsFalse(string.IsNullOrEmpty(card.QuerySelector($".{sparklineClass}")!.GetAttribute("d")));
         }
 
         // Cumulative points share the process start time and advance their timestamp, like a real
@@ -1986,7 +2005,7 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitialLoad_RouteResourceArrivesLater_ResolvesRoute()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2021,7 +2040,7 @@ public partial class MetricsTests : DashboardTestContext
         });
 
         // The route's resource has no telemetry yet, so it can't be resolved.
-        cut.WaitForAssertion(() => Assert.Null(cut.Instance.PageViewModel.SelectedResource.Id));
+        cut.WaitForAssertion(() => Assert.IsNull(cut.Instance.PageViewModel.SelectedResource.Id));
 
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -2042,13 +2061,13 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var viewModel = cut.Instance.PageViewModel;
-            Assert.Equal("TestApp", viewModel.SelectedResource.Name);
-            Assert.Equal("test-meter", viewModel.SelectedMeter);
-            Assert.Equal("test-instrument", viewModel.SelectedInstrument?.Name);
+            Assert.AreEqual("TestApp", viewModel.SelectedResource.Name);
+            Assert.AreEqual("test-meter", viewModel.SelectedMeter);
+            Assert.AreEqual("test-instrument", viewModel.SelectedInstrument?.Name);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MeterCard_PinInstrument_ShowsInPinnedSection()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2082,7 +2101,7 @@ public partial class MetricsTests : DashboardTestContext
             builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        cut.WaitForAssertion(() => Assert.Equal(["test-meter 2"], GetMetricGroups(cut)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["test-meter 2"], GetMetricGroups(cut)));
 
         var pinButton = cut.FindComponents<MetricPinButton>().Single(b => b.Instance.InstrumentKey.InstrumentName == "test-instrument-b");
         pinButton.Find("fluent-button").Click();
@@ -2090,34 +2109,34 @@ public partial class MetricsTests : DashboardTestContext
         // The pinned group appears above the meters, linking to its own URL.
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["Pinned 1", "test-meter 2"], GetMetricGroups(cut));
-            Assert.Equal(
+            Assert.AreSequenceEqual(["Pinned 1", "test-meter 2"], GetMetricGroups(cut));
+            Assert.AreEqual(
                 DashboardUrls.MetricsUrl(resource: "TestApp", duration: 5, view: MetricViewKind.Graph.ToString(), pinned: true),
                 cut.Find(".metric-group.pinned").GetAttribute("href"));
-            Assert.Equal("true", pinButton.Find("fluent-button").GetAttribute("aria-pressed"));
+            Assert.AreEqual("true", pinButton.Find("fluent-button").GetAttribute("aria-pressed"));
         });
         // Without the resource list, the pin applies to the resource shown on the page.
-        Assert.Equal([new MetricPin("TestApp", "test-meter", "test-instrument-b")], Services.GetRequiredService<MetricPinStore>().GetPins());
+        Assert.AreSequenceEqual([new MetricPin("TestApp", "test-meter", "test-instrument-b")], Services.GetRequiredService<MetricPinStore>().GetPins());
 
         // Selecting the pinned group shows the pinned instruments as cards, grouped by their meter.
         cut.Find(".metric-group.pinned").Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.PageViewModel.ShowPinned);
-            Assert.Equal(["test-instrument-b"], GetCardNames(cut));
-            Assert.Equal(["test-meter"], cut.FindAll(".metrics-section-title").Select(t => t.TextContent));
+            Assert.IsTrue(cut.Instance.PageViewModel.ShowPinned);
+            Assert.AreSequenceEqual(["test-instrument-b"], GetCardNames(cut));
+            Assert.AreSequenceEqual(["test-meter"], cut.FindAll(".metrics-section-title").Select(t => t.TextContent));
         });
 
         // Unpinning the last pin keeps the selected group, explaining how to pin instead of an empty pane.
         cut.FindComponents<MetricPinButton>().Single(b => b.Instance.InstrumentKey.InstrumentName == "test-instrument-b").Find("fluent-button").Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["Pinned 0", "test-meter 2"], GetMetricGroups(cut));
-            Assert.NotNull(cut.Find(".metrics-pinned-empty"));
+            Assert.AreSequenceEqual(["Pinned 0", "test-meter 2"], GetMetricGroups(cut));
+            Assert.IsNotNull(cut.Find(".metrics-pinned-empty"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitialLoad_WithPinnedInstruments_ShowsAllInstruments()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2152,13 +2171,13 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("page", cut.Find(".metric-group-all").GetAttribute("aria-current"));
-            Assert.Equal(["test-instrument-a", "test-instrument-b"], GetCardNames(cut));
-            Assert.Equal(["Pinned 1", "test-meter 2"], GetMetricGroups(cut));
+            Assert.AreEqual("page", cut.Find(".metric-group-all").GetAttribute("aria-current"));
+            Assert.AreSequenceEqual(["test-instrument-a", "test-instrument-b"], GetCardNames(cut));
+            Assert.AreSequenceEqual(["Pinned 1", "test-meter 2"], GetMetricGroups(cut));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LiveMetricTiles_ShowsLatestValueAndSparkline()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2185,7 +2204,7 @@ public partial class MetricsTests : DashboardTestContext
         }));
 
         var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
-        var resource = Assert.Single(repository.GetResources());
+        var resource = Assert.ContainsSingle(repository.GetResources());
         var instruments = repository.GetInstrumentSummaries(resource.ResourceKey);
 
         var cut = Render<LiveMetricTiles>(builder =>
@@ -2198,18 +2217,18 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var tile = Assert.Single(cut.FindAll(".overview-metric-tile"));
-            Assert.Equal("/metrics/test-instrument", tile.GetAttribute("href"));
-            Assert.Equal("test-instrument", tile.QuerySelector(".overview-metric-name")!.TextContent);
+            var tile = Assert.ContainsSingle(cut.FindAll(".overview-metric-tile"));
+            Assert.AreEqual("/metrics/test-instrument", tile.GetAttribute("href"));
+            Assert.AreEqual("test-instrument", tile.QuerySelector(".overview-metric-name")!.TextContent);
             // The tile doesn't show the meter, to stay compact; its tooltip names it.
-            Assert.Equal("test-meter \u203A test-instrument\nTest metric description", tile.GetAttribute("data-tooltip"));
-            Assert.Equal("12.3K", tile.QuerySelector(".live-metric-tile-number")!.TextContent);
+            Assert.AreEqual("test-meter \u203A test-instrument\nTest metric description", tile.GetAttribute("data-tooltip"));
+            Assert.AreEqual("12.3K", tile.QuerySelector(".live-metric-tile-number")!.TextContent);
             // A counter's sparkline shows bars of the increase per interval.
-            Assert.NotNull(tile.QuerySelector(".metric-sparkline-bars"));
+            Assert.IsNotNull(tile.QuerySelector(".metric-sparkline-bars"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LiveMetricTiles_OverlapsReadsInBoundedBatches()
     {
         const int instrumentCount = 6;
@@ -2253,7 +2272,7 @@ public partial class MetricsTests : DashboardTestContext
         }));
 
         var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
-        var resource = Assert.Single(repository.GetResources());
+        var resource = Assert.ContainsSingle(repository.GetResources());
         var cut = Render<LiveMetricTiles>(builder => builder
             .Add(c => c.ResourceKey, resource.ResourceKey)
             .Add(c => c.Instruments, repository.GetInstrumentSummaries(resource.ResourceKey))
@@ -2262,8 +2281,8 @@ public partial class MetricsTests : DashboardTestContext
 
         try
         {
-            await firstBatchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
-            await cut.InvokeAsync(() => Assert.Equal(batchSize, Volatile.Read(ref readsStarted)));
+            await firstBatchStarted.Task.WaitAsync(DefaultWaitTimeout, TestContext.Current!.CancellationToken);
+            await cut.InvokeAsync(() => Assert.AreEqual(batchSize, Volatile.Read(ref readsStarted)));
         }
         finally
         {
@@ -2272,12 +2291,12 @@ public partial class MetricsTests : DashboardTestContext
 
         await cut.WaitForAssertionAsync(() =>
         {
-            Assert.Equal(instrumentCount, Volatile.Read(ref readsStarted));
-            Assert.Equal(instrumentCount, cut.FindAll(".overview-metric-tile .metric-sparkline-bars").Count);
+            Assert.AreEqual(instrumentCount, Volatile.Read(ref readsStarted));
+            Assert.AreEqual(instrumentCount, cut.FindAll(".overview-metric-tile .metric-sparkline-bars").Count);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LiveMetricTiles_DeltaCounter_ShowsTotalChangeOfLatestInterval()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2318,7 +2337,7 @@ public partial class MetricsTests : DashboardTestContext
         }));
 
         var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
-        var resource = Assert.Single(repository.GetResources());
+        var resource = Assert.ContainsSingle(repository.GetResources());
 
         var cut = Render<LiveMetricTiles>(builder =>
         {
@@ -2329,10 +2348,10 @@ public partial class MetricsTests : DashboardTestContext
         });
 
         // The change in the interval is both exports, not the larger one that the chart value would be.
-        cut.WaitForAssertion(() => Assert.Equal("10", Assert.Single(cut.FindAll(".live-metric-tile-number")).TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("10", Assert.ContainsSingle(cut.FindAll(".live-metric-tile-number")).TextContent));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Metrics_DisposedDuringSplitterImport_DoesNotRegisterDetachedElement()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2354,20 +2373,20 @@ public partial class MetricsTests : DashboardTestContext
         var cut = Render<Metrics>(builder => builder
             .Add(c => c.ResourceName, "TestApp")
             .AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
-        cut.WaitForAssertion(() => Assert.NotEmpty(import.Invocations));
+        cut.WaitForAssertion(() => Assert.IsNotEmpty(import.Invocations));
 
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         import.SetResult(module);
 
-        cut.WaitForAssertion(() => Assert.Equal(1, module.DisposeCount));
+        cut.WaitForAssertion(() => Assert.AreEqual(1, module.DisposeCount));
         await cut.InvokeAsync(() => cut.Instance.SetMetricGroupsPaneSizeAsync(50));
-        Assert.Empty(module.Invocations);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
+        Assert.IsEmpty(module.Invocations);
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task MeterOverview_ImportFailureWhileActive_IsNotSuppressed(bool disconnected)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2382,10 +2401,10 @@ public partial class MetricsTests : DashboardTestContext
             : new JSException("Metric observer import failed.");
         import.SetException(failure);
 
-        Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
+        Assert.AreSame(failure, await Renderer.UnhandledException.DefaultTimeout());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MeterOverview_VisibleCardsReported_RefreshesOnlyVisibleCardsUntilOthersAreShown()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2395,7 +2414,7 @@ public partial class MetricsTests : DashboardTestContext
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await AddCountersAsync(value: 10, s_testTime.AddMinutes(1));
 
-        var resource = Assert.Single(telemetryRepository.GetResources());
+        var resource = Assert.ContainsSingle(telemetryRepository.GetResources());
         var cut = Render<MeterOverview>(builder =>
         {
             builder.Add(c => c.ResourceKey, resource.ResourceKey);
@@ -2405,17 +2424,17 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(c => c.SortBy, MetricSortBy.Instrument);
             builder.Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}");
         });
-        cut.WaitForAssertion(() => Assert.Equal(["first.count: 10", "second.count: 10"], GetCardValues()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["first.count: 10", "second.count: 10"], GetCardValues()));
 
         // Only the first card is on screen, so the periodic refresh leaves the second card's value as it was.
         var cardIds = cut.FindAll(".meter-card").Select(card => card.GetAttribute("data-instrument-id")!).ToList();
         await cut.InvokeAsync(() => cut.Instance.OnVisibleCardsChanged([cardIds[0]]));
         await AddCountersAsync(value: 500, s_testTime.AddMinutes(1.5));
-        cut.WaitForAssertion(() => Assert.Equal(["first.count: 500", "second.count: 10"], GetCardValues()), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["first.count: 500", "second.count: 10"], GetCardValues()), TimeSpan.FromSeconds(10));
 
         // Scrolling the second card into view refreshes it right away.
         await cut.InvokeAsync(() => cut.Instance.OnVisibleCardsChanged([.. cardIds]));
-        cut.WaitForAssertion(() => Assert.Equal(["first.count: 500", "second.count: 500"], GetCardValues()));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["first.count: 500", "second.count: 500"], GetCardValues()));
 
         Task AddCountersAsync(int value, DateTime time) => telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -2441,7 +2460,7 @@ public partial class MetricsTests : DashboardTestContext
             [.. cut.FindAll(".meter-card").Select(card => $"{card.QuerySelector(".meter-card-name")!.TextContent}: {card.QuerySelector(".meter-card-value-number")?.TextContent}")];
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MeterOverview_RemovedWhileItsModuleLoads_ReleasesTheModuleWithoutObservingCards()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2470,7 +2489,7 @@ public partial class MetricsTests : DashboardTestContext
             }
         });
 
-        var resource = Assert.Single(telemetryRepository.GetResources());
+        var resource = Assert.ContainsSingle(telemetryRepository.GetResources());
         var cut = Render<MeterOverview>(builder =>
         {
             builder.Add(c => c.ResourceKey, resource.ResourceKey);
@@ -2479,7 +2498,7 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(c => c.ShowMeterName, false);
             builder.Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}");
         });
-        cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(import.Invocations));
         var overview = cut.Instance;
 
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
@@ -2491,14 +2510,14 @@ public partial class MetricsTests : DashboardTestContext
 
         // The module that arrived after disposal is released, and the removed cards aren't observed. In the browser, the
         // removed container reached observeCards as null, and the error it raised ended the circuit.
-        Assert.Empty(module.Invocations);
-        Assert.Equal(1, module.DisposeCount);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
+        Assert.IsEmpty(module.Invocations);
+        Assert.AreEqual(1, module.DisposeCount);
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task InitialLoad_TotalQuery_SetsCounterRunningTotal(bool total)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2537,12 +2556,12 @@ public partial class MetricsTests : DashboardTestContext
         // The URL keeps the choice, so a link or back navigation shows the same view of the counter.
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(total, cut.Instance.PageViewModel.ShowRunningTotal);
-            Assert.Equal(total, cut.FindComponent<ChartContainer>().Instance.ShowRunningTotal);
+            Assert.AreEqual(total, cut.Instance.PageViewModel.ShowRunningTotal);
+            Assert.AreEqual(total, cut.FindComponent<ChartContainer>().Instance.ShowRunningTotal);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ShowAllInstruments_ListsEveryMeterAndUpdatesUrl()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2557,23 +2576,23 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForState(() => cut.Instance.PageViewModel.Instruments?.Count == 3);
 
         await cut.InvokeAsync(() => navigationManager.NavigateTo(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter1")));
-        cut.WaitForAssertion(() => Assert.Equal("test-meter1", cut.Instance.PageViewModel.SelectedMeter));
+        cut.WaitForAssertion(() => Assert.AreEqual("test-meter1", cut.Instance.PageViewModel.SelectedMeter));
         var allLink = cut.Find(".metric-group-all");
-        Assert.Equal("/metrics/resource/TestApp", allLink.GetAttribute("href"));
+        Assert.AreEqual("/metrics/resource/TestApp", allLink.GetAttribute("href"));
         allLink.Click();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.PageViewModel.ShowAll);
-            Assert.Equal("All instruments", cut.Find(".meter-name-title").TextContent);
-            Assert.Equal(["test-meter1: http.request.count", "test-meter1: memory.usage", "test-meter2: queue.length"], GetFilterResultsByMeter(cut));
-            Assert.Equal("page", cut.Find(".metric-group-all").GetAttribute("aria-current"));
-            Assert.Empty(cut.FindAll(".metric-group.selected:not(.metric-group-all)"));
-            Assert.Equal("/metrics/resource/TestApp?duration=5", new Uri(navigationManager.Uri).PathAndQuery);
+            Assert.IsTrue(cut.Instance.PageViewModel.ShowAll);
+            Assert.AreEqual("All instruments", cut.Find(".meter-name-title").TextContent);
+            Assert.AreSequenceEqual(["test-meter1: http.request.count", "test-meter1: memory.usage", "test-meter2: queue.length"], GetFilterResultsByMeter(cut));
+            Assert.AreEqual("page", cut.Find(".metric-group-all").GetAttribute("aria-current"));
+            Assert.IsEmpty(cut.FindAll(".metric-group.selected:not(.metric-group-all)"));
+            Assert.AreEqual("/metrics/resource/TestApp?duration=5", new Uri(navigationManager.Uri).PathAndQuery);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SingleResource_OffersGroupingAndSortingWithoutResourceOptions()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2587,19 +2606,19 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForState(() => cut.Instance.PageViewModel.Instruments?.Count == 3);
 
         var menus = cut.FindComponents<AspireMenuButton>().Where(m => m.Instance.ButtonClass?.Contains("metrics-organize-button", StringComparison.Ordinal) == true).ToList();
-        Assert.Collection(menus,
-            group => Assert.Equal(["None", "Meter", "Instrument"], group.Instance.ItemsProvider().Where(i => !i.IsHeader).Select(i => i.Text)),
-            sort => Assert.Equal(["Name", "Value (high to low)", "Value (low to high)"], sort.Instance.ItemsProvider().Where(i => !i.IsHeader).Select(i => i.Text)));
+        AssertEx.Collection(menus,
+            group => Assert.AreSequenceEqual(["None", "Meter", "Instrument"], group.Instance.ItemsProvider().Where(i => !i.IsHeader).Select(i => i.Text)),
+            sort => Assert.AreSequenceEqual(["Name", "Value (high to low)", "Value (low to high)"], sort.Instance.ItemsProvider().Where(i => !i.IsHeader).Select(i => i.Text)));
 
         // Instruments are grouped by meter and sorted by name by default.
-        Assert.Equal("Meter", menus[0].Instance.ItemsProvider().Single(i => i.Checked).Text);
-        Assert.Equal("Name", menus[1].Instance.ItemsProvider().Single(i => i.Checked).Text);
+        Assert.AreEqual("Meter", menus[0].Instance.ItemsProvider().Single(i => i.Checked).Text);
+        Assert.AreEqual("Name", menus[1].Instance.ItemsProvider().Single(i => i.Checked).Text);
 
         cut.Find(".metric-group-all").Click();
-        cut.WaitForAssertion(() => Assert.Equal(["test-meter1", "test-meter2"], cut.FindAll(".metrics-section-title").Select(t => t.TextContent)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["test-meter1", "test-meter2"], cut.FindAll(".metrics-section-title").Select(t => t.TextContent)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ShowAllInstruments_GroupByNone_ListsInstrumentsInSortOrderWithoutSections()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2639,13 +2658,13 @@ public partial class MetricsTests : DashboardTestContext
         // One list across meters, sorted by instrument name, with each card naming its meter.
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".metrics-section-title"));
-            Assert.Equal(["alpha.count", "zeta.count"], GetCardNames(cut));
-            Assert.Equal(["test-meter2", "test-meter1"], cut.FindAll(".meter-card-meter").Select(m => m.TextContent));
+            Assert.IsEmpty(cut.FindAll(".metrics-section-title"));
+            Assert.AreSequenceEqual(["alpha.count", "zeta.count"], GetCardNames(cut));
+            Assert.AreSequenceEqual(["test-meter2", "test-meter1"], cut.FindAll(".meter-card-meter").Select(m => m.TextContent));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ShowAllInstruments_RendersAtMostTheLimitAndAsksToFilter()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2671,12 +2690,12 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(Metrics.MaxRenderedInstruments, cut.FindAll(".meter-card-name").Count);
-            Assert.Equal("Showing the first 200 of 205 instruments. Filter to narrow the list.", cut.Find(".metrics-limit-notice").TextContent.Trim());
+            Assert.AreEqual(Metrics.MaxRenderedInstruments, cut.FindAll(".meter-card-name").Count);
+            Assert.AreEqual("Showing the first 200 of 205 instruments. Filter to narrow the list.", cut.Find(".metrics-limit-notice").TextContent.Trim());
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2698,29 +2717,29 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(m => m.ResourceName, "TestApp");
             builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.PageViewModel.ShowPinned));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.Instance.PageViewModel.ShowPinned));
 
         // Open the pinned instrument's chart, as clicking its card does.
         navigationManager.NavigateTo(DashboardUrls.MetricsUrl(resource: "TestApp", meter: "test-meter2", instrument: "queue.length", duration: 5));
         var chart = cut.WaitForComponent<ChartContainer>();
         chart.WaitForAssertion(() =>
         {
-            Assert.Equal("queue.length", chart.Find(".metrics-chart-title h3").TextContent);
-            var button = Assert.Single(chart.FindAll(".metrics-chart-title fluent-button"));
-            Assert.Equal("Unpin metric", button.GetAttribute("aria-label"));
+            Assert.AreEqual("queue.length", chart.Find(".metrics-chart-title h3").TextContent);
+            var button = Assert.ContainsSingle(chart.FindAll(".metrics-chart-title fluent-button"));
+            Assert.AreEqual("Unpin metric", button.GetAttribute("aria-label"));
         });
 
         cut.Find(".metric-group.pinned").Click();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.True(cut.Instance.PageViewModel.ShowPinned);
-            Assert.Null(cut.Instance.PageViewModel.SelectedInstrument);
+            Assert.IsTrue(cut.Instance.PageViewModel.ShowPinned);
+            Assert.IsNull(cut.Instance.PageViewModel.SelectedInstrument);
             Assert.Contains("pinned=true", navigationManager.Uri);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MeterCards_InstrumentsWithoutData_AreLast()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2757,7 +2776,7 @@ public partial class MetricsTests : DashboardTestContext
             builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        cut.WaitForAssertion(() => Assert.Equal(["b-with-data", "a-without-data"], GetCardNames(cut)));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["b-with-data", "a-without-data"], GetCardNames(cut)));
     }
 
     private async Task AddTwoMetersAsync()
@@ -2854,8 +2873,8 @@ public partial class MetricsTests : DashboardTestContext
         var viewModel = cut.Instance.PageViewModel;
 
         // Assert 1
-        Assert.Equal("test-meter", viewModel.SelectedMeter);
-        Assert.Equal(app1InstrumentName, viewModel.SelectedInstrument!.Name);
+        Assert.AreEqual("test-meter", viewModel.SelectedMeter);
+        Assert.AreEqual(app1InstrumentName, viewModel.SelectedInstrument!.Name);
 
         // Act 2
         cut.Render(builder =>
@@ -2863,16 +2882,16 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(m => m.ResourceName, "TestApp2");
         });
 
-        cut.WaitForAssertion(() => Assert.Equal("TestApp2", cut.Instance.PageViewModel.SelectedResource.Name));
+        cut.WaitForAssertion(() => Assert.AreEqual("TestApp2", cut.Instance.PageViewModel.SelectedResource.Name));
         await cut.InvokeAsync(cut.Instance.HandleSelectedResourceChangedAsync);
         viewModel = cut.Instance.PageViewModel;
 
-        Assert.Equal("TestApp2", viewModel.SelectedResource.Name);
-        Assert.Equal(expectedInstrumentNameAfterChange, viewModel.SelectedInstrument?.Name);
-        Assert.Equal(expectedMeterNameAfterChange, viewModel.SelectedMeter);
+        Assert.AreEqual("TestApp2", viewModel.SelectedResource.Name);
+        Assert.AreEqual(expectedInstrumentNameAfterChange, viewModel.SelectedInstrument?.Name);
+        Assert.AreEqual(expectedMeterNameAfterChange, viewModel.SelectedMeter);
 
-        Assert.Equal(MetricViewKind.Table, viewModel.SelectedViewKind);
-        Assert.Equal(TimeSpan.FromMinutes(720), viewModel.SelectedDuration.Id);
+        Assert.AreEqual(MetricViewKind.Table, viewModel.SelectedViewKind);
+        Assert.AreEqual(TimeSpan.FromMinutes(720), viewModel.SelectedDuration.Id);
     }
 
     private sealed class SignalingFakeTimeProvider : FakeTimeProvider

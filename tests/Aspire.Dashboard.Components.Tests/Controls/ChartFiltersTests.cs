@@ -8,14 +8,14 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ChartFiltersTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void AreAllValuesSelected_SetFalse_ClearsOnlyWhenAllValuesAreStored()
     {
         var dimensionFilter = new DimensionFilterViewModel { Name = "http.method" };
@@ -23,14 +23,14 @@ public class ChartFiltersTests : DashboardTestContext
         dimensionFilter.Values.Add(new DimensionValueViewModel { Text = "POST", Value = "POST", });
         dimensionFilter.SetSelectedValues(dimensionFilter.Values);
 
-        Assert.True(dimensionFilter.AreAllValuesSelected);
+        Assert.IsTrue(dimensionFilter.AreAllValuesSelected);
 
         dimensionFilter.AreAllValuesSelected = false;
 
-        Assert.Empty(dimensionFilter.SelectedValues);
+        Assert.IsEmpty(dimensionFilter.SelectedValues);
     }
 
-    [Fact]
+    [TestMethod]
     public void AreAllValuesSelected_SetFalse_DoesNotClearWhenPartiallySelected()
     {
         var dimensionFilter = new DimensionFilterViewModel { Name = "http.method" };
@@ -38,15 +38,15 @@ public class ChartFiltersTests : DashboardTestContext
         dimensionFilter.Values.Add(new DimensionValueViewModel { Text = "POST", Value = "POST", });
         dimensionFilter.SetSelectedValues([dimensionFilter.Values[0]]);
 
-        Assert.Null(dimensionFilter.AreAllValuesSelected);
+        Assert.IsNull(dimensionFilter.AreAllValuesSelected);
 
         dimensionFilter.AreAllValuesSelected = false;
 
-        Assert.Single(dimensionFilter.SelectedValues);
-        Assert.Equal("GET", dimensionFilter.SelectedValues.First().Value);
+        Assert.ContainsSingle(dimensionFilter.SelectedValues);
+        Assert.AreEqual("GET", dimensionFilter.SelectedValues.First().Value);
     }
 
-    [Fact]
+    [TestMethod]
     public void AreAllValuesSelected_SetTrue_SelectsAllValues()
     {
         var dimensionFilter = new DimensionFilterViewModel { Name = "http.method" };
@@ -56,11 +56,11 @@ public class ChartFiltersTests : DashboardTestContext
 
         dimensionFilter.AreAllValuesSelected = true;
 
-        Assert.Equal(dimensionFilter.Values.Count, dimensionFilter.SelectedValues.Count);
-        Assert.True(dimensionFilter.AreAllValuesSelected);
+        Assert.AreEqual(dimensionFilter.Values.Count, dimensionFilter.SelectedValues.Count);
+        Assert.IsTrue(dimensionFilter.AreAllValuesSelected);
     }
 
-    [Fact]
+    [TestMethod]
     public void OnTagSelectionChanged_ReplacesSnapshotAndRemovesValue()
     {
         var dimensionFilter = new DimensionFilterViewModel { Name = "http.method" };
@@ -73,12 +73,12 @@ public class ChartFiltersTests : DashboardTestContext
 
         dimensionFilter.OnTagSelectionChanged(getValue, isChecked: false);
 
-        Assert.Single(dimensionFilter.SelectedValues);
+        Assert.ContainsSingle(dimensionFilter.SelectedValues);
         Assert.Contains(postValue, dimensionFilter.SelectedValues);
-        Assert.True(selectedValuesSnapshot.SetEquals([getValue, postValue]));
+        Assert.IsTrue(selectedValuesSnapshot.SetEquals([getValue, postValue]));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_AllValuesSelected_ShowsAllState()
     {
         SetupChartFilters();
@@ -88,19 +88,19 @@ public class ChartFiltersTests : DashboardTestContext
         var cut = RenderChartFilters(dimensionFilter);
 
         Assert.DoesNotContain("(None)", cut.Markup);
-        Assert.Single(cut.FindAll(".chart-filter-button-container"));
+        Assert.ContainsSingle(cut.FindAll(".chart-filter-button-container"));
         Assert.Contains("aria-label=\"All tags\"", cut.Markup);
-        Assert.NotNull(cut.Find(".dimension-popup-container"));
-        Assert.All(cut.FindAll(".dimension-popup fluent-field"), field => Assert.Contains("aspire-checkbox", field.ClassList));
-        Assert.Equal("0", cut.Find(".dimension-overflow").GetAttribute("threshold"));
+        Assert.IsNotNull(cut.Find(".dimension-popup-container"));
+        AssertEx.All(cut.FindAll(".dimension-popup fluent-field"), field => Assert.Contains("aspire-checkbox", field.ClassList));
+        Assert.AreEqual("0", cut.Find(".dimension-overflow").GetAttribute("threshold"));
         var overflowItems = cut.FindAll(".dimension-overflow > div:not(.fluent-overflow-more)");
-        Assert.Equal("ellipsis", overflowItems[0].GetAttribute("behavior"));
+        Assert.AreEqual("ellipsis", overflowItems[0].GetAttribute("behavior"));
         Assert.Contains("dimension-overflow-ellipsis", overflowItems[0].ClassList);
-        Assert.All(overflowItems.Skip(1), item => Assert.Null(item.GetAttribute("behavior")));
-        Assert.All(overflowItems.Skip(1), item => Assert.DoesNotContain("dimension-overflow-ellipsis", item.ClassList));
+        AssertEx.All(overflowItems.Skip(1), item => Assert.IsNull(item.GetAttribute("behavior")));
+        AssertEx.All(overflowItems.Skip(1), item => Assert.DoesNotContain("dimension-overflow-ellipsis", item.ClassList));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_MoreThanMaxTags_RendersBoundedPayloadAndHighlightsSelectedOverflow()
     {
         SetupChartFilters();
@@ -116,13 +116,13 @@ public class ChartFiltersTests : DashboardTestContext
         var overflow = cut.Find(".dimension-overflow");
         var overflowItems = cut.FindAll(".dimension-overflow > div:not(.fluent-overflow-more)");
         var moreButton = cut.Find(".dimension-overflow .fluent-overflow-more .filter-value-tag");
-        Assert.Equal("10", overflow.GetAttribute("pre-overflow-count"));
-        Assert.Equal(20, overflowItems.Count);
-        Assert.Equal("+10", moreButton.TextContent.Trim());
+        Assert.AreEqual("10", overflow.GetAttribute("pre-overflow-count"));
+        Assert.AreEqual(20, overflowItems.Count);
+        Assert.AreEqual("+10", moreButton.TextContent.Trim());
         Assert.Contains("included-in-filters", moreButton.ClassList);
     }
 
-    [Fact]
+    [TestMethod]
     public void Click_FilterValueOverflow_OpensPopover()
     {
         SetupChartFilters();
@@ -135,10 +135,10 @@ public class ChartFiltersTests : DashboardTestContext
 
         cut.Find(".dimension-overflow .fluent-overflow-more .filter-value-tag").Click();
 
-        Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
+        Assert.AreEqual("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_PartiallySelectedValues_ShowsIndeterminateAllCheckbox()
     {
         SetupChartFilters();
@@ -148,11 +148,11 @@ public class ChartFiltersTests : DashboardTestContext
         var cut = RenderChartFilters(dimensionFilter);
         var allCheckbox = cut.FindComponents<FluentCheckbox>()[0].Instance;
 
-        Assert.False(allCheckbox.Value);
-        Assert.Null(allCheckbox.CheckState);
+        Assert.IsFalse(allCheckbox.Value);
+        Assert.IsNull(allCheckbox.CheckState);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SelectionChanged_HighlightsFilterButtonUntilAllValuesSelected()
     {
         SetupChartFilters();
@@ -182,17 +182,17 @@ public class ChartFiltersTests : DashboardTestContext
             cut.WaitForAssertion(() =>
             {
                 var button = cut.Find(".chart-filter-button");
-                Assert.Equal(buttonId, button.Id);
-                Assert.Equal(highlighted ? "primary" : "transparent", button.GetAttribute("appearance"));
-                Assert.Equal(highlighted ? "Filtered tags" : "All tags", button.GetAttribute("aria-label"));
+                Assert.AreSequenceEqual(buttonId, button.Id);
+                Assert.AreEqual(highlighted ? "primary" : "transparent", button.GetAttribute("appearance"));
+                Assert.AreEqual(highlighted ? "Filtered tags" : "All tags", button.GetAttribute("aria-label"));
                 var icon = cut.FindComponent<FluentIcon<Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size20.Filter>>().Instance;
-                Assert.Equal(Color.Custom, icon.Color);
-                Assert.Equal(highlighted ? "currentColor" : "var(--colorBrandForeground1)", icon.CustomColor);
+                Assert.AreEqual(Color.Custom, icon.Color);
+                Assert.AreEqual(highlighted ? "currentColor" : "var(--colorBrandForeground1)", icon.CustomColor);
             });
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Click_FilterButton_KeepsStableAnchorAndOpensPopover()
     {
         SetupChartFilters();
@@ -203,14 +203,14 @@ public class ChartFiltersTests : DashboardTestContext
 
         button.Click();
 
-        Assert.Equal(buttonId, cut.Find(".chart-filter-button").Id);
+        Assert.AreSequenceEqual(buttonId, cut.Find(".chart-filter-button").Id);
         var popover = cut.Find("fluent-popover-b");
-        Assert.Equal(buttonId, popover.GetAttribute("anchor-id"));
-        Assert.Equal("true", popover.GetAttribute("opened"));
+        Assert.AreSequenceEqual(buttonId, popover.GetAttribute("anchor-id"));
+        Assert.AreEqual("true", popover.GetAttribute("opened"));
         Assert.Contains("chart-filter-popover", popover.ClassList);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_NamesWithSameSanitizedId_HaveDistinctPopoverAnchors()
     {
         SetupChartFilters();
@@ -222,23 +222,23 @@ public class ChartFiltersTests : DashboardTestContext
         var buttons = cut.FindAll(".chart-filter-button");
         var popovers = cut.FindAll("fluent-popover-b.chart-filter-popover");
 
-        Assert.Equal(2, buttons.Count);
-        Assert.Equal(2, popovers.Count);
-        Assert.NotEqual(buttons[0].Id, buttons[1].Id);
+        Assert.AreEqual(2, buttons.Count);
+        Assert.AreEqual(2, popovers.Count);
+        Assert.AreNotEqual(buttons[0].Id, buttons[1].Id);
         Assert.StartsWith("typeFilterButton-foo_bar-", buttons[0].Id);
         Assert.StartsWith("typeFilterButton-foo_bar-", buttons[1].Id);
-        Assert.Equal(buttons[0].Id, popovers[0].GetAttribute("anchor-id"));
-        Assert.Equal(buttons[1].Id, popovers[1].GetAttribute("anchor-id"));
+        Assert.AreSequenceEqual(buttons[0].Id, popovers[0].GetAttribute("anchor-id"));
+        Assert.AreSequenceEqual(buttons[1].Id, popovers[1].GetAttribute("anchor-id"));
 
         buttons[1].Click();
 
-        Assert.Equal("false", cut.FindAll("fluent-popover-b.chart-filter-popover")[0].GetAttribute("opened"));
-        Assert.Equal("true", cut.FindAll("fluent-popover-b.chart-filter-popover")[1].GetAttribute("opened"));
-        Assert.Equal(buttons[0].Id, cut.FindAll(".chart-filter-button")[0].Id);
-        Assert.Equal(buttons[1].Id, cut.FindAll(".chart-filter-button")[1].Id);
+        Assert.AreEqual("false", cut.FindAll("fluent-popover-b.chart-filter-popover")[0].GetAttribute("opened"));
+        Assert.AreEqual("true", cut.FindAll("fluent-popover-b.chart-filter-popover")[1].GetAttribute("opened"));
+        Assert.AreSequenceEqual(buttons[0].Id, cut.FindAll(".chart-filter-button")[0].Id);
+        Assert.AreSequenceEqual(buttons[1].Id, cut.FindAll(".chart-filter-button")[1].Id);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReplaceFilterSnapshot_KeepsOpenPopoverMounted()
     {
         SetupChartFilters();
@@ -253,15 +253,15 @@ public class ChartFiltersTests : DashboardTestContext
         updatedFilter.SetSelectedValues(updatedFilter.Values);
         cut.Render(builder => builder.Add(component => component.DimensionFilters, [updatedFilter]));
 
-        Assert.Same(popover, cut.FindComponent<ChartFilterPopover>().Instance);
-        Assert.Same(updatedFilter, popover.Filter);
-        Assert.Equal(buttonId, cut.Find(".chart-filter-button").Id);
-        Assert.Equal(buttonId, cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("anchor-id"));
-        Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
-        Assert.Equal(4, cut.FindAll(".dimension-popup fluent-field").Count);
+        Assert.AreSame(popover, cut.FindComponent<ChartFilterPopover>().Instance);
+        Assert.AreSame(updatedFilter, popover.Filter);
+        Assert.AreSequenceEqual(buttonId, cut.Find(".chart-filter-button").Id);
+        Assert.AreSequenceEqual(buttonId, cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("anchor-id"));
+        Assert.AreEqual("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
+        Assert.AreEqual(4, cut.FindAll(".dimension-popup fluent-field").Count);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_FilterValueTags_UseNativeButtons()
     {
         SetupChartFilters();
@@ -271,11 +271,11 @@ public class ChartFiltersTests : DashboardTestContext
         var cut = RenderChartFilters(dimensionFilter);
         var getTag = cut.FindAll(".filter-value-tag").Single(e => e.TextContent.Trim() == "GET");
 
-        Assert.Equal("BUTTON", getTag.TagName);
-        Assert.Equal("button", getTag.GetAttribute("type"));
+        Assert.AreEqual("BUTTON", getTag.TagName);
+        Assert.AreEqual("button", getTag.GetAttribute("type"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Click_FilterValueTag_SelectsOnlyClickedValue()
     {
         SetupChartFilters();
@@ -286,11 +286,11 @@ public class ChartFiltersTests : DashboardTestContext
 
         getTag.Click(new MouseEventArgs());
 
-        var selectedValue = Assert.Single(dimensionFilter.SelectedValues);
-        Assert.Equal("GET", selectedValue.Text);
+        var selectedValue = Assert.ContainsSingle(dimensionFilter.SelectedValues);
+        Assert.AreEqual("GET", selectedValue.Text);
     }
 
-    [Fact]
+    [TestMethod]
     public void ShiftClick_UnselectedFilterValueTag_AddsClickedValue()
     {
         SetupChartFilters();
@@ -301,10 +301,10 @@ public class ChartFiltersTests : DashboardTestContext
 
         getTag.Click(new MouseEventArgs { ShiftKey = true });
 
-        Assert.Equal(["GET", "POST"], dimensionFilter.SelectedValues.Select(v => v.Text).Order());
+        Assert.AreSequenceEqual(["GET", "POST"], dimensionFilter.SelectedValues.Select(v => v.Text).Order());
     }
 
-    [Fact]
+    [TestMethod]
     public void ShiftClick_SelectedFilterValueTag_RemovesClickedValue()
     {
         SetupChartFilters();
@@ -315,11 +315,11 @@ public class ChartFiltersTests : DashboardTestContext
 
         getTag.Click(new MouseEventArgs { ShiftKey = true });
 
-        var selectedValue = Assert.Single(dimensionFilter.SelectedValues);
-        Assert.Equal("POST", selectedValue.Text);
+        var selectedValue = Assert.ContainsSingle(dimensionFilter.SelectedValues);
+        Assert.AreEqual("POST", selectedValue.Text);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetOrderedValues_NumericValues_OrdersNumerically()
     {
         var dimensionFilter = new DimensionFilterViewModel { Name = "http.status_code" };
@@ -330,10 +330,10 @@ public class ChartFiltersTests : DashboardTestContext
 
         var ordered = ChartFilterTags.GetOrderedValues(dimensionFilter.Values).Select(v => v.Text).ToList();
 
-        Assert.Equal(["50", "200", "404", "1000"], ordered);
+        Assert.AreSequenceEqual(["50", "200", "404", "1000"], ordered);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetOrderedValues_TextValues_OrdersAlphabetically()
     {
         var dimensionFilter = new DimensionFilterViewModel { Name = "http.method" };
@@ -343,13 +343,13 @@ public class ChartFiltersTests : DashboardTestContext
 
         var ordered = ChartFilterTags.GetOrderedValues(dimensionFilter.Values).Select(v => v.Text).ToList();
 
-        Assert.Equal(["DELETE", "GET", "POST"], ordered);
+        Assert.AreSequenceEqual(["DELETE", "GET", "POST"], ordered);
     }
 
-    [Theory]
-    [InlineData(OtlpInstrumentType.Sum, true, true)]
-    [InlineData(OtlpInstrumentType.Sum, false, false)]
-    [InlineData(OtlpInstrumentType.Gauge, false, false)]
+    [TestMethod]
+    [DataRow(OtlpInstrumentType.Sum, true, true)]
+    [DataRow(OtlpInstrumentType.Sum, false, false)]
+    [DataRow(OtlpInstrumentType.Gauge, false, false)]
     public async Task Render_Counter_ShowsChangePerIntervalOption(OtlpInstrumentType instrumentType, bool isCounter, bool expectOption)
     {
         SetupChartFilters();
@@ -368,14 +368,14 @@ public class ChartFiltersTests : DashboardTestContext
         var switches = cut.FindComponents<FluentSwitch>().Where(s => s.Instance.Class?.Contains("counter-change-per-interval-switch") == true).ToList();
         if (!expectOption)
         {
-            Assert.Empty(switches);
+            Assert.IsEmpty(switches);
             return;
         }
 
-        var optionSwitch = Assert.Single(switches);
-        Assert.True(optionSwitch.Instance.Value);
+        var optionSwitch = Assert.ContainsSingle(switches);
+        Assert.IsTrue(optionSwitch.Instance.Value);
         await cut.InvokeAsync(() => optionSwitch.Instance.ValueChanged.InvokeAsync(false));
-        Assert.False(changedValue);
+        Assert.IsFalse(changedValue);
     }
 
     private IRenderedComponent<ChartFilters> RenderChartFilters(

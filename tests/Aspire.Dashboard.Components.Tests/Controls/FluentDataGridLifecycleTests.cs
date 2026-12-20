@@ -8,19 +8,19 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public sealed class FluentDataGridLifecycleTests : DashboardTestContext
 {
     private const string DataGridModulePath = "./_content/Microsoft.FluentUI.AspNetCore.Components/Components/DataGrid/FluentDataGrid.razor.js";
     private const string InitializeGrid = "Microsoft.FluentUI.Blazor.DataGrid.Initialize";
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task RemovedWhileInitializing_StopsLateControllerWithoutCallingDisposedModule(bool aspireGrid, bool resizableColumns)
     {
         var (module, controller) = aspireGrid
@@ -29,16 +29,16 @@ public sealed class FluentDataGridLifecycleTests : DashboardTestContext
 
         // Regression for https://github.com/microsoft/fluentui-blazor/issues/5580: navigating away during
         // initialization must release the late controller without ending the dashboard's Blazor circuit.
-        Assert.Equal([InitializeGrid], module.Invocations.Select(invocation => invocation.Identifier));
-        Assert.Empty(module.RejectedInvocations);
-        Assert.False(Renderer.UnhandledException.IsCompleted);
+        Assert.AreSequenceEqual([InitializeGrid], module.Invocations.Select(invocation => invocation.Identifier));
+        Assert.IsEmpty(module.RejectedInvocations);
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
         AssertStoppedAndReleased(controller);
     }
 
     private static void AssertStoppedAndReleased(TestJSObjectReference controller)
     {
-        Assert.Equal(["stop"], controller.Invocations.Select(invocation => invocation.Identifier));
-        Assert.Equal(1, controller.DisposeCount);
+        Assert.AreSequenceEqual(["stop"], controller.Invocations.Select(invocation => invocation.Identifier));
+        Assert.AreEqual(1, controller.DisposeCount);
     }
 
     // Renders a grid, removes it while its first OnAfterRenderAsync awaits the grid's JavaScript initialization, and
@@ -73,16 +73,16 @@ public sealed class FluentDataGridLifecycleTests : DashboardTestContext
             .Add(grid => grid.ChildContent, RenderColumn));
 
         // The render that shows the rows comes before the module, so it leaves the column setup for later.
-        cut.WaitForAssertion(() => Assert.Equal("value", cut.Find("[role=gridcell]").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual("value", cut.Find("[role=gridcell]").TextContent));
         await Renderer.Dispatcher.InvokeAsync(() => { });
-        Assert.Empty(module.Invocations);
+        Assert.IsEmpty(module.Invocations);
 
         import.SetResult(module);
         await initializeStarted.Task.DefaultTimeout();
 
         // Remove the grid and dispose its module while initialization is still pending.
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
-        Assert.Equal(1, module.DisposeCount);
+        Assert.AreEqual(1, module.DisposeCount);
 
         // The initialization completes after disposal, so the grid's OnAfterRenderAsync resumes. Its continuation is
         // posted to the renderer's dispatcher, and runs before this empty work item queued after it.

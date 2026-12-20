@@ -14,16 +14,16 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 using FluentMessageIntent = Microsoft.FluentUI.AspNetCore.Components.MessageBarIntent;
 using INotificationService = Aspire.Dashboard.Model.INotificationService;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class TerminalDockTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task Reorder_PreservesSelectionViewersAndOrderAcrossSnapshots()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -32,33 +32,33 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second", "third"));
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(3, cut.FindComponents<TerminalView>().Count));
         var views = cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray();
         await cut.FindAll("[role=tab]")[1].ClickAsync(new());
 
         await cut.Instance.ReorderTerminalAsync("first", "third", after: true);
-        Assert.Equal(["second", "third", "first"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
-        Assert.Equal("second", cut.Find("[aria-selected=true]").TextContent.Trim());
-        Assert.Equal([views[1], views[2], views[0]], cut.FindComponents<TerminalView>().Select(view => view.Instance));
+        Assert.AreSequenceEqual(["second", "third", "first"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+        Assert.AreEqual("second", cut.Find("[aria-selected=true]").TextContent.Trim());
+        Assert.AreSequenceEqual([views[1], views[2], views[0]], cut.FindComponents<TerminalView>().Select(view => view.Instance));
 
         await cut.Instance.ReorderTerminalAsync("first", "second", after: false);
-        Assert.Equal(["first", "second", "third"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+        Assert.AreSequenceEqual(["first", "second", "third"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
         await cut.Instance.ReorderTerminalAsync("third", "first", after: false);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second", "third", "fourth"));
-        cut.WaitForAssertion(() => Assert.Equal(["third", "first", "second", "fourth"],
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["third", "first", "second", "fourth"],
             cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim())));
-        Assert.Equal("second", cut.Find("[aria-selected=true]").TextContent.Trim());
-        cut.WaitForAssertion(() => Assert.Equal(4, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal")));
+        Assert.AreEqual("second", cut.Find("[aria-selected=true]").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.AreEqual(4, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal")));
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "second"));
-        cut.WaitForAssertion(() => Assert.Equal("fourth", cut.Find("[aria-selected=true]").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("fourth", cut.Find("[aria-selected=true]").TextContent.Trim()));
         await cut.Instance.ReorderTerminalAsync("second", "first", after: false);
         await cut.Instance.ReorderTerminalAsync("first", "second", after: false);
         await cut.Instance.ReorderTerminalAsync("first", "first", after: true);
-        Assert.Equal(["third", "first", "fourth"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+        Assert.AreSequenceEqual(["third", "first", "fourth"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WorkloadMetadata_PreservesStaticTabTitlesWithoutExtraHeaderOrRemounting()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -67,7 +67,7 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count));
         var views = cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray();
         for (var i = 0; i < views.Length; i++)
         {
@@ -79,19 +79,19 @@ public partial class TerminalDockTests : DashboardTestContext
                 ProgressState = "normal", ProgressPercentage = 20 + index
             }));
         }
-        Assert.Equal(["first", "second"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
-        Assert.Empty(cut.FindComponents<TerminalTitle>());
-        Assert.Equal(string.Empty, cut.Find(".terminal-dock-filler").TextContent);
+        Assert.AreSequenceEqual(["first", "second"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+        Assert.IsEmpty(cut.FindComponents<TerminalTitle>());
+        Assert.AreEqual(string.Empty, cut.Find(".terminal-dock-filler").TextContent);
         await cut.FindAll(".terminal-dock-tab-select")[1].ClickAsync(new());
-        Assert.Equal(["first", "second"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
-        Assert.Equal("second", cut.Find("[aria-selected=true]").TextContent.Trim());
-        Assert.Empty(cut.FindComponents<TerminalTitle>());
-        Assert.Equal(string.Empty, cut.Find(".terminal-dock-filler").TextContent);
-        Assert.Equal(views, cut.FindComponents<TerminalView>().Select(view => view.Instance));
-        Assert.Equal(2, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal"));
+        Assert.AreSequenceEqual(["first", "second"], cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+        Assert.AreEqual("second", cut.Find("[aria-selected=true]").TextContent.Trim());
+        Assert.IsEmpty(cut.FindComponents<TerminalTitle>());
+        Assert.AreEqual(string.Empty, cut.Find(".terminal-dock-filler").TextContent);
+        Assert.AreSequenceEqual(views, cut.FindComponents<TerminalView>().Select(view => view.Instance));
+        Assert.AreEqual(2, JSInterop.Invocations.Count(i => i.Identifier == "initTerminal"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EmptyDock_ShowsHeadingDocumentationAndKeyboardHint()
     {
         var client = new TestDashboardClient(isEnabled: true);
@@ -100,32 +100,32 @@ public partial class TerminalDockTests : DashboardTestContext
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
 
         var panel = cut.Find(".terminal-dock-panel-card");
-        Assert.Collection(panel.Children,
+        AssertEx.Collection(panel.Children,
             icon => Assert.Contains("terminal-dock-panel-icon", icon.ClassList),
             heading =>
             {
-                Assert.Equal("H3", heading.TagName);
-                Assert.Equal("No docked terminals", heading.TextContent);
+                Assert.AreEqual("H3", heading.TagName);
+                Assert.AreEqual("No docked terminals", heading.TextContent);
             },
             link =>
             {
-                Assert.Equal("A", link.TagName);
-                Assert.Equal("More information", link.TextContent);
-                Assert.Equal("https://aka.ms/aspire/dashboard-terminal", link.GetAttribute("href"));
-                Assert.Equal("_blank", link.GetAttribute("target"));
-                Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
+                Assert.AreEqual("A", link.TagName);
+                Assert.AreEqual("More information", link.TextContent);
+                Assert.AreEqual("https://aka.ms/aspire/dashboard-terminal", link.GetAttribute("href"));
+                Assert.AreEqual("_blank", link.GetAttribute("target"));
+                Assert.AreEqual("noopener noreferrer", link.GetAttribute("rel"));
             },
-            hint => Assert.Equal("Press the backtick key (`) to hide this panel.", hint.TextContent));
-        Assert.Empty(cut.FindAll("[role=tab]"));
-        Assert.Empty(cut.FindComponents<TerminalView>());
-        Assert.Equal(0, client.ResourceSubscriptionCount);
+            hint => Assert.AreEqual("Press the backtick key (`) to hide this panel.", hint.TextContent));
+        Assert.IsEmpty(cut.FindAll("[role=tab]"));
+        Assert.IsEmpty(cut.FindComponents<TerminalView>());
+        Assert.AreEqual(0, client.ResourceSubscriptionCount);
     }
 
-    [Theory]
-    [InlineData("", "terminal", "terminal")]
-    [InlineData("/aspire/nested", "terminal", "terminal")]
-    [InlineData("", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
-    [InlineData("/aspire/nested", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
+    [TestMethod]
+    [DataRow("", "terminal", "terminal")]
+    [DataRow("/aspire/nested", "terminal", "terminal")]
+    [DataRow("", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
+    [DataRow("/aspire/nested", "terminal #1/?%+", "terminal%20%231%2F%3F%25%2B")]
     public async Task AppHostTerminalEndpoint_UsesDashboardBaseUri(string pathBase, string terminalId, string escapedTerminalId)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -142,12 +142,12 @@ public partial class TerminalDockTests : DashboardTestContext
             $"wss://dashboard.example{pathBase}/api/apphost-terminal?terminalId={escapedTerminalId}"));
     }
 
-    [Theory]
-    [InlineData(400, 900, 120, 900, 400)]
-    [InlineData(-1, 900, 120, 900, 120)]
-    [InlineData(1400, 1600, 120, 1200, 1200)]
-    [InlineData(1200, 600, 120, 600, 600)]
-    [InlineData(320, 90, 90, 90, 90)]
+    [TestMethod]
+    [DataRow(400, 900, 120, 900, 400)]
+    [DataRow(-1, 900, 120, 900, 120)]
+    [DataRow(1400, 1600, 120, 1200, 1200)]
+    [DataRow(1200, 600, 120, 600, 600)]
+    [DataRow(320, 90, 90, 90, 90)]
     public async Task ResizeDock_UpdatesAccessibleBoundsWithoutRemountingTerminals(
         int requestedHeight, int viewportHeight, int minimum, int maximum, int expectedHeight)
     {
@@ -157,38 +157,38 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count));
         var terminals = cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray();
-        Assert.Equal([true, false], terminals.Select(terminal => terminal.AutoFit));
+        Assert.AreSequenceEqual([true, false], terminals.Select(terminal => terminal.AutoFit));
 
         await cut.InvokeAsync(() => cut.Instance.SetHeightAsync(requestedHeight, viewportHeight));
         var dock = cut.Find(".terminal-dock");
         var handle = cut.Find("[role=separator]");
-        Assert.Equal($"height: {expectedHeight}px;", dock.GetAttribute("style"));
-        Assert.Equal("0", handle.GetAttribute("tabindex"));
-        Assert.Equal("horizontal", handle.GetAttribute("aria-orientation"));
-        Assert.Equal("Terminals", handle.GetAttribute("aria-label"));
-        Assert.Equal(dock.Id, handle.GetAttribute("aria-controls"));
-        Assert.Equal(minimum.ToString(), handle.GetAttribute("aria-valuemin"));
-        Assert.Equal(maximum.ToString(), handle.GetAttribute("aria-valuemax"));
-        Assert.Equal(expectedHeight.ToString(), handle.GetAttribute("aria-valuenow"));
-        Assert.Equal($"{expectedHeight} pixels high", handle.GetAttribute("aria-valuetext"));
-        Assert.Equal("ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown Home End", handle.GetAttribute("aria-keyshortcuts"));
-        Assert.Null(handle.GetAttribute("title"));
+        Assert.AreEqual($"height: {expectedHeight}px;", dock.GetAttribute("style"));
+        Assert.AreEqual("0", handle.GetAttribute("tabindex"));
+        Assert.AreEqual("horizontal", handle.GetAttribute("aria-orientation"));
+        Assert.AreEqual("Terminals", handle.GetAttribute("aria-label"));
+        Assert.AreEqual(dock.Id, handle.GetAttribute("aria-controls"));
+        Assert.AreEqual(minimum.ToString(), handle.GetAttribute("aria-valuemin"));
+        Assert.AreEqual(maximum.ToString(), handle.GetAttribute("aria-valuemax"));
+        Assert.AreEqual(expectedHeight.ToString(), handle.GetAttribute("aria-valuenow"));
+        Assert.AreEqual($"{expectedHeight} pixels high", handle.GetAttribute("aria-valuetext"));
+        Assert.AreEqual("ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown Home End", handle.GetAttribute("aria-keyshortcuts"));
+        Assert.IsNull(handle.GetAttribute("title"));
         var resizeHelp = cut.Find($"#{handle.GetAttribute("aria-describedby")}");
-        Assert.True(resizeHelp.HasAttribute("hidden"));
-        Assert.Equal("Use Up or Down to resize, Shift for larger steps, Home for minimum height, and End for maximum height.",
+        Assert.IsTrue(resizeHelp.HasAttribute("hidden"));
+        Assert.AreEqual("Use Up or Down to resize, Shift for larger steps, Home for minimum height, and End for maximum height.",
             resizeHelp.TextContent);
-        Assert.Equal(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
-        Assert.Equal("first", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
-        Assert.Empty(client.ClosedTerminals);
+        Assert.AreSequenceEqual(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
+        Assert.AreEqual("first", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        Assert.IsEmpty(client.ClosedTerminals);
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Equal([false, false], terminals.Select(terminal => terminal.AutoFit));
+        Assert.AreSequenceEqual([false, false], terminals.Select(terminal => terminal.AutoFit));
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Equal([true, false], terminals.Select(terminal => terminal.AutoFit));
+        Assert.AreSequenceEqual([true, false], terminals.Select(terminal => terminal.AutoFit));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResizeDock_AfterDisposal_DoesNotUpdateState()
     {
         var client = TerminalSetupHelpers.CreateTerminalDashboardClient();
@@ -200,13 +200,13 @@ public partial class TerminalDockTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         await cut.InvokeAsync(() => cut.Instance.SetHeightAsync(500, 800));
 
-        Assert.Equal(height, cut.Find(".terminal-dock").GetAttribute("style"));
-        Assert.Equal(["registerResizeHandle", "unregisterResizeHandle"], JSInterop.Invocations
+        Assert.AreEqual(height, cut.Find(".terminal-dock").GetAttribute("style"));
+        Assert.AreSequenceEqual(["registerResizeHandle", "unregisterResizeHandle"], JSInterop.Invocations
             .Where(invocation => invocation.Identifier is "registerResizeHandle" or "unregisterResizeHandle")
             .Select(invocation => invocation.Identifier));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WatchUpdates_ReplaceSnapshotAndSelectAppHostTerminals()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -215,52 +215,52 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
 
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
-        Assert.Equal("No docked terminals", cut.Find(".terminal-dock-panel-heading").TextContent);
-        Assert.Equal("Press the backtick key (`) to hide this panel.", cut.Find(".terminal-dock-panel-hint").TextContent);
+        Assert.AreEqual("No docked terminals", cut.Find(".terminal-dock-panel-heading").TextContent);
+        Assert.AreEqual("Press the backtick key (`) to hide this panel.", cut.Find(".terminal-dock-panel-hint").TextContent);
         var helpLink = cut.Find(".terminal-dock-panel a");
-        Assert.Equal(Resources.TerminalStrings.TerminalDockMoreInformation, helpLink.TextContent);
-        Assert.Equal("https://aka.ms/aspire/dashboard-terminal", helpLink.GetAttribute("href"));
-        Assert.Equal("_blank", helpLink.GetAttribute("target"));
-        Assert.Equal("noopener noreferrer", helpLink.GetAttribute("rel"));
-        Assert.Equal(["Scroll terminal tabs left", "Scroll terminal tabs right", "Open terminal in a new window", "Hide terminal panel (`)"],
+        Assert.AreEqual(Resources.TerminalStrings.TerminalDockMoreInformation, helpLink.TextContent);
+        Assert.AreEqual("https://aka.ms/aspire/dashboard-terminal", helpLink.GetAttribute("href"));
+        Assert.AreEqual("_blank", helpLink.GetAttribute("target"));
+        Assert.AreEqual("noopener noreferrer", helpLink.GetAttribute("rel"));
+        Assert.AreSequenceEqual(["Scroll terminal tabs left", "Scroll terminal tabs right", "Open terminal in a new window", "Hide terminal panel (`)"],
             cut.FindAll(".terminal-dock-tabstrip fluent-button").Select(button => button.GetAttribute("aria-label")));
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
-        cut.WaitForAssertion(() => Assert.Equal("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim()));
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Added, "third"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(3, cut.FindAll(".terminal-dock-tab").Count);
-            Assert.Equal("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
-            Assert.Empty(cut.FindAll(".terminal-dock-panel"));
+            Assert.AreEqual(3, cut.FindAll(".terminal-dock-tab").Count);
+            Assert.AreEqual("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-panel"));
         });
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Activated, "second"));
-        cut.WaitForAssertion(() => Assert.Equal("second", cut.Find(".terminal-dock-tab.active").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.AreEqual("second", cut.Find(".terminal-dock-tab.active").TextContent.Trim()));
 
         // A reconnect snapshot can omit the selected terminal without sending its individual removal.
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("replacement"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("replacement", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
-            Assert.Single(cut.FindComponents<TerminalView>());
+            Assert.AreEqual("replacement", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
+            Assert.ContainsSingle(cut.FindComponents<TerminalView>());
         });
 
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
-        Assert.Equal(0, client.ActiveTerminalSubscriptionCount);
-        Assert.Equal(["registerTabNavigation", "unregisterTabNavigation"], JSInterop.Invocations
+        Assert.AreEqual(0, client.ActiveTerminalSubscriptionCount);
+        Assert.AreSequenceEqual(["registerTabNavigation", "unregisterTabNavigation"], JSInterop.Invocations
             .Where(invocation => invocation.Identifier is "registerTabNavigation" or "unregisterTabNavigation")
             .Select(invocation => invocation.Identifier));
         await Services.GetRequiredService<ShortcutManager>().OnGlobalKeyDown(AspireKeyboardShortcut.ToggleTerminalDock);
     }
 
-    [Theory]
-    [InlineData(false, "second", new[] { "first", "second" }, "second")]
-    [InlineData(true, "second", new[] { "first", "second" }, "second")]
-    [InlineData(false, "removed", new[] { "first" }, "first")]
-    [InlineData(true, "removed", new[] { "first" }, "first")]
-    [InlineData(false, "removed", new string[0], null)]
-    [InlineData(true, "removed", new string[0], null)]
+    [TestMethod]
+    [DataRow(false, "second", new[] { "first", "second" }, "second")]
+    [DataRow(true, "second", new[] { "first", "second" }, "second")]
+    [DataRow(false, "removed", new[] { "first" }, "first")]
+    [DataRow(true, "removed", new[] { "first" }, "first")]
+    [DataRow(false, "removed", new string[0], null)]
+    [DataRow(true, "removed", new string[0], null)]
     public async Task RecoverySnapshot_RevealsDockWithoutResurrectingRemovedTerminals(
         bool previouslyOpened, string activatedId, string[] ids, string? selectedId)
     {
@@ -272,7 +272,7 @@ public partial class TerminalDockTests : DashboardTestContext
         {
             await cut.InvokeAsync(cut.Instance.ToggleAsync);
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second", "removed"));
-            cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[role=tab]").Count));
+            cut.WaitForAssertion(() => Assert.AreEqual(3, cut.FindAll("[role=tab]").Count));
             await cut.InvokeAsync(cut.Instance.ToggleAsync);
         }
 
@@ -281,28 +281,28 @@ public partial class TerminalDockTests : DashboardTestContext
         await updates.Writer.WriteAsync(recovery);
         cut.WaitForAssertion(() =>
         {
-            Assert.False(cut.Find(".terminal-dock").HasAttribute("inert"));
-            Assert.Empty(cut.FindAll(".terminal-dock.collapsed"));
-            Assert.Equal(ids, cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
-            Assert.Equal(ids.Length, cut.FindComponents<TerminalView>().Count);
+            Assert.IsFalse(cut.Find(".terminal-dock").HasAttribute("inert"));
+            Assert.IsEmpty(cut.FindAll(".terminal-dock.collapsed"));
+            Assert.AreSequenceEqual(ids, cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()));
+            Assert.AreEqual(ids.Length, cut.FindComponents<TerminalView>().Count);
             if (selectedId is null)
             {
-                Assert.Equal("No docked terminals", cut.Find(".terminal-dock-panel-heading").TextContent);
+                Assert.AreEqual("No docked terminals", cut.Find(".terminal-dock-panel-heading").TextContent);
             }
             else
             {
-                Assert.Equal(selectedId, cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+                Assert.AreEqual(selectedId, cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
             }
         });
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Added, "later"));
-        cut.WaitForAssertion(() => Assert.Equal(ids.Append("later"), cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim())));
-        Assert.Empty(client.ClosedTerminals);
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(ids.Append("later"), cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim())));
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task RecoverySnapshot_WithoutActivationDoesNotRevealDock(bool previouslyOpened)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -324,19 +324,19 @@ public partial class TerminalDockTests : DashboardTestContext
         {
             if (previouslyOpened)
             {
-                Assert.True(cut.RenderCount > renderCount);
-                Assert.True(cut.Find(".terminal-dock.collapsed").HasAttribute("inert"));
-                Assert.Equal("replacement", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+                Assert.IsTrue(cut.RenderCount > renderCount);
+                Assert.IsTrue(cut.Find(".terminal-dock.collapsed").HasAttribute("inert"));
+                Assert.AreEqual("replacement", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
             }
             else
             {
-                Assert.Equal(renderCount, cut.RenderCount);
-                Assert.Empty(cut.FindAll(".terminal-dock"));
+                Assert.AreEqual(renderCount, cut.RenderCount);
+                Assert.IsEmpty(cut.FindAll(".terminal-dock"));
             }
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SelectTab_UpdatesAccessibleSelectionWithoutRemountingPanes()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -347,11 +347,11 @@ public partial class TerminalDockTests : DashboardTestContext
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second", "third"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(3, cut.FindAll("[role=tab]").Count);
-            Assert.Equal(3, cut.FindComponents<TerminalView>().Count);
+            Assert.AreEqual(3, cut.FindAll("[role=tab]").Count);
+            Assert.AreEqual(3, cut.FindComponents<TerminalView>().Count);
         });
         var terminals = cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray();
-        Assert.Equal("Terminals", cut.Find("[role=tablist]").GetAttribute("aria-label"));
+        Assert.AreEqual("Terminals", cut.Find("[role=tablist]").GetAttribute("aria-label"));
 
         foreach (var selected in new[] { 2, 0, 1 })
         {
@@ -361,33 +361,33 @@ public partial class TerminalDockTests : DashboardTestContext
             var closeButtons = cut.FindAll(".terminal-dock-tab-close");
             for (var i = 0; i < tabs.Count; i++)
             {
-                Assert.Equal(i == selected ? "0" : "-1", tabs[i].GetAttribute("tabindex"));
-                Assert.Equal(i == selected ? "true" : "false", tabs[i].GetAttribute("aria-selected"));
-                Assert.Equal(panes[i].Id, tabs[i].GetAttribute("aria-controls"));
-                Assert.Equal(tabs[i].Id, panes[i].GetAttribute("aria-labelledby"));
-                Assert.Equal(i != selected, panes[i].HasAttribute("inert"));
-                Assert.Equal(i != selected ? "true" : "false", panes[i].GetAttribute("aria-hidden"));
-                Assert.Equal(i == selected ? "0" : "-1", closeButtons[i].GetAttribute("tabindex"));
-                Assert.Equal($"Close terminal '{tabs[i].TextContent.Trim()}'", closeButtons[i].GetAttribute("aria-label"));
-                Assert.Equal("button", tabs[i].GetAttribute("type"));
+                Assert.AreEqual(i == selected ? "0" : "-1", tabs[i].GetAttribute("tabindex"));
+                Assert.AreEqual(i == selected ? "true" : "false", tabs[i].GetAttribute("aria-selected"));
+                Assert.AreEqual(panes[i].Id, tabs[i].GetAttribute("aria-controls"));
+                Assert.AreEqual(tabs[i].Id, panes[i].GetAttribute("aria-labelledby"));
+                Assert.AreEqual(i != selected, panes[i].HasAttribute("inert"));
+                Assert.AreEqual(i != selected ? "true" : "false", panes[i].GetAttribute("aria-hidden"));
+                Assert.AreEqual(i == selected ? "0" : "-1", closeButtons[i].GetAttribute("tabindex"));
+                Assert.AreEqual($"Close terminal '{tabs[i].TextContent.Trim()}'", closeButtons[i].GetAttribute("aria-label"));
+                Assert.AreEqual("button", tabs[i].GetAttribute("type"));
             }
 
-            Assert.Equal(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
+            Assert.AreSequenceEqual(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
         }
 
-        Assert.Equal(["initTerminal", "initTerminal", "initTerminal"], JSInterop.Invocations
+        Assert.AreSequenceEqual(["initTerminal", "initTerminal", "initTerminal"], JSInterop.Invocations
             .Where(invocation => invocation.Identifier is "initTerminal" or "disposeTerminal" or "reconnectTerminal")
             .Select(invocation => invocation.Identifier));
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Theory]
-    [InlineData(0, "second", false)]
-    [InlineData(1, "third", false)]
-    [InlineData(2, "second", false)]
-    [InlineData(0, "second", true)]
-    [InlineData(1, "third", true)]
-    [InlineData(2, "second", true)]
+    [TestMethod]
+    [DataRow(0, "second", false)]
+    [DataRow(1, "third", false)]
+    [DataRow(2, "second", false)]
+    [DataRow(0, "second", true)]
+    [DataRow(1, "third", true)]
+    [DataRow(2, "second", true)]
     public async Task CloseActiveTab_WaitsForWatchRemovalAndSelectsAdjacentTab(int selected, string next, bool useSnapshot)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -400,30 +400,30 @@ public partial class TerminalDockTests : DashboardTestContext
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         string[] ids = ["first", "second", "third"];
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot(ids));
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[role=tab]").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(3, cut.FindAll("[role=tab]").Count));
         // Window adoption can still rerender the dock after its tabs appear. Find and dispatch together so
         // the click never captures an event handler from the preceding render.
         await cut.InvokeAsync(() => cut.FindAll("[role=tab]")[selected].ClickAsync(new()));
 
         var close = cut.InvokeAsync(() => cut.FindAll(".terminal-dock-tab-close")[selected].ClickAsync(new()));
-        cut.WaitForAssertion(() => Assert.Equal([ids[selected]], client.ClosedTerminals.ToArray()));
-        Assert.Equal(3, cut.FindAll("[role=tab]").Count);
-        Assert.Equal(ids[selected], cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual([ids[selected]], client.ClosedTerminals.ToArray()));
+        Assert.AreEqual(3, cut.FindAll("[role=tab]").Count);
+        Assert.AreEqual(ids[selected], cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
 
         await updates.Writer.WriteAsync(useSnapshot
             ? TerminalSetupHelpers.Snapshot(ids.Where(id => id != ids[selected]).ToArray())
             : TerminalSetupHelpers.Change(TerminalChangeType.Removed, ids[selected]));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, cut.FindAll("[role=tab]").Count);
-            Assert.Equal(next, cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
-            Assert.Equal("0", cut.Find("[role=tab][aria-selected=true]").GetAttribute("tabindex"));
+            Assert.AreEqual(2, cut.FindAll("[role=tab]").Count);
+            Assert.AreEqual(next, cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+            Assert.AreEqual("0", cut.Find("[role=tab][aria-selected=true]").GetAttribute("tabindex"));
         });
         completion.SetResult();
         await close.DefaultTimeout();
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisconnectedBanner_ClosesOwningTabAndWaitsForWatchRemoval()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -434,29 +434,29 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count));
         var views = cut.FindComponents<TerminalView>();
         await cut.InvokeAsync(() => views[0].Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Disconnected = true
         }));
         var click = cut.InvokeAsync(() => cut.Find(".terminal-close-tab").ClickAsync(new()));
-        cut.WaitForAssertion(() => Assert.Equal(["first"], client.ClosedTerminals.ToArray()));
-        Assert.Equal(2, cut.FindAll("[role=tab]").Count);
-        Assert.Empty(cut.FindAll(".terminal-restart-resource"));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["first"], client.ClosedTerminals.ToArray()));
+        Assert.AreEqual(2, cut.FindAll("[role=tab]").Count);
+        Assert.IsEmpty(cut.FindAll(".terminal-restart-resource"));
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "first"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll("[role=tab]"));
-            Assert.Equal("second", cut.Find("[aria-selected=true]").TextContent.Trim());
-            Assert.Same(views[1].Instance, cut.FindComponent<TerminalView>().Instance);
+            Assert.ContainsSingle(cut.FindAll("[role=tab]"));
+            Assert.AreEqual("second", cut.Find("[aria-selected=true]").TextContent.Trim());
+            Assert.AreSame(views[1].Instance, cut.FindComponent<TerminalView>().Instance);
         });
         completion.SetResult();
         await click;
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LastTabRemoved_EmptyDockCanReceiveAnotherAppHostTerminal()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -464,28 +464,28 @@ public partial class TerminalDockTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalDock>();
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Activated, "first"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=tab]")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll("[role=tab]")));
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "first"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll("[role=tablist]"));
-            Assert.Empty(cut.FindAll("[role=tabpanel]"));
-            Assert.Equal("No docked terminals", cut.Find(".terminal-dock-panel-heading").TextContent);
-            Assert.Equal(["Scroll terminal tabs left", "Scroll terminal tabs right", "Open terminal in a new window", "Hide terminal panel (`)"],
+            Assert.IsEmpty(cut.FindAll("[role=tablist]"));
+            Assert.IsEmpty(cut.FindAll("[role=tabpanel]"));
+            Assert.AreEqual("No docked terminals", cut.Find(".terminal-dock-panel-heading").TextContent);
+            Assert.AreSequenceEqual(["Scroll terminal tabs left", "Scroll terminal tabs right", "Open terminal in a new window", "Hide terminal panel (`)"],
                 cut.FindAll(".terminal-dock-tabstrip fluent-button").Select(button => button.GetAttribute("aria-label")));
         });
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Added, "second"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("second", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
-            Assert.Empty(cut.FindAll(".terminal-dock-panel"));
+            Assert.AreEqual("second", cut.Find("[role=tab][aria-selected=true]").TextContent.Trim());
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-panel"));
         });
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CloseInactiveTab_DoesNotChangeSelection()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -494,24 +494,24 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second", "third"));
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll(".terminal-dock-tab").Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(3, cut.FindAll(".terminal-dock-tab").Count));
 
         await cut.FindAll(".terminal-dock-tab-close")[1].ClickAsync(new());
-        Assert.Equal(["second"], client.ClosedTerminals.ToArray());
-        Assert.Equal("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
-        Assert.Empty(Services.GetRequiredService<INotificationService>().GetNotifications());
+        Assert.AreSequenceEqual(["second"], client.ClosedTerminals.ToArray());
+        Assert.AreEqual("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
+        Assert.IsEmpty(Services.GetRequiredService<INotificationService>().GetNotifications());
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "second"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, cut.FindAll(".terminal-dock-tab").Count);
-            Assert.Equal("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
+            Assert.AreEqual(2, cut.FindAll(".terminal-dock-tab").Count);
+            Assert.AreEqual("first", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task CloseTab_TimesOut_NotifiesEvenAfterTabRemoval(bool removeWhileWaiting)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -527,36 +527,36 @@ public partial class TerminalDockTests : DashboardTestContext
         var snapshot = TerminalSetupHelpers.Snapshot("terminal-id");
         snapshot.Snapshot.Terminals[0].Title = "Setup shell";
         await updates.Writer.WriteAsync(snapshot);
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock-tab")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock-tab")));
 
         var close = cut.Find(".terminal-dock-tab-close").ClickAsync(new());
-        cut.WaitForAssertion(() => Assert.Equal(["terminal-id"], client.ClosedTerminals.ToArray()));
-        Assert.Empty(notifications.GetNotifications());
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["terminal-id"], client.ClosedTerminals.ToArray()));
+        Assert.IsEmpty(notifications.GetNotifications());
 
         if (removeWhileWaiting)
         {
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "terminal-id"));
-            cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".terminal-dock-tab")));
+            cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindAll(".terminal-dock-tab")));
         }
 
         completion.SetException(new RpcException(new Status(StatusCode.DeadlineExceeded, "Terminal disposal timed out.")));
         await close.DefaultTimeout();
 
-        var notification = Assert.Single(notifications.GetNotifications()).Entry;
-        Assert.Equal("Terminal close timed out", notification.Title);
-        Assert.Equal("Timed out waiting for terminal 'Setup shell' to shut down. Cleanup is continuing in the background.", notification.Body);
-        Assert.Equal(FluentMessageIntent.Warning, notification.Intent);
-        var toast = Assert.Single(toasts.FindComponents<FluentToast>()).Instance;
-        Assert.Equal(ToastIntent.Warning, toast.Intent);
-        Assert.Equal(notification.Body, toast.Title);
-        Assert.Equal(1, notifications.UnreadCount);
+        var notification = Assert.ContainsSingle(notifications.GetNotifications()).Entry;
+        Assert.AreEqual("Terminal close timed out", notification.Title);
+        Assert.AreEqual("Timed out waiting for terminal 'Setup shell' to shut down. Cleanup is continuing in the background.", notification.Body);
+        Assert.AreEqual(FluentMessageIntent.Warning, notification.Intent);
+        var toast = Assert.ContainsSingle(toasts.FindComponents<FluentToast>()).Instance;
+        Assert.AreEqual(ToastIntent.Warning, toast.Intent);
+        Assert.AreEqual(notification.Body, toast.Title);
+        Assert.AreEqual(1, notifications.UnreadCount);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task HideDock_IsInertWithoutClosingOrRemountingTerminals(bool hideWithShortcut, bool reopenFromAppHost)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -567,13 +567,13 @@ public partial class TerminalDockTests : DashboardTestContext
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(2, cut.FindAll(".terminal-dock-tab").Count);
-            Assert.Equal(2, cut.FindComponents<TerminalView>().Count);
+            Assert.AreEqual(2, cut.FindAll(".terminal-dock-tab").Count);
+            Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count);
         });
         var terminals = cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray();
         var height = cut.Find(".terminal-dock").GetAttribute("style");
-        Assert.False(cut.Find(".terminal-dock").HasAttribute("inert"));
-        Assert.Equal("false", cut.Find(".terminal-dock").GetAttribute("aria-hidden"));
+        Assert.IsFalse(cut.Find(".terminal-dock").HasAttribute("inert"));
+        Assert.AreEqual("false", cut.Find(".terminal-dock").GetAttribute("aria-hidden"));
 
         if (hideWithShortcut)
         {
@@ -584,41 +584,41 @@ public partial class TerminalDockTests : DashboardTestContext
             await cut.Find(".terminal-dock-collapse").ClickAsync(new());
         }
 
-        var collapsed = Assert.Single(cut.FindAll(".terminal-dock.collapsed"));
-        Assert.True(collapsed.HasAttribute("inert"));
-        Assert.Equal("true", collapsed.GetAttribute("aria-hidden"));
-        Assert.Equal(height, collapsed.GetAttribute("style"));
-        Assert.Equal(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
-        Assert.Empty(client.ClosedTerminals);
-        Assert.Empty(Services.GetRequiredService<INotificationService>().GetNotifications());
+        var collapsed = Assert.ContainsSingle(cut.FindAll(".terminal-dock.collapsed"));
+        Assert.IsTrue(collapsed.HasAttribute("inert"));
+        Assert.AreEqual("true", collapsed.GetAttribute("aria-hidden"));
+        Assert.AreEqual(height, collapsed.GetAttribute("style"));
+        Assert.AreSequenceEqual(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
+        Assert.IsEmpty(client.ClosedTerminals);
+        Assert.IsEmpty(Services.GetRequiredService<INotificationService>().GetNotifications());
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Retitled, "first", "Updated while hidden"));
-        cut.WaitForAssertion(() => Assert.Equal("Updated while hidden", cut.Find(".terminal-dock-tab-title").TextContent));
-        Assert.True(cut.Find(".terminal-dock").HasAttribute("inert"));
+        cut.WaitForAssertion(() => Assert.AreEqual("Updated while hidden", cut.Find(".terminal-dock-tab-title").TextContent));
+        Assert.IsTrue(cut.Find(".terminal-dock").HasAttribute("inert"));
 
         if (reopenFromAppHost)
         {
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Activated, "second"));
-            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock.visible")));
+            cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock.visible")));
         }
         else
         {
             await cut.InvokeAsync(cut.Instance.ToggleAsync);
         }
 
-        var visible = Assert.Single(cut.FindAll(".terminal-dock.visible"));
-        Assert.False(visible.HasAttribute("inert"));
-        Assert.Equal("false", visible.GetAttribute("aria-hidden"));
-        Assert.Equal(height, visible.GetAttribute("style"));
-        Assert.Equal(2, cut.FindAll(".terminal-dock-tab").Count);
-        Assert.Equal(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
-        Assert.Equal(["initTerminal", "initTerminal"], JSInterop.Invocations
+        var visible = Assert.ContainsSingle(cut.FindAll(".terminal-dock.visible"));
+        Assert.IsFalse(visible.HasAttribute("inert"));
+        Assert.AreEqual("false", visible.GetAttribute("aria-hidden"));
+        Assert.AreEqual(height, visible.GetAttribute("style"));
+        Assert.AreEqual(2, cut.FindAll(".terminal-dock-tab").Count);
+        Assert.AreSequenceEqual(terminals, cut.FindComponents<TerminalView>().Select(view => view.Instance).ToArray());
+        Assert.AreSequenceEqual(["initTerminal", "initTerminal"], JSInterop.Invocations
             .Where(invocation => invocation.Identifier is "initTerminal" or "disposeTerminal" or "reconnectTerminal")
             .Select(invocation => invocation.Identifier));
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task CloseTab_ComponentDisposed_CancelsWaitWithoutNotification()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -634,20 +634,20 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("terminal"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock-tab")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock-tab")));
 
         var close = cut.Find(".terminal-dock-tab-close").ClickAsync(new());
         var token = await started.Task.DefaultTimeout();
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         await close.DefaultTimeout();
 
-        Assert.True(token.IsCancellationRequested);
-        Assert.Empty(Services.GetRequiredService<INotificationService>().GetNotifications());
+        Assert.IsTrue(token.IsCancellationRequested);
+        Assert.IsEmpty(Services.GetRequiredService<INotificationService>().GetNotifications());
     }
 
-    [Theory]
-    [InlineData(StatusCode.Cancelled)]
-    [InlineData(StatusCode.DeadlineExceeded)]
+    [TestMethod]
+    [DataRow(StatusCode.Cancelled)]
+    [DataRow(StatusCode.DeadlineExceeded)]
     public async Task CloseTab_ResponseAfterComponentDisposal_DoesNotNotify(StatusCode statusCode)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -660,23 +660,23 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("terminal"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock-tab")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock-tab")));
 
         var close = cut.Find(".terminal-dock-tab-close").ClickAsync(new());
-        cut.WaitForAssertion(() => Assert.Single(client.ClosedTerminals));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(client.ClosedTerminals));
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask()).DefaultTimeout();
         completion.SetException(new RpcException(new Status(statusCode, "Close interrupted.")));
         await close.DefaultTimeout();
 
-        Assert.Empty(Services.GetRequiredService<INotificationService>().GetNotifications());
-        Assert.Empty(toasts.FindComponents<FluentToast>());
+        Assert.IsEmpty(Services.GetRequiredService<INotificationService>().GetNotifications());
+        Assert.IsEmpty(toasts.FindComponents<FluentToast>());
     }
 
-    [Theory]
-    [InlineData("", "second", "second")]
-    [InlineData("/aspire/nested", "second", "second")]
-    [InlineData("", "second #1/?%+", "second%20%231%2F%3F%25%2B")]
-    [InlineData("/aspire/nested", "second #1/?%+", "second%20%231%2F%3F%25%2B")]
+    [TestMethod]
+    [DataRow("", "second", "second")]
+    [DataRow("/aspire/nested", "second", "second")]
+    [DataRow("", "second #1/?%+", "second%20%231%2F%3F%25%2B")]
+    [DataRow("/aspire/nested", "second #1/?%+", "second%20%231%2F%3F%25%2B")]
     public async Task DetachActiveTerminal_CarriesItsFontAndReturnResumesAutoFit(string pathBase, string terminalId, string escapedTerminalId)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -687,7 +687,7 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", terminalId));
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count));
         var views = cut.FindComponents<TerminalView>();
         for (var i = 0; i < views.Count; i++)
         {
@@ -700,32 +700,32 @@ public partial class TerminalDockTests : DashboardTestContext
         }
         await cut.FindAll(".terminal-dock-tab-select")[1].ClickAsync(new());
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", terminalId, "third"));
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(3, cut.FindComponents<TerminalView>().Count));
 
         var open = cut.Find(".terminal-dock-detach");
-        Assert.Equal(terminalId, open.GetAttribute("data-terminal-window-key"));
-        Assert.Equal($"http://localhost{pathBase}/terminal-window/apphost/{escapedTerminalId}?fontSize=19", open.GetAttribute("data-terminal-window-url"));
-        Assert.False(open.HasAttribute("disabled"));
+        Assert.AreEqual(terminalId, open.GetAttribute("data-terminal-window-key"));
+        Assert.AreEqual($"http://localhost{pathBase}/terminal-window/apphost/{escapedTerminalId}?fontSize=19", open.GetAttribute("data-terminal-window-url"));
+        Assert.IsFalse(open.HasAttribute("disabled"));
         var launcher = TerminalSetupHelpers.GetWindowLauncher(this, cut);
         await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync(terminalId, "opened"));
-        var moduleImport = Assert.Single(JSInterop.Invocations, i => i.Identifier == "import"
-            && i.Arguments[0] is string path && path.EndsWith("/js/app-terminalwindow.js", StringComparison.Ordinal));
-        Assert.Equal($"{pathBase}/js/app-terminalwindow.js", moduleImport.Arguments[0]);
-        Assert.Equal(2, cut.FindComponents<TerminalView>().Count);
-        Assert.Single(cut.FindAll(".terminal-dock-detached"));
+        var moduleImport = Assert.ContainsSingle(i => i.Identifier == "import"
+            && i.Arguments[0] is string path && path.EndsWith("/js/app-terminalwindow.js", StringComparison.Ordinal), JSInterop.Invocations);
+        Assert.AreEqual($"{pathBase}/js/app-terminalwindow.js", moduleImport.Arguments[0]);
+        Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count);
+        Assert.ContainsSingle(cut.FindAll(".terminal-dock-detached"));
 
         await cut.FindAll(".terminal-dock-detached-actions .aspire-button")[1].ClickAsync(new());
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll(".terminal-dock-detached"));
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-detached"));
             var returned = cut.FindComponents<TerminalView>().Select(c => c.Instance).ToArray();
-            Assert.Equal(3, returned.Length);
-            Assert.Equal([false, true, false], returned.Select(view => view.AutoFit));
-            Assert.Equal($"dock:{terminalId}", returned[1].SizeMemoryKey);
+            Assert.AreEqual(3, returned.Length);
+            Assert.AreSequenceEqual([false, true, false], returned.Select(view => view.AutoFit));
+            Assert.AreEqual($"dock:{terminalId}", returned[1].SizeMemoryKey);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Detach_UsesConfiguredRoutePrefix()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -737,7 +737,7 @@ public partial class TerminalDockTests : DashboardTestContext
             builder.Add(p => p.TerminalWindowPathPrefix, "legacy/terminal-window"));
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
         await cut.InvokeAsync(() => cut.FindComponent<TerminalView>().Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1,
@@ -746,12 +746,12 @@ public partial class TerminalDockTests : DashboardTestContext
             FontPx = 13
         }));
 
-        Assert.Equal(
+        Assert.AreEqual(
             "http://localhost/legacy/terminal-window/apphost/first?fontSize=13",
             cut.Find(".terminal-dock-detach").GetAttribute("data-terminal-window-url"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RecoverySnapshot_ClosesWindowForMissingTerminal()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -759,7 +759,7 @@ public partial class TerminalDockTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalDock>();
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Activated, "detached"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
         await cut.InvokeAsync(() => cut.FindComponent<TerminalView>().Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 19
@@ -769,14 +769,14 @@ public partial class TerminalDockTests : DashboardTestContext
         await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("detached", "opened"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(cut.FindAll(".terminal-dock-detached"));
-            Assert.Empty(cut.FindComponents<TerminalView>());
+            Assert.ContainsSingle(cut.FindAll(".terminal-dock-detached"));
+            Assert.IsEmpty(cut.FindComponents<TerminalView>());
         });
 
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("remaining"));
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("remaining", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
+            Assert.AreEqual("remaining", cut.Find(".terminal-dock-tab.active").TextContent.Trim());
         });
 
         // The snapshot renders before window cleanup, and the JS call does not itself cause another render.
@@ -785,13 +785,13 @@ public partial class TerminalDockTests : DashboardTestContext
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => cut.InvokeAsync(() => JSInterop.Invocations.Any(i => i.Identifier == "closeTerminalWindow")),
             "The removed terminal's detached window was not closed.");
-        var close = await cut.InvokeAsync(() => Assert.Single(JSInterop.Invocations, i => i.Identifier == "closeTerminalWindow"));
-        Assert.Equal("detached", close.Arguments[0]);
+        var close = await cut.InvokeAsync(() => Assert.ContainsSingle(i => i.Identifier == "closeTerminalWindow", JSInterop.Invocations));
+        Assert.AreEqual("detached", close.Arguments[0]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task DelayedDetachNotification_ReconcilesCapturedTerminalRatherThanActiveTab(bool removeClickedTerminal)
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -800,7 +800,7 @@ public partial class TerminalDockTests : DashboardTestContext
         var cut = Render<TerminalDock>();
         await cut.InvokeAsync(cut.Instance.ToggleAsync);
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Snapshot("first", "second"));
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponents<TerminalView>().Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count));
         await cut.InvokeAsync(() => cut.FindComponents<TerminalView>()[0].Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 19
@@ -811,30 +811,30 @@ public partial class TerminalDockTests : DashboardTestContext
         if (removeClickedTerminal)
         {
             await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Removed, "first"));
-            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-dock-tab")));
+            cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-dock-tab")));
         }
         await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("first", "opened"));
-        Assert.Equal("second", cut.Find(".terminal-dock-tab.active .terminal-dock-tab-title").TextContent);
-        Assert.Single(cut.FindAll(".terminal-dock-pane.active .terminal-view"));
-        Assert.Empty(cut.FindAll(".terminal-dock-pane.active .terminal-dock-detached"));
-        Assert.Empty(client.ClosedTerminals);
+        Assert.AreEqual("second", cut.Find(".terminal-dock-tab.active .terminal-dock-tab-title").TextContent);
+        Assert.ContainsSingle(cut.FindAll(".terminal-dock-pane.active .terminal-view"));
+        Assert.IsEmpty(cut.FindAll(".terminal-dock-pane.active .terminal-dock-detached"));
+        Assert.IsEmpty(client.ClosedTerminals);
 
         if (removeClickedTerminal)
         {
-            Assert.Empty(cut.FindAll(".terminal-dock-detached"));
-            var close = Assert.Single(JSInterop.Invocations, i => i.Identifier == "closeTerminalWindow");
-            Assert.Equal("first", close.Arguments[0]);
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-detached"));
+            var close = Assert.ContainsSingle(i => i.Identifier == "closeTerminalWindow", JSInterop.Invocations);
+            Assert.AreEqual("first", close.Arguments[0]);
         }
         else
         {
-            Assert.Single(cut.FindAll(".terminal-dock-pane.inactive .terminal-dock-detached"));
+            Assert.ContainsSingle(cut.FindAll(".terminal-dock-pane.inactive .terminal-dock-detached"));
             await cut.InvokeAsync(() => launcher.OnTerminalWindowClosedAsync("first"));
-            Assert.Empty(cut.FindAll(".terminal-dock-detached"));
-            Assert.Equal(2, cut.FindComponents<TerminalView>().Count);
+            Assert.IsEmpty(cut.FindAll(".terminal-dock-detached"));
+            Assert.AreEqual(2, cut.FindComponents<TerminalView>().Count);
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task BlockedDetach_KeepsInlineViewAndDisplaysFeedback()
     {
         var updates = Channel.CreateUnbounded<WatchTerminalsUpdate>();
@@ -842,23 +842,23 @@ public partial class TerminalDockTests : DashboardTestContext
         TerminalSetupHelpers.SetupTerminalComponents(this, client);
         var cut = Render<TerminalDock>();
         await updates.Writer.WriteAsync(TerminalSetupHelpers.Change(TerminalChangeType.Activated, "terminal"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<TerminalView>()));
-        Assert.True(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<TerminalView>()));
+        Assert.IsTrue(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
         var view = cut.FindComponent<TerminalView>().Instance;
         await cut.InvokeAsync(() => view.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 19
         }));
-        Assert.False(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
+        Assert.IsFalse(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
         var launcher = TerminalSetupHelpers.GetWindowLauncher(this, cut);
         await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("terminal", "blocked"));
-        Assert.Equal(Resources.TerminalStrings.TerminalDockDetachBlocked, cut.Find(".terminal-dock-popup-blocked").TextContent);
-        Assert.Same(view, cut.FindComponent<TerminalView>().Instance);
-        Assert.Empty(cut.FindAll(".terminal-dock-detached"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalDockDetachBlocked, cut.Find(".terminal-dock-popup-blocked").TextContent);
+        Assert.AreSame(view, cut.FindComponent<TerminalView>().Instance);
+        Assert.IsEmpty(cut.FindAll(".terminal-dock-detached"));
         await cut.InvokeAsync(() => launcher.OnTerminalWindowOpenedAsync("terminal", "opened"));
-        Assert.Empty(cut.FindAll(".terminal-dock-popup-blocked"));
-        Assert.Single(cut.FindAll(".terminal-dock-detached"));
-        Assert.True(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
-        Assert.Empty(client.ClosedTerminals);
+        Assert.IsEmpty(cut.FindAll(".terminal-dock-popup-blocked"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-dock-detached"));
+        Assert.IsTrue(cut.Find(".terminal-dock-detach").HasAttribute("disabled"));
+        Assert.IsEmpty(client.ClosedTerminals);
     }
 }

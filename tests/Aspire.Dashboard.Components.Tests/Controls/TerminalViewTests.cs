@@ -16,10 +16,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 [UseCulture("en-US")]
 public class TerminalViewTests : DashboardTestContext
 {
@@ -30,7 +30,7 @@ public class TerminalViewTests : DashboardTestContext
         FluentUISetupHelpers.SetupFluentButton(this);
     }
 
-    [Fact]
+    [TestMethod]
     public void Initialization_ProvidesLocalizedCopyAndInputControlsWithoutHostSubscriber()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -43,24 +43,24 @@ public class TerminalViewTests : DashboardTestContext
         var controlsLoc = Services.GetRequiredService<IStringLocalizer<Resources.ControlsStrings>>();
 
         var button = cut.Find("div[hidden] .terminal-selection-copy");
-        Assert.Equal(controlsLoc[nameof(Resources.ControlsStrings.GridValueCopyToClipboard)].Value, button.GetAttribute("aria-label"));
-        Assert.Equal(controlsLoc[nameof(Resources.ControlsStrings.GridValueCopyToClipboard)].Value, button.GetAttribute("data-tooltip"));
-        Assert.Single(button.QuerySelectorAll("svg"));
-        var invocation = Assert.Single(initialization.Invocations);
-        Assert.IsType<DotNetObjectReference<TerminalView>>(invocation.Arguments[2]);
-        var options = Assert.IsType<TerminalViewOptions>(invocation.Arguments[3]);
-        Assert.Equal("dock:shell", options.SizeMemoryKey);
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalInputLabel)].Value, options.Label);
-        Assert.IsType<ElementReference>(invocation.Arguments[4]);
-        Assert.IsType<ElementReference>(invocation.Arguments[5]);
+        Assert.AreEqual(controlsLoc[nameof(Resources.ControlsStrings.GridValueCopyToClipboard)].Value, button.GetAttribute("aria-label"));
+        Assert.AreEqual(controlsLoc[nameof(Resources.ControlsStrings.GridValueCopyToClipboard)].Value, button.GetAttribute("data-tooltip"));
+        Assert.ContainsSingle(button.QuerySelectorAll("svg"));
+        var invocation = Assert.ContainsSingle(initialization.Invocations);
+        Assert.IsExactInstanceOfType<DotNetObjectReference<TerminalView>>(invocation.Arguments[2]);
+        var options = Assert.IsExactInstanceOfType<TerminalViewOptions>(invocation.Arguments[3]);
+        Assert.AreEqual("dock:shell", options.SizeMemoryKey);
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalInputLabel)].Value, options.Label);
+        Assert.IsExactInstanceOfType<ElementReference>(invocation.Arguments[4]);
+        Assert.IsExactInstanceOfType<ElementReference>(invocation.Arguments[5]);
         var registry = Services.GetRequiredService<TerminalViewSessionRegistry>();
         var viewId = TerminalSetupHelpers.GetTerminalViewId(invocation.Arguments[1]);
-        Assert.True(registry.TryGet(viewId, new Uri(Assert.IsType<string>(invocation.Arguments[1])).PathAndQuery, out _));
+        Assert.IsTrue(registry.TryGet(viewId, new Uri(Assert.IsExactInstanceOfType<string>(invocation.Arguments[1])).PathAndQuery, out _));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Disconnect_ShowsLocalizedStatusAndRecoversWithoutReplacingContainer(bool chromeless)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -71,31 +71,31 @@ public class TerminalViewTests : DashboardTestContext
             .Add(p => p.Chromeless, chromeless));
         var state = new TerminalToolbarState { TerminalId = 1, Generation = 1, Connected = true };
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
-        Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
-        Assert.False(cut.Find(".terminal-body").ClassList.Contains("terminal-disconnected"));
+        Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.IsFalse(cut.Find(".terminal-body").ClassList.Contains("terminal-disconnected"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Connected = false, Disconnected = true }));
-        Assert.Single(cut.FindAll(".terminal-container"));
-        Assert.True(cut.Find(".terminal-body").ClassList.Contains("terminal-disconnected"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
+        Assert.IsTrue(cut.Find(".terminal-body").ClassList.Contains("terminal-disconnected"));
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.TerminalStrings>>();
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalDisconnectedMessage)].Value,
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalDisconnectedMessage)].Value,
             cut.Find(".terminal-disconnected-banner [role=status]").TextContent);
-        Assert.Empty(cut.FindAll("[role=alert]"));
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Generation = 2 }));
-        Assert.Single(cut.FindAll(".terminal-container"));
-        Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
-        Assert.False(cut.Find(".terminal-body").ClassList.Contains("terminal-disconnected"));
-        Assert.Single(initialization.Invocations);
-        Assert.Equal(["initTerminal"], module.Invocations
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
+        Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.IsFalse(cut.Find(".terminal-body").ClassList.Contains("terminal-disconnected"));
+        Assert.ContainsSingle(initialization.Invocations);
+        Assert.AreSequenceEqual(["initTerminal"], module.Invocations
             .Where(invocation => invocation.Identifier is "initTerminal" or "reconnectTerminal")
             .Select(invocation => invocation.Identifier));
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
+    [TestMethod]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
     public void ChromeAndFooter_RespectSurfaceParameters(bool chromeless, bool showDimensions)
     {
         TerminalSetupHelpers.SetupTerminalView(this);
@@ -105,33 +105,33 @@ public class TerminalViewTests : DashboardTestContext
             .Add(p => p.ShowDimensionsPicker, showDimensions));
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.TerminalStrings>>();
 
-        Assert.Equal(chromeless, cut.Find(".terminal-view").ClassList.Contains("terminal-chromeless"));
-        Assert.Equal(chromeless ? 0 : 1, cut.FindAll(".terminal-titlebar").Count);
-        Assert.Equal(showDimensions ? 1 : 0, cut.FindAll(".terminal-size-select").Count);
-        Assert.Equal(showDimensions ? 2 : 1, cut.FindAll(".terminal-select-label").Count);
+        Assert.AreEqual(chromeless, cut.Find(".terminal-view").ClassList.Contains("terminal-chromeless"));
+        Assert.AreEqual(chromeless ? 0 : 1, cut.FindAll(".terminal-titlebar").Count);
+        Assert.AreEqual(showDimensions ? 1 : 0, cut.FindAll(".terminal-size-select").Count);
+        Assert.AreEqual(showDimensions ? 2 : 1, cut.FindAll(".terminal-select-label").Count);
         foreach (var label in cut.FindAll(".terminal-select-label"))
         {
-            Assert.NotNull(cut.Find($"#{label.GetAttribute("for")}"));
+            Assert.IsNotNull(cut.Find($"#{label.GetAttribute("for")}"));
         }
-        Assert.Equal(showDimensions ? 1 : 0, cut.FindAll(".terminal-fit").Count);
-        Assert.Single(cut.FindAll(".terminal-font-minus"));
-        Assert.Single(cut.FindAll(".terminal-font-plus"));
+        Assert.AreEqual(showDimensions ? 1 : 0, cut.FindAll(".terminal-fit").Count);
+        Assert.ContainsSingle(cut.FindAll(".terminal-font-minus"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-font-plus"));
         var focusHint = cut.Find(".terminal-focus-hint");
-        Assert.Equal($"F6: {loc[nameof(Resources.TerminalStrings.TerminalFocusControlsDescription)].Value}", focusHint.TextContent);
-        Assert.Equal("F6", focusHint.QuerySelector("kbd")?.TextContent);
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarDecreaseFontSize)].Value, cut.Find(".terminal-font-minus").GetAttribute("aria-label"));
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarIncreaseFontSize)].Value, cut.Find(".terminal-font-plus").GetAttribute("aria-label"));
+        Assert.AreEqual($"F6: {loc[nameof(Resources.TerminalStrings.TerminalFocusControlsDescription)].Value}", focusHint.TextContent);
+        Assert.AreEqual("F6", focusHint.QuerySelector("kbd")?.TextContent);
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarDecreaseFontSize)].Value, cut.Find(".terminal-font-minus").GetAttribute("aria-label"));
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarIncreaseFontSize)].Value, cut.Find(".terminal-font-plus").GetAttribute("aria-label"));
         foreach (var button in cut.FindAll(".terminal-controls fluent-button"))
         {
-            Assert.Single(button.QuerySelectorAll("svg"));
-            Assert.False(string.IsNullOrEmpty(button.GetAttribute("aria-label")));
-            Assert.Equal(button.GetAttribute("aria-label"), button.GetAttribute("data-tooltip"));
+            Assert.ContainsSingle(button.QuerySelectorAll("svg"));
+            Assert.IsFalse(string.IsNullOrEmpty(button.GetAttribute("aria-label")));
+            Assert.AreEqual(button.GetAttribute("aria-label"), button.GetAttribute("data-tooltip"));
         }
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
+    [TestMethod]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
     public async Task PaletteSelector_UsesSavedStateAndRemainsAvailableWithoutResizeAuthority(bool readOnly, bool showDimensions)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -145,68 +145,68 @@ public class TerminalViewTests : DashboardTestContext
         var state = new TerminalToolbarState { TerminalId = 1, Generation = 1, Palette = "dark" };
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
         var select = cut.FindComponent<FluentSelect<string, string>>();
-        Assert.Equal("dark", select.Instance.Value);
-        Assert.False(select.Instance.Disabled);
-        Assert.Equal(Resources.TerminalStrings.TerminalPalette, select.Instance.AriaLabel);
-        Assert.Equal(["Light", "Dark"], select.Instance.Items!.Select(select.Instance.OptionText!));
-        Assert.Equal("terminal-palette-select aspire-input", cut.Find(".terminal-palette-controls").LastElementChild!.ClassName);
+        Assert.AreEqual("dark", select.Instance.Value);
+        Assert.IsFalse(select.Instance.Disabled);
+        Assert.AreEqual(Resources.TerminalStrings.TerminalPalette, select.Instance.AriaLabel);
+        Assert.AreSequenceEqual(["Light", "Dark"], select.Instance.Items!.Select(select.Instance.OptionText!));
+        Assert.AreEqual("terminal-palette-select aspire-input", cut.Find(".terminal-palette-controls").LastElementChild!.ClassName);
 
         await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("light"));
-        Assert.Single(save.Invocations);
+        Assert.ContainsSingle(save.Invocations);
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Palette = "light" }));
-        Assert.Equal("light", select.Instance.Value);
+        Assert.AreEqual("light", select.Instance.Value);
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
-        Assert.Equal("dark", select.Instance.Value);
-        Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
-        Assert.Equal(Resources.TerminalStrings.TerminalDismissError, cut.Find(".terminal-error fluent-button").TextContent.Trim());
+        Assert.AreEqual("dark", select.Instance.Value);
+        Assert.AreEqual(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
+        Assert.AreEqual(Resources.TerminalStrings.TerminalDismissError, cut.Find(".terminal-error fluent-button").TextContent.Trim());
         var failedSave = module.Setup<bool>("setPaletteFromHost", 1, "light");
         failedSave.SetResult(false);
         var originalSelect = select.Instance;
         await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync("light"));
         var restoredSelect = cut.FindComponent<FluentSelect<string, string>>();
-        Assert.NotSame(originalSelect, restoredSelect.Instance);
-        Assert.Equal("dark", restoredSelect.Instance.Value);
+        Assert.AreNotSame(originalSelect, restoredSelect.Instance);
+        Assert.AreEqual("dark", restoredSelect.Instance.Value);
     }
 
-    [Fact]
+    [TestMethod]
     public void Footer_UsesLocalizedLabelsForTooltipsAndAccessibleNames()
     {
         TerminalSetupHelpers.SetupTerminalView(this);
         var cut = Render<TerminalView>();
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.TerminalStrings>>();
 
-        Assert.Collection(cut.FindAll(".terminal-controls fluent-button"),
+        AssertEx.Collection(cut.FindAll(".terminal-controls fluent-button"),
             button =>
             {
-                Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarDecreaseFontSize)].Value, button.GetAttribute("data-tooltip"));
-                Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarDecreaseFontSize)].Value, button.GetAttribute("aria-label"));
+                Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarDecreaseFontSize)].Value, button.GetAttribute("data-tooltip"));
+                Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarDecreaseFontSize)].Value, button.GetAttribute("aria-label"));
             },
             button =>
             {
-                Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarIncreaseFontSize)].Value, button.GetAttribute("data-tooltip"));
-                Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarIncreaseFontSize)].Value, button.GetAttribute("aria-label"));
+                Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarIncreaseFontSize)].Value, button.GetAttribute("data-tooltip"));
+                Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarIncreaseFontSize)].Value, button.GetAttribute("aria-label"));
             },
             button =>
             {
-                Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarGridSizeAuto)].Value, button.GetAttribute("data-tooltip"));
-                Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarGridSizeAuto)].Value, button.GetAttribute("aria-label"));
+                Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarGridSizeAuto)].Value, button.GetAttribute("data-tooltip"));
+                Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarGridSizeAuto)].Value, button.GetAttribute("aria-label"));
             });
         var dimensionsSelect = cut.FindComponent<FluentSelect<TerminalSizePreset, string>>();
-        Assert.Null(dimensionsSelect.Instance.Placeholder);
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalToolbarGridSize)].Value, dimensionsSelect.Instance.AriaLabel);
-        Assert.Equal(dimensionsSelect.Instance.Id, cut.Find("label.terminal-select-label").GetAttribute("for"));
+        Assert.IsNull(dimensionsSelect.Instance.Placeholder);
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalToolbarGridSize)].Value, dimensionsSelect.Instance.AriaLabel);
+        Assert.AreEqual(dimensionsSelect.Instance.Id, cut.Find("label.terminal-select-label").GetAttribute("for"));
         var paletteSelect = cut.FindComponent<FluentSelect<string, string>>();
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalPalette)].Value, paletteSelect.Instance.AriaLabel);
-        Assert.Equal(loc[nameof(Resources.TerminalStrings.TerminalPalette)].Value, paletteSelect.Find("fluent-dropdown").GetAttribute("title"));
-        Assert.Equal(paletteSelect.Instance.Id, cut.FindAll("label.terminal-select-label")[1].GetAttribute("for"));
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalPalette)].Value, paletteSelect.Instance.AriaLabel);
+        Assert.AreEqual(loc[nameof(Resources.TerminalStrings.TerminalPalette)].Value, paletteSelect.Find("fluent-dropdown").GetAttribute("title"));
+        Assert.AreEqual(paletteSelect.Instance.Id, cut.FindAll("label.terminal-select-label")[1].GetAttribute("for"));
     }
 
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
+    [TestMethod]
+    [DataRow(false, false, false)]
+    [DataRow(false, true, true)]
+    [DataRow(true, false, false)]
+    [DataRow(true, true, false)]
     public void NewWindowAction_IsOnlyOfferedInAnEnabledResourceTitlebar(bool chromeless, bool showOpenInWindow, bool expected)
     {
         TerminalSetupHelpers.SetupTerminalView(this);
@@ -215,22 +215,22 @@ public class TerminalViewTests : DashboardTestContext
             .Add(p => p.ResourceName, "shell")
             .Add(p => p.Chromeless, chromeless)
             .Add(p => p.ShowOpenInWindow, showOpenInWindow));
-        Assert.Equal(expected ? 1 : 0, cut.FindAll(".terminal-titlebar .terminal-open-window").Count);
+        Assert.AreEqual(expected ? 1 : 0, cut.FindAll(".terminal-titlebar .terminal-open-window").Count);
         if (expected)
         {
-            Assert.True(cut.Find(".terminal-open-window").HasAttribute("disabled"));
+            Assert.IsTrue(cut.Find(".terminal-open-window").HasAttribute("disabled"));
         }
         cut.Render(builder => builder.Add(p => p.ResourceName, null));
-        Assert.Empty(cut.FindAll(".terminal-open-window"));
+        Assert.IsEmpty(cut.FindAll(".terminal-open-window"));
         if (!chromeless)
         {
-            Assert.Equal(Resources.TerminalStrings.TerminalTitle, cut.Find(".terminal-title").TextContent);
+            Assert.AreEqual(Resources.TerminalStrings.TerminalTitle, cut.Find(".terminal-title").TextContent);
         }
     }
 
-    [Theory]
-    [InlineData(null, "shell-instance%20%231%2F%3F%25%2B", "resource:shell-instance #1/?%+")]
-    [InlineData("shell #1/?%+", "shell%20%231%2F%3F%25%2B", "resource:shell #1/?%+")]
+    [TestMethod]
+    [DataRow(null, "shell-instance%20%231%2F%3F%25%2B", "resource:shell-instance #1/?%+")]
+    [DataRow("shell #1/?%+", "shell%20%231%2F%3F%25%2B", "resource:shell #1/?%+")]
     public async Task NewWindowAction_PassesResourceIdentityAndFontWithoutIconInLaunchUrl(
         string? windowResourceName, string encodedWindowResourceName, string windowKey)
     {
@@ -244,32 +244,32 @@ public class TerminalViewTests : DashboardTestContext
             .Add(p => p.ResourceIcon, new Microsoft.FluentUI.AspNetCore.Components.Icons.Filled.Size16.Database()));
 
         var expectedUrl = $"http://localhost/terminal-window/resource/{encodedWindowResourceName}?fontSize=19";
-        Assert.Equal(expectedUrl,
+        Assert.AreEqual(expectedUrl,
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
-        Assert.Equal(windowKey,
+        Assert.AreEqual(windowKey,
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-key"));
-        Assert.Equal(windowResourceName ?? "shell-instance #1/?%+", cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual(windowResourceName ?? "shell-instance #1/?%+", cut.Find(".terminal-title").TextContent);
         TerminalSetupHelpers.AssertSingleTerminalConnection(this,
             "ws://localhost/api/terminal?resource=shell-instance%20%231%2F%3F%25%2B");
 
         cut.Render(builder => builder.Add(p => p.ResourceIcon, new Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size16.Database()));
-        Assert.Equal(expectedUrl,
+        Assert.AreEqual(expectedUrl,
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
 
         cut.Render(builder => builder.Add(p => p.ResourceIcon, null));
-        Assert.Equal(expectedUrl,
+        Assert.AreEqual(expectedUrl,
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, Title = "renamed shell"
         }));
-        Assert.Equal(expectedUrl,
+        Assert.AreEqual(expectedUrl,
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
-        Assert.Equal("renamed shell", cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual("renamed shell", cut.Find(".terminal-title").TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NewWindowAction_UsesConfiguredRoutePrefix()
     {
         TerminalSetupHelpers.SetupTerminalView(this);
@@ -286,12 +286,12 @@ public class TerminalViewTests : DashboardTestContext
             FontPx = 13
         }));
 
-        Assert.Equal(
+        Assert.AreEqual(
             "http://localhost/legacy/terminal-window/resource/shell?fontSize=13",
             cut.Find(".terminal-open-window").GetAttribute("data-terminal-window-url"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Titlebar_UsesWorkloadMetadataAndHidesDisconnectedProgress()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -304,17 +304,17 @@ public class TerminalViewTests : DashboardTestContext
             WorkingDirectoryUri = "file:///work/app", ProgressState = "normal", ProgressPercentage = 42
         };
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
-        Assert.Equal("building", cut.Find(".terminal-titlebar .terminal-title").TextContent);
-        Assert.Equal("/work/app", cut.Find(".terminal-titlebar .terminal-directory").GetAttribute("data-text"));
-        Assert.Equal("42", cut.Find(".terminal-titlebar [role=progressbar]").GetAttribute("aria-valuenow"));
+        Assert.AreEqual("building", cut.Find(".terminal-titlebar .terminal-title").TextContent);
+        Assert.AreEqual("/work/app", cut.Find(".terminal-titlebar .terminal-directory").GetAttribute("data-text"));
+        Assert.AreEqual("42", cut.Find(".terminal-titlebar [role=progressbar]").GetAttribute("aria-valuenow"));
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Generation = 1, Title = "stale" }));
-        Assert.Equal("building", cut.Find(".terminal-title").TextContent);
+        Assert.AreEqual("building", cut.Find(".terminal-title").TextContent);
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Connected = false }));
-        Assert.Empty(cut.FindAll("[role=progressbar]"));
-        Assert.Equal("building", cut.Find(".terminal-title").TextContent);
+        Assert.IsEmpty(cut.FindAll("[role=progressbar]"));
+        Assert.AreEqual("building", cut.Find(".terminal-title").TextContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitialFontSize_SeedsMountWithoutResettingCurrentFont()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -322,70 +322,70 @@ public class TerminalViewTests : DashboardTestContext
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.ResourceName, "shell")
             .Add(p => p.InitialFontSize, 19));
-        Assert.Equal(19, cut.Instance.FontSize);
-        var options = Assert.IsType<TerminalViewOptions>(
-            Assert.Single(module.Invocations, i => i.Identifier == "initTerminal").Arguments[3]);
-        Assert.Equal(19, options.InitialFontSize);
+        Assert.AreEqual(19, cut.Instance.FontSize);
+        var options = Assert.IsExactInstanceOfType<TerminalViewOptions>(
+            Assert.ContainsSingle(i => i.Identifier == "initTerminal", module.Invocations).Arguments[3]);
+        Assert.AreEqual(19, options.InitialFontSize);
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FontPx = 21
         }));
         cut.Render(builder => builder.Add(p => p.InitialFontSize, 17));
-        Assert.Equal(21, cut.Instance.FontSize);
-        Assert.Single(module.Invocations, i => i.Identifier == "initTerminal");
+        Assert.AreEqual(21, cut.Instance.FontSize);
+        Assert.ContainsSingle(i => i.Identifier == "initTerminal", module.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FitButton_UsesCurrentStateAndKeepsThePickerForDimensionsOnly()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         module.Setup<int>("initTerminal", _ => true).SetResult(1);
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell"));
-        Assert.True(cut.Find(".terminal-fit").HasAttribute("disabled"));
+        Assert.IsTrue(cut.Find(".terminal-fit").HasAttribute("disabled"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FitEnabled = true,
             Cols = 97, Rows = 38, SizeKey = "97x38", SizeSelectEnabled = true
         }));
-        Assert.False(cut.Find(".terminal-fit").HasAttribute("disabled"));
-        Assert.Equal(Resources.TerminalStrings.TerminalToolbarGridSizeAuto, cut.Find(".terminal-fit").GetAttribute("data-tooltip"));
+        Assert.IsFalse(cut.Find(".terminal-fit").HasAttribute("disabled"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalToolbarGridSizeAuto, cut.Find(".terminal-fit").GetAttribute("data-tooltip"));
         var items = cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Items;
-        Assert.NotNull(items);
-        Assert.Equal([new("80x24", "80\u00d724", 80, 24), new TerminalSizePreset("97x38", "97\u00d738", 97, 38)], items);
+        Assert.IsNotNull(items);
+        Assert.AreSequenceEqual([new("80x24", "80\u00d724", 80, 24), new TerminalSizePreset("97x38", "97\u00d738", 97, 38)], items);
         cut.Find(".terminal-fit").Click();
-        Assert.Equal(new object?[] { 1 }, Assert.Single(module.Invocations, i => i.Identifier == "fitToContainer").Arguments);
+        Assert.AreSequenceEqual(new object?[] { 1 }, Assert.ContainsSingle(i => i.Identifier == "fitToContainer", module.Invocations).Arguments);
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true, FitEnabled = false,
             Cols = 97, Rows = 38, SizeKey = "97x38"
         }));
-        Assert.True(cut.Find(".terminal-fit").HasAttribute("disabled"));
+        Assert.IsTrue(cut.Find(".terminal-fit").HasAttribute("disabled"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisconnectedSizePicker_DisplaysRetainedDimensionsWhileDisabled()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         module.Setup<int>("initTerminal", _ => true).SetResult(1);
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell"));
-        Assert.Null(cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Placeholder);
+        Assert.IsNull(cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Placeholder);
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 2, Disconnected = true,
             Cols = 97, Rows = 38, SizeKey = "97x38"
         }));
         var picker = cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance;
-        Assert.True(picker.Disabled);
-        Assert.Null(picker.Placeholder);
-        Assert.Equal("97x38", picker.Value);
-        Assert.NotNull(picker.Items);
-        Assert.Equal([new("80x24", "80\u00d724", 80, 24), new TerminalSizePreset("97x38", "97\u00d738", 97, 38)], picker.Items);
+        Assert.IsTrue(picker.Disabled);
+        Assert.IsNull(picker.Placeholder);
+        Assert.AreEqual("97x38", picker.Value);
+        Assert.IsNotNull(picker.Items);
+        Assert.AreSequenceEqual([new("80x24", "80\u00d724", 80, 24), new TerminalSizePreset("97x38", "97\u00d738", 97, 38)], picker.Items);
     }
 
-    [Fact]
+    [TestMethod]
     public void AutoFit_EndpointRebindingIncludesPolicyBeforeInteropCompletes()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -396,45 +396,45 @@ public class TerminalViewTests : DashboardTestContext
 
         cut.Render(builder => builder.Add(p => p.ResourceName, "fixed").Add(p => p.AutoFit, false));
 
-        Assert.False(Assert.IsType<bool>(Assert.Single(reconnect.Invocations).Arguments[2]));
-        Assert.Equal(["initTerminal", "getSizePresets", "reconnectTerminal"], module.Invocations.Select(i => i.Identifier));
+        Assert.IsFalse(Assert.IsExactInstanceOfType<bool>(Assert.ContainsSingle(reconnect.Invocations).Arguments[2]));
+        Assert.AreSequenceEqual(["initTerminal", "getSizePresets", "reconnectTerminal"], module.Invocations.Select(i => i.Identifier));
         reconnect.SetResult(2);
-        cut.WaitForAssertion(() => Assert.Equal(
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(
             ["initTerminal", "getSizePresets", "reconnectTerminal"], module.Invocations.Select(i => i.Identifier)));
     }
 
-    [Fact]
+    [TestMethod]
     public void AutoFit_ChangesDuringInitializationApplyWithoutReconnecting()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         var init = module.Setup<int>("initTerminal", _ => true);
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.ResourceName, "shell").Add(p => p.AutoFit, true));
-        Assert.True(Assert.IsType<TerminalViewOptions>(Assert.Single(init.Invocations).Arguments[3]).AutoFit);
+        Assert.IsTrue(Assert.IsExactInstanceOfType<TerminalViewOptions>(Assert.ContainsSingle(init.Invocations).Arguments[3]).AutoFit);
         cut.Render(builder => builder.Add(p => p.AutoFit, false));
         init.SetResult(1);
-        cut.WaitForAssertion(() => Assert.Equal(new object?[] { 1, false },
-            Assert.Single(module.Invocations, i => i.Identifier == "setAutoFit").Arguments));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(new object?[] { 1, false },
+            Assert.ContainsSingle(i => i.Identifier == "setAutoFit", module.Invocations).Arguments));
         cut.Render(builder => builder.Add(p => p.AutoFit, true));
-        Assert.Equal(["initTerminal", "getSizePresets", "setAutoFit", "setAutoFit"], module.Invocations.Select(i => i.Identifier));
+        Assert.AreSequenceEqual(["initTerminal", "getSizePresets", "setAutoFit", "setAutoFit"], module.Invocations.Select(i => i.Identifier));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TerminalFooter_UsesCurrentDimensionsAndIgnoresStaleCallbacks()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         var initialization = module.Setup<int>("initTerminal", _ => true);
         initialization.SetResult(1);
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "shell <worker>"));
-        Assert.Equal("shell <worker>", cut.Find(".terminal-title").TextContent);
-        Assert.Empty(cut.FindAll(".terminal-dimensions"));
+        Assert.AreEqual("shell <worker>", cut.Find(".terminal-title").TextContent);
+        Assert.IsEmpty(cut.FindAll(".terminal-dimensions"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 2, Cols = 120, Rows = 30, SizeKey = "120x30", Connected = true
         }));
-        Assert.Equal("120x30", cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Value);
-        Assert.Empty(cut.FindAll(".terminal-dimensions"));
+        Assert.AreEqual("120x30", cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Value);
+        Assert.IsEmpty(cut.FindAll(".terminal-dimensions"));
 
         foreach (var state in new[]
         {
@@ -443,18 +443,18 @@ public class TerminalViewTests : DashboardTestContext
         })
         {
             await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
-            Assert.Equal("120x30", cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Value);
+            Assert.AreEqual("120x30", cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Value);
         }
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 2, Cols = 132, Rows = 50, SizeKey = "132x50", Connected = true
         }));
-        Assert.Equal("132x50", cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Value);
-        Assert.Single(initialization.Invocations);
+        Assert.AreEqual("132x50", cut.FindComponent<FluentSelect<TerminalSizePreset, string>>().Instance.Value);
+        Assert.ContainsSingle(initialization.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Disconnect_CollapsesRecoveryAndRetryErrorWithoutReplacingTerminal()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -464,38 +464,38 @@ public class TerminalViewTests : DashboardTestContext
         var state = new TerminalToolbarState { TerminalId = 1, Generation = 1, Disconnected = true, Error = "disconnected" };
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
         var banner = cut.FindComponent<TerminalDisconnectedBanner>().Instance;
-        Assert.Empty(cut.FindAll("[role=alert]"));
-        Assert.Equal("Show terminal", cut.Find(".terminal-show-output").TextContent.Trim());
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
+        Assert.AreEqual("Show terminal", cut.Find(".terminal-show-output").TextContent.Trim());
 
         await cut.Find(".terminal-show-output").ClickAsync(new());
-        Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
-        Assert.Empty(cut.FindAll("[role=alert]"));
-        Assert.Single(cut.FindAll(".terminal-overlays-collapsed"));
-        Assert.Single(cut.FindAll(".terminal-container"));
-        Assert.Same(banner, cut.FindComponent<TerminalDisconnectedBanner>().Instance);
+        Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-overlays-collapsed"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
+        Assert.AreSame(banner, cut.FindComponent<TerminalDisconnectedBanner>().Instance);
         var indicator = cut.Find(".terminal-show-banner");
-        Assert.Equal("false", indicator.GetAttribute("aria-expanded"));
-        Assert.Equal("Terminal disconnected. Show recovery actions", indicator.GetAttribute("aria-label"));
+        Assert.AreEqual("false", indicator.GetAttribute("aria-expanded"));
+        Assert.AreEqual("Terminal disconnected. Show recovery actions", indicator.GetAttribute("aria-label"));
 
         // Retrying the transport must not bring an intentionally collapsed banner back.
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Generation = 2 }));
-        Assert.Single(cut.FindAll(".terminal-show-banner"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-show-banner"));
         await cut.Find(".terminal-show-banner").ClickAsync(new());
-        Assert.Single(cut.FindAll(".terminal-disconnected-banner"));
-        Assert.Empty(cut.FindAll("[role=alert]"));
-        Assert.Equal("true", cut.Find(".terminal-show-output").GetAttribute("aria-expanded"));
-        Assert.Empty(cut.FindAll(".terminal-overlays-collapsed"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
+        Assert.AreEqual("true", cut.Find(".terminal-show-output").GetAttribute("aria-expanded"));
+        Assert.IsEmpty(cut.FindAll(".terminal-overlays-collapsed"));
 
         await cut.Find(".terminal-show-output").ClickAsync(new());
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Generation = 2, Connected = true, Disconnected = false, Error = null }));
-        Assert.Empty(cut.FindAll(".terminal-show-banner"));
+        Assert.IsEmpty(cut.FindAll(".terminal-show-banner"));
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Generation = 2 }));
-        Assert.Single(cut.FindAll(".terminal-disconnected-banner"));
-        Assert.Empty(cut.FindAll(".terminal-show-banner"));
-        Assert.Single(initialization.Invocations);
+        Assert.ContainsSingle(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.IsEmpty(cut.FindAll(".terminal-show-banner"));
+        Assert.ContainsSingle(initialization.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Disconnect_CollapsedRecoveryKeepsPaletteSaveFailureVisibleAndDismissible()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -508,26 +508,26 @@ public class TerminalViewTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
 
-        Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
-        Assert.Single(cut.FindAll(".terminal-show-banner"));
-        Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
+        Assert.ContainsSingle(cut.FindAll(".terminal-show-banner"));
+        Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner"));
         var dismiss = cut.Find(".terminal-error fluent-button");
-        Assert.Equal(Resources.TerminalStrings.TerminalDismissError, dismiss.TextContent.Trim());
+        Assert.AreEqual(Resources.TerminalStrings.TerminalDismissError, dismiss.TextContent.Trim());
         await dismiss.ClickAsync(new());
-        Assert.Single(module.Invocations, i => i.Identifier == "dismissError");
+        Assert.ContainsSingle(i => i.Identifier == "dismissError", module.Invocations);
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = null }));
-        Assert.Empty(cut.FindAll("[role=alert]"));
-        Assert.Single(cut.FindAll(".terminal-show-banner"));
-        Assert.Single(cut.FindAll(".terminal-container"));
-        Assert.Single(module.Invocations, i => i.Identifier == "initTerminal");
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-show-banner"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
+        Assert.ContainsSingle(i => i.Identifier == "initTerminal", module.Invocations);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task Disconnect_ExhaustedRetriesOfferReconnectWithoutRestartingResource(bool docked, bool readOnly)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -551,37 +551,37 @@ public class TerminalViewTests : DashboardTestContext
             TerminalId = 1, Generation = 31, Disconnected = true, RetriesExhausted = true, Error = "disconnected"
         }));
 
-        Assert.Empty(cut.FindAll(".terminal-error"));
-        Assert.Equal(Resources.TerminalStrings.TerminalRetry, cut.Find(".terminal-reconnect").TextContent.Trim());
+        Assert.IsEmpty(cut.FindAll(".terminal-error"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalRetry, cut.Find(".terminal-reconnect").TextContent.Trim());
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 31, Disconnected = true, RetriesExhausted = true, Error = "palette-failed"
         }));
-        Assert.Equal(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
-        Assert.Single(cut.FindAll(".terminal-reconnect"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalPaletteSaveFailed, cut.Find("[role=alert]").TextContent);
+        Assert.ContainsSingle(cut.FindAll(".terminal-reconnect"));
         await cut.Find(".terminal-error fluent-button").ClickAsync(new());
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 31, Disconnected = true, RetriesExhausted = true
         }));
-        Assert.Empty(cut.FindAll(".terminal-error"));
-        Assert.Single(cut.FindAll(".terminal-reconnect"));
+        Assert.IsEmpty(cut.FindAll(".terminal-error"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-reconnect"));
         await cut.Find(".terminal-reconnect").ClickAsync(new());
-        Assert.Single(module.Invocations, i => i.Identifier == "reconnectTerminal");
-        Assert.Single(module.Invocations, i => i.Identifier == "initTerminal");
-        Assert.Equal(["initTerminal", "getSizePresets", "dismissError", "reconnectTerminal"], module.Invocations.Select(i => i.Identifier));
-        Assert.Single(cut.FindAll(".terminal-container"));
+        Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", module.Invocations);
+        Assert.ContainsSingle(i => i.Identifier == "initTerminal", module.Invocations);
+        Assert.AreSequenceEqual(["initTerminal", "getSizePresets", "dismissError", "reconnectTerminal"], module.Invocations.Select(i => i.Identifier));
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 32, Disconnected = true
         }));
-        Assert.Empty(cut.FindAll(".terminal-reconnect"));
+        Assert.IsEmpty(cut.FindAll(".terminal-reconnect"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Disconnect_BeforeFirstFrameShowsOnlyMountFailureAndCanRetry(bool collapsed)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -605,19 +605,19 @@ public class TerminalViewTests : DashboardTestContext
                 TerminalId = 1, Generation = generation, Disconnected = true, Error = "mount-failed"
             }));
 
-            Assert.Equal(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent);
-            Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
-            Assert.Empty(cut.FindAll(".terminal-show-banner"));
-            Assert.Single(cut.FindAll(".terminal-error"));
+            Assert.AreEqual(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent);
+            Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner"));
+            Assert.IsEmpty(cut.FindAll(".terminal-show-banner"));
+            Assert.ContainsSingle(cut.FindAll(".terminal-error"));
         }
 
         await cut.Find(".terminal-error fluent-button").ClickAsync(new());
-        Assert.Single(module.Invocations, i => i.Identifier == "reconnectTerminal");
+        Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", module.Invocations);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public async Task Disconnect_CompletedRendererFailureKeepsRecoveryActionsWithoutClaimingPreservedOutput(bool collapsed)
     {
         var resource = ModelTestHelpers.CreateResource(resourceName: "shell", state: KnownResourceState.Finished,
@@ -644,16 +644,16 @@ public class TerminalViewTests : DashboardTestContext
         {
             TerminalId = 1, Generation = 1, Disconnected = true, Error = "renderer-failed"
         }));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".terminal-restart-resource")));
-        Assert.Equal(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent);
-        Assert.Empty(cut.FindAll(".terminal-disconnected-banner [role=status], .terminal-show-output, .terminal-show-banner, .terminal-error, .terminal-overlays-collapsed"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".terminal-restart-resource")));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent);
+        Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner [role=status], .terminal-show-output, .terminal-show-banner, .terminal-error, .terminal-overlays-collapsed"));
         await cut.Find(".terminal-close-tab").ClickAsync(new());
-        Assert.True(closed);
+        Assert.IsTrue(closed);
     }
 
-    [Theory]
-    [InlineData("mount-failed")]
-    [InlineData("renderer-failed")]
+    [TestMethod]
+    [DataRow("mount-failed")]
+    [DataRow("renderer-failed")]
     public async Task Disconnect_PaletteFailureAndDismissalDoNotChangeProjectionFailure(string connectionError)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -668,23 +668,23 @@ public class TerminalViewTests : DashboardTestContext
         };
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state with { Error = "palette-failed" }));
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             new[] { Resources.TerminalStrings.TerminalMountFailed, Resources.TerminalStrings.TerminalPaletteSaveFailed },
             cut.FindAll("[role=alert]").Select(e => e.TextContent));
-        Assert.Empty(cut.FindAll(".terminal-show-output, .terminal-show-banner"));
-        Assert.Equal(connectionError == "renderer-failed" ? 1 : 0, cut.FindAll(".terminal-close-tab").Count);
+        Assert.IsEmpty(cut.FindAll(".terminal-show-output, .terminal-show-banner"));
+        Assert.AreEqual(connectionError == "renderer-failed" ? 1 : 0, cut.FindAll(".terminal-close-tab").Count);
         if (connectionError == "mount-failed")
         {
-            Assert.Equal(2, cut.FindAll(".terminal-error fluent-button").Count);
+            Assert.AreEqual(2, cut.FindAll(".terminal-error fluent-button").Count);
         }
         await cut.FindAll(".terminal-error fluent-button")[^1].ClickAsync(new());
-        Assert.Single(module.Invocations, invocation => invocation.Identifier == "dismissError");
+        Assert.ContainsSingle(invocation => invocation.Identifier == "dismissError", module.Invocations);
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(state));
-        Assert.Equal(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent);
-        Assert.Empty(cut.FindAll(".terminal-show-output, .terminal-show-banner"));
+        Assert.AreEqual(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent);
+        Assert.IsEmpty(cut.FindAll(".terminal-show-output, .terminal-show-banner"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Disconnect_SuccessfulResourceRestartReconnectsExhaustedViewWithoutReplacingContainer()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -700,24 +700,24 @@ public class TerminalViewTests : DashboardTestContext
 
         await cut.InvokeAsync(banner.Instance.OnRestarted.InvokeAsync);
 
-        Assert.Single(module.Invocations, i => i.Identifier == "restartTerminal");
-        Assert.Single(initialization.Invocations);
-        Assert.Single(cut.FindAll(".terminal-container"));
-        Assert.Single(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.ContainsSingle(i => i.Identifier == "restartTerminal", module.Invocations);
+        Assert.ContainsSingle(initialization.Invocations);
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
+        Assert.ContainsSingle(cut.FindAll(".terminal-disconnected-banner"));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 32, Connected = true
         }));
-        Assert.Empty(cut.FindAll(".terminal-disconnected-banner"));
-        Assert.Empty(cut.FindAll("[role=alert]"));
+        Assert.IsEmpty(cut.FindAll(".terminal-disconnected-banner"));
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
     }
 
-    [Theory]
-    [InlineData("mount-failed", nameof(Resources.TerminalStrings.TerminalMountFailed))]
-    [InlineData("disconnected", nameof(Resources.TerminalStrings.TerminalDisconnected))]
-    [InlineData("input-failed", nameof(Resources.TerminalStrings.TerminalInputFailed))]
-    [InlineData("sizing-failed", nameof(Resources.TerminalStrings.TerminalSizingFailed))]
+    [TestMethod]
+    [DataRow("mount-failed", nameof(Resources.TerminalStrings.TerminalMountFailed))]
+    [DataRow("disconnected", nameof(Resources.TerminalStrings.TerminalDisconnected))]
+    [DataRow("input-failed", nameof(Resources.TerminalStrings.TerminalInputFailed))]
+    [DataRow("sizing-failed", nameof(Resources.TerminalStrings.TerminalSizingFailed))]
     public async Task TerminalError_DisplaysLocalizedAlert(string error, string resourceKey)
     {
         TerminalSetupHelpers.SetupTerminalView(this);
@@ -727,16 +727,16 @@ public class TerminalViewTests : DashboardTestContext
             TerminalId = 1, Generation = 1, Error = error
         }));
         var loc = Services.GetRequiredService<IStringLocalizer<Resources.TerminalStrings>>();
-        Assert.Equal(loc[resourceKey].Value, cut.Find("[role=alert]").TextContent);
-        var button = Assert.Single(cut.FindAll(".terminal-error fluent-button"));
-        Assert.Equal(error is "input-failed" or "sizing-failed"
+        Assert.AreEqual(loc[resourceKey].Value, cut.Find("[role=alert]").TextContent);
+        var button = Assert.ContainsSingle(cut.FindAll(".terminal-error fluent-button"));
+        Assert.AreEqual(error is "input-failed" or "sizing-failed"
             ? Resources.TerminalStrings.TerminalDismissError
             : Resources.TerminalStrings.TerminalRetry, button.TextContent.Trim());
     }
 
-    [Theory]
-    [InlineData("input-failed")]
-    [InlineData("sizing-failed")]
+    [TestMethod]
+    [DataRow("input-failed")]
+    [DataRow("sizing-failed")]
     public async Task DismissActionError_PreservesTheConnection(string error)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -749,19 +749,19 @@ public class TerminalViewTests : DashboardTestContext
 
         cut.Find(".terminal-error fluent-button").Click();
 
-        Assert.Equal(new object?[] { 1 }, Assert.Single(module.Invocations, i => i.Identifier == "dismissError").Arguments);
-        Assert.Equal(["initTerminal", "getSizePresets", "dismissError"], module.Invocations.Select(i => i.Identifier));
+        Assert.AreSequenceEqual(new object?[] { 1 }, Assert.ContainsSingle(i => i.Identifier == "dismissError", module.Invocations).Arguments);
+        Assert.AreSequenceEqual(["initTerminal", "getSizePresets", "dismissError"], module.Invocations.Select(i => i.Identifier));
 
         await cut.InvokeAsync(() => cut.Instance.OnTerminalStateChanged(new TerminalToolbarState
         {
             TerminalId = 1, Generation = 1, Connected = true
         }));
-        Assert.Empty(cut.FindAll(".terminal-error"));
+        Assert.IsEmpty(cut.FindAll(".terminal-error"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void ReadOnly_InitialAndUpdatedStatePreservesConnection(bool initialReadOnly)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -772,27 +772,27 @@ public class TerminalViewTests : DashboardTestContext
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=terminal")
             .Add(p => p.ReadOnly, initialReadOnly));
-        Assert.Equal(initialReadOnly, Assert.IsType<TerminalViewOptions>(Assert.Single(init.Invocations).Arguments[3]).ReadOnly);
-        var viewId = TerminalSetupHelpers.GetTerminalViewId(Assert.Single(init.Invocations).Arguments[1]);
+        Assert.AreEqual(initialReadOnly, Assert.IsExactInstanceOfType<TerminalViewOptions>(Assert.ContainsSingle(init.Invocations).Arguments[3]).ReadOnly);
+        var viewId = TerminalSetupHelpers.GetTerminalViewId(Assert.ContainsSingle(init.Invocations).Arguments[1]);
         var registry = Services.GetRequiredService<TerminalViewSessionRegistry>();
-        Assert.True(registry.TryGet(viewId, "/api/apphost-terminal?terminalId=terminal", out var session));
-        Assert.Equal(initialReadOnly, session.ReadOnly);
-        Assert.Empty(update.Invocations);
+        Assert.IsTrue(registry.TryGet(viewId, "/api/apphost-terminal?terminalId=terminal", out var session));
+        Assert.AreEqual(initialReadOnly, session.ReadOnly);
+        Assert.IsEmpty(update.Invocations);
 
         cut.Render(builder => builder.Add(p => p.ReadOnly, !initialReadOnly));
-        Assert.Equal(!initialReadOnly, session.ReadOnly);
-        cut.WaitForAssertion(() => Assert.Equal(new object?[] { 1, !initialReadOnly }, Assert.Single(update.Invocations).Arguments));
+        Assert.AreEqual(!initialReadOnly, session.ReadOnly);
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(new object?[] { 1, !initialReadOnly }, Assert.ContainsSingle(update.Invocations).Arguments));
         cut.Render(builder => builder.Add(p => p.ReadOnly, initialReadOnly));
-        Assert.Equal(initialReadOnly, session.ReadOnly);
-        cut.WaitForAssertion(() => Assert.Collection(update.Invocations,
-            invocation => Assert.Equal(new object?[] { 1, !initialReadOnly }, invocation.Arguments),
-            invocation => Assert.Equal(new object?[] { 1, initialReadOnly }, invocation.Arguments)));
-        Assert.Single(init.Invocations);
-        Assert.Equal(["initTerminal", "getSizePresets", "setReadOnly", "setReadOnly"],
+        Assert.AreEqual(initialReadOnly, session.ReadOnly);
+        cut.WaitForAssertion(() => AssertEx.Collection(update.Invocations,
+            invocation => Assert.AreSequenceEqual(new object?[] { 1, !initialReadOnly }, invocation.Arguments),
+            invocation => Assert.AreSequenceEqual(new object?[] { 1, initialReadOnly }, invocation.Arguments)));
+        Assert.ContainsSingle(init.Invocations);
+        Assert.AreSequenceEqual(["initTerminal", "getSizePresets", "setReadOnly", "setReadOnly"],
             module.Invocations.Select(i => i.Identifier));
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadOnly_ChangedDuringInitializationAndUpdateAppliesLatestValue()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -801,21 +801,21 @@ public class TerminalViewTests : DashboardTestContext
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=terminal"));
         cut.Render(builder => builder.Add(p => p.ReadOnly, true));
-        var viewId = TerminalSetupHelpers.GetTerminalViewId(Assert.Single(init.Invocations).Arguments[1]);
-        Assert.True(Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
+        var viewId = TerminalSetupHelpers.GetTerminalViewId(Assert.ContainsSingle(init.Invocations).Arguments[1]);
+        Assert.IsTrue(Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
             viewId, "/api/apphost-terminal?terminalId=terminal", out var session));
-        Assert.True(session.ReadOnly, "Authoritative policy must update before JS initialization returns");
+        Assert.IsTrue(session.ReadOnly, "Authoritative policy must update before JS initialization returns");
         init.SetResult(1);
-        cut.WaitForAssertion(() => Assert.Single(update.Invocations));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(update.Invocations));
         cut.Render(builder => builder.Add(p => p.ReadOnly, false));
         update.SetVoidResult();
-        cut.WaitForAssertion(() => Assert.Collection(update.Invocations,
-            invocation => Assert.Equal(new object?[] { 1, true }, invocation.Arguments),
-            invocation => Assert.Equal(new object?[] { 1, false }, invocation.Arguments)));
-        Assert.Single(init.Invocations);
+        cut.WaitForAssertion(() => AssertEx.Collection(update.Invocations,
+            invocation => Assert.AreSequenceEqual(new object?[] { 1, true }, invocation.Arguments),
+            invocation => Assert.AreSequenceEqual(new object?[] { 1, false }, invocation.Arguments)));
+        Assert.ContainsSingle(init.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReadOnlyUpdateFailure_IsVisibleWithoutReconnect()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -823,11 +823,11 @@ public class TerminalViewTests : DashboardTestContext
         module.SetupVoid("setReadOnly", _ => true).SetException(new JSException("Unsupported live input policy"));
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "app"));
         cut.Render(builder => builder.Add(p => p.ReadOnly, true));
-        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent));
-        Assert.Equal(["initTerminal", "getSizePresets", "setReadOnly"], module.Invocations.Select(i => i.Identifier));
+        cut.WaitForAssertion(() => Assert.AreEqual(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent));
+        Assert.AreSequenceEqual(["initTerminal", "getSizePresets", "setReadOnly"], module.Invocations.Select(i => i.Identifier));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InitializationFailure_OffersExplicitRetryWithoutRenderLoop()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -836,22 +836,22 @@ public class TerminalViewTests : DashboardTestContext
         initialization.SetException(new JSException("Worker unavailable"));
         var retry = module.Setup<int>("initTerminal", _ => !failed);
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "app"));
-        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent));
+        cut.WaitForAssertion(() => Assert.AreEqual(Resources.TerminalStrings.TerminalMountFailed, cut.Find("[role=alert]").TextContent));
         cut.Render(builder => builder.Add(p => p.ResourceName, "app"));
-        Assert.Single(initialization.Invocations);
+        Assert.ContainsSingle(initialization.Invocations);
 
         failed = false;
         var retrying = cut.Find(".terminal-error fluent-button").ClickAsync(new MouseEventArgs());
-        cut.WaitForAssertion(() => Assert.Single(retry.Invocations));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(retry.Invocations));
         cut.Render(builder => builder.Add(p => p.ResourceName, "app"));
-        Assert.Single(retry.Invocations);
+        Assert.ContainsSingle(retry.Invocations);
         retry.SetResult(1);
         await retrying;
     }
 
-    [Theory]
-    [InlineData("/api/apphost-terminal?terminalId=second")]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow("/api/apphost-terminal?terminalId=second")]
+    [DataRow(null)]
     public void PendingInitialization_ReconcilesChangedEndpoint(string? updatedEndpoint)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -862,22 +862,22 @@ public class TerminalViewTests : DashboardTestContext
         init.SetResult(1);
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(init.Invocations);
+            Assert.ContainsSingle(init.Invocations);
             if (updatedEndpoint is null)
             {
-                Assert.Single(module.Invocations, i => i.Identifier == "disposeTerminal");
+                Assert.ContainsSingle(i => i.Identifier == "disposeTerminal", module.Invocations);
             }
             else
             {
-                var reconnect = Assert.Single(module.Invocations, i => i.Identifier == "reconnectTerminal");
+                var reconnect = Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", module.Invocations);
                 TerminalSetupHelpers.AssertBoundEndpoint($"ws://localhost{updatedEndpoint}", reconnect.Arguments[1]);
             }
         });
     }
 
-    [Theory]
-    [InlineData("/api/apphost-terminal?terminalId=second")]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow("/api/apphost-terminal?terminalId=second")]
+    [DataRow(null)]
     public async Task PendingExplicitRetry_ReconcilesChangedEndpoint(string? updatedEndpoint)
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -886,29 +886,29 @@ public class TerminalViewTests : DashboardTestContext
         var retry = module.Setup<int>("initTerminal", _ => !failed);
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=first"));
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[role=alert]")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll("[role=alert]")));
         failed = false;
         var retrying = cut.Find(".terminal-error fluent-button").ClickAsync(new MouseEventArgs());
-        cut.WaitForAssertion(() => Assert.Single(retry.Invocations));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(retry.Invocations));
         cut.Render(builder => builder.Add(p => p.EndpointPathAndQuery, updatedEndpoint));
         retry.SetResult(1);
         await retrying;
         cut.WaitForAssertion(() =>
         {
-            Assert.Single(retry.Invocations);
+            Assert.ContainsSingle(retry.Invocations);
             if (updatedEndpoint is null)
             {
-                Assert.Single(module.Invocations, i => i.Identifier == "disposeTerminal");
+                Assert.ContainsSingle(i => i.Identifier == "disposeTerminal", module.Invocations);
             }
             else
             {
-                var reconnect = Assert.Single(module.Invocations, i => i.Identifier == "reconnectTerminal");
+                var reconnect = Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", module.Invocations);
                 TerminalSetupHelpers.AssertBoundEndpoint($"ws://localhost{updatedEndpoint}", reconnect.Arguments[1]);
             }
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EndpointDetached_IgnoresLateStateWithoutRecreatingTheView()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -921,29 +921,29 @@ public class TerminalViewTests : DashboardTestContext
         {
             TerminalId = 1, Generation = 2, Error = "disconnected"
         }));
-        Assert.Empty(cut.FindAll("[role=alert]"));
-        Assert.Single(init.Invocations);
+        Assert.IsEmpty(cut.FindAll("[role=alert]"));
+        Assert.ContainsSingle(init.Invocations);
     }
 
-    [Fact]
+    [TestMethod]
     public void EndpointRemovedAndRestored_DetachesAndInitializesAgain()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         var init = module.Setup<int>("initTerminal", _ => true);
         init.SetResult(1);
         var cut = Render<TerminalView>();
-        Assert.Empty(init.Invocations);
+        Assert.IsEmpty(init.Invocations);
         cut.Render(builder => builder.Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=first"));
-        cut.WaitForAssertion(() => Assert.Single(init.Invocations));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(init.Invocations));
         cut.Render(builder => builder.Add(p => p.EndpointPathAndQuery, null));
-        cut.WaitForAssertion(() => Assert.Single(module.Invocations, i => i.Identifier == "disposeTerminal"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(i => i.Identifier == "disposeTerminal", module.Invocations));
         cut.Render(builder => builder.Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=second"));
-        cut.WaitForAssertion(() => Assert.Equal(2, init.Invocations.Count));
+        cut.WaitForAssertion(() => Assert.AreEqual(2, init.Invocations.Count));
     }
 
-    [Theory]
-    [InlineData("http://localhost:8080/aspire/", "/aspire/Components/Controls/TerminalView.razor.js", "ws://localhost:8080/aspire/api/terminal?resource=app%20%26%20name")]
-    [InlineData("https://dashboard.example/nested/aspire/", "/nested/aspire/Components/Controls/TerminalView.razor.js", "wss://dashboard.example/nested/aspire/api/terminal?resource=app%20%26%20name")]
+    [TestMethod]
+    [DataRow("http://localhost:8080/aspire/", "/aspire/Components/Controls/TerminalView.razor.js", "ws://localhost:8080/aspire/api/terminal?resource=app%20%26%20name")]
+    [DataRow("https://dashboard.example/nested/aspire/", "/nested/aspire/Components/Controls/TerminalView.razor.js", "wss://dashboard.example/nested/aspire/api/terminal?resource=app%20%26%20name")]
     public void Initialization_PreservesPathBaseAndWebSocketScheme(string baseUri, string modulePath, string socketUrl)
     {
         Services.AddSingleton<NavigationManager>(new TestNavigationManager(baseUri));
@@ -951,13 +951,13 @@ public class TerminalViewTests : DashboardTestContext
         var init = module.Setup<int>("initTerminal", _ => true);
         init.SetResult(1);
         Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "app & name"));
-        var invocation = Assert.Single(init.Invocations);
+        var invocation = Assert.ContainsSingle(init.Invocations);
         TerminalSetupHelpers.AssertBoundEndpoint(socketUrl, invocation.Arguments[1]);
     }
 
-    [Theory]
-    [InlineData("api/apphost-terminal?terminalId=terminal", "/aspire/api/apphost-terminal?terminalId=terminal")]
-    [InlineData("/api/apphost-terminal?terminalId=terminal", "/api/apphost-terminal?terminalId=terminal")]
+    [TestMethod]
+    [DataRow("api/apphost-terminal?terminalId=terminal", "/aspire/api/apphost-terminal?terminalId=terminal")]
+    [DataRow("/api/apphost-terminal?terminalId=terminal", "/api/apphost-terminal?terminalId=terminal")]
     public void ExplicitEndpoint_RegistersTheResolvedPathAndQuery(string endpoint, string expectedPathAndQuery)
     {
         Services.AddSingleton<NavigationManager>(new TestNavigationManager("https://dashboard.example/aspire/"));
@@ -965,29 +965,29 @@ public class TerminalViewTests : DashboardTestContext
         var init = module.Setup<int>("initTerminal", _ => true);
         init.SetResult(1);
         Render<TerminalView>(builder => builder.Add(p => p.EndpointPathAndQuery, endpoint));
-        var invocation = Assert.Single(init.Invocations);
+        var invocation = Assert.ContainsSingle(init.Invocations);
         var viewId = TerminalSetupHelpers.GetTerminalViewId(invocation.Arguments[1]);
         TerminalSetupHelpers.AssertBoundEndpoint($"wss://dashboard.example{expectedPathAndQuery}", invocation.Arguments[1]);
-        Assert.True(Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
+        Assert.IsTrue(Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
             viewId, expectedPathAndQuery, out _));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisposalDuringInitialization_DisposesReturnedTerminalExactlyOnce()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         var init = module.Setup<int>("initTerminal", _ => true);
         var cut = Render<TerminalView>(builder => builder.Add(p => p.ResourceName, "app"));
-        cut.WaitForAssertion(() => Assert.Single(init.Invocations));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(init.Invocations));
         var disposing = cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
-        Assert.False(disposing.IsCompleted);
+        Assert.IsFalse(disposing.IsCompleted);
         init.SetResult(1);
         await disposing;
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
-        Assert.Equal(1, Assert.Single(module.Invocations, i => i.Identifier == "disposeTerminal").Arguments[0]);
+        Assert.AreEqual(1, Assert.ContainsSingle(i => i.Identifier == "disposeTerminal", module.Invocations).Arguments[0]);
     }
 
-    [Fact]
+    [TestMethod]
     public void EndpointChange_RotatesRegistrationAndDisablesOldInput()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
@@ -995,39 +995,39 @@ public class TerminalViewTests : DashboardTestContext
         init.SetResult(1);
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=first"));
-        var firstId = TerminalSetupHelpers.GetTerminalViewId(Assert.Single(init.Invocations).Arguments[1]);
+        var firstId = TerminalSetupHelpers.GetTerminalViewId(Assert.ContainsSingle(init.Invocations).Arguments[1]);
         var registry = Services.GetRequiredService<TerminalViewSessionRegistry>();
-        Assert.True(registry.TryGet(firstId, "/api/apphost-terminal?terminalId=first", out var firstSession));
+        Assert.IsTrue(registry.TryGet(firstId, "/api/apphost-terminal?terminalId=first", out var firstSession));
 
         cut.Render(builder => builder.Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=second"));
-        cut.WaitForAssertion(() => Assert.Single(module.Invocations, i => i.Identifier == "reconnectTerminal"));
-        var secondUrl = new Uri(Assert.IsType<string>(Assert.Single(module.Invocations, i => i.Identifier == "reconnectTerminal").Arguments[1]));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", module.Invocations));
+        var secondUrl = new Uri(Assert.IsExactInstanceOfType<string>(Assert.ContainsSingle(i => i.Identifier == "reconnectTerminal", module.Invocations).Arguments[1]));
         var secondId = QueryHelpers.ParseQuery(secondUrl.Query)["viewId"].ToString();
-        Assert.NotEqual(firstId, secondId);
-        Assert.False(registry.TryGet(firstId, "/api/apphost-terminal?terminalId=first", out _));
-        Assert.True(firstSession.ReadOnly);
-        Assert.True(registry.TryGet(secondId, "/api/apphost-terminal?terminalId=second", out _));
+        Assert.AreNotEqual(firstId, secondId);
+        Assert.IsFalse(registry.TryGet(firstId, "/api/apphost-terminal?terminalId=first", out _));
+        Assert.IsTrue(firstSession.ReadOnly);
+        Assert.IsTrue(registry.TryGet(secondId, "/api/apphost-terminal?terminalId=second", out _));
     }
 
-    [Fact]
+    [TestMethod]
     public void CompletionBeforeInitializationFinishes_DisablesInputWithoutDismissingTheView()
     {
         var module = TerminalSetupHelpers.SetupTerminalViewModule(this, "/Components/Controls/TerminalView.razor.js");
         var init = module.Setup<int>("initTerminal", _ => true);
         var cut = Render<TerminalView>(builder => builder
             .Add(p => p.EndpointPathAndQuery, "/api/apphost-terminal?terminalId=terminal"));
-        var viewId = TerminalSetupHelpers.GetTerminalViewId(Assert.Single(init.Invocations).Arguments[1]);
-        Assert.True(Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
+        var viewId = TerminalSetupHelpers.GetTerminalViewId(Assert.ContainsSingle(init.Invocations).Arguments[1]);
+        Assert.IsTrue(Services.GetRequiredService<TerminalViewSessionRegistry>().TryGet(
             viewId, "/api/apphost-terminal?terminalId=terminal", out var session));
-        Assert.False(session.Ended.IsCompleted);
+        Assert.IsFalse(session.Ended.IsCompleted);
         session.MarkEnded();
-        Assert.True(session.Ended.IsCompletedSuccessfully);
-        Assert.True(session.ReadOnly);
-        Assert.Single(cut.FindAll(".terminal-container"));
-        Assert.Equal(["initTerminal"], module.Invocations.Select(i => i.Identifier));
+        Assert.IsTrue(session.Ended.IsCompletedSuccessfully);
+        Assert.IsTrue(session.ReadOnly);
+        Assert.ContainsSingle(cut.FindAll(".terminal-container"));
+        Assert.AreSequenceEqual(["initTerminal"], module.Invocations.Select(i => i.Identifier));
         init.SetResult(1);
-        cut.WaitForAssertion(() => Assert.Single(init.Invocations));
-        Assert.True(session.ReadOnly);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(init.Invocations));
+        Assert.IsTrue(session.ReadOnly);
     }
 
 }

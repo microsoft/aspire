@@ -8,11 +8,12 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class WindowsTrayLogTests
 {
     public static bool SupportsWindows => OperatingSystem.IsWindows();
 
-    [Fact(Skip = "Uses Windows no-follow file handles.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows no-follow file handles.")]
     [SupportedOSPlatform("windows")]
     public void CreatesMissingDirectoriesAndAppendsWithoutTruncating()
     {
@@ -28,13 +29,13 @@ public class WindowsTrayLogTests
             second.Write(Encoding.UTF8.GetBytes("second\n"));
         }
 
-        Assert.Equal("first\nsecond\n", File.ReadAllText(Path.Combine(path, "aspire-tray.log")));
+        Assert.AreEqual("first\nsecond\n", File.ReadAllText(Path.Combine(path, "aspire-tray.log")));
     }
 
-    [Theory(Skip = "Uses Windows junctions.", SkipUnless = nameof(SupportsWindows))]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows junctions.")]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
     [SupportedOSPlatform("windows")]
     public async Task JunctionAtAnyAncestorIsRejectedWithoutWritingTheTarget(int depth)
     {
@@ -58,11 +59,11 @@ public class WindowsTrayLogTests
         File.WriteAllText(sentinel, "untouched");
         var result = await TestNativeCommand.RunAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             "/d", "/c", "mklink", "/J", link, target);
-        Assert.True(result.ExitCode == 0, $"{result.Output}\n{result.Error}");
+        Assert.IsTrue(result.ExitCode == 0, $"{result.Output}\n{result.Error}");
         try
         {
-            Assert.Throws<IOException>(() => WindowsTrayLog.OpenLog(Path.Combine(root, Path.Combine(components))));
-            Assert.Equal("untouched", File.ReadAllText(sentinel));
+            Assert.ThrowsExactly<IOException>(() => WindowsTrayLog.OpenLog(Path.Combine(root, Path.Combine(components))));
+            Assert.AreEqual("untouched", File.ReadAllText(sentinel));
         }
         finally
         {
@@ -70,7 +71,7 @@ public class WindowsTrayLogTests
         }
     }
 
-    [Fact(Skip = "Uses Windows file symbolic links.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows file symbolic links.")]
     [SupportedOSPlatform("windows")]
     public void SymbolicLinkLogIsRejectedWithoutWritingTheTarget()
     {
@@ -80,11 +81,11 @@ public class WindowsTrayLogTests
         File.WriteAllText(target, "untouched");
         File.CreateSymbolicLink(Path.Combine(path, "aspire-tray.log"), target);
 
-        Assert.Throws<IOException>(() => WindowsTrayLog.OpenLog(path));
-        Assert.Equal("untouched", File.ReadAllText(target));
+        Assert.ThrowsExactly<IOException>(() => WindowsTrayLog.OpenLog(path));
+        Assert.AreEqual("untouched", File.ReadAllText(target));
     }
 
-    [Fact(Skip = "Uses Windows hard links.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows hard links.")]
     [SupportedOSPlatform("windows")]
     public async Task HardLinkLogIsRejectedWithoutWritingTheTarget()
     {
@@ -94,13 +95,13 @@ public class WindowsTrayLogTests
         File.WriteAllText(target, "untouched");
         var result = await TestNativeCommand.RunAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
             "/d", "/c", "mklink", "/H", Path.Combine(path, "aspire-tray.log"), target);
-        Assert.True(result.ExitCode == 0, $"{result.Output}\n{result.Error}");
+        Assert.IsTrue(result.ExitCode == 0, $"{result.Output}\n{result.Error}");
 
-        Assert.Throws<IOException>(() => WindowsTrayLog.OpenLog(path));
-        Assert.Equal("untouched", File.ReadAllText(target));
+        Assert.ThrowsExactly<IOException>(() => WindowsTrayLog.OpenLog(path));
+        Assert.AreEqual("untouched", File.ReadAllText(target));
     }
 
-    [Fact(Skip = "Uses Windows directory sharing locks.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows directory sharing locks.")]
     [SupportedOSPlatform("windows")]
     public void AncestorCannotBeRenamedWhileItIsBeingValidated()
     {
@@ -108,14 +109,14 @@ public class WindowsTrayLogTests
         var path = Directory.CreateDirectory(directory.UserProfilePath).FullName;
         using (var handle = WindowsTrayLog.OpenDirectory(path))
         {
-            Assert.Throws<IOException>(() => Directory.Move(path, directory.LegacyDirectory));
+            Assert.ThrowsExactly<IOException>(() => Directory.Move(path, directory.LegacyDirectory));
         }
 
         Directory.Move(path, directory.LegacyDirectory);
-        Assert.True(Directory.Exists(directory.LegacyDirectory));
+        Assert.IsTrue(Directory.Exists(directory.LegacyDirectory));
     }
 
-    [Fact(Skip = "Uses Windows directory sharing locks.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows directory sharing locks.")]
     [SupportedOSPlatform("windows")]
     public void AncestorCannotBeOpenedForReparseMutationWhileItIsBeingValidated()
     {
@@ -125,15 +126,15 @@ public class WindowsTrayLogTests
         {
             using var mutation = TestWindowsFileInterop.OpenDirectoryForReparseMutation(path);
             var error = Marshal.GetLastPInvokeError();
-            Assert.True(mutation.IsInvalid);
-            Assert.Equal(32, error); // ERROR_SHARING_VIOLATION, not a permission failure.
+            Assert.IsTrue(mutation.IsInvalid);
+            Assert.AreEqual(32, error); // ERROR_SHARING_VIOLATION, not a permission failure.
         }
 
         using var allowed = TestWindowsFileInterop.OpenDirectoryForReparseMutation(path);
-        Assert.False(allowed.IsInvalid);
+        Assert.IsFalse(allowed.IsInvalid);
     }
 
-    [Fact(Skip = "Uses Windows file sharing locks.", SkipUnless = nameof(SupportsWindows))]
+    [TestMethod,MemberCondition(ConditionMode.Include, typeof(WindowsTrayLogTests), nameof(SupportsWindows), IgnoreMessage = "Uses Windows file sharing locks.")]
     [SupportedOSPlatform("windows")]
     public void OpenLogCannotBeReplacedAndContinuesWritingToItsValidatedFile()
     {
@@ -142,10 +143,10 @@ public class WindowsTrayLogTests
         var log = Path.Combine(path, "aspire-tray.log");
         using (var stream = WindowsTrayLog.OpenLog(path))
         {
-            Assert.Throws<IOException>(() => File.Move(log, Path.Combine(path, "old.log")));
+            Assert.ThrowsExactly<IOException>(() => File.Move(log, Path.Combine(path, "old.log")));
             stream.Write(Encoding.UTF8.GetBytes("original file\n"));
         }
 
-        Assert.Equal("original file\n", File.ReadAllText(log));
+        Assert.AreEqual("original file\n", File.ReadAllText(log));
     }
 }

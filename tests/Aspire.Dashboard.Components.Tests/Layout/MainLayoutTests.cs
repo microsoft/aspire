@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Threading.Channels;
@@ -21,30 +21,30 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
+[TestClass]
 [UseCulture("en-US")]
 public partial class MainLayoutTests : DashboardTestContext
 {
     private IRenderedComponent<FluentMessageBarProvider>? _messageBarProvider;
 
-    [Fact]
+    [TestMethod]
     public void OnInitialize_SecuredModeUnauthenticatedUser_Throws()
     {
         var authorizationContext = this.AddAuthorization();
         authorizationContext.SetNotAuthorized();
         SetupMainLayoutServices(configureOptions: options => options.Frontend.AuthMode = FrontendAuthMode.BrowserToken);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Render<MainLayout>(builder => builder
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Render<MainLayout>(builder => builder
             .Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false))));
-        Assert.Equal("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
+        Assert.AreEqual("Dashboard authentication is required, but the current user is not authenticated.", exception.Message);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task HeaderHelp_IsSingleActionThatOpensDocumentationTab(bool isDesktop)
     {
         DialogParameters? capturedParameters = null;
@@ -62,9 +62,9 @@ public partial class MainLayoutTests : DashboardTestContext
         if (isDesktop)
         {
             var helpButton = cut.Find($"#{MainLayout.HelpButtonId}");
-            Assert.Equal(Resources.Layout.MainLayoutHelp, helpButton.GetAttribute("aria-label"));
-            Assert.Equal("?", helpButton.GetAttribute("aria-keyshortcuts"));
-            Assert.Empty(cut.FindAll($"header a[aria-label='{Resources.Layout.MainLayoutAspireDashboardHelpLink}']"));
+            Assert.AreEqual(Resources.Layout.MainLayoutHelp, helpButton.GetAttribute("aria-label"));
+            Assert.AreEqual("?", helpButton.GetAttribute("aria-keyshortcuts"));
+            Assert.IsEmpty(cut.FindAll($"header a[aria-label='{Resources.Layout.MainLayoutAspireDashboardHelpLink}']"));
 
             await cut.InvokeAsync(() => helpButton.Click());
         }
@@ -74,16 +74,16 @@ public partial class MainLayoutTests : DashboardTestContext
             var menuItem = cut.FindAll("fluent-menu-item").Single(item => item.TextContent.Trim() == Resources.Layout.MainLayoutHelp);
             await cut.InvokeAsync(() => menuItem.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = menuItem.Id, Text = menuItem.TextContent }));
 
-            Assert.Empty(cut.FindAll($"#{MobileNavMenu.MobileNavMenuId}"));
+            Assert.IsEmpty(cut.FindAll($"#{MobileNavMenu.MobileNavMenuId}"));
         }
 
-        Assert.NotNull(capturedParameters);
-        Assert.Equal("HelpDialog", capturedParameters.Id);
-        Assert.Equal(Resources.Layout.MainLayoutHelp, capturedParameters.Title);
-        Assert.Equal(HelpDialogTab.Documentation, capturedContent);
+        Assert.IsNotNull(capturedParameters);
+        Assert.AreEqual("HelpDialog", capturedParameters.Id);
+        Assert.AreEqual(Resources.Layout.MainLayoutHelp, capturedParameters.Title);
+        Assert.AreEqual(HelpDialogTab.Documentation, capturedContent);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MobileMenu_RefreshesWhenPageEntriesAreRegisteredAndCleared()
     {
         SetupMainLayoutServices();
@@ -94,14 +94,14 @@ public partial class MainLayoutTests : DashboardTestContext
         Func<IEnumerable<MobileNavMenuEntry>> previousEntries = () => [];
 
         await cut.InvokeAsync(() => cut.Instance.SetPageNavMenuEntries(entries));
-        cut.WaitForAssertion(() => Assert.Equal("Page view", cut.Find("fluent-menu-item").GetAttribute("data-tooltip")));
+        cut.WaitForAssertion(() => Assert.AreEqual("Page view", cut.Find("fluent-menu-item").GetAttribute("data-tooltip")));
         await cut.InvokeAsync(() => cut.Instance.ClearPageNavMenuEntries(previousEntries));
-        Assert.Equal("Page view", cut.Find("fluent-menu-item").GetAttribute("data-tooltip"));
+        Assert.AreEqual("Page view", cut.Find("fluent-menu-item").GetAttribute("data-tooltip"));
         await cut.InvokeAsync(() => cut.Instance.ClearPageNavMenuEntries(entries));
-        cut.WaitForAssertion(() => Assert.Equal(Resources.Layout.MainLayoutHelp, cut.Find("fluent-menu-item").GetAttribute("data-tooltip")));
+        cut.WaitForAssertion(() => Assert.AreEqual(Resources.Layout.MainLayoutHelp, cut.Find("fluent-menu-item").GetAttribute("data-tooltip")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task HeaderHome_OpensHomeWithoutRestoringSelection()
     {
         var stored = new Dictionary<string, object?>();
@@ -116,15 +116,15 @@ public partial class MainLayoutTests : DashboardTestContext
         await cut.InvokeAsync(() => cut.Find("header a.brand-home").Click());
 
         // Home is the table of every resource, at its own URL, not the overview at /resources.
-        Assert.Equal(DashboardUrls.HomeUrl(), "/" + navigationManager.ToBaseRelativePath(navigationManager.Uri));
-        Assert.Empty(Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources]));
+        Assert.AreEqual(DashboardUrls.HomeUrl(), "/" + navigationManager.ToBaseRelativePath(navigationManager.Uri));
+        Assert.IsEmpty(Assert.IsExactInstanceOfType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources]));
     }
 
-    [Theory]
-    [InlineData("/", true)]
-    [InlineData("/?unrelated=value", true)]
-    [InlineData("/resources", false)]
-    [InlineData("/traces/resource/api", false)]
+    [TestMethod]
+    [DataRow("/", true)]
+    [DataRow("/?unrelated=value", true)]
+    [DataRow("/resources", false)]
+    [DataRow("/traces/resource/api", false)]
     public void Brand_IsTheHomeButtonAndShowsWhenHomeIsCurrent(string url, bool expectCurrent)
     {
         SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true,
@@ -134,26 +134,26 @@ public partial class MainLayoutTests : DashboardTestContext
             new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
         // The logo and the name are one lockup, with a house after the name that says where they go.
-        var brand = Assert.Single(cut.FindAll("header .header-brand a"));
+        var brand = Assert.ContainsSingle(cut.FindAll("header .header-brand a"));
         Assert.Contains("brand-home", brand.ClassList);
-        Assert.Equal("/", brand.GetAttribute("href"));
-        Assert.Empty(brand.QuerySelectorAll("a, button"));
-        Assert.Single(brand.QuerySelectorAll(".logo"));
-        Assert.Single(brand.QuerySelectorAll(".application-name .application-home-icon"));
+        Assert.AreEqual("/", brand.GetAttribute("href"));
+        Assert.IsEmpty(brand.QuerySelectorAll("a, button"));
+        Assert.ContainsSingle(brand.QuerySelectorAll(".logo"));
+        Assert.ContainsSingle(brand.QuerySelectorAll(".application-name .application-home-icon"));
         // While home is showing, the lockup is marked current, which fills the house in.
-        Assert.Equal(expectCurrent, brand.ClassList.Contains("current"));
-        Assert.Equal(expectCurrent ? "page" : null, brand.GetAttribute("aria-current"));
+        Assert.AreEqual(expectCurrent, brand.ClassList.Contains("current"));
+        Assert.AreEqual(expectCurrent ? "page" : null, brand.GetAttribute("aria-current"));
         // The tooltip gives the full name when it's truncated, below the link so it doesn't cover the adjacent tabs.
-        Assert.False(string.IsNullOrEmpty(brand.GetAttribute("data-tooltip")));
-        Assert.Equal("below", brand.GetAttribute("data-tooltip-positioning"));
+        Assert.IsFalse(string.IsNullOrEmpty(brand.GetAttribute("data-tooltip")));
+        Assert.AreEqual("below", brand.GetAttribute("data-tooltip-positioning"));
     }
 
-    [Theory]
-    [InlineData(AspireKeyboardShortcut.GoToResources, "/resources")]
-    [InlineData(AspireKeyboardShortcut.GoToParameters, "/parameters")]
-    [InlineData(AspireKeyboardShortcut.GoToGraph, "/resources")]
-    [InlineData(AspireKeyboardShortcut.GoToExtensions, "/extensions")]
-    [InlineData(AspireKeyboardShortcut.GoToConsoleLogs, "/consolelogs")]
+    [TestMethod]
+    [DataRow(AspireKeyboardShortcut.GoToResources, "/resources")]
+    [DataRow(AspireKeyboardShortcut.GoToParameters, "/parameters")]
+    [DataRow(AspireKeyboardShortcut.GoToGraph, "/resources")]
+    [DataRow(AspireKeyboardShortcut.GoToExtensions, "/extensions")]
+    [DataRow(AspireKeyboardShortcut.GoToConsoleLogs, "/consolelogs")]
     public async Task NavigationShortcut_OpensDestination(AspireKeyboardShortcut shortcut, string expectedUrl)
     {
         SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: true,
@@ -163,18 +163,18 @@ public partial class MainLayoutTests : DashboardTestContext
         var cut = Render<MainLayout>(builder => builder.Add(p => p.ViewportInformation,
             new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
         var shortcuts = Services.GetRequiredService<ShortcutManager>();
-        Assert.True(shortcuts.IsShortcutAvailable(shortcut));
+        Assert.IsTrue(shortcuts.IsShortcutAvailable(shortcut));
 
         await cut.InvokeAsync(() => shortcuts.OnGlobalKeyDown(shortcut));
 
-        Assert.Equal(navigationManager.ToAbsoluteUri(expectedUrl).AbsoluteUri, navigationManager.Uri);
+        Assert.AreEqual(navigationManager.ToAbsoluteUri(expectedUrl).AbsoluteUri, navigationManager.Uri);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
     public async Task NavigationShortcuts_RespectResourceServiceAndGraphAvailability(bool resourceServiceEnabled, bool graphDisabled)
     {
         SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: resourceServiceEnabled,
@@ -195,17 +195,17 @@ public partial class MainLayoutTests : DashboardTestContext
         })
         {
             var expectedAvailable = resourceServiceEnabled && (shortcut != AspireKeyboardShortcut.GoToGraph || !graphDisabled);
-            Assert.Equal(expectedAvailable, shortcuts.IsShortcutAvailable(shortcut));
+            Assert.AreEqual(expectedAvailable, shortcuts.IsShortcutAvailable(shortcut));
             if (!expectedAvailable)
             {
                 var initialUri = navigationManager.Uri;
                 await cut.InvokeAsync(() => cut.Instance.OnPageKeyDownAsync(shortcut));
-                Assert.Equal(initialUri, navigationManager.Uri);
+                Assert.AreEqual(initialUri, navigationManager.Uri);
             }
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void OnInitialize_BrowserInfoCircuitDisconnected_DoesNotThrow()
     {
         SetupMainLayoutServices();
@@ -214,11 +214,11 @@ public partial class MainLayoutTests : DashboardTestContext
         var cut = Render<MainLayout>(builder => builder
             .Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
-        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["window.getBrowserInfo"]));
-        Assert.False(Renderer.UnhandledException.IsCompleted);
+        cut.WaitForAssertion(() => Assert.ContainsSingle(JSInterop.Invocations["window.getBrowserInfo"]));
+        Assert.IsFalse(Renderer.UnhandledException.IsCompleted);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OnInitialize_UnsecuredOtlp_NotDismissed_DisplayMessageBar()
     {
         // Arrange
@@ -266,12 +266,12 @@ public partial class MainLayoutTests : DashboardTestContext
         var dismissButton = _messageBarProvider!.WaitForElement($"fluent-button[aria-label='{Aspire.Dashboard.Resources.Dialogs.NotificationEntryDismiss}']");
         dismissButton.Click();
 
-        Assert.True(await dismissedSettingSetTcs.Task.DefaultTimeout());
+        Assert.IsTrue(await dismissedSettingSetTcs.Task.DefaultTimeout());
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
     public async Task OnInitialize_UnsecuredOtlp_Dismissed_NoMessageBar(bool unsecuredTelemetryMessageDismissedKey, bool unsecuredEndpointMessageDismissedKey)
     {
         // Arrange
@@ -303,12 +303,12 @@ public partial class MainLayoutTests : DashboardTestContext
         });
 
         // Assert
-        Assert.Empty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
+        Assert.IsEmpty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
     public async Task OnInitialize_UnsecuredOtlp_SuppressConfigured_NoMessageBar(bool expectMessageBar, bool telemetrySuppressUnsecuredMessage)
     {
         // Arrange
@@ -344,22 +344,22 @@ public partial class MainLayoutTests : DashboardTestContext
         // Assert
         if (!expectMessageBar)
         {
-            Assert.Empty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
+            Assert.IsEmpty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
         }
         else
         {
             var messageBarProvider = _messageBarProvider!;
             messageBarProvider.WaitForAssertion(() =>
             {
-                var messageBar = Assert.Single(messageBarProvider.FindComponents<DashboardMessageBar>());
+                var messageBar = Assert.ContainsSingle(messageBarProvider.FindComponents<DashboardMessageBar>());
                 Assert.Contains("intent-warning", messageBar.Find("[role='alert']").ClassList);
             });
         }
     }
 
-    [Theory]
-    [InlineData(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey)]
-    [InlineData(BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey)]
+    [TestMethod]
+    [DataRow(BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey)]
+    [DataRow(BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey)]
     public void OnInitialize_BrowserStorageReadFails_ContinuesInitialization(string failedKey)
     {
         var readKeys = new List<string>();
@@ -384,14 +384,14 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             [BrowserStorageKeys.UnsecuredEndpointMessageDismissedKey, BrowserStorageKeys.UnsecuredTelemetryMessageDismissedKey],
             readKeys);
         var messageBarProvider = _messageBarProvider!;
-        messageBarProvider.WaitForAssertion(() => Assert.Single(messageBarProvider.FindComponents<DashboardMessageBar>()));
+        messageBarProvider.WaitForAssertion(() => Assert.ContainsSingle(messageBarProvider.FindComponents<DashboardMessageBar>()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OnInitialize_StartsBrowserStorageAndBrowserInfoReadsConcurrently()
     {
         var expectedKeys = new HashSet<string>(StringComparer.Ordinal)
@@ -457,7 +457,7 @@ public partial class MainLayoutTests : DashboardTestContext
 
         // Every storage key and getBrowserInfo must already be in flight before getBrowserInfo resolves.
         await allReadsStarted.Task.DefaultTimeout();
-        Assert.Single(JSInterop.Invocations["window.getBrowserInfo"]);
+        Assert.ContainsSingle(JSInterop.Invocations["window.getBrowserInfo"]);
 
         browserInfoPlanned.SetResult(new BrowserInfo { TimeZone = "UTC", Is24HourTime = false, UserAgent = "test-agent" });
 
@@ -465,15 +465,15 @@ public partial class MainLayoutTests : DashboardTestContext
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(TimeFormat.TwentyFourHour, timeProvider.ConfiguredTimeFormat);
-            Assert.Equal(ResourceListDensity.Comfortable, preferences.Density);
-            Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
+            Assert.AreEqual(TimeFormat.TwentyFourHour, timeProvider.ConfiguredTimeFormat);
+            Assert.AreEqual(ResourceListDensity.Comfortable, preferences.Density);
+            Assert.AreEqual(GroupOverview.Graph, preferences.GroupOverview);
             // One snapshot for DashboardViewPreferences and one for MainLayout's time format and dismissed message keys.
-            Assert.Equal(2, localStorage.SnapshotReadCount);
+            Assert.AreEqual(2, localStorage.SnapshotReadCount);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void OnInitialize_FreshBrowser_DoesNotShowWelcomeMessage()
     {
         SetupMainLayoutServices(configureOptions: options => options.Otlp.SuppressUnsecuredMessage = true);
@@ -483,14 +483,14 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        Assert.Empty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
+        Assert.IsEmpty(_messageBarProvider!.FindComponents<DashboardMessageBar>());
     }
 
-    [Theory]
-    [InlineData(true, "dashboard-help-button", "HelpDialog", "dashboard-help-button")]
-    [InlineData(true, "dashboard-settings-button", "SettingsDialog", "dashboard-settings-button")]
-    [InlineData(false, "dashboard-navigation-button", "HelpDialog", "dashboard-navigation-button")]
-    [InlineData(false, "dashboard-navigation-button", "SettingsDialog", "dashboard-navigation-button")]
+    [TestMethod]
+    [DataRow(true, "dashboard-help-button", "HelpDialog", "dashboard-help-button")]
+    [DataRow(true, "dashboard-settings-button", "SettingsDialog", "dashboard-settings-button")]
+    [DataRow(false, "dashboard-navigation-button", "HelpDialog", "dashboard-navigation-button")]
+    [DataRow(false, "dashboard-navigation-button", "SettingsDialog", "dashboard-navigation-button")]
     public async Task HeaderDialogClose_RestoresFocusToLaunchButton(bool isDesktop, string launchButtonId, string expectedDialogId, string expectedFocusId)
     {
         DialogParameters? capturedParameters = null;
@@ -524,23 +524,23 @@ public partial class MainLayoutTests : DashboardTestContext
             await cut.InvokeAsync(() => menuItem.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = menuItem.Id, Text = menuItem.TextContent }));
         }
 
-        Assert.NotNull(capturedParameters);
-        Assert.Equal(expectedDialogId, capturedParameters.Id);
+        Assert.IsNotNull(capturedParameters);
+        Assert.AreEqual(expectedDialogId, capturedParameters.Id);
 
         await cut.InvokeAsync(() => capturedParameters.OnDialogClosing.InvokeAsync(null!));
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 1 &&
-                string.Equals((string?)invocation.Arguments[0], expectedFocusId, StringComparison.Ordinal));
+                string.Equals((string?)invocation.Arguments[0], expectedFocusId, StringComparison.Ordinal), JSInterop.Invocations);
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void DashboardRunSelect_Supported_IsDisplayedWithTheOtherHeaderButtons(bool isDesktop)
     {
         SetupMainLayoutServices();
@@ -550,23 +550,23 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        Assert.Single(cut.FindComponents<DashboardRunSelect>());
+        Assert.ContainsSingle(cut.FindComponents<DashboardRunSelect>());
         var runSelectIndex = cut.Markup.IndexOf($"id=\"{MainLayout.RunSelectButtonId}\"", StringComparison.Ordinal);
-        Assert.True(runSelectIndex >= 0);
+        Assert.IsTrue(runSelectIndex >= 0);
         if (isDesktop)
         {
             // Run selection is the first app-wide action after navigation.
-            Assert.True(runSelectIndex < cut.Markup.IndexOf($"id=\"{MainLayout.HelpButtonId}\"", StringComparison.Ordinal));
+            Assert.IsTrue(runSelectIndex < cut.Markup.IndexOf($"id=\"{MainLayout.HelpButtonId}\"", StringComparison.Ordinal));
         }
         else
         {
-            Assert.True(runSelectIndex < cut.Markup.IndexOf($"id=\"{MainLayout.NavigationButtonId}\"", StringComparison.Ordinal));
+            Assert.IsTrue(runSelectIndex < cut.Markup.IndexOf($"id=\"{MainLayout.NavigationButtonId}\"", StringComparison.Ordinal));
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void ObsoleteRecordingsStylePreference_DoesNotChangeRunSelector(bool isDesktop)
     {
         var localStorage = new TestLocalStorage
@@ -580,19 +580,19 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<DashboardRunSelect>()));
-        Assert.Empty(cut.FindComponents<DashboardRunMenu>());
-        Assert.Empty(cut.FindComponents<DashboardRunPill>());
-        Assert.Equal("dialog", cut.Find($"#{MainLayout.RunSelectButtonId}").GetAttribute("aria-haspopup"));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<DashboardRunSelect>()));
+        Assert.IsEmpty(cut.FindComponents<DashboardRunMenu>());
+        Assert.IsEmpty(cut.FindComponents<DashboardRunPill>());
+        Assert.AreEqual("dialog", cut.Find($"#{MainLayout.RunSelectButtonId}").GetAttribute("aria-haspopup"));
         if (isDesktop)
         {
             // Run selection is the first app-wide action after navigation.
             var runSelectIndex = cut.Markup.IndexOf("application-run-select", StringComparison.Ordinal);
-            Assert.True(runSelectIndex < cut.Markup.IndexOf($"id=\"{MainLayout.HelpButtonId}\"", StringComparison.Ordinal));
+            Assert.IsTrue(runSelectIndex < cut.Markup.IndexOf($"id=\"{MainLayout.HelpButtonId}\"", StringComparison.Ordinal));
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DashboardRunSelect_Click_OpensRecordingsPanel()
     {
         object? capturedContent = null;
@@ -608,23 +608,23 @@ public partial class MainLayoutTests : DashboardTestContext
             new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
         var button = cut.Find($"#{MainLayout.RunSelectButtonId}");
-        Assert.Equal("Recordings, viewing Live view", button.GetAttribute("aria-label"));
-        Assert.Equal("Recordings", button.GetAttribute("data-tooltip"));
-        Assert.Equal("dialog", button.GetAttribute("aria-haspopup"));
-        Assert.Single(cut.FindAll($"#{MainLayout.RunSelectButtonId} .dashboard-run-indicator.live"));
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
+        Assert.AreEqual("Recordings, viewing Live view", button.GetAttribute("aria-label"));
+        Assert.AreEqual("Recordings", button.GetAttribute("data-tooltip"));
+        Assert.AreEqual("dialog", button.GetAttribute("aria-haspopup"));
+        Assert.ContainsSingle(cut.FindAll($"#{MainLayout.RunSelectButtonId} .dashboard-run-indicator.live"));
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
 
         await cut.InvokeAsync(() => button.Click());
 
-        Assert.NotNull(capturedParameters);
-        Assert.Equal("RecordingsDialog", capturedParameters.Id);
-        Assert.Equal("Recordings", capturedParameters.Title);
-        Assert.Equal(HorizontalAlignment.Right, capturedParameters.Alignment);
-        var content = Assert.IsType<DashboardRunsDialogContent>(capturedContent);
-        Assert.Equal(Services.GetRequiredService<IDashboardRunSelection>().SelectedRun.RunId, content.SelectedRunId);
+        Assert.IsNotNull(capturedParameters);
+        Assert.AreEqual("RecordingsDialog", capturedParameters.Id);
+        Assert.AreEqual("Recordings", capturedParameters.Title);
+        Assert.AreEqual(HorizontalAlignment.Right, capturedParameters.Alignment);
+        var content = Assert.IsExactInstanceOfType<DashboardRunsDialogContent>(capturedContent);
+        Assert.AreEqual(Services.GetRequiredService<IDashboardRunSelection>().SelectedRun.RunId, content.SelectedRunId);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DashboardRunSelect_SwitchingRunsStoresAndAppliesSelectionWithoutNavigation()
     {
         var historicalRun = new DashboardRunDescriptor(
@@ -652,12 +652,12 @@ public partial class MainLayoutTests : DashboardTestContext
         string? storedRunId = null;
         var sessionStorage = new TestSessionStorage
         {
-            OnSetAsync = (_, value) => storedRunId = Assert.IsType<string>(value)
+            OnSetAsync = (_, value) => storedRunId = Assert.IsExactInstanceOfType<string>(value)
         };
         DashboardRunsDialogContent? content = null;
         var dialogService = new TestDialogService(onShowDialog: (dialogContent, _) =>
         {
-            content = Assert.IsType<DashboardRunsDialogContent>(dialogContent);
+            content = Assert.IsExactInstanceOfType<DashboardRunsDialogContent>(dialogContent);
             return Task.CompletedTask;
         });
         SetupMainLayoutServices(dialogService: dialogService, dashboardRunStore: runStore, sessionStorage: sessionStorage);
@@ -680,24 +680,24 @@ public partial class MainLayoutTests : DashboardTestContext
         });
         var navigationOccurred = false;
         Services.GetRequiredService<NavigationManager>().LocationChanged += (_, _) => navigationOccurred = true;
-        var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        var runSelection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
 
         await cut.InvokeAsync(() => cut.Find($"#{MainLayout.RunSelectButtonId}").Click());
-        Assert.NotNull(content);
+        Assert.IsNotNull(content);
         await cut.InvokeAsync(() => content.SelectRunAsync("historical"));
 
-        Assert.Equal("historical", storedRunId);
-        Assert.Equal("historical", runSelection.SelectedRunId);
-        Assert.False(navigationOccurred);
-        Assert.Equal(2, initializedCount);
-        Assert.Equal(1, disposedCount);
+        Assert.AreEqual("historical", storedRunId);
+        Assert.AreEqual("historical", runSelection.SelectedRunId);
+        Assert.IsFalse(navigationOccurred);
+        Assert.AreEqual(2, initializedCount);
+        Assert.AreEqual(1, disposedCount);
         var pill = cut.Find(".dashboard-run-pill");
-        Assert.Equal(expectedHistoricalRunText, pill.QuerySelector(".dashboard-run-pill-text")!.TextContent);
-        Assert.Equal($"Recordings, viewing {expectedHistoricalRunText}", pill.GetAttribute("aria-label"));
-        Assert.Single(pill.QuerySelectorAll(".dashboard-run-indicator.recording"));
+        Assert.AreEqual(expectedHistoricalRunText, pill.QuerySelector(".dashboard-run-pill-text")!.TextContent);
+        Assert.AreEqual($"Recordings, viewing {expectedHistoricalRunText}", pill.GetAttribute("aria-label"));
+        Assert.ContainsSingle(pill.QuerySelectorAll(".dashboard-run-indicator.recording"));
         var historicalRunButton = cut.Find($"#{MainLayout.RunSelectButtonId}");
-        Assert.Equal($"Recordings, viewing {expectedHistoricalRunText}", historicalRunButton.GetAttribute("aria-label"));
-        Assert.Single(historicalRunButton.QuerySelectorAll(".dashboard-run-indicator.recording"));
+        Assert.AreEqual($"Recordings, viewing {expectedHistoricalRunText}", historicalRunButton.GetAttribute("aria-label"));
+        Assert.ContainsSingle(historicalRunButton.QuerySelectorAll(".dashboard-run-indicator.recording"));
 
         // The pill opens the same recordings panel as the header button. The panel closes itself when a run is
         // selected; the test dialog service doesn't render it, so close it here.
@@ -707,22 +707,22 @@ public partial class MainLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             cut.Find(".dashboard-run-pill").Click();
-            Assert.NotNull(content);
+            Assert.IsNotNull(content);
         });
-        Assert.NotNull(content);
+        Assert.IsNotNull(content);
 
         await cut.InvokeAsync(() => content.SelectRunAsync(null));
 
-        Assert.Equal(string.Empty, storedRunId);
-        Assert.Null(runSelection.SelectedRunId);
-        Assert.False(navigationOccurred);
-        Assert.Equal(3, initializedCount);
-        Assert.Equal(2, disposedCount);
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
-        Assert.Single(cut.FindAll($"#{MainLayout.RunSelectButtonId} .dashboard-run-indicator.live"));
+        Assert.AreEqual(string.Empty, storedRunId);
+        Assert.IsNull(runSelection.SelectedRunId);
+        Assert.IsFalse(navigationOccurred);
+        Assert.AreEqual(3, initializedCount);
+        Assert.AreEqual(2, disposedCount);
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
+        Assert.ContainsSingle(cut.FindAll($"#{MainLayout.RunSelectButtonId} .dashboard-run-indicator.live"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DashboardRunSelect_SelectionFailure_KeepsCurrentRunAndCircuitActive()
     {
         var runStore = new FluentUISetupHelpers.TestDashboardRunStore(
@@ -749,12 +749,12 @@ public partial class MainLayoutTests : DashboardTestContext
         string? storedRunId = null;
         var sessionStorage = new TestSessionStorage
         {
-            OnSetAsync = (_, value) => storedRunId = Assert.IsType<string>(value)
+            OnSetAsync = (_, value) => storedRunId = Assert.IsExactInstanceOfType<string>(value)
         };
         var testSink = new TestSink();
-        Services.AddSingleton<ILogger<MainLayout>>(new TestLogger<MainLayout>(new TestLoggerFactory(testSink, enabled: true)));
+        Services.AddSingleton<ILogger<MainLayout>>(new TestLogger<MainLayout>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(testSink, enabled: true)));
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
-        var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        var runSelection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
         var exception = new InvalidOperationException("The historical database could not be opened.");
         runSelection.OnSelectRun = runId =>
         {
@@ -772,19 +772,19 @@ public partial class MainLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.SwitchDashboardRunAsync("historical"));
 
-        Assert.NotNull(cut.Find("#body-content"));
-        Assert.True(runSelection.SelectedRun.IsCurrent);
-        Assert.Equal(string.Empty, storedRunId);
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
-        var errorLog = Assert.Single(testSink.Writes);
-        Assert.Equal(LogLevel.Error, errorLog.LogLevel);
-        Assert.Equal("Failed to switch to dashboard run 'historical'. Keeping dashboard run 'current' selected.", errorLog.Message);
-        Assert.Same(exception, errorLog.Exception);
+        Assert.IsNotNull(cut.Find("#body-content"));
+        Assert.IsTrue(runSelection.SelectedRun.IsCurrent);
+        Assert.AreEqual(string.Empty, storedRunId);
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
+        var errorLog = Assert.ContainsSingle(testSink.Writes);
+        Assert.AreEqual(LogLevel.Error, errorLog.LogLevel);
+        Assert.AreEqual("Failed to switch to dashboard run 'historical'. Keeping dashboard run 'current' selected.", errorLog.Message);
+        Assert.AreSame(exception, errorLog.Exception);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public void DashboardRunSelect_Unsupported_IsHiddenAndStaleSelectionIsIgnored(bool isDesktop)
     {
         var runStore = new FluentUISetupHelpers.TestDashboardRunStore(
@@ -805,7 +805,7 @@ public partial class MainLayoutTests : DashboardTestContext
             OnGetAsync = _ => throw new InvalidOperationException("Run selection should not be read.")
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
-        var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        var runSelection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
         var getRunsCallCount = runStore.GetRunsCallCount;
 
         var cut = Render<MainLayout>(builder =>
@@ -815,12 +815,12 @@ public partial class MainLayoutTests : DashboardTestContext
                 new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        Assert.Empty(cut.FindComponents<DashboardRunSelect>());
-        Assert.Equal(getRunsCallCount, runStore.GetRunsCallCount);
-        Assert.Null(runSelection.SelectedRunId);
+        Assert.IsEmpty(cut.FindComponents<DashboardRunSelect>());
+        Assert.AreEqual(getRunsCallCount, runStore.GetRunsCallCount);
+        Assert.IsNull(runSelection.SelectedRunId);
     }
 
-    [Fact]
+    [TestMethod]
     public void DashboardRunSelect_GetSortedRuns_FiltersAndSortsRuns()
     {
         var startedAtUtc = new DateTimeOffset(2025, 1, 2, 12, 0, 0, TimeSpan.Zero);
@@ -845,25 +845,25 @@ public partial class MainLayoutTests : DashboardTestContext
             pinnedRunA
         ]);
 
-        Assert.Equal(
+        Assert.AreSequenceEqual(
             ["current", "pinned-a", "pinned-b", "pinned-older", "incompatible", "unpinned"],
             runs.Select(run => run.RunId));
     }
 
-    [Fact]
+    [TestMethod]
     public void DashboardRunSelect_FormatRunDuration_UsesRecordedEndTime()
     {
         var startedAtUtc = new DateTimeOffset(2025, 1, 2, 12, 0, 0, TimeSpan.Zero);
         DashboardRunDescriptor CreateRun(DateTimeOffset? endedAtUtc, bool isCurrent = false) =>
             new("run", DashboardRunStore.SchemaVersion, startedAtUtc, endedAtUtc, CleanShutdown: endedAtUtc is not null, "TestApp", string.Empty, isCurrent);
 
-        Assert.Equal("(26m 6s)", DashboardRunSelect.FormatRunDuration(CreateRun(startedAtUtc.AddMinutes(26).AddSeconds(6.4))));
-        Assert.Null(DashboardRunSelect.FormatRunDuration(CreateRun(endedAtUtc: null)));
-        Assert.Null(DashboardRunSelect.FormatRunDuration(CreateRun(startedAtUtc.AddMinutes(-1))));
-        Assert.Null(DashboardRunSelect.FormatRunDuration(CreateRun(startedAtUtc.AddMinutes(5), isCurrent: true)));
+        Assert.AreEqual("(26m 6s)", DashboardRunSelect.FormatRunDuration(CreateRun(startedAtUtc.AddMinutes(26).AddSeconds(6.4))));
+        Assert.IsNull(DashboardRunSelect.FormatRunDuration(CreateRun(endedAtUtc: null)));
+        Assert.IsNull(DashboardRunSelect.FormatRunDuration(CreateRun(startedAtUtc.AddMinutes(-1))));
+        Assert.IsNull(DashboardRunSelect.FormatRunDuration(CreateRun(startedAtUtc.AddMinutes(5), isCurrent: true)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RunSelectionPending_RendersCurrentRunWithoutLoadingRuns()
     {
         var runStore = new FluentUISetupHelpers.TestDashboardRunStore(
@@ -884,7 +884,7 @@ public partial class MainLayoutTests : DashboardTestContext
             OnGetTaskAsync = _ => runSelectionSource.Task
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
-        var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        var runSelection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
         var getRunsCallCount = runStore.GetRunsCallCount;
 
         var cut = Render<MainLayout>(builder =>
@@ -893,17 +893,17 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.Body, bodyBuilder => bodyBuilder.AddMarkupContent(0, "<div id=\"body-content\"></div>"));
         });
 
-        Assert.NotNull(cut.Find("#body-content"));
-        Assert.True(runSelection.SelectedRun.IsCurrent);
-        Assert.Single(cut.FindComponents<DashboardRunSelect>());
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
+        Assert.IsNotNull(cut.Find("#body-content"));
+        Assert.IsTrue(runSelection.SelectedRun.IsCurrent);
+        Assert.ContainsSingle(cut.FindComponents<DashboardRunSelect>());
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
         // Runs are listed by the recordings panel, so rendering the header button doesn't load them.
-        Assert.Equal(getRunsCallCount, runStore.GetRunsCallCount);
+        Assert.AreEqual(getRunsCallCount, runStore.GetRunsCallCount);
 
         await cut.InvokeAsync(() => runSelectionSource.SetResult((false, null)));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RunSelectionPending_StoredHistoricalRunReplacesCurrentRun()
     {
         var historicalRun = new DashboardRunDescriptor(
@@ -942,7 +942,7 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.Body, bodyBuilder => bodyBuilder.AddMarkupContent(0, "<div id=\"body-content\"></div>"));
         });
 
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
 
         await cut.InvokeAsync(() => runSelectionSource.SetResult((true, "historical")));
 
@@ -951,11 +951,11 @@ public partial class MainLayoutTests : DashboardTestContext
             historicalRun.StartedAtUtc.UtcDateTime);
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(expectedHistoricalRunDate, cut.Find(".dashboard-run-pill-text").TextContent);
+            Assert.AreEqual(expectedHistoricalRunDate, cut.Find(".dashboard-run-pill-text").TextContent);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void StoredHistoricalRunFailure_FallsBackToCurrentRunAndClearsSelection()
     {
         var runStore = new FluentUISetupHelpers.TestDashboardRunStore(
@@ -983,12 +983,12 @@ public partial class MainLayoutTests : DashboardTestContext
         var sessionStorage = new TestSessionStorage
         {
             OnGetAsync = _ => (true, "historical"),
-            OnSetAsync = (_, value) => storedRunId = Assert.IsType<string>(value)
+            OnSetAsync = (_, value) => storedRunId = Assert.IsExactInstanceOfType<string>(value)
         };
         var testSink = new TestSink();
-        Services.AddSingleton<ILogger<MainLayout>>(new TestLogger<MainLayout>(new TestLoggerFactory(testSink, enabled: true)));
+        Services.AddSingleton<ILogger<MainLayout>>(new TestLogger<MainLayout>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(testSink, enabled: true)));
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
-        var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        var runSelection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
         var selectedRunIds = new List<string?>();
         var exception = new InvalidOperationException("The historical database could not be opened.");
         runSelection.OnSelectRun = runId =>
@@ -1005,18 +1005,18 @@ public partial class MainLayoutTests : DashboardTestContext
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        Assert.Equal(["historical", null], selectedRunIds);
-        Assert.True(runSelection.SelectedRun.IsCurrent);
-        Assert.Null(runSelection.SelectedRunId);
-        Assert.Equal(string.Empty, storedRunId);
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
-        var errorLog = Assert.Single(testSink.Writes);
-        Assert.Equal(LogLevel.Error, errorLog.LogLevel);
-        Assert.Equal("Failed to restore dashboard run 'historical'. Falling back to the current run.", errorLog.Message);
-        Assert.Same(exception, errorLog.Exception);
+        Assert.AreSequenceEqual(["historical", null], selectedRunIds);
+        Assert.IsTrue(runSelection.SelectedRun.IsCurrent);
+        Assert.IsNull(runSelection.SelectedRunId);
+        Assert.AreEqual(string.Empty, storedRunId);
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
+        var errorLog = Assert.ContainsSingle(testSink.Writes);
+        Assert.AreEqual(LogLevel.Error, errorLog.LogLevel);
+        Assert.AreEqual("Failed to restore dashboard run 'historical'. Falling back to the current run.", errorLog.Message);
+        Assert.AreSame(exception, errorLog.Exception);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RunSelectionPending_UserSelectionWinsOverStoredSelection()
     {
         var historicalRun = new DashboardRunDescriptor(
@@ -1046,7 +1046,7 @@ public partial class MainLayoutTests : DashboardTestContext
         var sessionStorage = new TestSessionStorage
         {
             OnGetTaskAsync = _ => runSelectionSource.Task,
-            OnSetAsync = (_, value) => storedRunId = Assert.IsType<string>(value)
+            OnSetAsync = (_, value) => storedRunId = Assert.IsExactInstanceOfType<string>(value)
         };
         SetupMainLayoutServices(dashboardRunStore: runStore, sessionStorage: sessionStorage);
         JSInterop.SetupVoid("focusElement", _ => true).SetVoidResult();
@@ -1057,19 +1057,19 @@ public partial class MainLayoutTests : DashboardTestContext
         });
         await cut.InvokeAsync(() => cut.Instance.SwitchDashboardRunAsync(null));
 
-        Assert.Equal(string.Empty, storedRunId);
+        Assert.AreEqual(string.Empty, storedRunId);
         await cut.InvokeAsync(() => runSelectionSource.SetResult((true, "historical")));
 
-        var runSelection = Assert.IsType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
-        Assert.True(runSelection.SelectedRun.IsCurrent);
-        Assert.Empty(cut.FindAll(".dashboard-run-pill"));
+        var runSelection = Assert.IsExactInstanceOfType<FluentUISetupHelpers.TestDashboardRunSelection>(Services.GetRequiredService<IDashboardRunSelection>());
+        Assert.IsTrue(runSelection.SelectedRun.IsCurrent);
+        Assert.IsEmpty(cut.FindAll(".dashboard-run-pill"));
     }
 
-    [Theory]
-    [InlineData(true, false, "dashboard-help-button", "HelpDialog", "dashboard-navigation-button")]
-    [InlineData(true, false, "dashboard-settings-button", "SettingsDialog", "dashboard-navigation-button")]
-    [InlineData(false, true, "dashboard-navigation-button", "HelpDialog", "dashboard-help-button")]
-    [InlineData(false, true, "dashboard-navigation-button", "SettingsDialog", "dashboard-settings-button")]
+    [TestMethod]
+    [DataRow(true, false, "dashboard-help-button", "HelpDialog", "dashboard-navigation-button")]
+    [DataRow(true, false, "dashboard-settings-button", "SettingsDialog", "dashboard-navigation-button")]
+    [DataRow(false, true, "dashboard-navigation-button", "HelpDialog", "dashboard-help-button")]
+    [DataRow(false, true, "dashboard-navigation-button", "SettingsDialog", "dashboard-settings-button")]
     public async Task HeaderDialogClose_AfterViewportChange_RestoresFocusToVisibleLaunchButton(
         bool initialIsDesktop,
         bool closingIsDesktop,
@@ -1109,8 +1109,8 @@ public partial class MainLayoutTests : DashboardTestContext
             await cut.InvokeAsync(() => menuItem.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = menuItem.Id, Text = menuItem.TextContent }));
         }
 
-        Assert.NotNull(capturedParameters);
-        Assert.Equal(expectedDialogId, capturedParameters.Id);
+        Assert.IsNotNull(capturedParameters);
+        Assert.AreEqual(expectedDialogId, capturedParameters.Id);
 
         cut.Render(parameters =>
         {
@@ -1122,16 +1122,16 @@ public partial class MainLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 1 &&
-                string.Equals((string?)invocation.Arguments[0], expectedFocusId, StringComparison.Ordinal));
+                string.Equals((string?)invocation.Arguments[0], expectedFocusId, StringComparison.Ordinal), JSInterop.Invocations);
         });
     }
 
-    [Theory]
-    [InlineData(AspireKeyboardShortcut.Help, "dashboard-help-button", "HelpDialog")]
-    [InlineData(AspireKeyboardShortcut.Settings, "dashboard-settings-button", "SettingsDialog")]
+    [TestMethod]
+    [DataRow(AspireKeyboardShortcut.Help, "dashboard-help-button", "HelpDialog")]
+    [DataRow(AspireKeyboardShortcut.Settings, "dashboard-settings-button", "SettingsDialog")]
     public async Task HeaderDialogShortcutClose_RestoresFocusToLaunchButton(AspireKeyboardShortcut shortcut, string launchButtonId, string expectedDialogId)
     {
         DialogParameters? capturedParameters = null;
@@ -1152,23 +1152,23 @@ public partial class MainLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.OnPageKeyDownAsync(shortcut));
 
-        Assert.NotNull(capturedParameters);
-        Assert.Equal(expectedDialogId, capturedParameters.Id);
+        Assert.IsNotNull(capturedParameters);
+        Assert.AreEqual(expectedDialogId, capturedParameters.Id);
 
         await cut.InvokeAsync(() => capturedParameters.OnDialogClosing.InvokeAsync(null!));
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(JSInterop.Invocations, invocation =>
+            Assert.Contains(invocation =>
                 invocation.Identifier == "focusElement" &&
                 invocation.Arguments.Count == 1 &&
-                string.Equals((string?)invocation.Arguments[0], launchButtonId, StringComparison.Ordinal));
+                string.Equals((string?)invocation.Arguments[0], launchButtonId, StringComparison.Ordinal), JSInterop.Invocations);
         });
     }
 
-    [Theory]
-    [InlineData(AspireKeyboardShortcut.GoToResources)]
-    [InlineData(AspireKeyboardShortcut.GoToConsoleLogs)]
+    [TestMethod]
+    [DataRow(AspireKeyboardShortcut.GoToResources)]
+    [DataRow(AspireKeyboardShortcut.GoToConsoleLogs)]
     public async Task ResourceServiceShortcut_WhenResourceServiceIsDisabled_DoesNotNavigate(AspireKeyboardShortcut shortcut)
     {
         SetupMainLayoutServices(dashboardClient: new TestDashboardClient(isEnabled: false));
@@ -1182,11 +1182,11 @@ public partial class MainLayoutTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.OnPageKeyDownAsync(shortcut));
 
-        Assert.False(cut.Instance.SubscribedShortcuts.Contains(shortcut));
-        Assert.Equal(initialUri, navigationManager.Uri);
+        Assert.IsFalse(cut.Instance.SubscribedShortcuts.Contains(shortcut));
+        Assert.AreEqual(initialUri, navigationManager.Uri);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OnAfterRender_OverlapsThemeInitAndKeydownRegistrationAndLazilyImportsThemeModule()
     {
         var themeSettingsTcs = new TaskCompletionSource<Aspire.Dashboard.Model.ThemeSettings>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1208,34 +1208,34 @@ public partial class MainLayoutTests : DashboardTestContext
         });
 
         // Keyboard listener registration starts without waiting for theme resolution to finish.
-        Assert.Single(JSInterop.Invocations["window.registerGlobalKeydownListener"]);
-        Assert.Empty(JSInterop.Invocations["Blazor.theme.setThemeMode"]);
-        Assert.Empty(JSInterop.Invocations["updateTheme"]);
-        Assert.Equal(0, JSInterop.Invocations["import"].Count(i => i.Arguments is ["/js/app-theme.js"]));
+        Assert.ContainsSingle(JSInterop.Invocations["window.registerGlobalKeydownListener"]);
+        Assert.IsEmpty(JSInterop.Invocations["Blazor.theme.setThemeMode"]);
+        Assert.IsEmpty(JSInterop.Invocations["updateTheme"]);
+        Assert.AreEqual(0, JSInterop.Invocations["import"].Count(i => i.Arguments is ["/js/app-theme.js"]));
 
         await cut.InvokeAsync(() => themeSettingsTcs.SetResult(new Aspire.Dashboard.Model.ThemeSettings(ThemeManager.ThemeSettingDark, ThemeManager.ThemeSettingDark)));
         await initialThemeModeSetTcs.Task.DefaultTimeout();
 
-        Assert.Single(JSInterop.Invocations["Blazor.theme.setThemeMode"]);
+        Assert.ContainsSingle(JSInterop.Invocations["Blazor.theme.setThemeMode"]);
         // MainLayout skips its own duplicate initial import of app-theme.js and updateTheme
         // (in production BrowserThemeResolver still imports app-theme.js inside EnsureInitializedAsync).
-        Assert.Empty(JSInterop.Invocations["updateTheme"]);
-        Assert.Equal(0, JSInterop.Invocations["import"].Count(i => i.Arguments is ["/js/app-theme.js"]));
+        Assert.IsEmpty(JSInterop.Invocations["updateTheme"]);
+        Assert.AreEqual(0, JSInterop.Invocations["import"].Count(i => i.Arguments is ["/js/app-theme.js"]));
 
         var themeManager = Services.GetRequiredService<ThemeManager>();
-        Assert.Equal(ThemeManager.ThemeSettingDark, themeManager.EffectiveTheme);
+        Assert.AreEqual(ThemeManager.ThemeSettingDark, themeManager.EffectiveTheme);
 
         // Changing the theme lazily imports app-theme.js and invokes updateTheme.
         await cut.InvokeAsync(() => themeManager.RaiseThemeChangedAsync(ThemeManager.ThemeSettingLight));
 
-        Assert.Single(JSInterop.Invocations["import"], i => i.Arguments is ["/js/app-theme.js"]);
-        var updateInvocation = Assert.Single(JSInterop.Invocations["updateTheme"]);
-        Assert.Equal(ThemeManager.ThemeSettingLight, Assert.Single(updateInvocation.Arguments));
-        Assert.Equal(2, JSInterop.Invocations["Blazor.theme.setThemeMode"].Count);
-        Assert.Equal(ThemeManager.ThemeSettingLight, themeManager.EffectiveTheme);
+        Assert.ContainsSingle(i => i.Arguments is ["/js/app-theme.js"], JSInterop.Invocations["import"]);
+        var updateInvocation = Assert.ContainsSingle(JSInterop.Invocations["updateTheme"]);
+        Assert.AreEqual(ThemeManager.ThemeSettingLight, Assert.ContainsSingle(updateInvocation.Arguments));
+        Assert.AreEqual(2, JSInterop.Invocations["Blazor.theme.setThemeMode"].Count);
+        Assert.AreEqual(ThemeManager.ThemeSettingLight, themeManager.EffectiveTheme);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Dispose_WhileKeydownRegistrationInFlight_UnregistersAndSkipsGlobalListener()
     {
         var registerTcs = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1271,13 +1271,13 @@ public partial class MainLayoutTests : DashboardTestContext
         await unregisterTcs.Task.DefaultTimeout();
         await fakeHandlers.DisposedTask.DefaultTimeout();
 
-        var unregisterInvocation = Assert.Single(JSInterop.Invocations["window.unregisterGlobalKeydownListener"]);
-        Assert.Same(fakeHandlers, Assert.Single(unregisterInvocation.Arguments));
-        Assert.True(fakeHandlers.IsDisposed);
-        Assert.False(Services.GetRequiredService<ShortcutManager>().IsShortcutAvailable(AspireKeyboardShortcut.Help));
+        var unregisterInvocation = Assert.ContainsSingle(JSInterop.Invocations["window.unregisterGlobalKeydownListener"]);
+        Assert.AreSame(fakeHandlers, Assert.ContainsSingle(unregisterInvocation.Arguments));
+        Assert.IsTrue(fakeHandlers.IsDisposed);
+        Assert.IsFalse(Services.GetRequiredService<ShortcutManager>().IsShortcutAvailable(AspireKeyboardShortcut.Help));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Dispose_WhileLazyThemeImportInFlight_DisposesImportedModuleWithoutUpdatingTheme()
     {
         var importTcs = new TaskCompletionSource<IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1310,8 +1310,8 @@ public partial class MainLayoutTests : DashboardTestContext
         importTcs.SetResult(fakeThemeModule);
         await raiseTask.DefaultTimeout();
 
-        Assert.True(fakeThemeModule.IsDisposed);
-        Assert.Empty(fakeThemeModule.InvokedIdentifiers);
+        Assert.IsTrue(fakeThemeModule.IsDisposed);
+        Assert.IsEmpty(fakeThemeModule.InvokedIdentifiers);
     }
 
     private void SetupMainLayoutServices(

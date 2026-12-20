@@ -14,44 +14,44 @@ using Bunit;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
+[TestClass]
 [UseCulture("en-US")]
 public class ResourceOverviewTypeDisplayNameTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public void Overview_DisplaysTypeLabelAndKeepsTechnicalTypeInProperties()
     {
         var cut = RenderOverview("postgres");
 
-        cut.WaitForAssertion(() => Assert.Equal(["postgres"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["postgres"], cut.Instance.SelectedResourceNames));
 
         var status = cut.Find("[aria-labelledby='overview-status-title']");
         var values = status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(cell => cell.TextContent.Trim(), cell => cell.NextElementSibling!);
-        Assert.Equal("PostgreSQL Server", values["Type"].TextContent.Trim());
+        Assert.AreEqual("PostgreSQL Server", values["Type"].TextContent.Trim());
 
         var graph = cut.FindComponent<ResourceRelationshipGraph>().Instance;
-        Assert.Equal(new RelationshipGraphNode("postgres", "PostgreSQL Server", Url: null, IsReplica: false), graph.Resource);
+        Assert.AreEqual(new RelationshipGraphNode("postgres", "PostgreSQL Server", Url: null, IsReplica: false), graph.Resource);
 
         Assert.Contains(KnownResourceTypes.Container, cut.Find(".overview-property-grid").TextContent, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [TestMethod]
     public void Overview_WithoutTypeLabel_TechnicalTypeOnlyDisplaysInStatus()
     {
         var cut = RenderOverview("api");
 
-        cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
+        cut.WaitForAssertion(() => Assert.AreSequenceEqual(["api"], cut.Instance.SelectedResourceNames));
 
         var status = cut.Find("[aria-labelledby='overview-status-title']");
         var values = status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(cell => cell.TextContent.Trim(), cell => cell.NextElementSibling!);
-        Assert.Equal("web-api", values["Display name"].TextContent.Trim());
-        Assert.Single(values["Display name"].QuerySelectorAll("svg.resource-icon"));
-        Assert.Equal(KnownResourceTypes.Project, values["Type"].TextContent.Trim());
+        Assert.AreEqual("web-api", values["Display name"].TextContent.Trim());
+        Assert.ContainsSingle(values["Display name"].QuerySelectorAll("svg.resource-icon"));
+        Assert.AreEqual(KnownResourceTypes.Project, values["Type"].TextContent.Trim());
 
-        Assert.Empty(cut.FindAll(".overview-property-grid"));
+        Assert.IsEmpty(cut.FindAll(".overview-property-grid"));
     }
 
     private IRenderedComponent<ResourcesLayout> RenderOverview(string resourceName)

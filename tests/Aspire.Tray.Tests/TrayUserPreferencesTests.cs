@@ -6,9 +6,10 @@ using Aspire.Tray.Tests.Helpers;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayUserPreferencesTests
 {
-    [Fact]
+    [TestMethod]
     public void PreferencesAreSavedUnderTheUserProfile()
     {
         using var directory = new TestTrayStateDirectory();
@@ -16,10 +17,10 @@ public class TrayUserPreferencesTests
         var host = directory.CreateAppHost("shop/apphost.cs");
         store.Save(TraySavedState.Empty.Remember(host).SetPinned(host, true));
 
-        Assert.Equal([new SavedAppHost(host, true, true)], new FileTraySavedStateStore(directory.UserStatePath).Load().AppHosts);
+        Assert.AreSequenceEqual([new SavedAppHost(host, true, true)], new FileTraySavedStateStore(directory.UserStatePath).Load().AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void ExistingPreferencesAreImportedWithoutChangingTheOriginal()
     {
         using var directory = new TestTrayStateDirectory();
@@ -31,12 +32,12 @@ public class TrayUserPreferencesTests
 
         var loaded = FileTraySavedStateStore.CreateWithLegacyMigration(directory.UserStatePath, directory.LegacyDirectory).Load();
 
-        Assert.Equal(saved.AppHosts, loaded.AppHosts);
-        Assert.Equal(original, File.ReadAllBytes(legacyPath));
-        Assert.Equal(saved.AppHosts, new FileTraySavedStateStore(directory.UserStatePath).Load().AppHosts);
+        Assert.AreSequenceEqual(saved.AppHosts, loaded.AppHosts);
+        Assert.AreSequenceEqual(original, File.ReadAllBytes(legacyPath));
+        Assert.AreSequenceEqual(saved.AppHosts, new FileTraySavedStateStore(directory.UserStatePath).Load().AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void ExistingUserFileTakesPrecedenceOverLegacyPreferences()
     {
         using var directory = new TestTrayStateDirectory();
@@ -47,10 +48,10 @@ public class TrayUserPreferencesTests
 
         var loaded = FileTraySavedStateStore.CreateWithLegacyMigration(directory.UserStatePath, directory.LegacyDirectory).Load();
 
-        Assert.Empty(loaded.AppHosts);
+        Assert.IsEmpty(loaded.AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public void InvalidLegacyPreferencesAreNotSilentlyReplaced()
     {
         using var directory = new TestTrayStateDirectory();
@@ -59,9 +60,9 @@ public class TrayUserPreferencesTests
         File.WriteAllText(legacyPath, "invalid json");
         var store = FileTraySavedStateStore.CreateWithLegacyMigration(directory.UserStatePath, directory.LegacyDirectory);
 
-        Assert.Throws<JsonException>(store.Load);
-        Assert.Throws<InvalidDataException>(() => store.Save(TraySavedState.Empty));
-        Assert.Equal("invalid json", File.ReadAllText(legacyPath));
-        Assert.False(File.Exists(directory.UserStatePath));
+        Assert.ThrowsExactly<JsonException>(store.Load);
+        Assert.ThrowsExactly<InvalidDataException>(() => store.Save(TraySavedState.Empty));
+        Assert.AreEqual("invalid json", File.ReadAllText(legacyPath));
+        Assert.IsFalse(File.Exists(directory.UserStatePath));
     }
 }

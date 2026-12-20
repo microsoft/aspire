@@ -7,9 +7,10 @@ using static Aspire.Tray.Tests.Helpers.TestAppHostClient;
 
 namespace Aspire.Tray.Tests;
 
+[TestClass]
 public class TrayControllerPreferencesTests
 {
-    [Fact]
+    [TestMethod]
     public async Task RetiredStopPreferenceIsReadAndDroppedOnTheNextSave()
     {
         // Earlier builds saved {"appHosts":[...],"confirmStop":false}. Stopping no longer asks, and
@@ -19,19 +20,19 @@ public class TrayControllerPreferencesTests
         directory.WriteState(JsonSerializer.Serialize(new { appHosts = new[] { new { appHostPath = path, isPinned = true, isRecent = true } }, confirmStop = false }));
         await using var controller = new TrayController(new TestAppHostClient(), new FileTraySavedStateStore(directory.StatePath));
 
-        Assert.Equal(TrayAppHostPath.Normalize(path), Assert.Single(controller.State.AppHosts).Id.AppHostPath);
+        Assert.AreEqual(TrayAppHostPath.Normalize(path), Assert.ContainsSingle(controller.State.AppHosts).Id.AppHostPath);
         controller.SetPinned(path, false);
 
         using var json = JsonDocument.Parse(File.ReadAllText(directory.StatePath));
-        Assert.False(json.RootElement.TryGetProperty("confirmStop", out _));
-        Assert.Equal(new SavedAppHost(TrayAppHostPath.Normalize(path), false, true), Assert.Single(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts));
+        Assert.IsFalse(json.RootElement.TryGetProperty("confirmStop", out _));
+        Assert.AreEqual(new SavedAppHost(TrayAppHostPath.Normalize(path), false, true), Assert.ContainsSingle(new FileTraySavedStateStore(directory.StatePath).Load().AppHosts));
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(10)]
-    [InlineData(50)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(10)]
+    [DataRow(50)]
     public async Task InitialHistoryIsTrimmedDurablyWithoutLosingPins(int limit)
     {
         using var directory = new TestTrayStateDirectory();
@@ -41,14 +42,14 @@ public class TrayControllerPreferencesTests
         await using var controller = new TrayController(new TestAppHostClient(), new FileTraySavedStateStore(directory.StatePath), limit);
 
         var reloaded = new FileTraySavedStateStore(directory.StatePath).Load();
-        Assert.Equal(paths, reloaded.AppHosts.Select(host => host.AppHostPath));
-        Assert.All(reloaded.AppHosts, host => Assert.True(host.IsPinned));
-        Assert.Equal(paths.Take(limit), reloaded.AppHosts.Where(host => host.IsRecent).Select(host => host.AppHostPath));
-        Assert.Equal(limit > 0, controller.State.CanClearRecent);
-        Assert.Equal(50, controller.State.AppHosts.Count);
+        Assert.AreSequenceEqual(paths, reloaded.AppHosts.Select(host => host.AppHostPath));
+        AssertEx.All(reloaded.AppHosts, host => Assert.IsTrue(host.IsPinned));
+        Assert.AreSequenceEqual(paths.Take(limit), reloaded.AppHosts.Where(host => host.IsRecent).Select(host => host.AppHostPath));
+        Assert.AreEqual(limit > 0, controller.State.CanClearRecent);
+        Assert.AreEqual(50, controller.State.AppHosts.Count);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task OldTwentyRowFileMigratesToTen()
     {
         using var directory = new TestTrayStateDirectory();
@@ -59,12 +60,12 @@ public class TrayControllerPreferencesTests
         await using var controller = new TrayController(new TestAppHostClient(), new FileTraySavedStateStore(directory.StatePath));
 
         var reloaded = new FileTraySavedStateStore(directory.StatePath).Load();
-        Assert.Equal(saved.AppHosts.Take(10).Append(saved.AppHosts[^1] with { IsRecent = false }), reloaded.AppHosts);
-        Assert.Equal(10, controller.State.RecentAppHosts.Count);
-        Assert.True(Assert.Single(controller.State.AppHosts).IsPinned);
+        Assert.AreSequenceEqual(saved.AppHosts.Take(10).Append(saved.AppHosts[^1] with { IsRecent = false }), reloaded.AppHosts);
+        Assert.AreEqual(10, controller.State.RecentAppHosts.Count);
+        Assert.IsTrue(Assert.ContainsSingle(controller.State.AppHosts).IsPinned);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task FailedInitialTrimStillAppliesLimitInMemoryAndPreservesTheStore()
     {
         var paths = Enumerable.Range(0, 20).Select(index => Path.GetFullPath($"project-{index}/apphost.cs")).ToArray();
@@ -72,21 +73,21 @@ public class TrayControllerPreferencesTests
         var store = new TestTraySavedStateStore(saved) { FailSaves = true };
         await using var controller = new TrayController(new TestAppHostClient(), store, 1);
 
-        Assert.Single(controller.State.RecentAppHosts);
-        Assert.Equal(saved, store.Load());
-        Assert.Equal("Unable to save AppHost history. The saved file was left unchanged.", controller.State.Status);
+        Assert.ContainsSingle(controller.State.RecentAppHosts);
+        Assert.AreEqual(saved, store.Load());
+        Assert.AreEqual("Unable to save AppHost history. The saved file was left unchanged.", controller.State.Status);
 
         store.FailSaves = false;
         controller.SetPinned(paths[0], true);
-        Assert.Equal([new SavedAppHost(paths[0], true, true)], store.Load().AppHosts);
-        Assert.Equal(1, store.SaveCount);
+        Assert.AreSequenceEqual([new SavedAppHost(paths[0], true, true)], store.Load().AppHosts);
+        Assert.AreEqual(1, store.SaveCount);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(10)]
-    [InlineData(50)]
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(10)]
+    [DataRow(50)]
     public async Task DiscoveryUsesConfiguredLimitAcrossHistoryActions(int limit)
     {
         using var directory = new TestTrayStateDirectory();
@@ -100,21 +101,21 @@ public class TrayControllerPreferencesTests
         await client.PublishAndWaitAsync(controller, new(hosts, DiscoveryState.Live));
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
 
-        Assert.Equal(paths.Take(limit).Select(IdentityPath), controller.State.RecentAppHosts.Select(host => host.Id.AppHostPath));
-        Assert.Equal(IdentityPath(paths[^1]), Assert.Single(controller.State.AppHosts).Id.AppHostPath);
-        Assert.Equal(limit > 0, controller.State.CanClearRecent);
+        Assert.AreSequenceEqual(paths.Take(limit).Select(IdentityPath), controller.State.RecentAppHosts.Select(host => host.Id.AppHostPath));
+        Assert.AreEqual(IdentityPath(paths[^1]), Assert.ContainsSingle(controller.State.AppHosts).Id.AppHostPath);
+        Assert.AreEqual(limit > 0, controller.State.CanClearRecent);
 
         controller.RemoveRecent(paths[0]);
         controller.ClearRecent();
-        Assert.Empty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
         controller.SetPinned(paths[^2], true);
         controller.SetPinned(paths[^2], false);
         File.Delete(paths[^1]);
         controller.PruneMissingPinnedAppHosts();
-        Assert.Empty(store.Load().AppHosts);
+        Assert.IsEmpty(store.Load().AppHosts);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DisablingHistoryDoesNotPreventStartsRetryOrDiscovery()
     {
         using var directory = new TestTrayStateDirectory();
@@ -125,35 +126,35 @@ public class TrayControllerPreferencesTests
         controller.Start();
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
         controller.RequestStart(path);
-        Assert.Equal(path, await client.NextStartAsync());
-        Assert.Empty(controller.State.RecentAppHosts);
-        Assert.True(controller.State.HasActiveAppHosts);
-        Assert.False(controller.State.CanClearRecent);
+        Assert.AreEqual(path, await client.NextStartAsync());
+        Assert.IsEmpty(controller.State.RecentAppHosts);
+        Assert.IsTrue(controller.State.HasActiveAppHosts);
+        Assert.IsFalse(controller.State.CanClearRecent);
         client.CompleteStart(path, new(StartOutcome.Failed, 7));
         await WaitForStateAsync(controller, state => state.Status == "Unable to start AppHost (CLI exit 7).");
-        Assert.False(controller.State.HasActiveAppHosts);
+        Assert.IsFalse(controller.State.HasActiveAppHosts);
 
         controller.RequestStart(path);
-        Assert.Equal(path, await client.NextStartAsync());
+        Assert.AreEqual(path, await client.NextStartAsync());
         var starting = controller.State;
         client.CompleteStart(path, new(StartOutcome.Started, 0));
         await WaitForStateAsync(controller, state => !ReferenceEquals(starting, state));
-        Assert.Throws<InvalidOperationException>(() => controller.RequestStart(path));
+        Assert.ThrowsExactly<InvalidOperationException>(() => controller.RequestStart(path));
         var host = Host(42) with { AppHostPath = path };
         await client.PublishAndWaitAsync(controller, new([host], DiscoveryState.Live));
-        Assert.Equal(host.Id, Assert.Single(controller.State.AppHosts).Id);
-        Assert.Empty(store.Load().AppHosts);
+        Assert.AreEqual(host.Id, Assert.ContainsSingle(controller.State.AppHosts).Id);
+        Assert.IsEmpty(store.Load().AppHosts);
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
         await WaitForStateAsync(controller, state => !state.HasActiveAppHosts);
-        Assert.Empty(controller.State.RecentAppHosts);
+        Assert.IsEmpty(controller.State.RecentAppHosts);
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(51)]
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(51)]
     public void ControllerRejectsOutOfRangeLimits(int limit)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new TrayController(new TestAppHostClient(), new MemoryTraySavedStateStore(), limit));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new TrayController(new TestAppHostClient(), new MemoryTraySavedStateStore(), limit));
     }
 
     private static string IdentityPath(string path) => new AppHostInfo(path, 0, null).Id.AppHostPath;

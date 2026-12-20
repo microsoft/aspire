@@ -12,13 +12,13 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public sealed class DashboardMessageBarTests : DashboardTestContext
 {
-    [Fact]
+    [TestMethod]
     public async Task MarkupMessage_CodeBlock_RenderedInsideMarkdownContainer()
     {
         // Arrange
@@ -55,18 +55,18 @@ public sealed class DashboardMessageBarTests : DashboardTestContext
         // Assert
         cut.WaitForAssertion(() =>
         {
-            var messageBar = Assert.Single(cut.FindComponents<DashboardMessageBar>());
+            var messageBar = Assert.ContainsSingle(cut.FindComponents<DashboardMessageBar>());
 
             // Code block styles in markdown.css are scoped to .markdown-container. Without it the code title
             // and copy button render as unstyled blocks on their own lines.
             var messageElement = messageBar.Find(".dashboard-message-bar-message");
             Assert.Contains("markdown-container", messageElement.ClassList);
-            Assert.NotNull(messageBar.Find(".markdown-container .code-block .code-title"));
-            Assert.NotNull(messageBar.Find(".markdown-container .code-block .code-copy-button"));
+            Assert.IsNotNull(messageBar.Find(".markdown-container .code-block .code-title"));
+            Assert.IsNotNull(messageBar.Find(".markdown-container .code-block .code-copy-button"));
         });
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TextMessage_NotRenderedInsideMarkdownContainer()
     {
         // Arrange
@@ -94,16 +94,16 @@ public sealed class DashboardMessageBarTests : DashboardTestContext
         // Assert
         cut.WaitForAssertion(() =>
         {
-            var messageBar = Assert.Single(cut.FindComponents<DashboardMessageBar>());
+            var messageBar = Assert.ContainsSingle(cut.FindComponents<DashboardMessageBar>());
             var messageElement = messageBar.Find(".dashboard-message-bar-message");
             Assert.DoesNotContain("markdown-container", messageElement.ClassList);
-            Assert.Equal("Plain text message", messageElement.TextContent.Trim());
+            Assert.AreEqual("Plain text message", messageElement.TextContent.Trim());
         });
     }
 
-    [Theory]
-    [InlineData("https://example.com/feedback", "_blank")]
-    [InlineData("/resources", null)]
+    [TestMethod]
+    [DataRow("https://example.com/feedback", "_blank")]
+    [DataRow("/resources", null)]
     public async Task LinkAsAction_OpensExternalUrlsInNewTab(string linkUrl, string? expectedTarget)
     {
         FluentUISetupHelpers.SetupFluentButton(this);
@@ -130,16 +130,16 @@ public sealed class DashboardMessageBarTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            var link = Assert.Single(cut.FindComponents<DashboardMessageBar>()).Find(".dashboard-message-bar-actions a.dashboard-message-bar-link-action");
-            Assert.Equal(linkUrl, link.GetAttribute("href"));
-            Assert.Equal(expectedTarget, link.GetAttribute("target"));
-            Assert.Equal(expectedTarget is null ? null : "noreferrer noopener", link.GetAttribute("rel"));
+            var link = Assert.ContainsSingle(cut.FindComponents<DashboardMessageBar>()).Find(".dashboard-message-bar-actions a.dashboard-message-bar-link-action");
+            Assert.AreEqual(linkUrl, link.GetAttribute("href"));
+            Assert.AreEqual(expectedTarget, link.GetAttribute("target"));
+            Assert.AreEqual(expectedTarget is null ? null : "noreferrer noopener", link.GetAttribute("rel"));
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     public async Task LinkAsAction_CloseOnLinkClick_ClosesWithPrimaryResult(bool closeOnLinkClick)
     {
         FluentUISetupHelpers.SetupFluentButton(this);
@@ -171,19 +171,19 @@ public sealed class DashboardMessageBarTests : DashboardTestContext
                 return Task.CompletedTask;
             }));
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<DashboardMessageBar>()));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindComponents<DashboardMessageBar>()));
         await cut.Find(".dashboard-message-bar-actions a.dashboard-message-bar-link-action").ClickAsync(new MouseEventArgs());
 
         if (closeOnLinkClick)
         {
-            cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<DashboardMessageBar>()));
+            cut.WaitForAssertion(() => Assert.IsEmpty(cut.FindComponents<DashboardMessageBar>()));
             // The close callback runs independently of the provider render.
-            Assert.Equal(true, await closeResult.Task.WaitAsync(DefaultWaitTimeout));
+            Assert.AreEqual(true, await closeResult.Task.WaitAsync(DefaultWaitTimeout));
         }
         else
         {
-            Assert.False(closeResult.Task.IsCompleted);
-            Assert.Single(cut.FindComponents<DashboardMessageBar>());
+            Assert.IsFalse(closeResult.Task.IsCompleted);
+            Assert.ContainsSingle(cut.FindComponents<DashboardMessageBar>());
         }
     }
 }

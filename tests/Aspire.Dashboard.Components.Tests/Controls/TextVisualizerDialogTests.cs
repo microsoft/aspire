@@ -21,16 +21,16 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
-using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
 
+[TestClass]
 public class TextVisualizerDialogTests : DashboardTestContext
 {
-    [Theory]
-    [InlineData(DashboardUIHelpers.PlaintextFormat)]
-    [InlineData(DashboardUIHelpers.JsonFormat)]
-    [InlineData(DashboardUIHelpers.SqlFormat)]
+    [TestMethod]
+    [DataRow(DashboardUIHelpers.PlaintextFormat)]
+    [DataRow(DashboardUIHelpers.JsonFormat)]
+    [DataRow(DashboardUIHelpers.SqlFormat)]
     public async Task Render_TextVisualizerDialog_WordWrapTogglePreservesContentAndFormatAsync(string format)
     {
         const string text = """{"query":"SELECT 1"}""";
@@ -39,28 +39,28 @@ public class TextVisualizerDialogTests : DashboardTestContext
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(content, new DialogParameters());
         var cut = getCut();
         var formattedText = cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText;
-        Assert.False(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
+        Assert.IsFalse(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
         var wrapButton = cut.Find(".text-visualizer-word-wrap");
-        Assert.Equal(Aspire.Dashboard.Resources.Dialogs.TextVisualizerWordWrapOff, wrapButton.GetAttribute("aria-label"));
-        Assert.Equal("false", wrapButton.GetAttribute("aria-pressed"));
+        Assert.AreEqual(Aspire.Dashboard.Resources.Dialogs.TextVisualizerWordWrapOff, wrapButton.GetAttribute("aria-label"));
+        Assert.AreEqual("false", wrapButton.GetAttribute("aria-pressed"));
 
         cut.Find(".text-visualizer-word-wrap").Click();
-        Assert.True(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
-        Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
-        Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap"));
-        Assert.Equal(formattedText.ReplaceLineEndings("\n"), cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
+        Assert.IsTrue(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
+        Assert.AreEqual("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.ContainsSingle(cut.FindAll(".log-container.text-visualizer-no-wrap"));
+        Assert.AreEqual(formattedText.ReplaceLineEndings("\n"), cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
 
         cut.FindComponent<TextVisualizerDialog>().Render(parameters => parameters.Add(p => p.Content, content));
-        Assert.True(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
-        Assert.Equal(format, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormatKind);
+        Assert.IsTrue(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
+        Assert.AreEqual(format, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormatKind);
 
         cut.Find(".text-visualizer-word-wrap").Click();
-        Assert.False(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
-        Assert.Equal("false", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
-        Assert.Equal(formattedText, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText);
+        Assert.IsFalse(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
+        Assert.AreEqual("false", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.AreEqual(formattedText, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WordWrapCanBeDisabledBeforeRevealingSecretAsync()
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -69,20 +69,20 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var cut = getCut();
 
         var wrapButton = cut.Find(".text-visualizer-word-wrap");
-        Assert.Equal("false", wrapButton.GetAttribute("aria-pressed"));
+        Assert.AreEqual("false", wrapButton.GetAttribute("aria-pressed"));
 
         wrapButton.Click();
 
-        Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
-        Assert.Single(cut.FindAll(".block-warning"));
-        Assert.False(cut.HasComponent<TextVisualizer>());
+        Assert.AreEqual("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.ContainsSingle(cut.FindAll(".block-warning"));
+        Assert.IsFalse(cut.HasComponent<TextVisualizer>());
 
         cut.Find(".text-visualizer-unmask-content").Click();
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".log-container.text-visualizer-no-wrap")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_MarkdownSupportsWordWrapAsync()
     {
         const string markdown = "**Markdown** with a long paragraph.";
@@ -91,20 +91,20 @@ public class TextVisualizerDialogTests : DashboardTestContext
             new TextVisualizerDialogViewModel(markdown, "Text", false, FixedFormat: DashboardUIHelpers.MarkdownFormat), new DialogParameters());
         var cut = getCut();
 
-        Assert.Equal("false", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
-        Assert.Equal(["markdown-content"], cut.Find(".markdown-content").ClassList);
+        Assert.AreEqual("false", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.AreSequenceEqual(["markdown-content"], cut.Find(".markdown-content").ClassList);
         cut.Find(".text-visualizer-word-wrap").Click();
-        Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
-        Assert.Single(cut.FindAll(".markdown-content.markdown-content-no-wrap"));
-        Assert.Equal("Markdown", cut.Find(".markdown-content strong").TextContent);
-        Assert.Equal(markdown, cut.Find(".text-visualizer-copy").GetAttribute("data-text"));
+        Assert.AreEqual("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.ContainsSingle(cut.FindAll(".markdown-content.markdown-content-no-wrap"));
+        Assert.AreEqual("Markdown", cut.Find(".markdown-content strong").TextContent);
+        Assert.AreEqual(markdown, cut.Find(".text-visualizer-copy").GetAttribute("data-text"));
 
         cut.Find(".text-visualizer-word-wrap").Click();
-        Assert.Equal("false", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
-        Assert.Equal(["markdown-content"], cut.Find(".markdown-content").ClassList);
+        Assert.AreEqual("false", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.AreSequenceEqual(["markdown-content"], cut.Find(".markdown-content").ClassList);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_MarkdownDescription_IsOptionalAndDisplayedAboveContentAsync()
     {
         const string text = "flowchart LR";
@@ -118,30 +118,30 @@ public class TextVisualizerDialogTests : DashboardTestContext
         });
         var cut = getCut();
         var dialog = cut.FindComponent<TextVisualizerDialog>();
-        Assert.Empty(cut.FindAll(".text-visualizer-description"));
+        Assert.IsEmpty(cut.FindAll(".text-visualizer-description"));
 
         var content = dialog.Instance.Content with { MarkdownDescription = string.Empty };
         dialog.Render(parameters => parameters.Add(p => p.Content, content));
-        Assert.Empty(cut.FindAll(".text-visualizer-description"));
+        Assert.IsEmpty(cut.FindAll(".text-visualizer-description"));
 
         content = content with { MarkdownDescription = "Mermaid defines **diagrams**. [Learn more](https://aka.ms/aspire/about-mermaid)." };
         dialog.Render(parameters => parameters.Add(p => p.Content, content));
 
-        Assert.Equal("diagrams", cut.Find(".text-visualizer-description strong").TextContent);
-        Assert.Equal("https://aka.ms/aspire/about-mermaid", cut.Find(".text-visualizer-description a").GetAttribute("href"));
-        Assert.Equal("text-visualizer-description", cut.Find(".text-visualizer-container").FirstElementChild?.ClassName);
-        Assert.Equal(text, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText);
-        Assert.Equal(text, cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
+        Assert.AreEqual("diagrams", cut.Find(".text-visualizer-description strong").TextContent);
+        Assert.AreEqual("https://aka.ms/aspire/about-mermaid", cut.Find(".text-visualizer-description a").GetAttribute("href"));
+        Assert.AreEqual("text-visualizer-description", cut.Find(".text-visualizer-container").FirstElementChild?.ClassName);
+        Assert.AreEqual(text, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText);
+        Assert.AreEqual(text, cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
 
         content = content with { Text = "**Content**", FixedFormat = DashboardUIHelpers.MarkdownFormat };
         dialog.Render(parameters => parameters.Add(p => p.Content, content));
 
-        Assert.Equal("diagrams", cut.Find(".text-visualizer-description strong").TextContent);
-        Assert.Equal("Content", cut.Find(".markdown-content strong").TextContent);
-        Assert.Equal("text-visualizer-description", cut.Find(".text-visualizer-container").FirstElementChild?.ClassName);
+        Assert.AreEqual("diagrams", cut.Find(".text-visualizer-description strong").TextContent);
+        Assert.AreEqual("Content", cut.Find(".markdown-content strong").TextContent);
+        Assert.AreEqual("text-visualizer-description", cut.Find(".text-visualizer-container").FirstElementChild?.ClassName);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithValidJson_FormatsJsonAsync()
     {
         var rawJson = """
@@ -172,25 +172,25 @@ public class TextVisualizerDialogTests : DashboardTestContext
 
         var instance = cut.FindComponent<TextVisualizerDialog>().Instance;
 
-        Assert.Equal(expectedJson, instance.TextVisualizerViewModel.FormattedText);
-        Assert.Equal(DashboardUIHelpers.JsonFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal([DashboardUIHelpers.JsonFormat, DashboardUIHelpers.PlaintextFormat], instance.EnabledOptions.ToImmutableSortedSet());
-        Assert.Single(cut.FindAll("fluent-dialog-body [slot='title']"));
-        Assert.Single(cut.FindAll("fluent-dialog-body [slot='title'] .dialog-title-grid > svg"));
-        Assert.Single(cut.FindAll("fluent-dialog-body [slot='title'] .dialog-format"));
+        Assert.AreEqual(expectedJson, instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreEqual(DashboardUIHelpers.JsonFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreSequenceEqual([DashboardUIHelpers.JsonFormat, DashboardUIHelpers.PlaintextFormat], instance.EnabledOptions.ToImmutableSortedSet(),SequenceOrder.InAnyOrder);
+        Assert.ContainsSingle(cut.FindAll("fluent-dialog-body [slot='title']"));
+        Assert.ContainsSingle(cut.FindAll("fluent-dialog-body [slot='title'] .dialog-title-grid > svg"));
+        Assert.ContainsSingle(cut.FindAll("fluent-dialog-body [slot='title'] .dialog-format"));
         var toolbar = cut.Find("fluent-dialog-body [slot='title'] .dialog-format");
-        Assert.Equal(["text-visualizer-format", "text-visualizer-word-wrap"],
+        Assert.AreSequenceEqual(["text-visualizer-format", "text-visualizer-word-wrap"],
             toolbar.Children.Select(element => element.ClassList.Single(name => name.StartsWith("text-visualizer-", StringComparison.Ordinal))));
         var copyButton = cut.Find("fluent-dialog-body [slot='action'] .button-container-right > .text-visualizer-copy");
-        Assert.Equal(Aspire.Dashboard.Resources.ControlsStrings.GridValueCopyToClipboard, copyButton.TextContent.Trim());
-        Assert.Equal("2000", copyButton.GetAttribute("data-copy-duration"));
-        Assert.Single(copyButton.QuerySelectorAll(".copy-icon"));
-        Assert.Single(copyButton.QuerySelectorAll(".checkmark-icon"));
-        Assert.Empty(cut.FindAll(".text-visualizer-container .button-container"));
-        Assert.Empty(cut.FindAll("header"));
+        Assert.AreEqual(Aspire.Dashboard.Resources.ControlsStrings.GridValueCopyToClipboard, copyButton.TextContent.Trim());
+        Assert.AreEqual("2000", copyButton.GetAttribute("data-copy-duration"));
+        Assert.ContainsSingle(copyButton.QuerySelectorAll(".copy-icon"));
+        Assert.ContainsSingle(copyButton.QuerySelectorAll(".checkmark-icon"));
+        Assert.IsEmpty(cut.FindAll(".text-visualizer-container .button-container"));
+        Assert.IsEmpty(cut.FindAll("header"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithValidXml_FormatsXml_CanChangeFormatAsync()
     {
         const string rawXml = """<parent><child>text<!-- comment --></child></parent>""";
@@ -204,21 +204,21 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawXml, string.Empty, false), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
         var instance = cut.FindComponent<TextVisualizerDialog>().Instance;
 
-        Assert.Equal(DashboardUIHelpers.XmlFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(expectedXml, instance.TextVisualizerViewModel.FormattedText);
-        Assert.Equal([DashboardUIHelpers.PlaintextFormat, DashboardUIHelpers.XmlFormat], instance.EnabledOptions.ToImmutableSortedSet());
+        Assert.AreEqual(DashboardUIHelpers.XmlFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(expectedXml, instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreSequenceEqual([DashboardUIHelpers.PlaintextFormat, DashboardUIHelpers.XmlFormat], instance.EnabledOptions.ToImmutableSortedSet(),SequenceOrder.InAnyOrder);
 
         instance.ChangeFormat(DashboardUIHelpers.PlaintextFormat);
 
-        Assert.Equal(DashboardUIHelpers.PlaintextFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(rawXml, instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(rawXml, instance.TextVisualizerViewModel.FormattedText);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_FormatPicker_UsesFluentSelectAndPreservesSelectionAfterParentRerenderAsync()
     {
         const string rawXml = """<parent><child>text<!-- comment --></child></parent>""";
@@ -227,15 +227,15 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(content, new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
-        var formatSelect = Assert.Single(cut.FindComponents<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>());
-        Assert.NotNull(formatSelect.Find("fluent-dropdown"));
+        var formatSelect = Assert.ContainsSingle(cut.FindComponents<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>());
+        Assert.IsNotNull(formatSelect.Find("fluent-dropdown"));
 
-        Assert.Equal(Aspire.Dashboard.Resources.Dialogs.TextVisualizerSelectFormatType, formatSelect.Instance.AriaLabel);
-        Assert.Equal(DashboardUIHelpers.XmlFormat, formatSelect.Instance.Value?.Id);
-        Assert.Null(formatSelect.Instance.OptionText!(null));
-        Assert.False(formatSelect.Instance.OptionDisabled!(null));
+        Assert.AreEqual(Aspire.Dashboard.Resources.Dialogs.TextVisualizerSelectFormatType, formatSelect.Instance.AriaLabel);
+        Assert.AreEqual(DashboardUIHelpers.XmlFormat, formatSelect.Instance.Value?.Id);
+        Assert.IsNull(formatSelect.Instance.OptionText!(null));
+        Assert.IsFalse(formatSelect.Instance.OptionDisabled!(null));
 
         var formatOptions = formatSelect.Instance.Items ?? throw new InvalidOperationException("Expected format options.");
         var plaintextOption = formatOptions.Single(o => o.Id == DashboardUIHelpers.PlaintextFormat);
@@ -244,10 +244,10 @@ public class TextVisualizerDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var dialog = cut.FindComponent<TextVisualizerDialog>().Instance;
-            Assert.Equal(DashboardUIHelpers.PlaintextFormat, dialog.TextVisualizerViewModel.FormatKind);
-            Assert.Equal(rawXml, dialog.TextVisualizerViewModel.FormattedText);
-            Assert.Equal(DashboardUIHelpers.PlaintextFormat, cut.FindComponent<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>().Instance.Value?.Id);
-            Assert.Single(cut.FindAll(".text-visualizer-unformatted"));
+            Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, dialog.TextVisualizerViewModel.FormatKind);
+            Assert.AreEqual(rawXml, dialog.TextVisualizerViewModel.FormattedText);
+            Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, cut.FindComponent<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>().Instance.Value?.Id);
+            Assert.ContainsSingle(cut.FindAll(".text-visualizer-unformatted"));
         });
 
         cut.FindComponent<TextVisualizerDialog>().Render(parameters => parameters.Add(p => p.Content, content));
@@ -255,13 +255,13 @@ public class TextVisualizerDialogTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var dialog = cut.FindComponent<TextVisualizerDialog>().Instance;
-            Assert.Equal(DashboardUIHelpers.PlaintextFormat, dialog.TextVisualizerViewModel.FormatKind);
-            Assert.Equal(rawXml, dialog.TextVisualizerViewModel.FormattedText);
-            Assert.Equal(DashboardUIHelpers.PlaintextFormat, cut.FindComponent<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>().Instance.Value?.Id);
+            Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, dialog.TextVisualizerViewModel.FormatKind);
+            Assert.AreEqual(rawXml, dialog.TextVisualizerViewModel.FormattedText);
+            Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, cut.FindComponent<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>().Instance.Value?.Id);
         });
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_TextVisualizer_DisplayUnformatted_AddsUnformattedClass()
     {
         SetUpDialog(out _);
@@ -271,10 +271,10 @@ public class TextVisualizerDialogTests : DashboardTestContext
             .Add(p => p.DisplayUnformatted, true)
             .Add(p => p.Virtualize, false));
 
-        Assert.Single(cut.FindAll(".text-visualizer-unformatted"));
+        Assert.ContainsSingle(cut.FindAll(".text-visualizer-unformatted"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithValidXml_FormatsXmlWithDoctypeAsync()
     {
         const string rawXml = """<?xml version="1.0" encoding="utf-16"?><test>text content</test>""";
@@ -287,16 +287,16 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawXml, string.Empty, false), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
         var instance = cut.FindComponent<TextVisualizerDialog>().Instance;
 
-        Assert.Equal(DashboardUIHelpers.XmlFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(expectedXml, instance.TextVisualizerViewModel.FormattedText);
-        Assert.Equal([DashboardUIHelpers.PlaintextFormat, DashboardUIHelpers.XmlFormat], instance.EnabledOptions.ToImmutableSortedSet());
+        Assert.AreEqual(DashboardUIHelpers.XmlFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(expectedXml, instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreSequenceEqual([DashboardUIHelpers.PlaintextFormat, DashboardUIHelpers.XmlFormat], instance.EnabledOptions.ToImmutableSortedSet(),SequenceOrder.InAnyOrder);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithInvalidJson_FormatsPlaintextAsync()
     {
         const string rawText = """{{{{{{"test": 4}""";
@@ -304,16 +304,16 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, false), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
         var instance = cut.FindComponent<TextVisualizerDialog>().Instance;
 
-        Assert.Equal(DashboardUIHelpers.PlaintextFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(rawText, instance.TextVisualizerViewModel.FormattedText);
-        Assert.Equal([DashboardUIHelpers.MarkdownFormat, DashboardUIHelpers.PlaintextFormat, DashboardUIHelpers.SqlFormat], instance.EnabledOptions.ToImmutableSortedSet());
+        Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(rawText, instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreSequenceEqual([DashboardUIHelpers.MarkdownFormat, DashboardUIHelpers.PlaintextFormat, DashboardUIHelpers.SqlFormat], instance.EnabledOptions.ToImmutableSortedSet(),SequenceOrder.InAnyOrder);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithPlaintextUrl_RendersClickableLinkAsync()
     {
         const string rawText = "See https://aka.ms/aspire/container-runtime-unhealthy for more information.";
@@ -321,13 +321,13 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, false), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
         var link = cut.Find("a[href='https://aka.ms/aspire/container-runtime-unhealthy']");
-        Assert.Equal("_blank", link.GetAttribute("target"));
+        Assert.AreEqual("_blank", link.GetAttribute("target"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithDifferentThemes_LineClassesChange()
     {
         var xml = @"<hello><!-- world --></hello>";
@@ -336,18 +336,18 @@ public class TextVisualizerDialogTests : DashboardTestContext
         themeManager.EffectiveTheme = "Light";
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(xml, string.Empty, false), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
-        Assert.NotEmpty(cut.FindAll(".theme-a11y-light-min"));
+        Assert.IsNotEmpty(cut.FindAll(".theme-a11y-light-min"));
 
         themeManager.EffectiveTheme = "Dark";
         var instance = cut.FindComponent<TextVisualizerDialog>();
         instance.Render();
 
-        Assert.NotEmpty(cut.FindAll(".theme-a11y-dark-min"));
+        Assert.IsNotEmpty(cut.FindAll(".theme-a11y-dark-min"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_ResolveTheme_LineClassesChange()
     {
         var xml = @"<hello><!-- world --></hello>";
@@ -355,12 +355,12 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(xml, string.Empty, false), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
-        Assert.NotEmpty(cut.FindAll(".theme-a11y-dark-min"));
+        Assert.IsNotEmpty(cut.FindAll(".theme-a11y-dark-min"));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithSecret_ShowsWarningFirstOpenAsync()
     {
         const string rawText = """my text with a secret""";
@@ -378,20 +378,20 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService, localStorage: localStorage);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
-        Assert.Single(cut.FindAll(".block-warning"));
-        Assert.False(cut.HasComponent<Virtualize<StringLogLine>>());
+        Assert.ContainsSingle(cut.FindAll(".block-warning"));
+        Assert.IsFalse(cut.HasComponent<Virtualize<StringLogLine>>());
 
         cut.Find(".text-visualizer-unmask-content").Click();
 
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
-        Assert.Empty(cut.FindAll(".block-warning"));
-        Assert.True(cut.HasComponent<Virtualize<StringLogLine>>());
-        Assert.True(secretsWarningAcknowledged);
+        cut.WaitForAssertion(() => Assert.IsFalse(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
+        Assert.IsEmpty(cut.FindAll(".block-warning"));
+        Assert.IsTrue(cut.HasComponent<Virtualize<StringLogLine>>());
+        Assert.IsTrue(secretsWarningAcknowledged);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithSecret_DoesNotShowWarningIfSetLocallyFirstOpenAsync()
     {
         const string rawText = """my text with a secret""";
@@ -401,14 +401,14 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService, localStorage: localStorage);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
+        cut.WaitForAssertion(() => Assert.IsFalse(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
 
-        cut.WaitForAssertion(() => Assert.False(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
-        Assert.False(cut.HasComponent<FluentMessageBar>());
-        Assert.True(cut.HasComponent<Virtualize<StringLogLine>>());
+        cut.WaitForAssertion(() => Assert.IsFalse(cut.FindComponent<TextVisualizerDialog>().Instance.ShowSecretsWarning));
+        Assert.IsFalse(cut.HasComponent<FluentMessageBar>());
+        Assert.IsTrue(cut.HasComponent<Virtualize<StringLogLine>>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithSecretAndAsyncSettingsLoad_RendersActionsAfterInitializationAsync()
     {
         const string rawText = """my text with a secret""";
@@ -422,10 +422,10 @@ public class TextVisualizerDialogTests : DashboardTestContext
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: true), new DialogParameters());
         var cut = getCut();
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".button-container")));
+        cut.WaitForAssertion(() => Assert.ContainsSingle(cut.FindAll(".button-container")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithFixedFormat_UsesFixedFormatAndHidesDropdownAsync()
     {
         const string rawText = """export VAR=value""";
@@ -433,19 +433,19 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: false, FixedFormat: DashboardUIHelpers.PropertiesFormat), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
         var instance = cut.FindComponent<TextVisualizerDialog>().Instance;
 
         // Verify the fixed format is used
-        Assert.Equal(DashboardUIHelpers.PropertiesFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.True(instance.HasFixedFormat);
+        Assert.AreEqual(DashboardUIHelpers.PropertiesFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.IsTrue(instance.HasFixedFormat);
 
         // Verify the format dropdown is not rendered
-        Assert.Empty(cut.FindComponents<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>());
+        Assert.IsEmpty(cut.FindComponents<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_WithFixedJsonFormat_UsesJsonFormatAsync()
     {
         const string rawText = """{"key": "value"}""";
@@ -453,23 +453,23 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(new TextVisualizerDialogViewModel(rawText, string.Empty, ContainsSecret: false, FixedFormat: DashboardUIHelpers.JsonFormat, InitialFormat: DashboardUIHelpers.SqlFormat), new DialogParameters());
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
         var instance = cut.FindComponent<TextVisualizerDialog>().Instance;
 
         // Verify the fixed format is used
-        Assert.Equal(DashboardUIHelpers.JsonFormat, instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(
+        Assert.AreEqual(DashboardUIHelpers.JsonFormat, instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(
             """
             {
               "key": "value"
             }
             """,
             instance.TextVisualizerViewModel.FormattedText);
-        Assert.True(instance.HasFixedFormat);
+        Assert.IsTrue(instance.HasFixedFormat);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Render_TextVisualizerDialog_MermaidSource_CanCopyAndDownloadAsync()
     {
         const string mermaid = "flowchart LR\n    resource0[\"api\"]\n    resource1[\"cache\"]\n    resource0 --> resource1\n";
@@ -483,36 +483,36 @@ public class TextVisualizerDialogTests : DashboardTestContext
             FixedFormat = DashboardUIHelpers.PlaintextFormat
         });
         var cut = getCut();
-        cut.WaitForAssertion(() => Assert.True(cut.HasComponent<TextVisualizerDialog>()));
+        cut.WaitForAssertion(() => Assert.IsTrue(cut.HasComponent<TextVisualizerDialog>()));
 
-        Assert.Equal(mermaid, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText);
-        Assert.Empty(cut.FindComponents<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>());
+        Assert.AreEqual(mermaid, cut.FindComponent<TextVisualizer>().Instance.ViewModel.FormattedText);
+        Assert.IsEmpty(cut.FindComponents<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>());
         var footer = cut.Find("fluent-dialog-body [slot='action'] .button-container-right");
-        Assert.Collection(footer.Children,
-            button => Assert.Equal(Aspire.Dashboard.Resources.ControlsStrings.Download, button.TextContent.Trim()),
-            button => Assert.Equal(mermaid, button.GetAttribute("data-text")));
+        AssertEx.Collection(footer.Children,
+            button => Assert.AreEqual(Aspire.Dashboard.Resources.ControlsStrings.Download, button.TextContent.Trim()),
+            button => Assert.AreEqual(mermaid, button.GetAttribute("data-text")));
 
         string? downloadedText = null;
         var download = JSInterop.SetupVoid("downloadStreamAsFile", invocation =>
         {
-            var stream = Assert.IsType<DotNetStreamReference>(invocation.Arguments[1]);
+            var stream = Assert.IsExactInstanceOfType<DotNetStreamReference>(invocation.Arguments[1]);
             using var reader = new StreamReader(stream.Stream, leaveOpen: true);
             downloadedText = reader.ReadToEnd();
             return true;
         });
         download.SetVoidResult();
 
-        var downloadButton = Assert.Single(cut.FindComponents<FluentButton>(),
-            button => button.Find("fluent-button").GetAttribute("data-tooltip") == Aspire.Dashboard.Resources.ControlsStrings.Download);
+        var downloadButton = Assert.ContainsSingle(button => button.Find("fluent-button").GetAttribute("data-tooltip") == Aspire.Dashboard.Resources.ControlsStrings.Download,
+            cut.FindComponents<FluentButton>());
         await downloadButton.InvokeAsync(downloadButton.Instance.OnClick.InvokeAsync);
 
-        Assert.Equal("resources.mmd", Assert.Single(download.Invocations).Arguments[0]);
-        Assert.Equal(mermaid, downloadedText);
+        Assert.AreEqual("resources.mmd", Assert.ContainsSingle(download.Invocations).Arguments[0]);
+        Assert.AreEqual(mermaid, downloadedText);
     }
 
-    [Theory]
-    [InlineData(null, DashboardUIHelpers.PlaintextFormat)]
-    [InlineData(DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
+    [TestMethod]
+    [DataRow(null, DashboardUIHelpers.PlaintextFormat)]
+    [DataRow(DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
     public async Task Render_TextVisualizerDialog_SqlOption_CanSelectAndPreservesSelectionAsync(string? initialFormat, string expectedFormat)
     {
         const string query = "SELECT * FROM Products WHERE Id = @id";
@@ -523,33 +523,33 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var dialog = cut.FindComponent<TextVisualizerDialog>();
         var select = cut.FindComponent<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>();
 
-        Assert.Equal(expectedFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(query, dialog.Instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreEqual(expectedFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(query, dialog.Instance.TextVisualizerViewModel.FormattedText);
         var options = select.Instance.Items ?? throw new InvalidOperationException("Expected format options.");
         var sqlOption = options.Single(o => o.Id == DashboardUIHelpers.SqlFormat);
         var markdownOption = options.Single(o => o.Id == DashboardUIHelpers.MarkdownFormat);
-        Assert.Equal("SQL", sqlOption.Name);
-        Assert.False(select.Instance.OptionDisabled!(sqlOption));
-        Assert.False(select.Instance.OptionDisabled!(markdownOption));
+        Assert.AreEqual("SQL", sqlOption.Name);
+        Assert.IsFalse(select.Instance.OptionDisabled!(sqlOption));
+        Assert.IsFalse(select.Instance.OptionDisabled!(markdownOption));
 
         await select.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(sqlOption));
         dialog.Render(parameters => parameters.Add(p => p.Content, content));
 
-        Assert.Equal(DashboardUIHelpers.SqlFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(DashboardUIHelpers.SqlFormat, select.Instance.Value?.Id);
-        Assert.Equal(query, dialog.Instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreEqual(DashboardUIHelpers.SqlFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(DashboardUIHelpers.SqlFormat, select.Instance.Value?.Id);
+        Assert.AreEqual(query, dialog.Instance.TextVisualizerViewModel.FormattedText);
 
         var plaintextOption = options.Single(o => o.Id == DashboardUIHelpers.PlaintextFormat);
         await select.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(plaintextOption));
-        Assert.Equal(DashboardUIHelpers.PlaintextFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(query, dialog.Instance.TextVisualizerViewModel.FormattedText);
+        Assert.AreEqual(DashboardUIHelpers.PlaintextFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(query, dialog.Instance.TextVisualizerViewModel.FormattedText);
     }
 
-    [Theory]
-    [InlineData("""{"query":"SELECT 1"}""", null, DashboardUIHelpers.JsonFormat)]
-    [InlineData("<query>SELECT 1</query>", null, DashboardUIHelpers.XmlFormat)]
-    [InlineData("""{"query":"SELECT 1"}""", DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
-    [InlineData("<query>SELECT 1</query>", DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
+    [TestMethod]
+    [DataRow("""{"query":"SELECT 1"}""", null, DashboardUIHelpers.JsonFormat)]
+    [DataRow("<query>SELECT 1</query>", null, DashboardUIHelpers.XmlFormat)]
+    [DataRow("""{"query":"SELECT 1"}""", DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
+    [DataRow("<query>SELECT 1</query>", DashboardUIHelpers.SqlFormat, DashboardUIHelpers.SqlFormat)]
     public async Task Render_TextVisualizerDialog_InitialSqlFormat_TakesPriorityOverDetectionAsync(string text, string? initialFormat, string expectedFormat)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -565,20 +565,20 @@ public class TextVisualizerDialogTests : DashboardTestContext
         var select = cut.FindComponent<FluentSelect<SelectViewModel<string>, SelectViewModel<string>>>();
         var options = select.Instance.Items ?? throw new InvalidOperationException("Expected format options.");
 
-        Assert.Equal(expectedFormat, dialog.TextVisualizerViewModel.FormatKind);
-        Assert.False(dialog.HasFixedFormat);
-        Assert.Equal(initialFormat is null, select.Instance.OptionDisabled!(options.Single(o => o.Id == DashboardUIHelpers.SqlFormat)));
-        Assert.Equal(initialFormat is null, select.Instance.OptionDisabled!(options.Single(o => o.Id == DashboardUIHelpers.MarkdownFormat)));
+        Assert.AreEqual(expectedFormat, dialog.TextVisualizerViewModel.FormatKind);
+        Assert.IsFalse(dialog.HasFixedFormat);
+        Assert.AreEqual(initialFormat is null, select.Instance.OptionDisabled!(options.Single(o => o.Id == DashboardUIHelpers.SqlFormat)));
+        Assert.AreEqual(initialFormat is null, select.Instance.OptionDisabled!(options.Single(o => o.Id == DashboardUIHelpers.MarkdownFormat)));
         if (initialFormat is not null)
         {
-            Assert.Equal(text, dialog.TextVisualizerViewModel.FormattedText);
+            Assert.AreEqual(text, dialog.TextVisualizerViewModel.FormattedText);
         }
     }
 
-    [Theory]
-    [InlineData("SELECT 1")]
-    [InlineData("""{"query":"SELECT 1"}""")]
-    [InlineData("<query>SELECT 1</query>")]
+    [TestMethod]
+    [DataRow("SELECT 1")]
+    [DataRow("""{"query":"SELECT 1"}""")]
+    [DataRow("<query>SELECT 1</query>")]
     public async Task Render_GridValue_SqlFormat_ReachesVisualizerAsync(string text)
     {
         var getCut = SetUpDialog(out var dialogService);
@@ -589,10 +589,10 @@ public class TextVisualizerDialogTests : DashboardTestContext
             .Add(p => p.TextVisualizerFormat, DashboardUIHelpers.SqlFormat));
         await gridValue.FindComponent<FluentButton>().InvokeAsync(() => gridValue.FindComponent<FluentButton>().Instance.OnClick.InvokeAsync());
 
-        Assert.Equal(DashboardUIHelpers.SqlFormat, getCut().FindComponent<TextVisualizerDialog>().Instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(DashboardUIHelpers.SqlFormat, getCut().FindComponent<TextVisualizerDialog>().Instance.TextVisualizerViewModel.FormatKind);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_TextVisualizer_Sql_EmitsHighlightLanguageAndEncodedContent()
     {
         SetUpDialog(out _);
@@ -600,24 +600,24 @@ public class TextVisualizerDialogTests : DashboardTestContext
             .Add(p => p.ViewModel, new TextVisualizerViewModel("SELECT '<script>'", indentText: true, knownFormat: DashboardUIHelpers.SqlFormat))
             .Add(p => p.Virtualize, false));
 
-        var line = Assert.Single(cut.FindAll(".highlight-line.language-sql"));
-        Assert.Equal("sql", line.GetAttribute("data-language"));
-        Assert.Equal("SELECT '<script>'", line.GetAttribute("data-content"));
-        Assert.Equal("SELECT '<script>'", line.TextContent.Trim());
-        Assert.Empty(line.QuerySelectorAll("script"));
+        var line = Assert.ContainsSingle(cut.FindAll(".highlight-line.language-sql"));
+        Assert.AreEqual("sql", line.GetAttribute("data-language"));
+        Assert.AreEqual("SELECT '<script>'", line.GetAttribute("data-content"));
+        Assert.AreEqual("SELECT '<script>'", line.TextContent.Trim());
+        Assert.IsEmpty(line.QuerySelectorAll("script"));
     }
 
-    [Theory]
-    [InlineData("Microsoft.EntityFrameworkCore.Database.Command", DashboardUIHelpers.SqlFormat, false)]
-    [InlineData("Microsoft.EntityFrameworkCore.Database.Command", DashboardUIHelpers.SqlFormat, true)]
-    [InlineData("Npgsql.Command", DashboardUIHelpers.SqlFormat, false)]
-    [InlineData("Npgsql.Command", DashboardUIHelpers.SqlFormat, true)]
-    [InlineData("MySqlConnector.MySqlCommand", DashboardUIHelpers.SqlFormat, false)]
-    [InlineData("MySqlConnector.MySqlCommand", DashboardUIHelpers.SqlFormat, true)]
-    [InlineData("NHibernate.SQL", DashboardUIHelpers.SqlFormat, false)]
-    [InlineData("NHibernate.SQL", DashboardUIHelpers.SqlFormat, true)]
-    [InlineData("Microsoft.EntityFrameworkCore.Query", DashboardUIHelpers.PlaintextFormat, false)]
-    [InlineData("Microsoft.EntityFrameworkCore.Query", DashboardUIHelpers.PlaintextFormat, true)]
+    [TestMethod]
+    [DataRow("Microsoft.EntityFrameworkCore.Database.Command", DashboardUIHelpers.SqlFormat, false)]
+    [DataRow("Microsoft.EntityFrameworkCore.Database.Command", DashboardUIHelpers.SqlFormat, true)]
+    [DataRow("Npgsql.Command", DashboardUIHelpers.SqlFormat, false)]
+    [DataRow("Npgsql.Command", DashboardUIHelpers.SqlFormat, true)]
+    [DataRow("MySqlConnector.MySqlCommand", DashboardUIHelpers.SqlFormat, false)]
+    [DataRow("MySqlConnector.MySqlCommand", DashboardUIHelpers.SqlFormat, true)]
+    [DataRow("NHibernate.SQL", DashboardUIHelpers.SqlFormat, false)]
+    [DataRow("NHibernate.SQL", DashboardUIHelpers.SqlFormat, true)]
+    [DataRow("Microsoft.EntityFrameworkCore.Query", DashboardUIHelpers.PlaintextFormat, false)]
+    [DataRow("Microsoft.EntityFrameworkCore.Query", DashboardUIHelpers.PlaintextFormat, true)]
     public async Task Render_StructuredLogMessage_CommandSource_UsesSqlFormatAsync(string source, string expectedFormat, bool useSummary)
     {
         const string message = "Executed DbCommand (5ms) [Parameters=[], CommandType='Text', CommandTimeout='30']\nSELECT 1";
@@ -653,14 +653,14 @@ public class TextVisualizerDialogTests : DashboardTestContext
             menuBuilder.AddMenuItems(menuItems, logEntry, EventCallback.Empty, showViewDetails: false);
         }
 
-        var messageItem = Assert.Single(menuItems, item => item.Text == Aspire.Dashboard.Resources.StructuredLogs.ActionLogMessageText);
-        Assert.NotNull(messageItem.OnClick);
+        var messageItem = Assert.ContainsSingle(item => item.Text == Aspire.Dashboard.Resources.StructuredLogs.ActionLogMessageText, menuItems);
+        Assert.IsNotNull(messageItem.OnClick);
         await Renderer.Dispatcher.InvokeAsync(messageItem.OnClick);
 
         var dialog = getCut().FindComponent<TextVisualizerDialog>();
-        Assert.Equal(expectedFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
-        Assert.Equal(message, dialog.Instance.TextVisualizerViewModel.FormattedText);
-        Assert.False(dialog.Instance.HasFixedFormat);
+        Assert.AreEqual(expectedFormat, dialog.Instance.TextVisualizerViewModel.FormatKind);
+        Assert.AreEqual(message, dialog.Instance.TextVisualizerViewModel.FormattedText);
+        Assert.IsFalse(dialog.Instance.HasFixedFormat);
     }
 
     private Func<IRenderedComponent<IComponent>> SetUpDialog(out DashboardDialogService dialogService, ThemeManager? themeManager = null, TestLocalStorage? localStorage = null)
@@ -686,7 +686,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
                 builder.Add(p => p.Value, testDialogService!.LastInstance!);
                 builder.AddChildContent<TextVisualizerDialog>(childBuilder =>
                 {
-                    childBuilder.Add(p => p.Content, Assert.IsType<TextVisualizerDialogViewModel>(content));
+                    childBuilder.Add(p => p.Content, Assert.IsExactInstanceOfType<TextVisualizerDialogViewModel>(content));
                 });
             });
             return Task.CompletedTask;

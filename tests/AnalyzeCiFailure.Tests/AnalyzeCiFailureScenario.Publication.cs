@@ -4,7 +4,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Infrastructure.Tests.TestServices;
-using Xunit;
 
 namespace Infrastructure.Tests;
 
@@ -145,7 +144,7 @@ public abstract partial class AnalyzeCiFailureScenario
     protected async Task InitializePublicationRemoteAsync(JsonObject? history)
     {
         var result = await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"]);
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.IsTrue(result.ExitCode == 0, result.Output);
         var seedMalformedHistory = File.Exists(Path.Combine(_workspace.Path, "seed-unselected-malformed"));
         if (history is null && !seedMalformedHistory)
         {
@@ -214,11 +213,11 @@ public abstract partial class AnalyzeCiFailureScenario
         if (!Directory.Exists(Path.Combine(_workspace.Path, ".git")))
         {
             var init = await RunProcessAsync("git", ["--no-pager", "init"]);
-            Assert.True(init.ExitCode == 0, init.Output);
+            Assert.IsTrue(init.ExitCode == 0, init.Output);
         }
         // Publication only reads the workspace origin through `git remote get-url`, so the URL alone is enough.
         var configure = await RunProcessAsync("git", ["--no-pager", "config", "remote.origin.url", remote]);
-        Assert.True(configure.ExitCode == 0, configure.Output);
+        Assert.IsTrue(configure.ExitCode == 0, configure.Output);
         if (!Directory.Exists(checkout))
         {
             return;
@@ -235,21 +234,21 @@ public abstract partial class AnalyzeCiFailureScenario
             // the fixture's edits on top of it and push. This also pushes any commits the earlier publication failed
             // to push, which a real later run would not see, because it clones the remote afresh.
             var branch = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "checkout", "-B", "memory/ci-failure-analysis"]);
-            Assert.True(branch.ExitCode == 0, branch.Output);
+            Assert.IsTrue(branch.ExitCode == 0, branch.Output);
             var stage = await RunProcessAsync(
                 "git",
                 ["--no-pager", "-C", checkout, "add", "--",
                 .. files.Select(file => Path.GetRelativePath(checkout, file))]);
-            Assert.True(stage.ExitCode == 0, stage.Output);
+            Assert.IsTrue(stage.ExitCode == 0, stage.Output);
             var changes = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "diff", "--cached", "--name-only"]);
-            Assert.True(changes.ExitCode == 0, changes.Output);
+            Assert.IsTrue(changes.ExitCode == 0, changes.Output);
             if (changes.Output.Length > 0)
             {
                 var commit = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "commit", "-m", "Seed publication fixture"]);
-                Assert.True(commit.ExitCode == 0, commit.Output);
+                Assert.IsTrue(commit.ExitCode == 0, commit.Output);
             }
             var push = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "push", "origin", "HEAD:refs/heads/memory/ci-failure-analysis"]);
-            Assert.True(push.ExitCode == 0, push.Output);
+            Assert.IsTrue(push.ExitCode == 0, push.Output);
         }
         TemporaryWorkspace.DeleteDirectoryWithRetries(new DirectoryInfo(checkout));
     }
@@ -288,6 +287,6 @@ public abstract partial class AnalyzeCiFailureScenario
             "git",
             ["--no-pager", "--git-dir", "remote.git", "fast-import", "--quiet", "--date-format=now"],
             standardInput: stream.ToArray());
-        Assert.True(import.ExitCode == 0, import.Output);
+        Assert.IsTrue(import.ExitCode == 0, import.Output);
     }
 }

@@ -21,6 +21,11 @@
     <XUnitAnalyzersVersion>2.0.0</XUnitAnalyzersVersion>
     <XunitRunnerVisualStudioVersion>4.0.0</XunitRunnerVisualStudioVersion>
     <MicrosoftTestingPlatformVersion>2.4.0</MicrosoftTestingPlatformVersion>
+    <!-- Test projects that opt into MSTest (UseMSTest=true). MSTest 4.5.3 requires the matching
+         Microsoft.Testing.Platform 2.5.3, so those projects use this version instead of
+         MicrosoftTestingPlatformVersion. -->
+    <MSTestVersion>4.5.3</MSTestVersion>
+    <MSTestMicrosoftTestingPlatformVersion>2.5.3</MSTestMicrosoftTestingPlatformVersion>
     <MicrosoftNETTestSdkVersion>18.10.0</MicrosoftNETTestSdkVersion>
     <!-- Enable to remove prerelease label. -->
     <StabilizePackageVersion Condition="'$(StabilizePackageVersion)' == ''">false</StabilizePackageVersion>
