@@ -9904,7 +9904,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
     def with_labels(self, labels: AspireDict[str, str]) -> typing.Self:
         """Adds labels (key/value pairs of metadata) to the container, replacing the values of labels set earlier with the same names."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['labels'] = labels
+        rpc_args['labels'] = _as_collection_argument(labels, sequence=False)
         result = self._client.invoke_capability(
             'Aspire.Hosting/withLabels',
             rpc_args,
@@ -10668,7 +10668,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         if (_labels := kwargs.pop("labels", None)) is not None:
             if _validate_type(_labels, AspireDict[str, str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["labels"] = typing.cast(AspireDict[str, str], _labels)
+                rpc_args["labels"] = _as_collection_argument(typing.cast(AspireDict[str, str], _labels), sequence=False)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withLabels', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'labels'. Expected: AspireDict[str, str]")
