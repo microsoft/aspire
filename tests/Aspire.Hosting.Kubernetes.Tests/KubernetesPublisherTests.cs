@@ -448,22 +448,17 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         builder.AddContainer("myapp", "nginx:alpine")
             .PublishAsKubernetesService(resource =>
             {
-                resource.Workload!.PodTemplate.Spec.Containers[0].Lifecycle = new()
+                resource.Workload!.PodTemplate.Spec.Containers[0].Lifecycle = new LifecycleV1
                 {
-                    PreStop = new() { Sleep = new() { Seconds = 5 } }
+                    PreStop = new LifecycleHandlerV1 { Sleep = new SleepActionV1 { Seconds = 5 } },
+                    PostStart = new LifecycleHandlerV1 { Exec = new ExecActionV1 { Command = { "sh", "-c", "echo started" } } }
                 };
             });
 
         using var app = builder.Build();
         app.Run();
 
-        var content = await File.ReadAllTextAsync(Path.Combine(workspace.Path, "templates/myapp/deployment.yaml"));
-
-        // The API server rejects a lifecycle handler that specifies more than one handler type.
-        Assert.Contains("sleep:", content);
-        Assert.DoesNotContain("exec:", content);
-        Assert.DoesNotContain("httpGet:", content);
-        Assert.DoesNotContain("tcpSocket:", content);
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "templates/myapp/deployment.yaml")), "yaml");
     }
 
     [Fact]
