@@ -740,17 +740,25 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             WriteLine($"class {dtoName} implements JsonSerializable {{");
             
             // Fields
+            var fieldNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in dto.Properties)
             {
                 var fieldName = ToCamelCase(property.Name);
                 var fieldType = MapDtoFieldTypeToJava(property);
+                fieldNames.Add(fieldName);
                 WriteLine($"    private {fieldType} {fieldName};");
             }
             // The host applies a DTO by writing every key it receives, so a missing key keeps the C#
             // property initializer (for example `= []` or a default VM size) while an explicit null
             // overwrites it. Java fields can't express "never assigned" (primitives can't even be null),
             // so record which properties were set and serialize only those, explicit nulls included.
-            WriteLine("    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();");
+            // DTO property names come from integrations, so pick a tracker name no generated field uses.
+            var presentFieldsName = "__aspirePresentFields";
+            while (fieldNames.Contains(presentFieldsName))
+            {
+                presentFieldsName += "_";
+            }
+            WriteLine($"    private final Set<String> {presentFieldsName} = new java.util.HashSet<>();");
             WriteLine();
 
             // Getters and setters
@@ -760,7 +768,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
                 var fieldType = MapDtoFieldTypeToJava(property);
                 var methodName = DtoAccessorSuffix(property.Name);
                 WriteLine($"    public {fieldType} get{methodName}() {{ return {fieldName}; }}");
-                WriteLine($"    public void set{methodName}({fieldType} value) {{ this.{fieldName} = value; __aspirePresentFields.add(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\"); }}");
+                WriteLine($"    public void set{methodName}({fieldType} value) {{ this.{fieldName} = value; {presentFieldsName}.add(\"{JsonNamingPolicy.CamelCase.ConvertName(property.Name)}\"); }}");
             }
             WriteLine();
 
@@ -797,7 +805,7 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             {
                 var fieldName = ToCamelCase(property.Name);
                 var jsonName = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
-                WriteLine($"        if (__aspirePresentFields.contains(\"{jsonName}\")) {{");
+                WriteLine($"        if ({presentFieldsName}.contains(\"{jsonName}\")) {{");
                 if (IsStronglyTypedDtoCallback(property))
                 {
                     EmitJavaDtoCallbackToMap(property);

@@ -4073,6 +4073,59 @@ public class AtsJavaCodeGeneratorTests
             run.StdOut.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
     }
 
+    [Fact]
+    public async Task GeneratedDto_PresenceTrackerAvoidsCollidingPropertyName()
+    {
+        // The CLI compiles every generated source, so a DTO property that happens to share the presence
+        // tracker's name must not produce a duplicate Java field.
+        var stringType = new AtsTypeRef { TypeId = AtsConstants.String, Category = AtsTypeCategory.Primitive };
+        var context = new AtsContext
+        {
+            Capabilities = [],
+            HandleTypes = [],
+            DtoTypes =
+            [
+                new AtsDtoTypeInfo
+                {
+                    Name = "TrackerCollisionOptions",
+                    TypeId = "Tests/Tests.TrackerCollisionOptions",
+                    Properties =
+                    [
+                        new AtsDtoPropertyInfo { Name = "__aspirePresentFields", Type = stringType, IsOptional = true },
+                        new AtsDtoPropertyInfo { Name = "Name", Type = stringType, IsOptional = true }
+                    ]
+                }
+            ],
+            EnumTypes = []
+        };
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/TrackerCollisionOptions.java");
+        workspace.WriteSource(
+            "aspire/TrackerCollisionProbe.java",
+            """
+            package aspire;
+
+            import java.util.TreeMap;
+
+            public class TrackerCollisionProbe {
+                public static void main(String[] args) {
+                    var options = new TrackerCollisionOptions();
+                    options.set__aspirePresentFields("value");
+                    System.out.println("MAP:" + new TreeMap<>(options.toMap()));
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var run = await workspace.RunClassAsync("aspire.TrackerCollisionProbe", TimeSpan.FromSeconds(6));
+
+        Assert.True(run.TimedOut is false, $"Probe timed out. stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.True(
+            run.ExitCode == 0,
+            $"Probe failed with exit code {run.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.Equal(["MAP:{__aspirePresentFields=value}"], run.StdOut.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private static AtsCapabilityInfo CreateProbeCapability(AtsTypeRef resourceType, string methodName, AtsTypeRef returnType)
     {
         return new AtsCapabilityInfo
