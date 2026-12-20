@@ -16,6 +16,11 @@ internal static class BackchannelDisconnectHelpers
     internal static async Task<int> StopAndWaitForExitAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, TimeProvider timeProvider, CancellationToken stopToken, CancellationToken cancellationToken)
     {
         var acknowledged = await backchannel.RequestStopAsync(stopToken).ConfigureAwait(false);
+        return await backchannel.WaitForExitAfterStopAsync(pendingRun, acknowledged, timeProvider, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<int> WaitForExitAfterStopAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, bool acknowledged, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
         if (acknowledged)
         {
             return await pendingRun.ConfigureAwait(false);

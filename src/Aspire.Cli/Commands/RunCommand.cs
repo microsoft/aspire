@@ -527,10 +527,10 @@ internal sealed class RunCommand : BaseCommand
                                   && _configuration["SSH_CONNECTION"] is not null;
                 var isRemoteEnvironment = isCodespaces || isRemoteContainers || isSshRemote;
 
-                int? profileStopExitCode = null;
+                bool? profileStopAcknowledged = null;
                 if (captureProfile)
                 {
-                    profileStopExitCode = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
+                    profileStopAcknowledged = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!isRemoteEnvironment)
                 {
@@ -653,6 +653,10 @@ internal sealed class RunCommand : BaseCommand
                 using (var lifetimeActivity = _profilingTelemetry.StartRunAppHostLifetime())
                 {
                     runActivity?.Stop();
+
+                    int? profileStopExitCode = profileStopAcknowledged is { } acknowledged
+                        ? await backchannel.WaitForExitAfterStopAsync(runTask, acknowledged, _timeProvider, cancellationToken).ConfigureAwait(false)
+                        : null;
 
                     try
                     {
@@ -1133,7 +1137,7 @@ internal sealed class RunCommand : BaseCommand
         InteractionService.DisplayRenderable(BuildCtrlCRenderable(longestLocalizedLengthWithColon));
     }
 
-    private async Task<int?> RequestAppHostStopForProfileAsync(
+    private static async Task<bool?> RequestAppHostStopForProfileAsync(
         IAppHostCliBackchannel backchannel,
         Task<int> pendingRun,
         TimeSpan delay,
@@ -1160,7 +1164,7 @@ internal sealed class RunCommand : BaseCommand
 
         if (!pendingRun.IsCompleted)
         {
-            return await backchannel.StopAndWaitForExitAsync(pendingRun, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
+            return await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
         }
 
         return null;

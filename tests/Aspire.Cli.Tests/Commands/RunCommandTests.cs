@@ -28,6 +28,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Shared.UserSecrets;
 using Aspire.Shared;
+using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -3426,11 +3427,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(requestStopCalled.Task.IsCompleted, "Capture mode should not mask an AppHost exit before the stop request.");
     }
 
-    [Fact]
-    public async Task RunCommand_WithCaptureProfile_PropagatesFailureExitCodeAfterStop()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WithCaptureProfile_PropagatesFailureExitCodeAfterStop(bool delayExit)
     {
-        var appHostExitCode = new TaskCompletionSource<int>();
+        var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var requestStopCalled = new TaskCompletionSource();
+        var lifetimeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var runnerFactory = (IServiceProvider sp) =>
         {
@@ -3459,21 +3463,48 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 {
                     // Simulate an AppHost that crashes during shutdown rather than terminating
                     // via a known teardown signal. Capture mode must surface that failure.
-                    appHostExitCode.SetResult(CliExitCodes.FailedToDotnetRunAppHost);
+                    if (!delayExit)
+                    {
+                        appHostExitCode.SetResult(CliExitCodes.FailedToDotnetRunAppHost);
+                    }
+
                     return Task.CompletedTask;
                 },
                 GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync
             };
             options.DotNetCliRunnerFactory = runnerFactory;
+            options.ConfigurationCallback += config => config[KnownConfigNames.ProfilingEnabled] = "true";
         });
 
         using var provider = services.BuildServiceProvider();
+        var profilingTelemetry = provider.GetRequiredService<ProfilingTelemetry>();
+        using var listener = ActivityListenerHelper.Create(profilingTelemetry.ActivitySource, onActivityStarted: activity =>
+        {
+            if (activity.OperationName == ProfilingTelemetry.Activities.RunAppHostLifetime)
+            {
+                lifetimeStarted.SetResult();
+            }
+        });
+
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("run --capture-profile");
+        var result = command.Parse("run --capture-profile --capture-profile-delay 0");
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var invocation = result.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+        if (delayExit)
+        {
+            try
+            {
+                await lifetimeStarted.Task.DefaultTimeout();
+                Assert.True(requestStopCalled.Task.IsCompleted);
+                Assert.False(appHostExitCode.Task.IsCompleted);
+            }
+            finally
+            {
+                appHostExitCode.TrySetResult(CliExitCodes.FailedToDotnetRunAppHost);
+            }
+        }
 
-        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration));
         Assert.True(requestStopCalled.Task.IsCompleted, "Capture mode should stop the AppHost after startup.");
     }
 
